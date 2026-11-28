@@ -570,10 +570,10 @@ class CommandReq:
         repeat: int = 1,
         delay: float = 0,
         duration: float = 0,
-        interval: int = None,
+        interval: int | None = None,
         baudrate: int = DEFAULT_BAUDRATE,
         port: str = DEFAULT_PORT,
-        server: str = None,
+        server: str | None = None,
     ) -> None:
         self._validate_send()
         interval = self.command_def.interval if self.command_def.interval else interval

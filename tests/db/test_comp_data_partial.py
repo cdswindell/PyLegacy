@@ -196,3 +196,35 @@ def test_partial_pseudo_response_updates_all_covered_fields_and_index(action):
     assert ComponentStateStore.by_pseudo_train_id(100) is None
     assert ComponentStateStore.by_pseudo_train_id(101) is state
     assert component.as_bytes()[0xB6:0xC0] == payload
+
+
+@pytest.mark.parametrize("scope", [CommandScope.ENGINE, CommandScope.TRAIN])
+@pytest.mark.parametrize("start", [0x07, 0x08, 0x0C])
+def test_d4_update_ack_without_data_preserves_component(scope, start):
+    state, component = known_state(scope, 1234)
+    record_no = state.record_no
+    assert record_no is not None
+
+    command = PdiCommand.D4_TRAIN if scope == CommandScope.TRAIN else PdiCommand.D4_ENGINE
+    request = D4Req(
+        record_no,
+        command,
+        D4Action.UPDATE,
+        start=start,
+        data_length=1,
+        data_bytes=None,
+        timestamp=0,
+    )
+    response = D4Req(request.as_bytes)
+
+    # The dispatcher resolves the record number before updating state.
+    response.tmcc_id = state.tmcc_id
+
+    assert response.data_length == 1
+    assert response.data_bytes is None
+    before = component.as_bytes()
+
+    state.update(response)
+
+    assert state.comp_data is component
+    assert component.as_bytes() == before

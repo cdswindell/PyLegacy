@@ -192,7 +192,36 @@ class UniqueChoice:
         raise ArgumentTypeError(f"ambiguous choice '{arg}': {', '.join(matches)}")
 
 
+class RangedIntChoice(UniqueChoice):
+    def __init__(self, min_value: int, max_value: int, prefixes: List[str]):
+        super().__init__(prefixes)
+        self.min_value = min_value
+        self.max_value = max_value
+
+    def __call__(self, arg):
+        try:
+            i_value = int(arg)
+            if i_value < self.min_value or i_value > self.max_value:
+                raise argparse.ArgumentTypeError(f"{i_value} is out of range [{self.min_value}–{self.max_value}]")
+            return i_value
+        except ValueError:
+            return super().__call__(arg)
+
+
 def ranged_int(min_value, max_value):
+    def checker(value):
+        i_value = int(value)
+        if i_value < min_value or i_value > max_value:
+            raise argparse.ArgumentTypeError(f"{i_value} is out of range [{min_value}–{max_value}]")
+        return i_value
+
+    return checker
+
+
+def ranged_int_or_choice(
+    min_value,
+    max_value,
+):
     def checker(value):
         i_value = int(value)
         if i_value < min_value or i_value > max_value:

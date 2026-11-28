@@ -28,7 +28,7 @@ from ..protocol.tmcc1.engine_cmd import EngineCmd as EngineCmdTMCC1
 from ..protocol.tmcc1.tmcc1_constants import TMCC1EngineCommandEnum, TMCC1RRSpeedsEnum
 from ..protocol.tmcc2.engine_cmd import EngineCmd as EngineCmdTMCC2
 from ..protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum, TMCC2RRSpeedsEnum
-from ..utils.argument_parser import PyTrainArgumentParser, ranged_int
+from ..utils.argument_parser import PyTrainArgumentParser, RangedIntChoice, ranged_int
 from . import CliBase, CliBaseTMCC, DataAction
 
 log = logging.getLogger(__name__)
@@ -49,7 +49,7 @@ class ClearStateCmd(CommandBase):
             raise ValueError("Scope must be specified")
 
         # this argument is a safety to make sure user action is confirmed
-        if self.tmcc_id != self._cli.data:
+        if self.tmcc_id != self._cli.data and self._cli.data != "train":
             raise ArgumentError(None, f"Must specify matching {self.scope.title} TMCC ID for -clear; use -h for help")
 
         CommandBase.__init__(
@@ -82,8 +82,14 @@ class ClearStateCmd(CommandBase):
         # get state to delete
         state = self._pytrain.store.get_state(self.scope, self.tmcc_id, False)
         if state:
-            log.info(f"Clearing {self.scope.title} TMCC ID {self.tmcc_id}")
-            state.clear(clear_db=True)
+            if self._cli.data == "train":
+                log.info(f"Clearing train association from {self.scope.title} TMCC ID {self.tmcc_id}")
+                state.clear_train_data()
+            else:
+                log.info(f"Clearing {self.scope.title} TMCC ID {self.tmcc_id}")
+                state.clear(clear_db=True)
+        else:
+            log.info(f"No state found for {self.scope.title} TMCC ID {self.tmcc_id}")
 
     @property
     def scope(self) -> CommandScope:
@@ -148,8 +154,8 @@ class EngineCli(CliBaseTMCC):
             "-clear",
             action=DataAction,
             dest="option",
-            metavar="1 - 9999",
-            type=ranged_int(1, 9999),
+            metavar="1 - 9999 or 'train'",
+            type=RangedIntChoice(1, 9999, ["train"]),
             nargs=1,
             const="CLEAR",
             help="Clear/delete engine/train",
@@ -736,7 +742,7 @@ class EngineCli(CliBaseTMCC):
             option_data: int = self._args.data if "data" in self._args else 0
 
             if option in CUSTOM_COMMANDS:
-                cmd = CUSTOM_COMMANDS[option](self)
+                cmd = CUSTOM_COMMANDS[str(option)](self)
             elif isinstance(option, str):
                 raise ValueError(f"Invalid option: {option}, use -h for help")
             elif self.is_tmcc2 or option.is_tmcc2:

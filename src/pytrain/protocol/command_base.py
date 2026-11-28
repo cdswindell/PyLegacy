@@ -201,7 +201,7 @@ class CommandBase(ABC):
         duration: float = 0,
         baudrate: int = DEFAULT_BAUDRATE,
         port: str = DEFAULT_PORT,
-        server: str = None,
+        server: str | None = None,
     ) -> None:
         """
         Fire the command immediately and shut down comm buffers, once empty

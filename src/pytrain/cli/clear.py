@@ -32,7 +32,7 @@ class ClearCmd(CommandBase, Thread):
 
     def __init__(self, cli: ClearCli) -> None:
         self._cli = cli
-        self._scope: CommandScope = cli.scope
+        self._scope: CommandScope | None = cli.scope
 
         if self._cli.scope is None:
             raise ValueError("Scope must be specified")
@@ -53,10 +53,12 @@ class ClearCmd(CommandBase, Thread):
 
         self._command = self._build_command()
 
+    # noinspection bad-return
     @property
     def scope(self) -> CommandScope:
         return self._cli.scope
 
+    # noinspection unresolved-references
     @property
     def is_force(self) -> bool:
         return self._cli.is_force
@@ -65,7 +67,11 @@ class ClearCmd(CommandBase, Thread):
     def is_verbose(self) -> bool:
         return self._cli.is_verbose
 
-    # noinspection PyTypeChecker
+    @property
+    def is_train_info(self) -> bool:
+        return self._cli.is_train_info
+
+    # noinspection PyTypeChecker,unresolved-references
     def send(
         self,
         repeat: int = None,
@@ -123,13 +129,25 @@ class ClearCli(CliBase):
             help="Verbose",
         )
 
+        parser.add_argument(
+            "-train_info",
+            action="store_true",
+            help="Clear train information only",
+        )
+
         # Return parser
         return PyTrainArgumentParser("Clear Lionel Base 3 database record", parents=[parser, cls.cli_parser()])
 
-    def __init__(self, arg_parser: ArgumentParser = None, cmd_line: List[str] = None, do_fire: bool = True) -> None:
+    def __init__(
+        self,
+        arg_parser: ArgumentParser | None = None,
+        cmd_line: List[str] | None = None,
+        do_fire: bool = True,
+    ) -> None:
         super().__init__(arg_parser, cmd_line, do_fire)
         self._args = self._args
         self._verbose = self._args.verbose
+        self._train_info = self._args.train_info
         try:
             self._scope = CommandScope.by_prefix(self._args.scope, True)
             cmd = ClearCmd(self)
@@ -140,12 +158,16 @@ class ClearCli(CliBase):
             log.exception(ve)
 
     @property
-    def scope(self) -> CommandScope:
+    def scope(self) -> CommandScope | None:
         return self._scope
 
     @property
     def is_verbose(self) -> bool:
         return self._verbose
+
+    @property
+    def is_train_info(self) -> bool:
+        return self._train_info
 
 
 def main(args: list[str] | None = None) -> int:
