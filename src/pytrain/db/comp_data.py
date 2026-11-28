@@ -958,10 +958,33 @@ class CompData(ABC, Generic[R]):
         else:
             self._set_defaults()
 
-    def _record_map(self) -> dict[int, CompDataHandler]:
-        """Select the retained record layout independently of the decoded address."""
-        key = (self.scope, "D4") if getattr(self, "_is_d4_record", False) else self.scope
+    def _record_map(self, *, d4: bool | None = None) -> dict[int, CompDataHandler]:
+        """Select the explicit or retained layout independently of the decoded address."""
+        use_d4 = getattr(self, "_is_d4_record", False) if d4 is None else d4
+        key = (self.scope, "D4") if use_d4 and self.scope in {CommandScope.ENGINE, CommandScope.TRAIN} else self.scope
         return SCOPE_TO_COMP_MAP[key]
+
+    def parse_partial(self, data: bytes, start: int, *, d4: bool | None = None) -> list[tuple[str, Any]]:
+        """Decode fully covered fields without modifying this component.
+
+        Field names include their leading underscore for use with setattr. Gaps and
+        incomplete fields are skipped. The explicit packet layout overrides the retained
+        layout when supplied. A decoding failure is logged without discarding other fields.
+        """
+        if start < 0:
+            raise ValueError("Partial record start must not be negative.")
+        end = start + len(data)
+        updates: list[tuple[str, Any]] = []
+        for addr, handler in sorted(self._record_map(d4=d4).items()):
+            if start <= addr and addr + handler.length <= end and hasattr(self, handler.field):
+                offset = addr - start
+                try:
+                    value = handler.from_bytes(data[offset : offset + handler.length])
+                except Exception as exc:
+                    log.exception(f"Exception decoding {self.scope.title} field '{handler.field}' {exc}")
+                    continue
+                updates.append((handler.field, value))
+        return updates
 
     def _set_defaults(self) -> None:
         field_map = self._record_map()

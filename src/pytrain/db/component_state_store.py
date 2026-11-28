@@ -355,7 +355,7 @@ class ComponentStateStore:
         if (
             isinstance(command, D4Req)
             and command.scope == CommandScope.TRAIN
-            and command.action == D4Action.UPDATE
+            and command.action in {D4Action.QUERY, D4Action.UPDATE}
             and not command.is_comp_data_record
             and command.start is not None
             and command.data_length is not None
@@ -363,9 +363,9 @@ class ComponentStateStore:
         ):
             state = self.by_record_no(command.record_no, CommandScope.TRAIN)
             data = command.data_bytes
-            offset = 0xB6 - command.start
-            if state is not None and state.comp_data is not None and data and offset < len(data):
-                state.comp_data.pseudo_train_id = data[offset]
+            if state is not None and state.comp_data is not None and data:
+                for field, value in state.comp_data.parse_partial(data[: command.data_length], command.start, d4=True):
+                    setattr(state.comp_data, field, value)
                 self._index_pseudo_train(state)
             # An acknowledgment has no data; it must not clear the index or create train 0.
             return True

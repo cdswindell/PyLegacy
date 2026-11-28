@@ -369,6 +369,14 @@ class PdiDispatcher(Thread, Generic[Topic, Message]):
 
             self._dispatch_delete(cmd, ComponentStateStore.by_record_no(cmd.record_no, cmd.scope))
             return
+        if isinstance(cmd, D4Req) and cmd.action in {D4Action.QUERY, D4Action.UPDATE} and not cmd.is_comp_data_record:
+            # Partial responses identify the existing component by record number.
+            from ..db.component_state_store import ComponentStateStore
+
+            state = ComponentStateStore.by_record_no(cmd.record_no, cmd.scope)
+            if state is None:
+                return
+            cmd.tmcc_id = state.tmcc_id
         if isinstance(cmd, BaseReq):
             # The Train 98 reply marks completion of the initial roster sync.
             if cmd.pdi_command == PdiCommand.BASE_TRAIN and cmd.tmcc_id == 98:
