@@ -19,7 +19,7 @@ from src.pytrain.utils.dual_logging import set_log_level, set_up_logging
 
 def _reset_root_logger():
     logger = logging.getLogger()
-    # close and remove handlers to avoid cross-tests interference and file locks
+    # close and remove handlers to avoid interference between tests and file locks
     for h in list(logger.handlers):
         try:
             h.flush()
@@ -37,7 +37,7 @@ def _reset_root_logger():
 
 @pytest.fixture(autouse=True)
 def clean_logging():
-    # ensure a clean logger before and after each tests
+    # ensure a clean logger before and after each test
     _reset_root_logger()
     yield
     _reset_root_logger()
@@ -215,12 +215,13 @@ def test_rotating_file_handler_rollover_when_file_exists(tmp_path: Path):
         logfile_template="%(levelname)s %(message)s",
     )
 
-    # after setup, existing file should have been rotated to .1 and a new file created
+    # Setup leaves the old file untouched until the first eligible file message.
     rotated = tmp_path / "roll.log.1"
+    assert not rotated.exists()
+    assert log_file.read_text(encoding="utf-8") == "old content\n"
+
+    logging.info("fresh")
     assert rotated.exists()
     assert "old content" in rotated.read_text(encoding="utf-8")
-
-    # new file should receive fresh logs
-    logging.info("fresh")
     content = log_file.read_text(encoding="utf-8")
     assert "INFO fresh" in content

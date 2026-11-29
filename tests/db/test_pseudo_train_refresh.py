@@ -1,4 +1,4 @@
-"""Pseudo train echoes refresh the owner record rather than inventing a D4 record."""
+"""Refresh real train records while keeping pseudo aliases out of the state store."""
 
 from typing import cast
 
@@ -27,16 +27,20 @@ def store(monkeypatch):
     return ComponentStateStore.build()
 
 
-def pseudo_state() -> TrainState:
-    state = ComponentStateStore.get_state(CommandScope.TRAIN, 100)
-    assert isinstance(state, TrainState)
+# Represent an old cached snapshot without asking the store to create or register it.
+# noinspection PyProtectedMember
+def legacy_pseudo_snapshot() -> TrainState:
+    state = TrainState()
+    state.initialize(CommandScope.TRAIN, 100)
+    state._address = 100
     assert state.record_no is None
+    assert ComponentStateStore.get_state(CommandScope.TRAIN, 100) is None
     return state
 
 
-def test_pseudo_train_with_no_record_number_queries_its_owner(store):
+def test_legacy_pseudo_snapshot_queries_its_owner_without_registration(store):
     store(train_record())
-    state = pseudo_state()
+    state = legacy_pseudo_snapshot()
     owner = ComponentStateStore.by_pseudo_train_id(100)
     assert isinstance(owner, TrainState)
     assert BaseReq.resolve_query_state(state) is owner
@@ -90,11 +94,11 @@ def test_ordinary_train_keeps_base_memory_query(store):
 
 # Exercise debounce bookkeeping without starting the worker thread or sending packets.
 # noinspection PyProtectedMember
-def test_owner_and_pseudo_refreshes_share_one_debounce_bucket(store):
+def test_owner_and_legacy_pseudo_snapshot_share_one_debounce_bucket(store):
     store(train_record())
     owner = ComponentStateStore.by_pseudo_train_id(100)
     assert isinstance(owner, TrainState)
-    state = pseudo_state()
+    state = legacy_pseudo_snapshot()
     manager = object.__new__(Base3DbRefreshManager)
     Base3DbRefreshManager.__init__(manager)
     manager._enqueue(owner)
@@ -112,20 +116,20 @@ def test_owner_and_pseudo_refreshes_share_one_debounce_bucket(store):
 
 # Exercise the immediate-refresh bookkeeping without the singleton worker thread.
 # noinspection PyProtectedMember
-def test_forced_pseudo_refresh_uses_owner_record(store):
+def test_forced_legacy_pseudo_refresh_uses_owner_record(store):
     store(train_record())
     owner = ComponentStateStore.by_pseudo_train_id(100)
     assert isinstance(owner, TrainState)
     manager = object.__new__(Base3DbRefreshManager)
     Base3DbRefreshManager.__init__(manager)
-    manager._force_ready(pseudo_state())
+    manager._force_ready(legacy_pseudo_snapshot())
     assert len(manager._buckets) == 1
     assert next(iter(manager._buckets.values())).latest_state is owner
 
 
 # Reproduce the paired RX reset stream using real state updates and isolated debounce bookkeeping.
 # noinspection PyProtectedMember
-def test_reset_echoes_refresh_owner_without_a_pseudo_record_number(store):
+def test_reset_echoes_refresh_owner_without_creating_pseudo_state(store):
     store(train_record())
     owner = ComponentStateStore.by_pseudo_train_id(100)
     assert isinstance(owner, TrainState)
@@ -149,16 +153,18 @@ def test_reset_echoes_refresh_owner_without_a_pseudo_record_number(store):
             assert received.tmcc_command.is_tmcc_rx
             store(received.tmcc_command)
             state = ComponentStateStore.get_state(CommandScope.TRAIN, address, create=False)
-            assert isinstance(state, TrainState)
-            manager._enqueue(state)
-    pseudo = pseudo_state()
-    assert pseudo.record_no is None
+            if address == 100:
+                assert state is None
+            else:
+                assert isinstance(state, TrainState)
+                manager._enqueue(state)
+    assert ComponentStateStore.get_state(CommandScope.TRAIN, 100) is None
+    assert store.keys(CommandScope.TRAIN) == [550]
     assert len(manager._buckets) == 1
     pending = next(iter(manager._buckets.values())).latest_state
     assert pending is owner
-    for state in (cast(TrainState, pending), pseudo):
-        request = BaseReq.create_base_query_request(state)
-        assert isinstance(request, D4Req)
-        assert request.pdi_command is PdiCommand.D4_TRAIN
-        assert request.record_no == 0
-        assert request.as_bytes.startswith(bytes.fromhex("d1 2f 00 00 10"))
+    request = BaseReq.create_base_query_request(cast(TrainState, pending))
+    assert isinstance(request, D4Req)
+    assert request.pdi_command is PdiCommand.D4_TRAIN
+    assert request.record_no == 0
+    assert request.as_bytes.startswith(bytes.fromhex("d1 2f 00 00 10"))

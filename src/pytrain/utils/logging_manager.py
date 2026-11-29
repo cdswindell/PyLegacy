@@ -26,7 +26,11 @@ class _OwnerProcessFilter(logging.Filter):
 
 
 class LoggingManager:
-    """Own the application's console and rotating-file handlers per process."""
+    """Own console and deferred rotating-file handlers per process.
+
+    Initialization installs handlers; the first eligible file message opens and
+    rotates the log. A help-only invocation never needs to touch the log file.
+    """
 
     _lock = RLock()
     _pid: int | None = None

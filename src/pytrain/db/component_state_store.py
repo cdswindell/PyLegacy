@@ -82,6 +82,10 @@ class ComponentStateStore:
         if cls._instance is None:
             raise AttributeError("ComponentStateStore not built")
         if create:
+            # Known pseudo aliases have no independent database record.
+            # Do not reserve their numeric range against genuine 4D trains.
+            if scope == CommandScope.TRAIN and cls.is_pseudo_train_id(address):
+                return cls._instance.query(scope, address)
             return cls._instance._state[scope][address]
         else:
             return cls._instance.query(scope, address)
@@ -316,6 +320,20 @@ class ComponentStateStore:
                 log.debug(f"ComponentStateStore.__call__ ignoring: {command}")
                 return
             try:
+                if command.scope == CommandScope.TRAIN and 100 <= command.address <= 127:
+                    from ..pdi.base_req import BaseReq
+                    from ..pdi.constants import PdiCommand
+
+                    # Pseudo RF echoes duplicate the owner's four-digit traffic;
+                    # they must not create a state or update a real D4 namesake.
+                    if isinstance(command, CommandReq) and command.is_pseudo_train:
+                        return
+                    if isinstance(command, BaseReq):
+                        existing = self.query(CommandScope.TRAIN, command.address)
+                        if command.pdi_command in {PdiCommand.BASE_MEMORY, PdiCommand.BASE_TRAIN} or not (
+                            existing is not None and existing.is_d4
+                        ):
+                            return
                 if command.scope == CommandScope.TRAIN and isinstance(command, CompDataMixin):
                     from ..pdi.d4_req import D4Req
 
