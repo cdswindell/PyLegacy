@@ -52,7 +52,7 @@ from ..pdi.base_req import BaseReq
 from ..pdi.constants import PDI_SOP, Asc2Action, D4Action, PdiCommand
 from ..pdi.d4_req import D4Req
 from ..pdi.pdi_listener import PdiListener
-from ..pdi.pdi_req import AllReq, PdiReq
+from ..pdi.pdi_req import AllReq, PdiReq, TmccReq
 from ..pdi.pdi_state_store import PdiStateStore
 from ..protocol.command_def import CommandDefEnum
 from ..protocol.command_req import CommandReq
@@ -71,6 +71,7 @@ from ..protocol.constants import (
     Mixins,
 )
 from ..protocol.tmcc1.tmcc1_constants import TMCC1SyncCommandEnum
+from ..protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum
 from ..utils.update_policy import self_update_disabled
 from ..utils.argument_parser import PyTrainArgumentParser, StripPrefixesHelpFormatter
 from ..utils.dual_logging import set_log_level
@@ -1027,7 +1028,39 @@ class PyTrain:
     def send_command(self, param: List[str]) -> None:
         byte_str, cmd = self.decode_command(param)
         if cmd:
+            self._validate_cli_target(cmd)
             cmd.send()
+
+    def _validate_cli_target(self, request: CommandReq | PdiReq | None) -> None:
+        """Require a confirmed database record before CLI control of a 4D target.
+
+        Two-digit commands, known pseudo train aliases, and engine address
+        programming remain allowed. Parsing and discovery do not call this guard.
+        """
+        if isinstance(request, TmccReq) and request.pdi_command in {PdiCommand.TMCC_TX, PdiCommand.TMCC4_TX}:
+            request = request.tmcc_command
+        if not isinstance(request, CommandReq) or request.scope not in {CommandScope.ENGINE, CommandScope.TRAIN}:
+            return
+        if not request.uses_d4_address:
+            return
+        if request.scope == CommandScope.ENGINE and request.command == TMCC2EngineCommandEnum.SET_ADDRESS:
+            return
+        self._validate_cli_address(request.scope, request.address)
+
+    def _validate_cli_address(self, scope: CommandScope, address: int) -> None:
+        """Reject absent, stale, or placeholder records without creating state."""
+        state = self._state_store.get_state(scope, address, False)
+        if (
+            not isinstance(state, EngineState)
+            or state.address != address
+            or state.is_deleted
+            or not state.is_comp_data_record
+            or state.is_comp_data_empty
+            or not state.is_d4
+            or state.record_no is None
+            or not 0 <= state.record_no < 0xFFFF
+        ):
+            raise ValueError(f"{scope.label} TMCC ID {address} not found")
 
     def reboot(self, reboot: bool = True) -> None:
         if reboot:
@@ -1558,8 +1591,6 @@ class PyTrain:
                         tmcc_id = int(ui_parts[1])
                         cmd_scope = CommandScope.ENGINE if is_engine_cmd else CommandScope.TRAIN
                         state = self._state_store.get_state(cmd_scope, tmcc_id, False)
-                        if state is None and 100 <= tmcc_id <= 9999:
-                            log.info(ValueError(f"{cmd_scope.label} TMCC ID {tmcc_id} not found"))
                         if state.is_tmcc if isinstance(state, EngineState) else True:
                             has_tmcc_arg = has_legacy_arg = False
                             for token in ui_parts[2:]:
@@ -1573,12 +1604,27 @@ class PyTrain:
                             if not has_tmcc_arg and not has_legacy_arg and tmcc_id <= 99:
                                 ui_parts.insert(2, "-tmcc")
 
+                        if (
+                            not parse_only
+                            and 100 <= tmcc_id <= 9999
+                            and not (
+                                cmd_scope == CommandScope.TRAIN and ComponentStateStore.is_pseudo_train_id(tmcc_id)
+                            )
+                        ):
+                            # Reject unknown 4D targets before speed-sequence construction.
+                            parsed = ui_parser.parse_args(ui_parts[1:])
+                            option = getattr(parsed, "option", None)
+                            programming = cmd_scope == CommandScope.ENGINE and option == "SET_ADDRESS"
+                            if not programming and option != "CLEAR":
+                                self._validate_cli_address(cmd_scope, tmcc_id)
+
                     # parse command line with the appropriate parser
                     cli_cmd = args.command(ui_parser, ui_parts[1:], False)
                     if cli_cmd.command is None:
                         raise ArgumentError(None, f"'{ui}' is not a valid command")
                     if parse_only is True and isinstance(ui_parser, PyTrainArgumentParser):
                         return cli_cmd.command.command_req
+                    self._validate_cli_target(cli_cmd.command.command_req)
                     if log.isEnabledFor(logging.DEBUG):
                         log.debug(f"Sending {cli_cmd.command.command_req}")
                     cli_cmd.send()
