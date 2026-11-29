@@ -769,7 +769,9 @@ class EngineCli(CliBaseTMCC):
                 )
             self._command = cmd
         except ValueError as ve:
-            log.exception(ve)
+            if log.isEnabledFor(logging.DEBUG):
+                log.exception(ve)
+            raise ve
 
     @property
     def scope(self) -> CommandScope:

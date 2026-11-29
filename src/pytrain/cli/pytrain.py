@@ -1583,9 +1583,10 @@ class PyTrain:
                         log.debug(f"Sending {cli_cmd.command.command_req}")
                     cli_cmd.send()
                 except (ArgumentError, NotImplementedError, ValueError) as e:
+                    message = e.message if hasattr(e, "message") else str(e)
                     if parse_only:
-                        return e.message
-                    log.warning(e)
+                        return message
+                    log.warning(message)
                 finally:
                     if ui_parser and parse_only is True:
                         ui_parser.reset_exit_on_error()

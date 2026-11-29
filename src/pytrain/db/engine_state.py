@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 from collections import deque
+from threading import Timer
 from time import monotonic
 from typing import TYPE_CHECKING, Any, Dict, List, TypeVar
 
@@ -51,9 +52,11 @@ from ..protocol.constants import (
     TRANSFORMER_TYPE,
 )
 from ..protocol.multibyte.multibyte_constants import (
+    TMCC2DcdsCommandEnum,
     TMCC2EffectsControl,
     TMCC2EngineCommandEnumEx,
     TMCC2R4LCEnum,
+    TMCC2MaskingControl,
     UnitAssignment,
 )
 
@@ -978,25 +981,74 @@ class EngineState(ComponentState):
                     new_dir = None
         return new_dir
 
-    def clear_train_data(self) -> None:
+    def clear_train_data(self, delay: float = 0.0) -> float:
+        """Clear database references first, then reset this engine and refresh it.
+
+        Queue the memory clear writes before any onboard commands, so the
+        reset's generated stop cannot cancel pending clear writes. Follow
+        Lashup Programming Rules, page 9: reset sound masking, wait 100 ms,
+        reset factory defaults, wait 700 ms, clear the assignment, wait 800 ms,
+        then send Numeric 0 once. All commands target this engine.
+
+        Repeat 2-digit Clear Consist three times. Four-digit engines instead
+        receive one assignment to reserved train 0001 with single-forward
+        position. No additional train-address or unit programming is sent.
+
+        Refresh the full database record 1000 ms after Numeric 0 using a daemon
+        timer independent of motion-request cancellation. Delays are cumulative
+        offsets in seconds; return the next engine's offset without sleeping
+        in the dispatcher. Non-engine states are ignored.
+        """
+        if self.scope != CommandScope.ENGINE:
+            return delay
+        from ..protocol.multibyte.dcds_command_req import VariableCommandReq
+        from ..protocol.multibyte.multibyte_constants import TMCC2LashupCommandEnum
+
+        wrote_database = False
         if self._comp_data:
-            updates = []
-            updates.extend(
-                self._comp_data.field_to_updates(
-                    "CLEAR_TRAIN_INFO_2D", self.tmcc_id, self.scope, legacy=self.is_legacy
-                ),
+            updates = self._comp_data.field_to_updates(
+                "CLEAR_TRAIN_INFO_2D", self.tmcc_id, self.scope, legacy=self.is_legacy
             )
             if self.is_d4:
                 updates.extend(
                     self._comp_data.field_to_updates(
                         "CLEAR_TRAIN_INFO_4D", self.tmcc_id, self.scope, legacy=self.is_legacy
-                    ),
+                    )
                 )
-            # send requests
             for update in updates:
                 req = update.as_request(self.tmcc_id, self.scope, record_no=self.record_no)
                 if req is not None:
-                    req.send()
+                    req.send(delay=delay)
+                    wrote_database = True
+
+        CommandReq.build(TMCC2MaskingControl.DEFAULT_DEFAULT, self.tmcc_id, scope=CommandScope.ENGINE).send(delay=delay)
+        VariableCommandReq.build(TMCC2DcdsCommandEnum.FACTORY_DEFAULT, self.tmcc_id, scope=CommandScope.ENGINE).send(
+            delay=delay + 0.1
+        )
+        clear_delay = delay + 0.8
+        numeric_delay = delay + 1.6
+        if self.tmcc_id > 99:
+            VariableCommandReq.build(
+                TMCC2LashupCommandEnum.ASSIGN_TRAIN,
+                self.tmcc_id,
+                b"0001\x00",
+                CommandScope.ENGINE,
+            ).send(delay=clear_delay)
+            numeric = TMCC2.NUMERIC
+        else:
+            command = TMCC2.CLEAR_CONSIST if self.is_legacy else TMCC1.CLEAR_CONSIST
+            CommandReq.build(command, self.tmcc_id, scope=CommandScope.ENGINE).send(repeat=3, delay=clear_delay)
+            numeric = TMCC2.NUMERIC if self.is_legacy else TMCC1.NUMERIC
+        CommandReq.build(numeric, self.tmcc_id, data=0, scope=CommandScope.ENGINE).send(delay=numeric_delay)
+        refresh_delay = delay + 2.6
+        if wrote_database:
+            from ..pdi.base_req import BaseReq
+
+            # Reset-related stop commands cancel the normal delayed PDI queue.
+            refresh = Timer(refresh_delay, BaseReq.create_base_query_request(self).send)
+            refresh.daemon = True
+            refresh.start()
+        return refresh_delay
 
     def as_bytes(self) -> list[bytes]:
         from ..pdi.base_req import BaseReq
@@ -1163,12 +1215,13 @@ class EngineState(ComponentState):
             return owner.address if owner is not None else None
         return None
 
-    # noinspection PyTypeChecker
     @property
-    def train_unit(self) -> UnitAssignment:
-        if self.comp_data and self.comp_data.train_unit != 255:
-            return UnitAssignment(self.comp_data.train_unit)
-        return None
+    def train_unit(self) -> UnitAssignment | None:
+        """Read the unit assignment at 0xB6 for D4 records or 0x1D for 2D records."""
+        if self.comp_data is None:
+            return None
+        unit = self.comp_data.train_unit_4d if self.is_d4 else self.comp_data.train_unit
+        return UnitAssignment(unit) if unit is not None and unit != 0xFF else None
 
     @property
     def target_speed(self) -> int | None:

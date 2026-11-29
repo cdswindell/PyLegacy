@@ -18,7 +18,7 @@ from typing import Generic, List, Protocol, Tuple, TypeVar, cast, runtime_checka
 
 from .comm_buffer import CommBuffer
 from ..db.component_state import ComponentState
-from ..db.engine_state import TrainState
+from ..db.engine_state import EngineState, TrainState
 from ..pdi.amc2_req import Amc2Req
 from ..pdi.base_req import BaseReq
 from ..pdi.constants import PdiCommand
@@ -901,6 +901,21 @@ class CommandDispatcher(Thread, Generic[Topic, Message]):
 
     # noinspection PyUnnecessaryCast
     def _on_clear_consist(self, tmcc_cmd: CommandReq) -> None:
+        """Clear each known member's train assignment through its engine state.
+
+        Only the server expands train-scoped Clear Consist commands. Look up the
+        train and its members without creating missing states, then delegate
+        onboard programming and database cleanup to each engine's
+        clear_train_data method. Its returned queue offset spaces successive
+        engines apart without blocking the dispatcher. Missing states are skipped.
+
+        Engine-scoped clears are handled onboard and must not expand a train
+        with the same numeric address. The train's roster is not edited here;
+        engines already absent from that roster cannot be cleared by this path.
+        """
+        # An engine-scoped clear is handled onboard, not by a train with the same ID.
+        if tmcc_cmd.scope != CommandScope.TRAIN:
+            return
         # only runs on server
         from ..db.component_state_store import ComponentStateStore
 
@@ -908,19 +923,11 @@ class CommandDispatcher(Thread, Generic[Topic, Message]):
             state = ComponentStateStore.get_state(CommandScope.TRAIN, tmcc_cmd.address, create=False)
             state = cast(TrainState, state)
             if state and state.consist_components:
+                delay = 0.0
                 for comp in state.consist_components:
-                    CommandReq.build(
-                        TMCC2R4LCEnum.TRAIN_ADDRESS,
-                        comp.tmcc_id,
-                        data=0,
-                        scope=CommandScope.ENGINE,
-                    ).send()
-                    CommandReq.build(
-                        TMCC2R4LCEnum.TRAIN_UNIT,
-                        comp.tmcc_id,
-                        data=0,
-                        scope=CommandScope.ENGINE,
-                    ).send()
+                    engine = ComponentStateStore.get_state(CommandScope.ENGINE, comp.tmcc_id, create=False)
+                    if isinstance(engine, EngineState):
+                        delay = engine.clear_train_data(delay=delay)
 
 
 #

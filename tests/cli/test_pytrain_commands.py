@@ -91,6 +91,8 @@ def test_special_routing(command_train, monkeypatch, text, method, args):
 
 def test_special_outputs_and_pdi_error(command_train, monkeypatch, capsys, caplog):
     command_train._started_at = 10
+    # The timer is imported into the CLI module from timeit.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(module, "timer", lambda: 75)
     command_train._handle_command("uptime")
     assert capsys.readouterr().out.strip() == "0:01:05"
@@ -146,7 +148,7 @@ def test_parse_failure_mode_isolation(command_train, monkeypatch, capsys, invali
         # The factory returns the custom parser despite its base-class annotation.
         # noinspection PyUnresolvedReferences
         assert parser.is_exit_on_error
-        # Wrap the custom parser method without relaxing setattr's existence guard.
+        # Wrap the custom parser method while checking that the attribute exists.
         # noinspection PyUnresolvedReferences
         monkeypatch.setattr(parser, "clear_exit_on_error", Mock(wraps=parser.clear_exit_on_error))
         parsers.append(parser)
@@ -232,7 +234,7 @@ def test_parser_restored(command_train, monkeypatch, text):
     # The factory returns the custom parser despite its base-class annotation.
     # noinspection PyUnresolvedReferences
     reset = Mock(wraps=parser.reset_exit_on_error)
-    # Wrap the real custom method with setattr's existence guard intact.
+    # Wrap the real custom method while checking that the attribute exists.
     # noinspection PyUnresolvedReferences
     monkeypatch.setattr(parser, "reset_exit_on_error", reset)
     monkeypatch.setattr(module.EngineCli, "command_parser", lambda: parser)
@@ -327,11 +329,12 @@ def test_decode_invalid(command_train, monkeypatch, text):
 @pytest.mark.parametrize("parse_only", [False, True])
 def test_invalid_constructed_command(command_train, caplog, parse_only):
     result = command_train._handle_command("engine 10000 -b", parse_only=parse_only)
+    message = "Engine must be between 1 and 9999"
     if parse_only:
-        assert result == "'engine 10000 -b' is not a valid command"
+        assert result == message
     else:
         assert result is None
-        assert "is not a valid command" in caplog.text
+        assert message in caplog.text
 
 
 @pytest.mark.parametrize("prefix", ["train", pytest.param("engine", marks=pytest.mark.smoke)])
