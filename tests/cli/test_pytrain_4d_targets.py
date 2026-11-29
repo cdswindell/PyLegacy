@@ -120,18 +120,20 @@ def test_parse_only_unknown_four_digit_command_does_not_send(cli_targets):
     assert module.ComponentStateStore.get_state(CommandScope.TRAIN, 450, create=False) is None
 
 
-# The raw-send CLI must obey the same rule as the engine/train command parsers.
+# Raw send intentionally bypasses target validation for explicit wire commands.
 # noinspection PyProtectedMember
-def test_raw_send_cannot_bypass_unknown_four_digit_guard(cli_targets, monkeypatch, caplog):
+@pytest.mark.parametrize("scope", [CommandScope.ENGINE, CommandScope.TRAIN])
+def test_raw_send_allows_unknown_four_digit_target(cli_targets, monkeypatch, caplog, scope):
     host, _ = cli_targets
     raw_send = Mock()
     monkeypatch.setattr(module.CommandReq, "send", raw_send)
-    request = module.CommandReq.build(TMCC2EngineCommandEnum.DIESEL_RPM, 450, 0, CommandScope.TRAIN)
+    request = module.CommandReq.build(TMCC2EngineCommandEnum.DIESEL_RPM, 450, 0, scope)
 
     host._handle_command(f"send {request.as_bytes.hex()}")
 
-    raw_send.assert_not_called()
-    assert "Train TMCC ID 450 not found" in caplog.text
+    raw_send.assert_called_once_with()
+    assert "not found" not in caplog.text
+    assert module.ComponentStateStore.get_state(scope, 450, create=False) is None
 
 
 # Database/discovery commands must continue through their dedicated PDI path.
@@ -177,18 +179,20 @@ def test_known_pseudo_train_alias_remains_allowed(cli_targets):
     assert module.ComponentStateStore.get_state(CommandScope.TRAIN, 100, create=False) is None
 
 
-# Raw PDI transmission through the CLI must not bypass the same control-target check.
+# Raw PDI send has the same explicit bypass as raw TMCC send.
 # noinspection PyProtectedMember
-def test_raw_pdi_send_cannot_bypass_unknown_four_digit_guard(cli_targets, monkeypatch, caplog):
+@pytest.mark.parametrize("scope", [CommandScope.ENGINE, CommandScope.TRAIN])
+def test_raw_pdi_send_allows_unknown_four_digit_target(cli_targets, monkeypatch, caplog, scope):
     host, _ = cli_targets
     raw_send = Mock()
     # TmccReq inherits send from PdiReq; retain the patch's existence check.
     # noinspection PyUnresolvedReferences
     monkeypatch.setattr(module.TmccReq, "send", raw_send)
-    request = module.CommandReq.build(TMCC2EngineCommandEnum.DIESEL_RPM, 450, 0, CommandScope.TRAIN)
+    request = module.CommandReq.build(TMCC2EngineCommandEnum.DIESEL_RPM, 450, 0, scope)
     packet = module.TmccReq(request, module.PdiCommand.TMCC4_TX)
 
     host._handle_command(f"send {packet.as_bytes.hex()}")
 
-    raw_send.assert_not_called()
-    assert "Train TMCC ID 450 not found" in caplog.text
+    raw_send.assert_called_once_with()
+    assert "not found" not in caplog.text
+    assert module.ComponentStateStore.get_state(scope, 450, create=False) is None

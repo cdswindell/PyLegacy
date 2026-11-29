@@ -1028,14 +1028,14 @@ class PyTrain:
     def send_command(self, param: List[str]) -> None:
         byte_str, cmd = self.decode_command(param)
         if cmd:
-            self._validate_cli_target(cmd)
             cmd.send()
 
     def _validate_cli_target(self, request: CommandReq | PdiReq | None) -> None:
         """Require a confirmed database record before CLI control of a 4D target.
 
         Two-digit commands, known pseudo train aliases, and engine address
-        programming remain allowed. Parsing and discovery do not call this guard.
+        programming remain allowed. Parsing, discovery, and the raw send verb
+        do not call this guard.
         """
         if isinstance(request, TmccReq) and request.pdi_command in {PdiCommand.TMCC_TX, PdiCommand.TMCC4_TX}:
             request = request.tmcc_command
