@@ -398,9 +398,11 @@ class ComponentState(ABC, CompDataMixin):
     def clear(self, notify: bool = True, clear_db: bool = False) -> bool:
         """
         Deletes the component state from the store. Optionally, clears the
-        corresponding Base 3 database record
+        corresponding Base 3 database record. Engines and trains cancel their
+        ramps and pending motion requests before leaving the store.
         """
         from .component_state_store import ComponentStateStore
+        from .engine_state import EngineState
 
         if clear_db and isinstance(self, CompDataMixin) and self.is_comp_data_record:
             # Validate the D4 record before removing the local state.
@@ -415,6 +417,9 @@ class ComponentState(ABC, CompDataMixin):
                 if log.isEnabledFor(logging.DEBUG):
                     log.debug(f"Component state {self} is not deletable")
                 return False
+            if isinstance(self, EngineState) and self.scope in {CommandScope.ENGINE, CommandScope.TRAIN}:
+                self.cancel_ramps(reason="delete", target_speed=0, hard_stop=True, yield_speed=0)
+            self._before_delete()
             ComponentStateStore.delete_state(self)
             self._deleted = True
 
@@ -428,6 +433,9 @@ class ComponentState(ABC, CompDataMixin):
         if clear_db:
             self.clear_record(self)
         return True
+
+    def _before_delete(self) -> None:
+        """Run subclass cleanup after ramp cancellation and before store removal."""
 
     @staticmethod
     def schedule_call(delay_seconds, func, *args, **kwargs):

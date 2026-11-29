@@ -15,7 +15,7 @@ import threading
 from collections import defaultdict
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Generic, List, Set, Tuple, TypeVar
+from typing import TYPE_CHECKING, Generic, List, Set, Tuple, TypeVar
 
 from sortedcontainers import SortedDict
 
@@ -39,6 +39,9 @@ from .component_state import (
     RequestConfigurationException,
     SystemStateDict,
 )
+
+if TYPE_CHECKING:
+    from .engine_state import TrainState
 
 log = logging.getLogger(__name__)
 
@@ -93,6 +96,10 @@ class ComponentStateStore:
                 cls._instance._remove_pseudo_train(old_state)
             cls._instance._state[scope][address] = state
             cls._instance._deleted_addresses.discard((scope, address))
+            if scope == CommandScope.TRAIN:
+                retired = getattr(cls._instance, "_retired_train_records", {}).get(address)
+                if retired is not None:
+                    retired.discard(state.record_no if getattr(state, "is_d4", False) else None)
             cls._instance._index_pseudo_train(state)
 
     @classmethod
@@ -100,7 +107,63 @@ class ComponentStateStore:
         if cls._instance is None:
             raise AttributeError("ComponentStateStore not built")
         if state:
-            cls._instance._delete_state(state.scope, state.address)
+            with cls._lock:
+                # An old snapshot must never delete a replacement at the same address.
+                if cls._instance.query(state.scope, state.address) is state:
+                    cls._instance._delete_state(state.scope, state.address)
+
+    @classmethod
+    def retire_train_record(cls, state: TrainState) -> None:
+        """Fence stale roster replies for an explicitly deleted Base train record.
+
+        Local index removal alone does not retire a record; discovery can restore
+        it. Base-confirmed deletion or explicit set_state can reclaim a retired
+        identity. Discovery of a different D4 record at the same address remains
+        allowed while old replies are still fenced.
+        """
+        if cls._instance is not None:
+            with cls._lock:
+                record = state.record_no if state.is_d4 else None
+                cls._instance._retired_train_records.setdefault(state.address, set()).add(record)
+
+    @classmethod
+    def confirm_train_record_deleted(cls, *, record_no: int | None = None, address: int | None = None) -> None:
+        """Release the stale-roster fence once Base 3 confirms record deletion.
+
+        Keep command tombstones until fresh configuration arrives. Pseudo slots
+        remain fenced until another owner claims them. A response addressed to a
+        pseudo ID cannot confirm deletion of its owning D4 train.
+        """
+        if cls._instance is None:
+            return
+        with cls._lock:
+            retired = getattr(cls._instance, "_retired_train_records", {})
+            if record_no is not None:
+                for key, records in list(retired.items()):
+                    records.discard(record_no)
+                    if not records:
+                        del retired[key]
+            elif address is not None and 1 <= address <= 99:
+                records = retired.get(address)
+                if records is not None:
+                    records.discard(None)
+                    if not records:
+                        del retired[address]
+
+    @classmethod
+    def retire_pseudo_train_id(cls, pseudo_id: int, owner: TrainState) -> bool:
+        """Fence an unoccupied pseudo placeholder without touching a new owner."""
+        if cls._instance is None:
+            return False
+        with cls._lock:
+            current_owner = cls._instance._pseudo_train_index.get(pseudo_id)
+            if current_owner is not None and current_owner is not owner:
+                return False
+            if cls._instance.query(CommandScope.TRAIN, pseudo_id) is not None:
+                return False
+            cls._instance._deleted_addresses.add((CommandScope.TRAIN, pseudo_id))
+            cls._instance._retired_train_records.setdefault(pseudo_id, set()).add(None)
+            return True
 
     @classmethod
     def reset(cls) -> None:
@@ -111,6 +174,7 @@ class ComponentStateStore:
                 cls._instance._pseudo_train_index.clear()
                 cls._instance._pseudo_train_ids_by_address.clear()
                 cls._instance._deleted_addresses.clear()
+                cls._instance._retired_train_records.clear()
 
     @classmethod
     def is_state_synchronized(cls) -> bool:
@@ -208,7 +272,7 @@ class ComponentStateStore:
             self._initialized = True
 
         from ..pdi.constants import PdiCommand
-        from .engine_state import EngineState, TrainState
+        from .engine_state import EngineState
 
         self._dependencies = DependencyCache.build()
         self._listeners = listeners if listeners is not None else ()
@@ -219,6 +283,8 @@ class ComponentStateStore:
         self._pseudo_train_ids_by_address: dict[int, int] = {}
         # Prevent queued updates from recreating recently deleted states.
         self._deleted_addresses: set[tuple[CommandScope, int]] = set()
+        # Reject old train roster responses even after a different record reuses an address.
+        self._retired_train_records: dict[int, set[int | None]] = {}
         self._is_base = is_base
         self._is_ser2 = is_ser2
         self._filter_updates = is_base is True and is_ser2 is True
@@ -250,6 +316,12 @@ class ComponentStateStore:
                 log.debug(f"ComponentStateStore.__call__ ignoring: {command}")
                 return
             try:
+                if command.scope == CommandScope.TRAIN and isinstance(command, CompDataMixin):
+                    from ..pdi.d4_req import D4Req
+
+                    record = command.record_no if isinstance(command, D4Req) else None
+                    if record in getattr(self, "_retired_train_records", {}).get(command.address, set()):
+                        return
                 if self._update_pseudo_train_field(command):
                     return
                 if isinstance(command, CommandReq):
@@ -299,9 +371,15 @@ class ComponentStateStore:
                                 if state and state.address != address:
                                     del self._state[scope][address]
 
-                            self._state[scope][address].update(command)
+                            state = self._state[scope][address]
+                            state.update(command)
+                            # A concurrent clear can remove this object while update waits
+                            # for its lock. Never index a deleted snapshot or create a new
+                            # default state by looking it up through __getitem__ again.
+                            if state.is_deleted is True or self.query(scope, address) is not state:
+                                return
                             if isinstance(command, CompDataMixin) and command.is_comp_data_record:
-                                self._index_pseudo_train(self._state[scope][address])
+                                self._index_pseudo_train(state)
                             if isinstance(command, LcsReq) and command.is_config_req:
                                 self._lcs_config_reqs[(command.command, address)] = command
                             if (
@@ -338,6 +416,8 @@ class ComponentStateStore:
         if not isinstance(state, TrainState):
             return
         with self._lock:
+            if state.is_deleted is True or self.query(CommandScope.TRAIN, state.address) is not state:
+                return
             self._remove_pseudo_train(state)
             if state.is_d4:
                 pseudo_id = state.pseudo_train_id
@@ -347,6 +427,12 @@ class ComponentStateStore:
                         self._pseudo_train_ids_by_address.pop(old_owner.address, None)
                     self._pseudo_train_index[pseudo_id] = state
                     self._pseudo_train_ids_by_address[state.address] = pseudo_id
+                    # A newly discovered owner can reuse a retired pseudo placeholder.
+                    if state.address != pseudo_id:
+                        self._deleted_addresses.discard((CommandScope.TRAIN, pseudo_id))
+                        retired = getattr(self, "_retired_train_records", {}).get(pseudo_id)
+                        if retired is not None:
+                            retired.discard(None)
 
     def _update_pseudo_train_field(self, command: Message) -> bool:
         from ..pdi.constants import D4Action
