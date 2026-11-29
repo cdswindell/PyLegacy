@@ -629,9 +629,21 @@ class EngineGui(GuiZeroBase, Generic[S]):
     def clear_record(self, state: S = None):
         state = state or self.active_state
         if state and state.is_deletable:
-            # clear this state on the Base 3; this will take some time to percolate
-            state.clear(notify=False, clear_db=True)
-            self._message_queue.put((self._rebuild_state_caches, [state]))
+            if isinstance(state, EngineState) and state.scope in {CommandScope.ENGINE, CommandScope.TRAIN}:
+                if not self._shutdown_flag.is_set():
+                    # Ramp cancellation, member cleanup, and database I/O run outside Tk.
+                    self._executor.submit(self._clear_record_worker, state)
+            else:
+                state.clear(notify=False, clear_db=True)
+                self._message_queue.put((self._rebuild_state_caches, [state]))
+
+    def _clear_record_worker(self, state: S) -> None:
+        """Delete on an executor worker and queue the resulting GUI cache update."""
+        try:
+            if state.clear(notify=False, clear_db=True):
+                self._message_queue.put((self._rebuild_state_caches, [state]))
+        except (ValueError, OSError):
+            log.exception("Unable to delete component %s", state)
 
     def on_sensor_track_update(self, state: IrdaState) -> None:
         if state.last_train_id:

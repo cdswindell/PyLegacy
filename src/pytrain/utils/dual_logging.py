@@ -68,6 +68,30 @@ class ConsoleFormatter(LogFormatter):
         return super().formatStack(stack_info)
 
 
+class DeferredRotatingFileHandler(logging.handlers.RotatingFileHandler):
+    """Open and rotate the startup log only when a file record is emitted.
+
+    Handler.handle holds the handler lock, so the first eligible record performs
+    startup rotation once. Console-only records, help, flush, and close leave the
+    filesystem untouched. File errors follow normal logging error reporting.
+    """
+
+    def __init__(self, filename: str, backupCount: int = 4) -> None:
+        super().__init__(filename, backupCount=backupCount, delay=True)
+        self._startup_pending = True
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if self._startup_pending:
+            try:
+                if os.path.isfile(self.baseFilename):
+                    self.doRollover()
+                self._startup_pending = False
+            except OSError:
+                self.handleError(record)
+                return
+        super().emit(record)
+
+
 # Set up logging
 def set_up_logging(
     console_log_output: str = "stdout",
@@ -126,12 +150,9 @@ def set_up_logging(
     logger.addHandler(console_handler)
     logger.setLevel(console_handler.level)
 
-    # Create log file handler
+    # Install the file handler without opening or rotating the log.
     try:
-        should_roll_over = os.path.isfile(logfile_file)
-        logfile_handler = logging.handlers.RotatingFileHandler(logfile_file, backupCount=4)
-        if should_roll_over:  # log already exists, roll over!
-            logfile_handler.doRollover()
+        logfile_handler = DeferredRotatingFileHandler(logfile_file, backupCount=4)
     except Exception as exception:
         if "logfile_handler" in locals():
             logfile_handler.close()

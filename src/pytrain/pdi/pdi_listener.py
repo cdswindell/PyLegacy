@@ -367,8 +367,18 @@ class PdiDispatcher(Thread, Generic[Topic, Message]):
         if isinstance(cmd, D4Req) and cmd.action == D4Action.CLEAR:
             from ..db.component_state_store import ComponentStateStore
 
+            if cmd.scope == CommandScope.TRAIN:
+                ComponentStateStore.confirm_train_record_deleted(record_no=cmd.record_no)
             self._dispatch_delete(cmd, ComponentStateStore.by_record_no(cmd.record_no, cmd.scope))
             return
+        if isinstance(cmd, D4Req) and cmd.action in {D4Action.QUERY, D4Action.UPDATE} and not cmd.is_comp_data_record:
+            # Partial responses identify the existing component by record number.
+            from ..db.component_state_store import ComponentStateStore
+
+            state = ComponentStateStore.by_record_no(cmd.record_no, cmd.scope)
+            if state is None:
+                return
+            cmd.tmcc_id = state.tmcc_id
         if isinstance(cmd, BaseReq):
             # The Train 98 reply marks completion of the initial roster sync.
             if cmd.pdi_command == PdiCommand.BASE_TRAIN and cmd.tmcc_id == 98:
@@ -378,6 +388,8 @@ class PdiDispatcher(Thread, Generic[Topic, Message]):
             if not cmd.is_active:
                 from ..db.component_state_store import ComponentStateStore
 
+                if cmd.scope == CommandScope.TRAIN:
+                    ComponentStateStore.confirm_train_record_deleted(address=cmd.tmcc_id)
                 self._dispatch_delete(cmd, ComponentStateStore.get_state(cmd.scope, cmd.tmcc_id, create=False))
                 return
 

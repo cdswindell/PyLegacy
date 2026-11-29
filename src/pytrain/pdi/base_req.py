@@ -186,6 +186,9 @@ class BaseReq(PdiReq, CompDataMixin):
             # if cmd.address is 99, the broadcast address, just return...
             if address == 99:
                 return []
+            # Pseudo trains have no independent database record to synchronize.
+            if cmd.is_pseudo_train:
+                return []
             # Four-digit programming is confirmed by discovery of a Base 3 roster record.
             if scope == CommandScope.ENGINE and address > 99 and state == TMCC2EngineCommandEnum.SET_ADDRESS:
                 return []
@@ -193,6 +196,8 @@ class BaseReq(PdiReq, CompDataMixin):
             if cur_state is None:
                 # we need to initialize a new state record
                 cur_state = ComponentStateStore.get_state(scope, address)
+                if cur_state is None:
+                    return []
                 cur_state.initialize(scope, address)
 
             if isinstance(cur_state, EngineState) and not cur_state.is_cab1:
@@ -539,7 +544,9 @@ class BaseReq(PdiReq, CompDataMixin):
                     CommandScope.ROUTE,
                 }:
                     if self._data_bytes:
-                        self._comp_data = CompData.from_bytes(self._data_bytes, scope=self.scope, tmcc_id=self.tmcc_id)
+                        self._comp_data = CompData.from_bytes(
+                            self._data_bytes, scope=self.scope, tmcc_id=self.tmcc_id, d4=False
+                        )
                         self._comp_data_record = True  # mark this req as containing a complete CompData record
                         self._name = self._comp_data.road_name
                         self._number = self._comp_data.road_number

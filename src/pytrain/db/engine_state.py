@@ -12,12 +12,13 @@ from __future__ import annotations
 
 import logging
 from collections import deque
+from threading import Timer
 from time import monotonic
-from typing import TYPE_CHECKING, Any, Dict, List, TypeVar
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, TypeVar
 
 from .comp_data import (
     BASE_TO_TMCC2_SMOKE_MAP,
-    CompDataHandler,
+    CompData,
     CompDataMixin,
     decode_tmcc_speed,
     encode_tmcc_speed,
@@ -52,9 +53,11 @@ from ..protocol.constants import (
     TRANSFORMER_TYPE,
 )
 from ..protocol.multibyte.multibyte_constants import (
+    TMCC2DcdsCommandEnum,
     TMCC2EffectsControl,
     TMCC2EngineCommandEnumEx,
     TMCC2R4LCEnum,
+    TMCC2MaskingControl,
     UnitAssignment,
 )
 
@@ -855,17 +858,18 @@ class EngineState(ComponentState):
             if command.is_valid(EngineBits.TARGET_SPEED) and command.target_speed is not None:
                 self.comp_data.target_speed = command.target_speed
         elif (
-            isinstance(command, BaseReq)
-            and command.pdi_command == PdiCommand.BASE_MEMORY
-            and command.status == 0
+            (
+                (isinstance(command, BaseReq) and command.pdi_command == PdiCommand.BASE_MEMORY and command.status == 0)
+                or (isinstance(command, D4Req) and command.action in {D4Action.QUERY, D4Action.UPDATE})
+            )
+            and command.start is not None
+            and command.data_length is not None
             and command.data_bytes is not None
+            and self.comp_data is not None
         ):
-            # process the field update sent by the Base 3
-            from .comp_data import BASE_MEMORY_ENGINE_READ_MAP
-
-            tpl = BASE_MEMORY_ENGINE_READ_MAP.get(command.start, None)
-            if isinstance(tpl, CompDataHandler):
-                setattr(self.comp_data, tpl.field, tpl.from_bytes(command.data_bytes))
+            data = command.data_bytes[: command.data_length]
+            for field, value in self.comp_data.parse_partial(data, command.start, d4=isinstance(command, D4Req)):
+                setattr(self.comp_data, field, value)
         elif isinstance(command, IrdaReq) and command.action == IrdaAction.DATA:
             self._prod_year = command.year
         elif isinstance(command, D4Req):
@@ -890,8 +894,9 @@ class EngineState(ComponentState):
         self.abort_ramp(reason, target_speed=target_speed, hard_stop=hard_stop, yield_speed=yield_speed)
         CommBuffer.cancel_delayed_requests(self)
         self.sync_target_speed(self.speed if target_speed is None else target_speed)
-        self.comp_data.rpm_tmcc = 0
-        self.comp_data.labor_tmcc = 12
+        if self.comp_data is not None:
+            self.comp_data.rpm_tmcc = 0
+            self.comp_data.labor_tmcc = 12
         self._ramping = False
 
     def _cancelled_target_speed(self, command: L | P) -> int | None:
@@ -977,6 +982,75 @@ class EngineState(ComponentState):
                 else:
                     new_dir = None
         return new_dir
+
+    def clear_train_data(self, delay: float = 0.0) -> float:
+        """Clear database references first, then reset this engine and refresh it.
+
+        Queue the memory clear writes before any onboard commands, so the
+        reset's generated stop cannot cancel pending clear writes. Follow
+        Lashup Programming Rules, page 9: reset sound masking, wait 100 ms,
+        reset factory defaults, wait 700 ms, clear the assignment, wait 800 ms,
+        then send Numeric 0 once. All commands target this engine.
+
+        Repeat 2-digit Clear Consist three times. Four-digit engines instead
+        receive one assignment to reserved train 0001 with single-forward
+        position. No additional train-address or unit programming is sent.
+
+        Refresh the full database record 1000 ms after Numeric 0 using a daemon
+        timer independent of motion-request cancellation. Delays are cumulative
+        offsets in seconds; return the next engine's offset without sleeping
+        in the dispatcher. Non-engine states are ignored.
+        """
+        if self.scope != CommandScope.ENGINE:
+            return delay
+        from ..protocol.multibyte.dcds_command_req import VariableCommandReq
+        from ..protocol.multibyte.multibyte_constants import TMCC2LashupCommandEnum
+
+        wrote_database = False
+        if self._comp_data:
+            updates = self._comp_data.field_to_updates(
+                "CLEAR_TRAIN_INFO_2D", self.tmcc_id, self.scope, legacy=self.is_legacy
+            )
+            if self.is_d4:
+                updates.extend(
+                    self._comp_data.field_to_updates(
+                        "CLEAR_TRAIN_INFO_4D", self.tmcc_id, self.scope, legacy=self.is_legacy
+                    )
+                )
+            for update in updates:
+                req = update.as_request(self.tmcc_id, self.scope, record_no=self.record_no)
+                if req is not None:
+                    req.send(delay=delay)
+                    wrote_database = True
+
+        CommandReq.build(TMCC2MaskingControl.DEFAULT_DEFAULT, self.tmcc_id, scope=CommandScope.ENGINE).send(delay=delay)
+        VariableCommandReq.build(TMCC2DcdsCommandEnum.FACTORY_DEFAULT, self.tmcc_id, scope=CommandScope.ENGINE).send(
+            delay=delay + 0.1
+        )
+        clear_delay = delay + 0.8
+        numeric_delay = delay + 1.6
+        if self.tmcc_id > 99:
+            VariableCommandReq.build(
+                TMCC2LashupCommandEnum.ASSIGN_TRAIN,
+                self.tmcc_id,
+                b"0001\x00",
+                CommandScope.ENGINE,
+            ).send(delay=clear_delay)
+            numeric = TMCC2.NUMERIC
+        else:
+            command = TMCC2.CLEAR_CONSIST if self.is_legacy else TMCC1.CLEAR_CONSIST
+            CommandReq.build(command, self.tmcc_id, scope=CommandScope.ENGINE).send(repeat=3, delay=clear_delay)
+            numeric = TMCC2.NUMERIC if self.is_legacy else TMCC1.NUMERIC
+        CommandReq.build(numeric, self.tmcc_id, data=0, scope=CommandScope.ENGINE).send(delay=numeric_delay)
+        refresh_delay = delay + 2.6
+        if wrote_database:
+            from ..pdi.base_req import BaseReq
+
+            # Reset-related stop commands cancel the normal delayed PDI queue.
+            refresh = Timer(refresh_delay, BaseReq.create_base_query_request(self).send)
+            refresh.daemon = True
+            refresh.start()
+        return refresh_delay
 
     def as_bytes(self) -> list[bytes]:
         from ..pdi.base_req import BaseReq
@@ -1143,12 +1217,13 @@ class EngineState(ComponentState):
             return owner.address if owner is not None else None
         return None
 
-    # noinspection PyTypeChecker
     @property
-    def train_unit(self) -> UnitAssignment:
-        if self.comp_data and self.comp_data.train_unit != 255:
-            return UnitAssignment(self.comp_data.train_unit)
-        return None
+    def train_unit(self) -> UnitAssignment | None:
+        """Read the unit assignment at 0xB6 for D4 records or 0x1D for 2D records."""
+        if self.comp_data is None:
+            return None
+        unit = self.comp_data.train_unit_4d if self.is_d4 else self.comp_data.train_unit
+        return UnitAssignment(unit) if unit is not None and unit != 0xFF else None
 
     @property
     def target_speed(self) -> int | None:
@@ -1529,6 +1604,152 @@ class TrainState(EngineState, LcsProxyState):
         if scope != CommandScope.TRAIN:
             raise ValueError(f"Invalid scope: {scope}, expected {CommandScope.TRAIN.name}")
         super().__init__(scope)
+        self._delete_cleanup: Callable[[], None] | None = None
+
+    def _before_delete(self) -> None:
+        if self._delete_cleanup is not None:
+            self._delete_cleanup()
+
+    def _delete_members(self, pseudo_id: int | None) -> list[EngineState]:
+        """Snapshot roster members and orphaned references while the store is locked."""
+        from .component_state_store import ComponentStateStore
+
+        store = ComponentStateStore.get()
+        members: dict[int, EngineState] = {}
+
+        def membership(engine: EngineState) -> bool | None:
+            data = engine.comp_data
+            if data is None:
+                return None
+            if engine.is_d4:
+                record = data.train_record_no
+                return None if record is None or record == 0xFFFF else self.is_d4 and record == self.record_no
+            address = engine.raw_train_tmcc_id
+            if address in {None, 0, 0xFF}:
+                return None
+            return address == (pseudo_id if self.is_d4 else self.address)
+
+        for component in tuple(self.consist_components or ()):
+            engine = store.query(CommandScope.ENGINE, component.tmcc_id)
+            if not isinstance(engine, EngineState):
+                raise ValueError(f"Cannot delete train {self.address}: Engine {component.tmcc_id} state is missing")
+            if membership(engine) is not False:
+                members[engine.address] = engine
+        for engine in store.get_all(CommandScope.ENGINE):
+            if isinstance(engine, EngineState) and membership(engine) is True:
+                members.setdefault(engine.address, engine)
+        for engine in members.values():
+            if engine.comp_data is None or engine.address is None:
+                raise ValueError(
+                    f"Cannot delete train {self.address}: Engine {engine.address} database data is missing"
+                )
+            if engine.address > 99 and (engine.record_no is None or not 0 <= engine.record_no < 0xFFFF):
+                raise ValueError(f"Cannot delete train {self.address}: Engine {engine.address} has no valid D4 record")
+        return list(members.values())
+
+    def _finish_delete(self) -> None:
+        """Clear the saved Base record unless another train has reclaimed it."""
+        from .component_state_store import ComponentStateStore
+
+        if self.is_d4:
+            replacement = ComponentStateStore.by_record_no(self.record_no, CommandScope.TRAIN)
+        else:
+            replacement = ComponentStateStore.get_state(CommandScope.TRAIN, self.address, create=False)
+            if replacement is not None and replacement.address != self.address:
+                replacement = None  # A road-number alias is not the physical 2D record.
+        if replacement is not None and replacement is not self:
+            log.warning("Skipped deletion of reused train record for Train %s", self.address)
+            return
+        self.clear_record(self)
+
+    def clear(self, notify: bool = True, clear_db: bool = False) -> bool:
+        """Delete a train after scheduling cleanup of its members' assignments.
+
+        Validate and snapshot before removing local state, including engines
+        omitted from the roster whose database membership still names this train.
+        Never reset a roster member explicitly assigned to another train.
+        Local-only clears retain their existing behavior and do not reset members.
+        Pseudo train states have no Base 3 record and are always deleted locally.
+
+        Cancel all affected ramps before queueing any cleanup. Delete the Base 3
+        train record after the member cleanup windows, using a daemon timer that
+        cannot be canceled by the reset commands. Member engine records survive.
+        """
+        from .component_state_store import ComponentStateStore
+
+        if self.record_no is None and self.address is not None and 100 <= self.address <= 127:
+            cleared = super().clear(notify=notify, clear_db=False)
+            if cleared:
+                ComponentStateStore.retire_pseudo_train_id(self.address, self)
+            return cleared
+        if not clear_db or not self.is_comp_data_record:
+            return super().clear(notify=notify, clear_db=clear_db)
+
+        with self.synchronizer:
+            if self.is_deleted or not self.is_deletable:
+                return False
+            # Build requests for validation only; no I/O before the snapshot is valid.
+            if self.address > 99 and (self.record_no is None or not 0 <= self.record_no < 0xFFFF):
+                raise ValueError(f"Invalid D4 train record number: {self.record_no}")
+            CompData.clear_record_reqs(self)
+            with ComponentStateStore.pseudo_train_snapshot(self.address) as pseudo_id:
+                roster_members = {
+                    id(ComponentStateStore.get_state(CommandScope.ENGINE, component.tmcc_id, create=False))
+                    for component in tuple(self.consist_components or ())
+                }
+                members = self._delete_members(pseudo_id)
+                shadow = (
+                    ComponentStateStore.get_state(CommandScope.TRAIN, pseudo_id, create=False)
+                    if pseudo_id is not None
+                    else None
+                )
+                if not (
+                    isinstance(shadow, TrainState)
+                    and shadow is not self
+                    and shadow.address == pseudo_id
+                    and shadow.record_no is None
+                ):
+                    shadow = None
+
+            def cancel_members() -> None:
+                # Preserve the pseudo owner mapping until every ramp has been stopped.
+                for engine in members:
+                    engine.cancel_ramps(reason="delete train", target_speed=0, hard_stop=True, yield_speed=0)
+                if shadow is not None:
+                    shadow.clear(notify=notify, clear_db=False)
+                if (
+                    pseudo_id is not None
+                    and ComponentStateStore.retire_pseudo_train_id(pseudo_id, self)
+                    and shadow is None
+                ):
+                    from ..comm.comm_buffer import CommBuffer
+
+                    CommBuffer.cancel_delayed_requests(pseudo_id, scope=CommandScope.TRAIN)
+                ComponentStateStore.retire_train_record(self)
+
+            self._delete_cleanup = cancel_members
+            try:
+                if not super().clear(notify=notify, clear_db=False):
+                    return False
+            finally:
+                self._delete_cleanup = None
+
+        delay = 0.0
+        for engine in members:
+            delay = engine.clear_train_data(delay=delay)
+            if id(engine) not in roster_members:
+                log.info(
+                    "Removing orphaned Engine %s from Train %s (not listed in consist roster)",
+                    engine.address,
+                    self.address,
+                )
+        if delay:
+            deletion = Timer(delay, self._finish_delete)
+            deletion.daemon = True
+            deletion.start()
+        else:
+            self._finish_delete()
+        return True
 
     def __repr__(self) -> str:
         if self.is_bpc2:
