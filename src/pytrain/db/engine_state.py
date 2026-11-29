@@ -1693,6 +1693,10 @@ class TrainState(EngineState, LcsProxyState):
                 raise ValueError(f"Invalid D4 train record number: {self.record_no}")
             CompData.clear_record_reqs(self)
             with ComponentStateStore.pseudo_train_snapshot(self.address) as pseudo_id:
+                roster_members = {
+                    id(ComponentStateStore.get_state(CommandScope.ENGINE, component.tmcc_id, create=False))
+                    for component in tuple(self.consist_components or ())
+                }
                 members = self._delete_members(pseudo_id)
                 shadow = (
                     ComponentStateStore.get_state(CommandScope.TRAIN, pseudo_id, create=False)
@@ -1733,6 +1737,12 @@ class TrainState(EngineState, LcsProxyState):
         delay = 0.0
         for engine in members:
             delay = engine.clear_train_data(delay=delay)
+            if id(engine) not in roster_members:
+                log.info(
+                    "Removing orphaned Engine %s from Train %s (not listed in consist roster)",
+                    engine.address,
+                    self.address,
+                )
         if delay:
             deletion = Timer(delay, self._finish_delete)
             deletion.daemon = True

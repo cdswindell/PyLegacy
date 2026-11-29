@@ -36,14 +36,23 @@ from ..protocol.constants import (
     PROGRAM_NAME,
     CommandScope,
 )
-from ..protocol.multibyte.multibyte_constants import TMCC2_VARIABLE_LENGTH_PARAMETER_INDEX, TMCC2R4LCEnum
+from ..protocol.multibyte.multibyte_constants import (
+    TMCC2_R4LC_PARAMETER_INDEX,
+    TMCC2_VARIABLE_LENGTH_PARAMETER_INDEX,
+    TMCC2ParameterIndex,
+    TMCC2R4LCEnum,
+)
 from ..protocol.tmcc1.tmcc1_constants import (
     SyncCommandDef,
     TMCC1AuxCommandEnum,
     TMCC1SyncCommandEnum,
     TMCC1EngineCommandEnum,
 )
-from ..protocol.tmcc2.tmcc2_constants import LEGACY_MULTIBYTE_COMMAND_PREFIX, TMCC2EngineCommandEnum
+from ..protocol.tmcc2.tmcc2_constants import (
+    LEGACY_ENGINE_COMMAND_PREFIX,
+    LEGACY_TRAIN_COMMAND_PREFIX,
+    TMCC2EngineCommandEnum,
+)
 from ..utils.ip_tools import get_ip_address
 
 log = logging.getLogger(__name__)
@@ -197,79 +206,60 @@ class CommandListener(Thread):
     def port(self) -> str:
         return self._port
 
-    def run(self) -> None:
-        is_tmcc4 = False
-        while self._is_running:
-            # process bytes, as long as there are any
-            with self._cv:
-                if not self._deque:
-                    self._cv.wait()  # wait to be notified
-            # check if the first bite is in the list of allowable command prefixes
-            dq_len = len(self._deque)
-            if dq_len >= 3 and int(self._deque[0]) in TMCC_FIRST_BYTE_TO_INTERPRETER:
-                # At this point, we have some sort of command. It could be a TMCC1 or TMCC2
-                # 3-byte command, or, if there are more than 3 bytes, and the 4th byte is
-                # 0xf8 or 0xf9 AND the 5th byte is 0xfb, it could be a 9-byte param command.
-                # Try for the 9+ byters first
-                cmd_bytes = bytes()
-                if (
-                    dq_len >= 9
-                    and self._deque[3] == LEGACY_MULTIBYTE_COMMAND_PREFIX
-                    and self._deque[6] == LEGACY_MULTIBYTE_COMMAND_PREFIX
-                ) or (
-                    dq_len >= 21
-                    and self._deque[7] == LEGACY_MULTIBYTE_COMMAND_PREFIX
-                    and self._deque[14] == LEGACY_MULTIBYTE_COMMAND_PREFIX
-                ):
-                    # if dq_len > 9 and byte 3 is the Variable Command marker, go for more
-                    if dq_len >= 9 and self._deque[2] == TMCC2_VARIABLE_LENGTH_PARAMETER_INDEX:
-                        # byte 5 contains the data word count
-                        data_words = int(self._deque[5])
-                        command_bytes = (5 + data_words) * 3
-                        if dq_len < command_bytes:
-                            continue  # wait for more
-                        else:
-                            last_byte = command_bytes
-                    else:  # 4-digit engine/train
-                        if (
-                            dq_len >= 9
-                            and self._deque[3] == LEGACY_MULTIBYTE_COMMAND_PREFIX
-                            and self._deque[6] == LEGACY_MULTIBYTE_COMMAND_PREFIX
-                        ):
-                            last_byte = 9
-                        else:
-                            last_byte = 21
-                            is_tmcc4 = True
-                    for _ in range(last_byte):
-                        cmd_bytes += self._deque.popleft().to_bytes(1, byteorder="big")
-                elif dq_len >= 4 and self._deque[3] == LEGACY_MULTIBYTE_COMMAND_PREFIX:
-                    # we could be in the middle of receiving a parameter command, wait a bit longer
-                    continue
-                else:
-                    # assume a 3-byte command
-                    for _ in range(3):
-                        cmd_bytes += self._deque.popleft().to_bytes(1, byteorder="big")
-                    # check for 4-digit addressing
-                    dq_len -= 3
-                    if dq_len >= 4 and cmd_bytes[1] in {0x00, 0x01}:
-                        for _ in range(4):
-                            cmd_bytes += self._deque.popleft().to_bytes(1, byteorder="big")
-                        dq_len -= 4
-                        is_tmcc4 = True
-                if cmd_bytes:
-                    try:
-                        # build_req a CommandReq from the received bytes and send it to the dispatcher
-                        self._dispatcher.offer(CommandReq.from_bytes(cmd_bytes, is_tmcc4=is_tmcc4))
-                        is_tmcc4 = False
-                    except ValueError as ve:
-                        log.exception(ve)
-            elif dq_len < 3:
-                continue  # wait for more bytes
+    def _extract_command(self) -> tuple[bytes, bool] | None:
+        """Consume one complete frame; retain partial words until more bytes arrive.
+
+        The caller holds the receive condition. Four-digit commands append four
+        ASCII address digits to each word, including variable-command count and
+        checksum words. Determine that width before reading the data-word count.
+        """
+        while self._deque and self._deque[0] not in TMCC_FIRST_BYTE_TO_INTERPRETER:
+            ignored = self._deque.popleft()
+            log.warning("Ignoring %s (deque: %s bytes)", hex(ignored), len(self._deque))
+        available = len(self._deque)
+        if available < 3:
+            return None
+        legacy = self._deque[0] in {LEGACY_ENGINE_COMMAND_PREFIX, LEGACY_TRAIN_COMMAND_PREFIX}
+        is_tmcc4 = legacy and self._deque[1] in {0x00, 0x01}
+        word_size = 7 if is_tmcc4 else 3
+        if available < word_size:
+            return None
+
+        # Command-word bit 8 selects the multibyte index space. Recognize
+        # the header itself so a split just before the first FB is retained too.
+        multibyte = (
+            legacy
+            and self._deque[1] & 1
+            and (
+                self._deque[2] in TMCC2ParameterIndex.__members__.values()
+                or self._deque[2] & 0xF0 == TMCC2_R4LC_PARAMETER_INDEX
+            )
+        )
+        frame_size = word_size
+        if multibyte:
+            if self._deque[2] == TMCC2_VARIABLE_LENGTH_PARAMETER_INDEX:
+                count_offset = word_size + 2
+                if available <= count_offset:
+                    return None
+                frame_size = (5 + self._deque[count_offset]) * word_size
             else:
-                # pop this byte and continue; we either received unparsable input
-                # or started receiving data mid-command
-                log.warning(f"Ignoring {hex(self._deque.popleft())} (deque: {len(self._deque)} bytes)")
-        # shut down the dispatcher
+                frame_size = 3 * word_size
+        if available < frame_size:
+            return None
+        return bytes(self._deque.popleft() for _ in range(frame_size)), is_tmcc4
+
+    def run(self) -> None:
+        while self._is_running:
+            with self._cv:
+                frame = self._extract_command()
+                if frame is None:
+                    self._cv.wait()  # Wait for more bytes, including partial frames.
+                    continue
+            cmd_bytes, is_tmcc4 = frame
+            try:
+                self._dispatcher.offer(CommandReq.from_bytes(cmd_bytes, is_tmcc4=is_tmcc4))
+            except ValueError as ve:
+                log.exception(ve)
         if self._dispatcher:
             self._dispatcher.shutdown()
 

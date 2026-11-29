@@ -635,3 +635,19 @@ def test_old_deleted_pseudo_object_cannot_delete_new_owner(deletion):
 
     assert not replacement.is_deleted
     assert ComponentStateStore.by_pseudo_train_id(100) is replacement
+
+
+def test_delete_reports_orphan_cleanup_without_reporting_roster_members(deletion, caplog):
+    store, events, _ = deletion
+    train = owner_train(store)
+    add_state(CommandScope.ENGINE, 37, membership=100)
+    add_state(CommandScope.ENGINE, 44, membership=100)
+    add_state(CommandScope.ENGINE, 55, membership=9)
+    data_for(train).consist_comps = [ConsistComponent(37, 2)]
+
+    with caplog.at_level("INFO", logger="pytrain.db.component_state"):
+        assert train.clear(clear_db=True)
+
+    messages = [record.getMessage() for record in caplog.records if "orphaned" in record.getMessage()]
+    assert messages == ["Removing orphaned Engine 44 from Train 451 (not listed in consist roster)"]
+    assert [event[1] for event in events if event[0] == "cleanup"] == [37, 44]
