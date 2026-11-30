@@ -6,8 +6,7 @@
 #  SPDX-FileCopyrightText: 2024-2026 Dave Swindell <pytraininfo.gmail.com>
 #  SPDX-License-Identifier: LGPL-3.0-only
 #
-#
-#
+
 import tkinter as tk
 from tkinter import ttk
 

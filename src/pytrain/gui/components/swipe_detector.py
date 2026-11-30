@@ -7,12 +7,6 @@
 #  SPDX-License-Identifier: LGPL-3.0-only
 #
 
-#
-#  PyTrain: a library for controlling Lionel Legacy engines, trains, switches, and accessories
-#
-#
-#  SPDX-License-Identifier: LPGL
-#
 import logging
 import threading
 import time
