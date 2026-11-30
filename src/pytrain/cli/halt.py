@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 #
 #  PyTrain: a library for controlling Lionel Legacy engines, trains, switches, and accessories.
 #
@@ -29,7 +30,12 @@ class HaltCli(CliBaseTMCC):
             parents=[cls.train_parser(), cls.command_format_parser(CommandSyntax.TMCC), cls.cli_parser()],
         )
 
-    def __init__(self, arg_parser: ArgumentParser = None, cmd_line: List[str] = None, do_fire: bool = True) -> None:
+    def __init__(
+        self,
+        arg_parser: ArgumentParser,
+        cmd_line: List[str] | None = None,
+        do_fire: bool = True,
+    ) -> None:
         super().__init__(arg_parser, cmd_line, do_fire)
         try:
             if self.is_train_command or self.is_tmcc2:

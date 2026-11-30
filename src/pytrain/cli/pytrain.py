@@ -89,6 +89,7 @@ from .engine import EngineCli
 from .halt import HaltCli
 from .lighting import LightingCli
 from .reindex import ReindexCli
+from .validate import ValidateCli
 from .route import RouteCli
 from .sounds import SoundEffectsCli
 from .switch import SwitchCli
@@ -2125,6 +2126,13 @@ class PyTrain:
             const="reboot",
             dest="command",
             help=f"Quit {PROGRAM_NAME} and reboot all nodes",
+        )
+        group.add_argument(
+            "-validate",
+            action="store_const",
+            const=ValidateCli,
+            dest="command",
+            help="Validate state and Base 3 configuration (read-only)",
         )
         group.add_argument(
             "-reindex",

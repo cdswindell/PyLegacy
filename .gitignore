@@ -27,3 +27,4 @@ raspinfo.txt
 replay.txt
 src/*.egg-info/
 src/pytrain/_version.py
+/src/pytrain/gui/images/engine_gui/Thumbs.db

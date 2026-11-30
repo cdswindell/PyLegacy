@@ -1,11 +1,12 @@
 #
-#  PyTrain: a library for controlling Lionel Legacy engines, trains, switches, and accessories
+#  PyTrain: a library for controlling Lionel Legacy engines, trains, switches, and accessories.
 #
-#  Copyright (c) 2024-2025 Dave Swindell <pytraininfo.gmail.com>
+#  Copyright (c) 2024-2026 Dave Swindell <pytraininfo.gmail.com>
 #
-#  SPDX-License-Identifier: LPGL
+#  SPDX-FileCopyrightText: 2024-2026 Dave Swindell <pytraininfo.gmail.com>
+#  SPDX-License-Identifier: LGPL-3.0-only
 #
-#
+
 from gpiozero import PingServer
 
 from ..comm.comm_buffer import CommBuffer
@@ -13,6 +14,7 @@ from ..utils.ip_tools import find_base_address
 from .gpio_device import GpioDevice, P
 
 
+# noinspection unreachable-code
 class BaseWatcher(GpioDevice):
     """
     BaseWatcher class monitors connectivity to a Lionel Base 3 and controls GPIO devices accordingly.
@@ -45,15 +47,15 @@ class BaseWatcher(GpioDevice):
 
     def __init__(
         self,
-        server: str = None,
-        active_pin: P = None,
-        inactive_pin: P = None,
+        server: str | None = None,
+        active_pin: P | None = None,
+        inactive_pin: P | None = None,
         cathode: bool = True,
         delay: float = 10,
     ) -> None:
         # if server isn't specified, try to figure it out
         if server is None:
-            server = CommBuffer().base3_address
+            server = CommBuffer.build().base3_address
         if server is None:
             print("Looking for Base 3 on local network...")
             server = find_base_address()

@@ -6,6 +6,7 @@
 #  SPDX-FileCopyrightText: 2024-2026 Dave Swindell <pytraininfo.gmail.com>
 #  SPDX-License-Identifier: LGPL-3.0-only
 #
+
 from __future__ import annotations
 
 import sys
@@ -45,7 +46,11 @@ PARAMETER_INDEX_TO_ENUM_MAP = {s: p for p, s in PARAMETER_ENUM_TO_INDEX_MAP.item
 class ParameterCommandReq(MultiByteReq):
     @classmethod
     def build(
-        cls, command: TMCC2ParameterEnum, address: int = DEFAULT_ADDRESS, data: int = 0, scope: CommandScope = None
+        cls,
+        command: TMCC2ParameterEnum,
+        address: int = DEFAULT_ADDRESS,
+        data: int = 0,
+        scope: CommandScope | None = None,
     ) -> Self:
         return ParameterCommandReq(command, address, data, scope)
 
@@ -55,7 +60,7 @@ class ParameterCommandReq(MultiByteReq):
         param: bytes,
         from_tmcc_rx: bool = False,
         is_tmcc4: bool = False,
-        vet_bytes: tuple[bool, bool, bool] = None,
+        vet_bytes: tuple[bool, bool, bool] | None = None,
     ) -> Self:
         if vet_bytes is not None:
             is_pc, _, is_d4 = vet_bytes

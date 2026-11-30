@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 #
 #  PyTrain: a library for controlling Lionel Legacy engines, trains, switches, and accessories.
 #
@@ -52,7 +53,12 @@ class SwitchCli(CliBase):
         Currently only available via the TMCC1 command format
     """
 
-    def __init__(self, arg_parser: ArgumentParser = None, cmd_line: List[str] = None, do_fire: bool = True) -> None:
+    def __init__(
+        self,
+        arg_parser: ArgumentParser | None = None,
+        cmd_line: List[str] | None = None,
+        do_fire: bool = True,
+    ) -> None:
         super().__init__(arg_parser, cmd_line, do_fire)
         self._switch = self._args.switch
         self._switch_state = self._args.command

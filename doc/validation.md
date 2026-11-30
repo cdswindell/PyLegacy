@@ -1,0 +1,217 @@
+# Validating layout state and Base 3 configuration
+
+`validate` checks PyTrain's synchronized state and its received Base 3 configuration.
+It reports findings through the normal PyTrain logger. It does not repair records,
+change configuration, operate devices, clear caches, or save corrected state.
+
+## Usage
+
+Inside the PyTrain CLI:
+
+```text
+validate
+validate engine
+validate engine 12
+validate train 550 -verbose
+validate route 3
+validate switch
+validate accessory 7
+validate lcs
+validate asc2 10 -verbose
+```
+
+The same arguments work with the installed standalone `validate` program. Standard
+connection options follow the existing CLI conventions:
+
+```shell
+validate -server 192.168.1.100
+validate engine 12 -base 192.168.1.124
+validate asc2 10 -client -verbose
+```
+
+From a source checkout, use `python cli/validate.py` or
+`python -m src.pytrain.cli.validate`. Installing the updated package registers the
+`validate` console script.
+
+With no scope, validation includes engines, trains, switches, accessories, routes,
+and LCS devices. Supported device scopes are `asc2`, `amc2`, `bpc2`, `stm2`, and
+`irda`. `lcs` selects all device types. Scope names accept unique abbreviations.
+Use a specific object scope or device type before an ID; `validate lcs 10` is
+ambiguous and is rejected. For a device scope, the ID identifies the configured
+parent device, whose configured ports are also checked.
+
+A single-object check validates the selected object rather than running all checks
+and filtering the output. It snapshots the other loaded records as context. For example,
+`validate engine 12` checks the train assignment and relevant consist membership;
+`validate route 3` expands that route's subroutes. Linked-list membership is checked using
+the full scope, even when checking one object; only the selected object's absence
+is reported.
+
+## Logging and unavailable evidence
+
+Without `-verbose`, the command logs detected problems and inconclusive checks.
+`-verbose` (also `--verbose`) adds per-object progress, undefined field details,
+port counts, and a final issue/inconclusive count. Each scope or selected object
+with no validation errors receives a short confirmation, even without verbose.
+If checks were inconclusive, the confirmation includes their count; it does not
+claim that those checks passed. With no scope, confirmations are reported for each
+object scope and LCS device type, including empty scopes. Findings do not change the
+standalone program's exit status; consumers should use the log messages.
+
+Invalid values use readable field names and `expected: <value>; found: <value>`
+wording. Examples of findings and confirmations:
+
+```text
+Engine 12: Speed incorrect; expected: 0 - 199 or 255 (undefined); found: 200
+Engine 10: assigned to pseudo-train 101, but no matching 4D train found
+Engine 737: assigned to Train 450, but not listed in its consist
+Engine 21: assigned to Train 20, but engine's Train TMCC ID is incorrect; expected: 20; found: 255
+Train 20: Engine 21's Train TMCC ID is incorrect; expected: 20; found: 255
+Train 550: Invalid Pseudo-train ID; expected: 100 - 127 or 255; found: 99
+Route 9: Record type incorrect; expected: 2; found: 255
+Engine 74: no validation errors found
+Switch: no validation errors found
+Engine 74: Invalid Train TMCC ID; expected: 1 - 98 or 255; found: 0
+Switch 7: not found in the switch linked list starting at record 100
+Route 3: Switch 8 has conflicting THRU/OUT settings after subroute expansion
+```
+
+Unavailable configuration and unavailable sentinel replies are explicitly labeled
+`inconclusive`; they are not proof of corrupt data. Standalone execution waits for
+initial synchronization, like the other administrative commands. If an interactive
+session is still synchronizing, validation reports that condition and should be
+retried after synchronization completes.
+
+Validation operates on detached snapshots rather than modifying live state. The
+snapshot is captured separately under each object's lock, not as one atomic
+snapshot of the whole layout. If configuration is changing during validation,
+rerun it after those changes finish.
+
+## Checks
+
+- State IDs, store keys, configuration identity, record types, and 4D record numbers.
+  Legitimate road-number aliases are skipped when their canonical state exists.
+  Engine markers 12/14 and train marker 13 are accepted for 4D records, alongside
+  the standard 4/3 markers retained by library-created defaults; 2D records use
+  the standard scope markers.
+- Raw field ranges and recognized enum values, including string capacity and
+  recorded lengths. Byte storage limits are checked for numeric mapped fields.
+- Membership of named, configured 2D records in their actual scoped linked list, starting
+  from record 100. Different ordering or backward pointers alone are not errors.
+  Only objects absent from the traversed list are reported. A visited set prevents
+  cycles from hanging validation. IDs 1–98 are checked; 101 terminates the list.
+  Unnamed records receive `Road Name and/or Road Number not set` rather than an
+  index-membership error, matching `reindex`'s inclusion rule. They still receive
+  the other applicable validation checks.
+  An unavailable header makes membership inconclusive rather than proving absence.
+- Engine/train membership in both directions, missing/deleted references,
+  duplicate consist members, multiple train membership, head/tail assignments,
+  position/direction bits, protocol flags, and accessory/train-linked references.
+- Hybrid 4D consists: each 2D engine's pseudo-train assignment must uniquely resolve
+  to the owning 4D train. 4D engine assignments resolve by Base 3 record number,
+  including record number zero.
+- Route component references, component capacity, direct/indirect cycles, and
+  conflicting switch positions after subroute expansion.
+- LCS deletion protection, configuration availability, type/parent ownership,
+  mode-dependent scope/address coverage, missing port states, overlapping claims,
+  and configured spans outside the supported address range. Sensor Track accessory
+  proxies use their parent IRDA configuration rather than a separate accessory
+  configuration record.
+
+Duplicate names or road numbers alone are not errors. Deleted state tombstones
+are not checked as active objects, but references to them are reported.
+
+## Record type versus record number
+
+`record_type` is the marker at byte offset `0x02` inside the configuration
+record. It identifies the database record category and is separate from the
+engine's locomotive type. Standard 2D engine/train markers are 4/3. Received 4D
+engine records include markers 12 and 14, and 4D train records use 13. These
+values are read from the Base 3; validation does not rewrite them.
+
+A 4D object's `record_no` is its internal database slot assigned by the Base 3,
+not its TMCC ID. There is no fixed expected record number for an engine or train.
+Zero is valid. Validation checks the range 0–65534, uniqueness within the scope,
+and consistency with references. The value 65535 (`0xFFFF`) is an unset-reference
+sentinel, not a valid assigned record number.
+
+For a 4D engine, `train_record_no` identifies the containing train's database slot.
+It must resolve to that train's record number. Neither this value nor the object's
+own record number is something users should choose or change to satisfy validation.
+
+## Field scales and special values
+
+Checks use the raw Base 3 fields before the state properties convert or clamp them.
+In particular, Base 3 stores TMCC speeds on the same 0–199 scale as Legacy speeds;
+a displayed TMCC speed uses 0–31.
+
+| Raw configuration field | Accepted values |
+| --- | --- |
+| Speed, target speed, speed limit, maximum speed | 0–199, or 255 for undefined |
+| Smoke | 0–3, or 255 for undefined |
+| Train brake | 0–15, or 255 for undefined; command scale is 0–7 |
+| Momentum | 0–127, or 255 for undefined; command scale is 0–7 |
+| Train unit, 4D train unit | 0–7, or 255 for undefined |
+| Road name length | 0–31, or 255 for undefined |
+| Road number length | 0–4, or 255 for undefined |
+| Control, sound, engine type/class | Known protocol values, or 255 |
+| Fuel and water | 0–255; 255 means full and is valid |
+| Packed RPM/labor, status/lighting and other byte fields | 0–255 |
+
+`None` is treated as unavailable rather than an out-of-range number. Some fields
+have only a known storage width, not a documented semantic range. Validation does
+not invent narrower limits for those fields or reserved bits. The combined
+RPM/labor byte can also represent sound state on passenger/freight cars, so its
+full byte range is accepted. Engine class 255 is the recognized Universal class.
+
+## Implementation
+
+`ValidateCli` extends `CliBase` and `ValidateCmd` extends `CommandBase`. The installed
+console script, source launcher, and interactive command registry use that same
+implementation. `StateValidator` in `src/pytrain/db/validation.py` contains the
+checks and retains structured `Finding` objects as well as logging them.
+
+State lookups do not create records. Train relationships are resolved from snapshot
+maps, not lazy indexes. The only outbound requests constructed by validation are
+`BASE_MEMORY` reads of record 100 for relevant alphabetical lists. These subscribe
+to the specific scope/address and wait up to 15 seconds total; subscriptions are
+removed afterward. The PDI dispatcher delivers these headers to the explicit
+scope/address reader while keeping them out of scope-wide component updates.
+A missing usable reply is inconclusive, even if the header exists on the Base 3. No write flags, control
+commands, repair routines, or reindex operations are used.
+
+The command checks what the existing state/configuration models preserve. It
+does not reread every Base 3 record or reconstruct fields discarded during packet
+parsing. Future protocol fields should gain semantic checks only when their
+encoding and sentinel conventions are established. Add boundary/sentinel tests
+and relationship tests when extending the validator.
+
+
+## Startup repair of unset train assignments
+
+After a fresh database scan, the PyTrain server automatically repairs a 2D engine
+only when both its Train TMCC ID and train unit are 255 (undefined), and exactly
+one active train's consist identifies it as an engine member. Accessory and train-link
+entries do not establish membership. A 2D train supplies its normal ID; a hybrid
+4D train must supply a valid pseudo-train ID that no other active 4D train owns.
+Position and orientation come from the consist member's low three flag bits.
+
+The server uses `CompData.field_to_updates` to create one update package for the
+two adjacent bytes at offsets `0x1C` and `0x1D`, then queues a complete `BaseReq`
+engine-record reread. A guard rejects packages outside those two bytes before
+sending any write; linked-list bytes 0 and 1 are never part of this repair. The
+normal PDI dispatch path applies that reply and forwards it to connected clients.
+The startup roster walker is unsubscribed before these rereads, so they cannot
+restart discovery. No locomotive reset or programming commands are sent.
+
+Repairs require complete, correlated engine/train replies from the current scan,
+including complete 4D discovery when enabled. Timeouts, failed or truncated replies,
+missing records, ambiguous membership, invalid pseudo IDs, and partially populated
+assignments do not authorize writes. An assignment changed in the live state during
+discovery is preserved. Four-digit engines use a different assignment field and
+are excluded from this repair. Clients never perform repairs. With 4D discovery
+explicitly disabled, only the scanned 2D rosters participate.
+
+Repairs and skipped ambiguous cases are logged. The live state is not changed
+optimistically; the Base 3 reread supplies the updated values. `validate` itself
+remains read-only and does not initiate these repairs.
