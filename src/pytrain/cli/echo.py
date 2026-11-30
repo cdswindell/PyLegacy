@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 #
 #  PyTrain: a library for controlling Lionel Legacy engines, trains, switches, and accessories.
 #
@@ -21,7 +22,7 @@ log = logging.getLogger(__name__)
 
 
 class EchoCli:
-    def __init__(self, arg_parser: ArgumentParser = None, cmd_line: List[str] = None) -> None:
+    def __init__(self, arg_parser: ArgumentParser | None = None, cmd_line: List[str] | None = None) -> None:
         if arg_parser is None:
             arg_parser = ArgumentParser("Echo LCS SER2 output to console", parents=[CliBase.cli_parser()])
         if cmd_line is None:

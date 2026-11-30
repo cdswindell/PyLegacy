@@ -28,7 +28,11 @@ Commands to modify R4LC EEPROM
 class R4LCCommandReq(MultiByteReq):
     @classmethod
     def build(
-        cls, command: TMCC2R4LCEnum, address: int = DEFAULT_ADDRESS, data: int = 0, scope: CommandScope = None
+        cls,
+        command: TMCC2R4LCEnum,
+        address: int = DEFAULT_ADDRESS,
+        data: int = 0,
+        scope: CommandScope = None,
     ) -> Self:
         return R4LCCommandReq(command, address, data, scope)
 

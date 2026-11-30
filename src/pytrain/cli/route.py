@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 #
 #  PyTrain: a library for controlling Lionel Legacy engines, trains, switches, and accessories.
 #
@@ -29,7 +30,12 @@ class RouteCli(CliBaseTMCC):
             "Fire specified route (1 - 99)", parents=[route_parser, cls.command_format_parser(), cls.cli_parser()]
         )
 
-    def __init__(self, arg_parser: ArgumentParser = None, cmd_line: List[str] = None, do_fire: bool = True) -> None:
+    def __init__(
+        self,
+        arg_parser: ArgumentParser,
+        cmd_line: List[str] | None = None,
+        do_fire: bool = True,
+    ) -> None:
         super().__init__(arg_parser, cmd_line, do_fire)
         self.route = self._args.route
         try:

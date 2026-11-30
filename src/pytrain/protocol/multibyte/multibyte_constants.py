@@ -87,7 +87,7 @@ class MultiByteCommandDef(TMCC2CommandDef):
         command_bits: int,
         d_min: int = 0,
         d_max: int = 0,
-        interval: int = None,
+        interval: int | None = None,
         noop: bool = False,
     ) -> None:
         super().__init__(command_bits, d_min=d_min, d_max=d_max, interval=interval, noop=noop)
@@ -202,7 +202,7 @@ class RailSoundsCommandDef(MultiByteCommandDef):
         command_bits: int,
         d_min: int = 0,
         d_max: int = 0,
-        interval: int = None,
+        interval: int | None = None,
         noop: bool = False,
     ) -> None:
         super().__init__(
@@ -335,7 +335,7 @@ class EffectsTriggersCommandDef(MultiByteCommandDef):
         command_bits: int,
         d_min: int = 0,
         d_max: int = 0,
-        interval: int = None,
+        interval: int | None = None,
         noop: bool = False,
     ) -> None:
         super().__init__(
@@ -406,7 +406,7 @@ class MaskingControlCommandDef(MultiByteCommandDef):
         command_bits: int,
         d_min: int = 0,
         d_max: int = 0,
-        interval: int = None,
+        interval: int | None = None,
         noop: bool = False,
     ) -> None:
         super().__init__(
@@ -496,7 +496,7 @@ class EffectsControlCommandDef(MultiByteCommandDef):
         command_bits: int,
         d_min: int = 0,
         d_max: int = 0,
-        interval: int = None,
+        interval: int | None = None,
         noop: bool = False,
     ) -> None:
         super().__init__(
@@ -600,7 +600,7 @@ class LightingControlCommandDef(MultiByteCommandDef):
         command_bits: int,
         d_min: int = 0,
         d_max: int = 0,
-        interval: int = None,
+        interval: int | None = None,
         noop: bool = False,
     ) -> None:
         super().__init__(
@@ -749,7 +749,7 @@ class R4LCCommandDef(MultiByteCommandDef):
         command_bits: int,
         d_min: int = 0,
         d_max: int = 0,
-        interval: int = None,
+        interval: int | None = None,
         noop: bool = False,
     ) -> None:
         super().__init__(
@@ -791,8 +791,8 @@ class VariableCommandDef(MultiByteCommandDef):
         self,
         command_bits: int,
         num_data_bytes: int,
-        data_bytes: List[int] = None,
-        code: VolumeCode = None,
+        data_bytes: List[int] | None = None,
+        code: VolumeCode | None = None,
         d_min: int = 0,
         d_max: int = 0,
         is_abstract: bool = False,
@@ -829,7 +829,7 @@ class VariableCommandDef(MultiByteCommandDef):
         return self.bits == TMCC2_SET_VOLUME_DIRECT
 
     @property
-    def volume_code(self) -> VolumeCode:
+    def volume_code(self) -> VolumeCode | None:
         return self._code
 
 
