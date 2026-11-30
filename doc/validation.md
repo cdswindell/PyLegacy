@@ -185,3 +185,33 @@ does not reread every Base 3 record or reconstruct fields discarded during packe
 parsing. Future protocol fields should gain semantic checks only when their
 encoding and sentinel conventions are established. Add boundary/sentinel tests
 and relationship tests when extending the validator.
+
+
+## Startup repair of unset train assignments
+
+After a fresh database scan, the PyTrain server automatically repairs a 2D engine
+only when both its Train TMCC ID and train unit are 255 (undefined), and exactly
+one active train's consist identifies it as an engine member. Accessory and train-link
+entries do not establish membership. A 2D train supplies its normal ID; a hybrid
+4D train must supply a valid pseudo-train ID that no other active 4D train owns.
+Position and orientation come from the consist member's low three flag bits.
+
+The server uses `CompData.field_to_updates` to create one update package for the
+two adjacent bytes at offsets `0x1C` and `0x1D`, then queues a complete `BaseReq`
+engine-record reread. A guard rejects packages outside those two bytes before
+sending any write; linked-list bytes 0 and 1 are never part of this repair. The
+normal PDI dispatch path applies that reply and forwards it to connected clients.
+The startup roster walker is unsubscribed before these rereads, so they cannot
+restart discovery. No locomotive reset or programming commands are sent.
+
+Repairs require complete, correlated engine/train replies from the current scan,
+including complete 4D discovery when enabled. Timeouts, failed or truncated replies,
+missing records, ambiguous membership, invalid pseudo IDs, and partially populated
+assignments do not authorize writes. An assignment changed in the live state during
+discovery is preserved. Four-digit engines use a different assignment field and
+are excluded from this repair. Clients never perform repairs. With 4D discovery
+explicitly disabled, only the scanned 2D rosters participate.
+
+Repairs and skipped ambiguous cases are logged. The live state is not changed
+optimistically; the Base 3 reread supplies the updated values. `validate` itself
+remains read-only and does not initiate these repairs.
