@@ -11,9 +11,9 @@
 from __future__ import annotations
 
 import threading
-from typing import List, TypeVar
+from typing import List, TypeVar, overload
 
-from ..pdi.pdi_device import PdiDevice, SystemDeviceDict
+from ..pdi.pdi_device import PdiDevice, PdiDeviceConfig, SystemDeviceDict
 from ..pdi.pdi_req import PdiReq
 
 T = TypeVar("T", bound=PdiReq)
@@ -54,7 +54,7 @@ class PdiStateStore:
         return cls._instance._pdi_devices
 
     @classmethod
-    def get_config(cls, scope: PdiDevice, address: int, create: bool = False) -> T | None:
+    def get_config(cls, scope: PdiDevice, address: int, create: bool = False) -> PdiDeviceConfig | None:
         if cls._instance is None:
             raise AttributeError("PdiStateStore not built")
         if create:
@@ -75,7 +75,7 @@ class PdiStateStore:
     def register_pdi_device(self, cmd: PdiReq) -> List[T] | None:
         return self._pdi_devices.register_pdi_device(cmd)
 
-    def keys(self, scope: PdiDevice = None) -> List[PdiDevice] | List[int]:
+    def keys(self, scope: PdiDevice | None = None) -> List[PdiDevice] | List[int]:
         if scope is None:
             li = list(self._pdi_devices.keys())
             li.sort(key=lambda x: x.label)
@@ -87,7 +87,14 @@ class PdiStateStore:
             li = []
         return li
 
-    def query(self, scope: PdiDevice, address: int = None) -> T | List[T] | None:
+    @overload
+    def query(self, scope: PdiDevice, address: int) -> PdiDeviceConfig | None: ...
+
+    @overload
+    def query(self, scope: PdiDevice, address: None = None) -> List[PdiDeviceConfig] | None: ...
+
+    def query(self, scope: PdiDevice, address: int | None = None) -> PdiDeviceConfig | List[PdiDeviceConfig] | None:
+        """Return registered configuration objects, rather than the requests they emit."""
         if scope in self._pdi_devices:
             if address is None:
                 return self.get_all(scope)
@@ -95,7 +102,7 @@ class PdiStateStore:
                 return self._pdi_devices[scope][address]
         return None
 
-    def get_all(self, scope: PdiDevice) -> List[T]:
+    def get_all(self, scope: PdiDevice) -> List[PdiDeviceConfig]:
         if scope in self._pdi_devices:
             # ignore dups where we store an entry for the item's road number
             valids = {v.tmcc_id for k, v in self._pdi_devices[scope].items()}

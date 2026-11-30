@@ -57,6 +57,8 @@ class Widget:
         self.parent = _args[0] if _args else None
         self.children = []
         if isinstance(self.parent, Widget):
+            # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+            # noinspection PyUnresolvedReferences
             self.parent.children.append(self)
         self.options = kwargs
         self.value = self.text = kwargs.get("text", "")
@@ -64,6 +66,8 @@ class Widget:
         self.enabled = True
         self.is_editing = self.is_changed = False
         self.command = kwargs.get("command")
+        # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+        # noinspection PyUnresolvedReferences
         self.tk = TkWidget(
             master=self.parent.tk if isinstance(self.parent, Widget) else Mock(),
             config=lambda **kw: self.options.update(kw),
@@ -155,21 +159,34 @@ class Canvas:
         self.drawn.append(("oval", args, kwargs))
 
     def xview(self):
+        # Keep the exact Tk option or component API spelling used by the test.
+        # noinspection SpellCheckingInspection
         total = self.options["scrollregion"][2]
         return self.x / total, min(1, (self.x + self.options["width"]) / total)
 
     def xview_moveto(self, fraction):
+        # Keep the exact Tk option or component API spelling used by the test.
+        # noinspection SpellCheckingInspection
         total = self.options["scrollregion"][2]
         self.x = max(0, min(fraction * total, total - self.options["width"]))
 
     def yview_moveto(self, fraction):
+        # Keep the exact Tk option or component API spelling used by the test.
+        # noinspection SpellCheckingInspection
         total = self.options["scrollregion"][3]
         self.y = max(0, min(fraction * total, total - self.options["height"]))
+        # Keep the exact Tk option or component API spelling used by the test.
+        # noinspection SpellCheckingInspection
         callback: Callable[[float, float], None] | None = self.options.get("yscrollcommand")
         if callback is not None:
+            # The callback is explicitly guarded above; it is supplied by the scrollbar test double.
+            # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+            # noinspection PyCallingNonCallable,PyUnresolvedReferences
             callback(self.y / total, min(1, (self.y + self.options["height"]) / total))
 
     def xview_scroll(self, delta, _units):
+        # Keep the exact Tk option or component API spelling used by the test.
+        # noinspection SpellCheckingInspection
         self.xview_moveto((self.x + delta * 20) / self.options["scrollregion"][2])
 
     def yview(self, *args):
@@ -179,11 +196,17 @@ class Canvas:
             else:
                 self.yview_scroll(int(args[1]), args[2])
             return None
+        # Keep the exact Tk option or component API spelling used by the test.
+        # noinspection SpellCheckingInspection
         total = self.options["scrollregion"][3]
         return self.y / total, min(1, (self.y + self.options["height"]) / total)
 
     def yview_scroll(self, delta, units):
+        # Keep the exact Tk option or component API spelling used by the test.
+        # noinspection SpellCheckingInspection
         step = self.options["height"] * 0.9 if units == "pages" else self.options["yscrollincrement"]
+        # Keep the exact Tk option or component API spelling used by the test.
+        # noinspection SpellCheckingInspection
         self.yview_moveto((self.y + delta * step) / self.options["scrollregion"][3])
 
     def canvasx(self, x):
@@ -256,13 +279,19 @@ class Store:
 
 @pytest.fixture
 def panel(monkeypatch):
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod, "platform", "linux")
     for name in ("Box", "TitleBox", "PushButton", "CheckBox", "Text", "EditableText"):
         monkeypatch.setattr(mod, name, Widget)
     monkeypatch.setattr(mod, "RouteDiscardDialog", Mock(return_value=SimpleNamespace(result=False)))
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod, "HoldButton", HoldWidget)
     monkeypatch.setattr(mod.tk, "Canvas", Canvas)
     monkeypatch.setattr(mod.tk, "Scrollbar", Scrollbar)
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod, "TouchScrollbar", Mock(side_effect=Scrollbar))
     monkeypatch.setattr(mod.tk, "StringVar", Variable)
     monkeypatch.setattr(mod.tk, "Radiobutton", Canvas)
@@ -286,8 +315,14 @@ def panel(monkeypatch):
         _rebuild_state_caches=Mock(),
     )
     host.clear_record = MethodType(gui_mod.EngineGui.clear_record, host)
+    # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
+    # noinspection PyTypeChecker
     builder = mod.RouteBuilderPanel(host)
+    # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
+    # noinspection PyTypeChecker
     builder.build(Widget())
+    # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
+    # noinspection PyTypeChecker
     builder.build_footer(Widget())
     builder.configure(12)
     return builder
@@ -333,14 +368,22 @@ def known_route(panel, tmcc_id=4, components=()):
 def add_switch(panel, tmcc_id=7):
     known_switch(panel, tmcc_id)
     panel.open_picker()
+    # Inspect the internal picker/widget state to verify the headless interaction.
+    # noinspection PyProtectedMember
     panel.choose_candidate(next(i for i, (_, state) in enumerate(panel._candidates) if state.tmcc_id == tmcc_id))
     panel.add_selected()
 
 
 def picker_space(panel, available, overhead=280):
+    # Inspect the internal picker/widget state to verify the headless interaction.
+    # noinspection PyProtectedMember
     overlay = panel._picker_page.tk.master.master
     overlay.winfo_height.return_value = overhead + available
+    # Inspect the internal picker/widget state to verify the headless interaction.
+    # noinspection PyProtectedMember
     overlay.winfo_reqheight.side_effect = lambda: overhead + panel._picker.master.winfo_reqheight()
+    # Inspect the internal picker/widget state to verify the headless interaction.
+    # noinspection PyProtectedMember
     panel._resize_picker()
 
 
@@ -388,17 +431,27 @@ def pad_press(router, name, button=None):
 @pytest.mark.parametrize("context", [(), (deck.SWITCH_CONTEXT,), (deck.ROUTE_CONTEXT,)])
 def test_deck_analog_scrolls_picker_without_selecting_or_driving(deck_picker, target, context):
     panel, router, _, _ = deck_picker
+    # The headless GUI double exposes a mutable context field for this input test.
+    # noinspection PyPropertyAccess
     panel.gui.input_contexts = context
     panel.choose_candidate(0)
+    # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
+    # noinspection PyTypeChecker
     router.handle(deck.DeckAction("throttle", target, -0.25, "changed"))
     for now in (10.0, 10.2, 10.4, 10.6, 10.8):
         router.tick(now)
     assert panel._picker.y == panel.picker_row_height
+    # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
+    # noinspection PyTypeChecker
     router.handle(deck.DeckAction("throttle", target, 0.0, "changed"))
     router.tick(11.0)
     assert panel._picker.y == panel.picker_row_height
     assert panel._candidate == panel._picker_cursor == (CommandScope.SWITCH, 1)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.dirty
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     panel.gui.on_engine_command.assert_not_called()
 
 
@@ -411,12 +464,18 @@ def test_deck_touchpad_scrolls_picker_and_cards_without_changing_route(deck_pick
     for tmcc_id in range(1, 9):
         add_switch(panel, tmcc_id)
     panel._cards.xview_moveto(0)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     before = RouteComponent.to_bytes(panel.draft.components), panel._selected
     router.handle(deck.DeckAction(deck.QUILLING_HORN, "left", 0.4, "changed"))
     assert panel._cards.x == 0, "changing pages starts a new stroke"
     router.handle(deck.DeckAction(deck.QUILLING_HORN, "left", 0.6, "changed"))
     assert panel._cards.x == pytest.approx(0.2 * deck.CONFIG_PAD_TRAVEL_PX)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert (RouteComponent.to_bytes(panel.draft.components), panel._selected) == before
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     panel.gui.on_engine_command.assert_not_called()
 
 
@@ -439,6 +498,8 @@ def test_deck_analog_scroll_stops_when_picker_is_unavailable(deck_picker, stop):
     router.tick(10.25)
     assert panel._picker.y == 0
     assert not router._list_scrolls and not router._list_pads
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     panel.gui.on_engine_command.assert_not_called()
 
 
@@ -476,6 +537,8 @@ def test_route_metadata_editing_consumes_analog_input_without_scrolling(deck_pic
     router.tick(10.25)
     assert panel._cards.x == 0
     assert not router._levers and not router._quills
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     panel.gui.on_engine_command.assert_not_called()
 
 
@@ -495,8 +558,12 @@ def test_deck_picker_browses_without_selecting_and_reveals_complete_rows(deck_pi
         pad_press(router, deck.DPAD_UP)
     assert panel._picker_cursor == (CommandScope.SWITCH, 1)
     assert panel._picker.y == 0
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.components and not panel.draft.dirty
     assert (panel._sort, panel._descending, [button.text for button in panel._sort_btns]) == sort
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     panel.gui.on_engine_command.assert_not_called()
 
 
@@ -520,7 +587,11 @@ def test_deck_picker_browses_mixed_choices_without_changing_sort(deck_picker, so
         assert panel._picker_cursor == choice
     assert panel._sort == sort and panel._descending == descending
     assert panel._filter == filter_name and panel._candidate is None
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.components and not panel.draft.dirty
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     panel.gui.on_engine_command.assert_not_called()
 
 
@@ -537,8 +608,12 @@ def test_deck_picker_selects_clears_and_adds_highlighted_not_previous_choice(dec
     pad_press(router, deck.DPAD_DOWN)
     assert panel._candidate == (CommandScope.SWITCH, 1)
     pad_press(router, deck.SEQUENCE_CONTROL, deck.SELECT_BUTTON)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert [c.tmcc_id for c in panel.draft.components] == [2]
     assert not panel._picking
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     panel.gui.on_engine_command.assert_not_called()
 
 
@@ -557,12 +632,22 @@ def test_deck_picker_right_adds_highlighted_not_previous_choice(deck_picker, mon
     router.tick(10.1)
     assert panel._picker_cursor == (scope, 2) and panel._candidate == (scope, 1)
     pad_press(router, deck.DPAD_RIGHT)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert [component.tmcc_id for component in panel.draft.components] == [2]
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.components[0].is_route == (scope == CommandScope.ROUTE)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.dirty and not panel._picking and panel.visible
     assert not router._picker_scrolls
     router.tick(10.8)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert len(panel.draft.components) == 1
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     panel.gui.on_engine_command.assert_not_called()
 
 
@@ -571,7 +656,11 @@ def test_deck_picker_x_cancels_only_add_and_reopening_resets_cursor(deck_picker,
     panel, router, _, _ = deck_picker
     add_switch(panel, 7)
     panel.open_picker()
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     components = RouteComponent.to_bytes(panel.draft.components)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     panel.draft.set_metadata("Keep this route", "12")
     panel._close = Mock()
     router.handle(deck.DeckAction(deck.DPAD_DOWN, "focused", 1.0, "pressed"))
@@ -579,11 +668,17 @@ def test_deck_picker_x_cancels_only_add_and_reopening_resets_cursor(deck_picker,
     router.tick(10.1)
     pad_press(router, name, button)
     assert not panel._picking and panel.gui.route_picker is None
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.dirty and panel.draft.road_name == "Keep this route"
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert RouteComponent.to_bytes(panel.draft.components) == components
     assert not router._picker_scrolls
     router.tick(10.8)
     panel._close.assert_not_called()
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     panel.gui.on_engine_command.assert_not_called()
     panel.open_picker()
     assert panel._picker_cursor is None and panel._candidate is None
@@ -594,6 +689,8 @@ def test_deck_picker_a_selects_and_adds_without_prior_dpad_press(deck_picker, na
     panel, router, _, _ = deck_picker
     panel.scroll_picker("scroll", "4", "units")
     pad_press(router, name, button)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert [c.tmcc_id for c in panel.draft.components] == [5]
 
 
@@ -609,7 +706,11 @@ def test_deck_picker_cursor_tracks_touch_sort_and_filter_without_stale_selection
     for name, button in [(deck.DPAD_DOWN, None), (deck.DPAD_RIGHT, None), (deck.SEQUENCE_CONTROL, deck.SELECT_BUTTON)]:
         pad_press(router, name, button)
     assert panel._picker_cursor is None and panel._candidate is None
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel._picking and not panel.draft.components
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     panel.gui.on_engine_command.assert_not_called()
 
 
@@ -646,6 +747,8 @@ def test_deck_picker_stops_held_navigation_when_no_longer_available(deck_picker,
         router.handle(deck.DeckAction("disconnect", "global", 0.0, "released"))
     router.tick(10.6)
     assert panel._picker_cursor == (CommandScope.SWITCH, 1)
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     panel.gui.on_engine_command.assert_not_called()
 
 
@@ -659,11 +762,15 @@ def test_deck_picker_search_editing_blocks_selection_but_allows_cancel_and_halt(
     panel._search_field.begin_edit()
     for name, button in [(deck.DPAD_DOWN, None), (deck.DPAD_RIGHT, None), (deck.SEQUENCE_CONTROL, deck.SELECT_BUTTON)]:
         pad_press(router, name, button)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel._candidate is None and not panel.draft.components
     router.handle(deck.DeckAction("halt", "global", 1.0, "pressed"))
     halt.assert_called_once_with()
     pad_press(router, cancel_name, cancel_button)
     assert not panel._picking and not panel._search_field.is_editing
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     panel.gui.on_engine_command.assert_not_called()
 
 
@@ -675,7 +782,11 @@ def test_deck_picker_stops_commands_held_before_opening(deck_picker, name, butto
     panel, router, _, _ = deck_picker
     panel.cancel()
     router.handle(deck.DeckAction(name, "focused", 1.0, "pressed", button=button))
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     panel.gui.on_engine_command.assert_called()
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     panel.gui.on_engine_command.reset_mock()
     panel.open_picker()
     for now in (10.0, 10.1, 10.6, 10.8):
@@ -683,6 +794,8 @@ def test_deck_picker_stops_commands_held_before_opening(deck_picker, name, butto
     router.handle(deck.DeckAction(name, "focused", 0.0, "released", button=button))
     assert not router._boosts and not router._sequences and not router._held_commands
     assert panel._picker_cursor is None
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     panel.gui.on_engine_command.assert_not_called()
 
 
@@ -694,6 +807,8 @@ def test_deck_picker_highlight_does_not_check_radio_or_replace_active_green(deck
     state.initialize(CommandScope.SWITCH, 1)
     state.comp_data.road_name = "Main siding"
     state._state = TMCC1SwitchCommandEnum.THRU
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     panel.gui.state_store.states[(CommandScope.SWITCH, 1)] = state
     panel.set_sort("TMCC ID")
     pad_press(router, deck.DPAD_DOWN)
@@ -722,12 +837,16 @@ def test_deck_picker_a_keeps_existing_component_validation(deck_picker, invalid,
     else:
         panel._candidates[0][1].is_deleted = True
     pad_press(router, name, button)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.components and panel._picking
     assert (
         "no longer available" in panel._status.value
         if invalid == "deleted"
         else "cannot include itself" in panel._status.value
     )
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     panel.gui.on_engine_command.assert_not_called()
 
 
@@ -746,10 +865,14 @@ def test_deck_picker_a_keeps_existing_component_validation(deck_picker, invalid,
 def test_picker_size_and_page_navigation_follow_available_layout(
     panel, monkeypatch, width, height, compact, system, available, bar_width
 ):
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod, "platform", system)
     panel.gui.width, panel.gui.height = width, height
     monkeypatch.setattr(panel.gui, "compact", compact)
     panel.gui.emergency_box_width = width
+    # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
+    # noinspection PyTypeChecker
     panel.build(Widget())
     panel.configure(12)
     for tmcc_id in range(1, 16):
@@ -766,6 +889,8 @@ def test_picker_size_and_page_navigation_follow_available_layout(
     assert panel._picker.options["width"] + panel.picker_bar_width == panel.content_width
     assert bar.options["width"] == bar.place_options["width"] == panel.picker_bar_width == bar_width
     assert bar.place_options["x"] == -bar_width
+    # Keep the exact Tk option or component API spelling used by the test.
+    # noinspection SpellCheckingInspection
     assert bar.place_options["relheight"] == 1.0
     assert bar.master is panel._picker.master
     assert panel._picker.pack_options["padx"] == (0, panel.picker_bar_width)
@@ -790,20 +915,32 @@ def test_picker_size_and_page_navigation_follow_available_layout(
 @pytest.mark.parametrize("compact", [True, False])
 def test_picker_scrollbar_replaces_page_buttons_and_matches_scroll_box(panel, monkeypatch, compact):
     monkeypatch.setattr(panel.gui, "compact", compact)
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     mod.TouchScrollbar.reset_mock()
+    # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
+    # noinspection PyTypeChecker
     panel.build(Widget())
     bar = panel._picker_scrollbar
     if compact:
+        # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+        # noinspection PyUnresolvedReferences
         mod.TouchScrollbar.assert_called_once_with(
             panel._picker.master, command=panel.scroll_picker, width=38, min_thumb_length=32
         )
     else:
+        # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+        # noinspection PyUnresolvedReferences
         mod.TouchScrollbar.assert_not_called()
         assert bar.options["orient"] == "vertical"
+        # Keep the exact Tk option or component API spelling used by the test.
+        # noinspection SpellCheckingInspection
         assert bar.options["takefocus"] == 0
         assert bar.options["bg"] == mod.BAR_COLOR
         assert bar.options["troughcolor"] == mod.BAR_TROUGH_COLOR
         assert bar.options["activebackground"] == mod.BAR_ACTIVE_COLOR
+        # Keep the exact Tk option or component API spelling used by the test.
+        # noinspection SpellCheckingInspection
         assert bar.options["highlightbackground"] == mod.BAR_EDGE_COLOR
     assert not hasattr(panel, "_picker_previous")
     assert not hasattr(panel, "_picker_next")
@@ -838,13 +975,19 @@ def test_picker_refresh_resets_scrollbar_and_keeps_selection_rules(panel, action
         assert bar.get() == (0, 1)
         bar.options["command"]("scroll", "1", "pages")
         assert panel._picker.y == 0
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.components and not panel.draft.dirty
 
 
 @pytest.mark.parametrize("desktop", [False, True])
 def test_picker_scrollbar_arrows_move_one_row_without_selecting(panel, desktop, monkeypatch):
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod, "platform", "win32" if desktop else "linux")
     monkeypatch.setattr(panel.gui, "compact", not desktop)
+    # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
+    # noinspection PyTypeChecker
     panel.build(Widget())
     panel.configure(12)
     for tmcc_id in range(1, 16):
@@ -857,6 +1000,8 @@ def test_picker_scrollbar_arrows_move_one_row_without_selecting(panel, desktop, 
     assert panel._candidate is None and not panel._save_btn.enabled
     bar.options["command"]("scroll", "-1", "units")
     assert bar.get()[0] == 0
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.components and not panel.draft.dirty
 
 
@@ -876,6 +1021,8 @@ def test_steam_deck_picker_fits_four_touch_rows_in_original_height(panel):
     assert panel._candidate == (CommandScope.SWITCH, 4)
     assert panel._save_btn.enabled
     panel.add_selected()
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.components[0].tmcc_id == 4
 
 
@@ -906,6 +1053,8 @@ def test_picker_resize_preserves_selection_and_clamps_scroll_position(panel):
     assert panel._picker.y == 8 * panel.picker_row_height
     assert panel._candidate == (CommandScope.SWITCH, 15)
     assert panel._save_btn.enabled
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.components and not panel.draft.dirty
 
 
@@ -983,15 +1132,21 @@ def test_steam_deck_picker_aligns_inline_details_and_truncates_long_names(panel,
         if state.road_name == long_name:
             assert name["text"].endswith("…")
             assert len(name["text"]) < len(long_name)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.gui.state_store.get_state(CommandScope.SWITCH, 7).road_name == long_name
 
 
 @pytest.fixture(params=["darwin", "win32"])
 def desktop_panel(panel, monkeypatch, request):
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod, "platform", request.param)
     monkeypatch.setattr(panel.gui, "compact", False)
     panel.gui.width, panel.gui.height = 600, 960
     panel.gui.emergency_box_width = 600
+    # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
+    # noinspection PyTypeChecker
     panel.build(Widget())
     panel.configure(12)
     return panel
@@ -1018,12 +1173,20 @@ def test_desktop_picker_double_click_adds_scrolled_component_and_returns_to_main
     canvas.bindings["<ButtonPress-1>"](event)
     canvas.bindings["<ButtonRelease-1>"](event)
     assert panel._candidate == (scope, state.tmcc_id)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel._picking and not panel.draft.components
 
     assert canvas.bindings["<Double-Button-1>"](event) == "break"
     canvas.bindings["<ButtonRelease-1>"](event)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert [component.tmcc_id for component in panel.draft.components] == [state.tmcc_id]
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.components[0].is_route is (scope == CommandScope.ROUTE)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.dirty
     assert panel._selected == 0 and panel._gesture is None
     assert panel._main_page.visible and not panel._picker_page.visible and not panel._picking
@@ -1031,6 +1194,8 @@ def test_desktop_picker_double_click_adds_scrolled_component_and_returns_to_main
     assert panel._lookup_route(12) is None
 
     canvas.bindings["<Double-Button-1>"](event)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert len(panel.draft.components) == 1
 
 
@@ -1047,6 +1212,8 @@ def test_desktop_picker_double_click_outside_rows_does_not_add_selection(desktop
 
     assert panel._picker.bindings["<Double-Button-1>"](event) == "break"
 
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.components and not panel.draft.dirty
     assert panel._picking and panel._picker_page.visible and not panel._main_page.visible
 
@@ -1062,12 +1229,16 @@ def test_desktop_picker_double_click_keeps_validation_errors_in_picker(desktop_p
     elif unavailable == "deleted":
         state.is_deleted = True
     else:
+        # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+        # noinspection PyUnresolvedReferences
         del panel.gui.state_store.states[(CommandScope.SWITCH, state.tmcc_id)]
     event = SimpleNamespace(x=40, y=10)
 
     assert panel._picker.bindings["<Double-Button-1>"](event) == "break"
     panel._picker.bindings["<ButtonRelease-1>"](event)
 
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.components and not panel.draft.dirty
     assert panel._picking and panel._picker_page.visible and not panel._main_page.visible
     assert ("cannot include itself" if unavailable == "recursive" else "no longer available") in panel._status.value
@@ -1076,8 +1247,12 @@ def test_desktop_picker_double_click_keeps_validation_errors_in_picker(desktop_p
 @pytest.mark.parametrize("platform", ["darwin", "win32", "linux"])
 @pytest.mark.parametrize("compact", [False, True])
 def test_double_click_is_limited_to_desktop_picker(panel, monkeypatch, platform, compact):
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod, "platform", platform)
     monkeypatch.setattr(panel.gui, "compact", compact)
+    # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
+    # noinspection PyTypeChecker
     panel.build(Widget())
     assert ("<Double-Button-1>" in panel._picker.bindings) is (not compact and platform in {"darwin", "win32"})
     assert "<Double-Button-1>" not in panel._cards.bindings
@@ -1102,6 +1277,8 @@ def test_desktop_picker_keys_select_and_reveal_without_adding(desktop_panel):
     assert panel._candidate == (CommandScope.SWITCH, 1)
     assert panel._picker.yview()[0] == 0
     assert panel._picker_scrollbar.get()[0] == 0
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.components and not panel.draft.dirty
 
 
@@ -1138,6 +1315,8 @@ def test_desktop_card_keys_browse_without_reordering_or_editing(desktop_panel):
     assert panel._selected is None
     state = known_route(panel, 12, [RouteComponent(i, i % 3) for i in range(16, 0, -1)])
     panel.configure(12, state)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     before = RouteComponent.to_bytes(panel.draft.components)
     for _ in range(20):
         assert panel._cards.bindings["<Right>"](None) == "break"
@@ -1145,13 +1324,19 @@ def test_desktop_card_keys_browse_without_reordering_or_editing(desktop_panel):
     for _ in range(20):
         assert panel._cards.bindings["<Left>"](None) == "break"
     assert panel._selected == 0 and panel._cards.xview()[0] == 0
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert RouteComponent.to_bytes(panel.draft.components) == before
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.dirty
 
 
 def test_desktop_lists_receive_focus_without_stealing_inline_edits(desktop_panel):
     panel = desktop_panel
     for canvas, field in ((panel._cards, panel._name_field), (panel._picker, panel._search_field)):
+        # Keep the exact Tk option or component API spelling used by the test.
+        # noinspection SpellCheckingInspection
         assert canvas.options["takefocus"] is True
         for event in ("<Map>", "<Enter>"):
             canvas.focus_set.reset_mock()
@@ -1169,6 +1354,8 @@ def test_desktop_lists_receive_focus_without_stealing_inline_edits(desktop_panel
 
 def test_touch_lists_keep_touch_bindings_without_desktop_focus(panel):
     for canvas in (panel._cards, panel._picker):
+        # Keep the exact Tk option or component API spelling used by the test.
+        # noinspection SpellCheckingInspection
         assert not canvas.options["takefocus"]
         assert not {"<Map>", "<Enter>", "<Left>", "<Right>", "<Up>", "<Down>"}.intersection(canvas.bindings)
         assert {"<B1-Motion>", "<MouseWheel>", "<Button-4>", "<Button-5>"}.issubset(canvas.bindings)
@@ -1197,6 +1384,8 @@ def test_desktop_wheel_browses_both_lists(desktop_panel, horizontal, delta, unit
         scroll.reset_mock()
         assert canvas.bindings["<Shift-MouseWheel>"](SimpleNamespace(delta=-1)) == "break"
         scroll.assert_called_once_with(1, "units")
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.dirty
 
 
@@ -1221,6 +1410,8 @@ def test_mac_touch_surface_scrolls_by_pixels_without_editing(desktop_panel, hori
         canvas.yview_moveto(0.4)
         before = canvas.y
     selection = panel._selected, panel._candidate
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     components = RouteComponent.to_bytes(panel.draft.components)
     packed = ((dx & 0xFFFF) << 16) | (dy & 0xFFFF)
     if signed and packed >= 0x80000000:
@@ -1231,7 +1422,11 @@ def test_mac_touch_surface_scrolls_by_pixels_without_editing(desktop_panel, hori
     movement = dx if horizontal and abs(dx) > abs(dy) else dy
     assert (canvas.x if horizontal else canvas.y) == pytest.approx(before - movement)
     assert (panel._selected, panel._candidate) == selection
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert RouteComponent.to_bytes(panel.draft.components) == components
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.dirty
 
 
@@ -1257,13 +1452,15 @@ def test_mac_touch_surface_scroll_handles_empty_lists_and_boundaries(desktop_pan
 def test_mac_older_tk_keeps_wheel_and_keyboard_navigation(desktop_panel, monkeypatch):
     bind = Canvas.bind
 
-    def old_tk_bind(canvas, sequence, command):
+    def old_tk_bind(widget, sequence, command):
         if sequence == "<TouchpadScroll>":
             raise mod.tk.TclError('bad event type or keysym "TouchpadScroll"')
-        bind(canvas, sequence, command)
+        bind(widget, sequence, command)
 
     monkeypatch.setattr(Canvas, "bind", old_tk_bind)
     panel = desktop_panel
+    # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
+    # noinspection PyTypeChecker
     panel.build(Widget())
     panel.configure(12)
     for tmcc_id in range(1, 16):
@@ -1297,6 +1494,8 @@ def test_metadata_group_and_pi_section_spacing(panel, monkeypatch, compact, heig
     panel.gui.width = panel.gui.emergency_box_width = 800
     panel.gui.height = height
     monkeypatch.setattr(panel.gui, "compact", compact)
+    # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
+    # noinspection PyTypeChecker
     panel.build(Widget())
     group = panel._metadata_box
     assert group.options["text"] == "Info"
@@ -1326,11 +1525,17 @@ def test_info_tmcc_id_is_read_only_aligned_and_follows_edited_route(
     class PlainText(Widget):
         pass
 
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod, "Text", PlainText)
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod, "platform", system)
     panel.gui.width = panel.gui.emergency_box_width = width
     panel.gui.height = height
     monkeypatch.setattr(panel.gui, "compact", False)
+    # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
+    # noinspection PyTypeChecker
     panel.build(Widget())
 
     for tmcc_id in (2, 42):
@@ -1344,6 +1549,8 @@ def test_info_tmcc_id_is_read_only_aligned_and_follows_edited_route(
         assert [row.children[0].value for row in rows] == ["Route Name", "Route #", "TMCC ID"]
         assert type(field) is PlainText
         assert field.value == f"{tmcc_id:02d}"
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         assert field.parent.parent is rows[2]
         assert rows[2].children == [rows[2].children[0], field.parent]
         assert "editor" not in field.options
@@ -1353,6 +1560,8 @@ def test_info_tmcc_id_is_read_only_aligned_and_follows_edited_route(
             row = editable.parent.parent
             assert row.options == rows[2].options
             assert row.children[0].options == {**rows[2].children[0].options, "text": row.children[0].value}
+            # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+            # noinspection PyUnresolvedReferences
             assert editable.parent.options == field.parent.options
             for option in ("align", "size", "height", "anchor", "padx", "bd"):
                 assert editable.options[option] == field.options[option]
@@ -1362,6 +1571,8 @@ def test_info_tmcc_id_is_read_only_aligned_and_follows_edited_route(
         if existing:
             panel.select_relative(1)
         assert field.value == f"{tmcc_id:02d}"
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         assert panel.draft.tmcc_id == tmcc_id
 
 
@@ -1408,6 +1619,8 @@ def test_search_field_reclaims_label_space_and_uses_search_commit_label(panel, m
     panel.gui.width = panel.gui.emergency_box_width = width
     panel.gui.height = height
     monkeypatch.setattr(panel.gui, "compact", compact)
+    # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
+    # noinspection PyTypeChecker
     panel.build(Widget())
     field = panel._search_field
     row = field.parent.parent
@@ -1442,8 +1655,14 @@ def test_route_builder_buttons_have_shading_relief_and_surrounding_space(
     panel.gui.width = panel.gui.emergency_box_width = width
     panel.gui.height = height
     monkeypatch.setattr(panel.gui, "compact", compact)
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod, "platform", system)
+    # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
+    # noinspection PyTypeChecker
     panel.build(Widget())
+    # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
+    # noinspection PyTypeChecker
     panel.build_footer(Widget())
     overlay = panel._main_page.tk.master.master
     baseline = panel.button_height_extra
@@ -1487,9 +1706,13 @@ def test_route_builder_buttons_have_shading_relief_and_surrounding_space(
         assert button.parent.options["height"] == original_height + extra
         assert (button.parent.options["padx"], button.parent.options["pady"]) == (pad_x, pad_y)
     assert panel._positions.options["height"] == panel.control_row_height
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     assert panel._show_unlabeled.parent.options["height"] == panel.control_row_height
     assert panel._cards.options["height"] == panel.card_height
     if not compact:
+        # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+        # noinspection PyUnresolvedReferences
         assert panel._tmcc_id_field.parent.parent.options["height"] == panel.control_row_height
 
 
@@ -1498,8 +1721,14 @@ def pi_panel(panel, monkeypatch):
     panel.gui.width = panel.gui.emergency_box_width = 800
     panel.gui.height = 1280
     monkeypatch.setattr(panel.gui, "compact", False)
+    # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
+    # noinspection PyTypeChecker
     panel.build(Widget())
+    # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
+    # noinspection PyTypeChecker
     panel.build_footer(Widget())
+    # Inspect the internal picker/widget state to verify the headless interaction.
+    # noinspection PyProtectedMember
     overlay = panel._main_page.tk.master.master
     overlay.winfo_height.return_value = 1060
     overlay.winfo_reqheight.side_effect = lambda: 941 + 8 * (panel.button_height_extra - 6)
@@ -1566,15 +1795,23 @@ def test_pi_button_resize_is_scheduled_once_and_retained_in_picker(pi_panel):
 def test_switch_radios_use_large_indicators_and_keep_exclusive_draft_selection(panel):
     add_switch(panel)
     for radio in panel._radios:
+        # Keep the exact Tk option or component API spelling used by the test.
+        # noinspection SpellCheckingInspection
         assert radio.options["indicatoron"] is False
         assert radio.options["compound"] == "left"
         assert radio.options["image"].width() >= 24
+        # Keep the exact Tk option or component API spelling used by the test.
+        # noinspection SpellCheckingInspection
         assert radio.options["selectimage"].width() >= 24
+        # Keep the exact Tk option or component API spelling used by the test.
+        # noinspection SpellCheckingInspection
         assert radio.options["image"].pixels != radio.options["selectimage"].pixels
         assert radio.grid_options["padx"] >= 4 and radio.grid_options["pady"] >= 3
     for value, flag in (("out", 1), ("thru", 0)):
         panel._position.set(value)
         next(r for r in panel._radios if r.options["value"] == value).options["command"]()
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         assert panel.draft.components[0].flags == flag
         assert sum(r.options["background"] == mod.SELECTED_BG for r in panel._radios) == 1
     panel.remove_selected()
@@ -1599,6 +1836,8 @@ def test_picker_backgrounds_match_catalog_state_and_preserve_selection(panel, fi
     switch._address = 7
     switch.initialize(CommandScope.SWITCH, 7)
     switch.comp_data.road_name = "Main siding"
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     panel.gui.state_store.states[(CommandScope.SWITCH, 7)] = switch
     route = known_route(panel, 7, [RouteComponent(7, 0)])
     route._signature = {"S7": True}
@@ -1646,15 +1885,23 @@ def test_long_card_names_fit_without_changing_the_full_selection_label(panel):
 
 def test_add_edit_and_remove_only_change_the_draft(panel):
     add_switch(panel)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.components[0].is_thru
     assert panel._selected == 0
     panel.set_position(1)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.dirty
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert [(c.tmcc_id, c.is_out) for c in panel.draft.components] == [(7, True)]
     assert panel._lookup_route(12) is None
     assert panel._main_page.visible
     assert not hasattr(panel, "_id_field")
     panel.remove_selected()
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.components
     assert not panel._remove_btn.enabled
     assert "Tap Add" in panel._selection.value
@@ -1663,8 +1910,14 @@ def test_add_edit_and_remove_only_change_the_draft(panel):
 def test_empty_provisional_route_can_be_opened_without_display_fallback_metadata(panel):
     state = known_route(panel, 12)
     panel.configure(12, state)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.components == ()
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.road_name == panel.draft.road_number == ""
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.dirty
 
 
@@ -1679,7 +1932,11 @@ def test_database_clear_is_a_three_second_hold_only_footer_button(panel):
     assert button.options.get("command") is None
     assert button.options.get("on_repeat") is None
     assert button.on_hold == panel.clear_route
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert button.parent.parent is panel._cancel_btn.parent.parent
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert button.parent.parent is panel._save_btn.parent.parent
     assert not button.enabled
     state = known_route(panel, 12)
@@ -1700,9 +1957,15 @@ def test_clear_deletes_only_the_edited_route_from_base3_and_discards_draft(panel
     monkeypatch.setattr(panel.gui, "active_state", other, raising=False)
     panel._close = Mock(side_effect=lambda: panel.confirm_close())
     clear = Mock(wraps=state.clear)
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(state, "clear", clear)
     clear_record = Mock()
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(state, "clear_record", clear_record)
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(
         ComponentStateStore,
         "delete_state",
@@ -1743,13 +2006,19 @@ def test_successful_clear_hides_panel_through_popup_manager(panel, monkeypatch):
     manager = PopupManager(panel.gui)
     monkeypatch.setattr(panel.gui, "popup_manager", manager, raising=False)
     panel._overlay = overlay = Widget()
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     overlay.confirm_close = panel.confirm_close
     overlay.tk.place_forget = Mock()
     manager._state.current_popup = overlay
     manager._post_close_actions[id(overlay)] = panel._on_closed
     underlying = Widget(visible=False)
     manager._state.on_close_show = underlying
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(state, "clear_record", Mock())
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(
         ComponentStateStore,
         "delete_state",
@@ -1767,17 +2036,25 @@ def test_successful_clear_hides_panel_through_popup_manager(panel, monkeypatch):
     panel.gui.app.yesno.assert_not_called()
 
 
-@pytest.mark.parametrize("unavailable", ["missing", "deleted", "nondeletable"])
+@pytest.mark.parametrize("unavailable", ["missing", "deleted", "not_deletable"])
+# Keep the exact Tk option or component API spelling used by the test.
+# noinspection SpellCheckingInspection
 def test_clear_rechecks_route_availability_at_hold_completion(panel, monkeypatch, unavailable):
     state = known_route(panel, 12)
     panel.configure(12, state)
     clear = Mock()
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(state, "clear", clear)
     if unavailable == "missing":
+        # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+        # noinspection PyUnresolvedReferences
         panel.gui.state_store.states.pop((CommandScope.ROUTE, 12))
     elif unavailable == "deleted":
         state._deleted = True
     else:
+        # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+        # noinspection PyUnresolvedReferences
         monkeypatch.setattr(RouteState, "is_deletable", property(lambda _self: False))
     panel.clear_route()
     clear.assert_not_called()
@@ -1789,6 +2066,8 @@ def test_clear_is_disabled_while_choosing_a_component(panel, monkeypatch):
     state = known_route(panel, 12)
     panel.configure(12, state)
     clear = Mock()
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(state, "clear", clear)
     panel.open_picker()
     assert not panel._clear_route_btn.enabled
@@ -1805,11 +2084,15 @@ def test_failed_clear_keeps_unsaved_route_open(panel, monkeypatch, failure):
     panel.set_position(1)
     original = panel.draft
     clear = Mock(return_value=False, side_effect=failure if isinstance(failure, Exception) else None)
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(state, "clear", clear)
     panel._close = Mock()
     panel.clear_route()
     clear.assert_called_once_with(notify=False, clear_db=True)
     panel._close.assert_not_called()
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft is original and panel.draft.dirty
     assert "not cleared" in panel._status.value
     assert not state.is_deleted
@@ -1828,8 +2111,12 @@ def test_editing_switch_position_preserves_other_flag_bits(panel):
     panel.draft = mod.RouteDraft(12, [RouteComponent(7, 0x81)])
     panel._selected = 0
     panel.set_position(0)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.components[0].flags == 0x80
     panel.set_position(1)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.components[0].flags == 0x81
 
 
@@ -1839,6 +2126,8 @@ def test_nested_route_add_is_draft_only_and_has_no_switch_controls(panel):
     panel.set_filter("Routes")
     panel.choose_candidate(0)
     panel.save()
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.components[0].is_route
     assert panel._selection.value == "Card 1: Route 4"
     assert panel._count.value == "1 of 16 cards used"
@@ -1846,7 +2135,11 @@ def test_nested_route_add_is_draft_only_and_has_no_switch_controls(panel):
     assert card_text == ["1   ROUTE", "Route 4", "ID 04"]
     assert all(radio.options["state"] == "disabled" for radio in panel._radios)
     panel.set_position(0)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.components[0].is_route
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert state.components[0].tmcc_id == 7
     assert panel._lookup_route(12) is None
 
@@ -1862,6 +2155,8 @@ def test_recursive_routes_are_blocked_with_an_explanation(panel, indirect):
         next(i for i, (_, state) in enumerate(panel._candidates) if state.tmcc_id == (4 if indirect else 12))
     )
     panel.add_selected()
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.components
     assert panel._picking
     assert panel._status.value == "Route 12 cannot include itself, directly or through another route."
@@ -1870,11 +2165,15 @@ def test_recursive_routes_are_blocked_with_an_explanation(panel, indirect):
 def test_unloaded_nested_route_is_not_added(panel):
     state = RouteState()
     state._address = 4
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     panel.gui.state_store.states[(CommandScope.ROUTE, 4)] = state
     panel.open_picker()
     panel.set_filter("Routes")
     panel.choose_candidate(0)
     panel.add_selected()
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.components
     assert panel._picking
     assert "load" in panel._status.value.lower()
@@ -1882,14 +2181,20 @@ def test_unloaded_nested_route_is_not_added(panel):
 
 def test_navigation_reaches_all_sixteen_without_reordering(panel):
     for tmcc_id in range(16, 0, -1):
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         panel.draft.set_component(None, tmcc_id, 0, panel._lookup_route)
     panel.select_row(0)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     before = RouteComponent.to_bytes(panel.draft.components)
     assert not panel._add_btn.enabled
     panel.select_relative(99)
     assert panel._selected == 15
     assert panel._cards.x > 0
     assert not panel._next_btn.enabled
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert RouteComponent.to_bytes(panel.draft.components) == before
     panel.remove_selected()
     assert panel._selected == 14
@@ -1904,10 +2209,14 @@ def test_move_keeps_selection_on_same_component_and_does_not_sort(panel):
     add_switch(panel, 7)
     add_switch(panel, 3)
     panel.move_selected(-1)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert [c.tmcc_id for c in panel.draft.components] == [3, 7]
     assert panel._selected == 0
     assert not panel._earlier_btn.enabled
     panel.move_selected(1)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert [c.tmcc_id for c in panel.draft.components] == [7, 3]
     assert panel._selected == 1
     assert not panel._later_btn.enabled
@@ -1915,13 +2224,21 @@ def test_move_keeps_selection_on_same_component_and_does_not_sort(panel):
 
 def test_clear_all_requires_confirmation_and_preserves_metadata(panel):
     add_switch(panel)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     panel.draft.set_metadata("Yard", "0012")
     panel.clear_components()
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.components
     panel.gui.app.yesno = lambda *_args: True
     panel.clear_components()
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.components
     assert panel._selected is None
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.road_name == "Yard"
 
 
@@ -1935,6 +2252,8 @@ def test_add_to_route_requires_a_current_selection(panel, filter_name):
     assert panel._candidate is None
     assert not panel._save_btn.enabled
     panel.save()
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.components == ()
     panel.set_sort("TMCC ID")
     panel.toggle_sort_direction()
@@ -1968,22 +2287,46 @@ def test_picker_scope_order_and_show_unlabeled_checkbox(panel):
     panel.open_picker()
     assert [button.text.removeprefix("● ") for button in panel._filter_btns] == ["Routes", "Switches"]
     checkbox = panel._show_unlabeled
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert checkbox.text == "Show Unlabeled"
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert checkbox.value == 0
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert checkbox.enabled
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     assert checkbox.parent.options["grid"] == [2, 0]
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     assert checkbox.parent.options["height"] == panel.control_row_height
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     widths = [widget.parent.options["width"] for widget in (*panel._filter_btns, checkbox)]
     assert sum(widths) == panel.content_width
     assert widths[2] > widths[0] == widths[1]
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # Keep the exact Tk option or component API spelling used by the test.
+    # noinspection PyUnresolvedReferences,SpellCheckingInspection
     assert checkbox.options["indicatoron"] is False
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     assert checkbox.options["image"].width() >= 24
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # Keep the exact Tk option or component API spelling used by the test.
+    # noinspection PyUnresolvedReferences,SpellCheckingInspection
     assert checkbox.options["selectimage"].pixels != checkbox.options["image"].pixels
     panel._filter_btns[0].command()
     assert panel._filter == "Routes"
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not checkbox.enabled
     assert [button.text for button in panel._filter_btns] == ["● Routes", "Switches"]
     panel._filter_btns[1].command()
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert checkbox.enabled
     assert [button.text for button in panel._filter_btns] == ["Routes", "● Switches"]
 
@@ -1997,10 +2340,14 @@ def test_picker_filters_switches_by_is_user_defined_not_display_labels(panel, us
     panel.open_picker()
     assert panel._candidates == ([(CommandScope.SWITCH, switch)] if user_defined else [])
     panel._show_unlabeled.value = 1
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     panel._show_unlabeled.command()
     assert panel._candidates == [(CommandScope.SWITCH, switch)]
     panel.choose_candidate(0)
     panel.add_selected()
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert [component.tmcc_id for component in panel.draft.components] == [switch.tmcc_id]
 
 
@@ -2010,6 +2357,8 @@ def test_show_unlabeled_never_includes_deleted_or_out_of_range_switches(panel, s
         known_switch(panel, tmcc_id, deleted=tmcc_id == 7).is_user_defined = False
     panel.open_picker()
     panel._show_unlabeled.value = show_unlabeled
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     panel._show_unlabeled.command()
     assert panel._candidates == []
     assert not panel._save_btn.enabled
@@ -2018,10 +2367,14 @@ def test_show_unlabeled_never_includes_deleted_or_out_of_range_switches(panel, s
 def test_show_unlabeled_clears_hidden_selection_and_cursor_and_preserves_draft(panel):
     for tmcc_id in range(1, 10):
         known_switch(panel, tmcc_id).is_user_defined = False
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     panel.draft.set_metadata("Keep this route", "12")
     panel.open_picker()
     assert not panel._candidates
     panel._show_unlabeled.value = 1
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     panel._show_unlabeled.command()
     panel.set_sort("TMCC ID")
     panel.choose_candidate(8)
@@ -2030,12 +2383,18 @@ def test_show_unlabeled_clears_hidden_selection_and_cursor_and_preserves_draft(p
     assert panel._candidate == panel._picker_cursor == (CommandScope.SWITCH, 9)
     assert panel._save_btn.enabled
     panel._show_unlabeled.value = 0
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     panel._show_unlabeled.command()
     assert panel._candidate is None and panel._picker_cursor is None
     assert not panel._candidates and not panel._save_btn.enabled
     assert panel._picker_scrollbar.get() == (0, 1)
     assert panel._picker_count.value.startswith("0 available")
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.road_name == "Keep this route" and panel.draft.road_number == "12"
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.components
 
 
@@ -2052,28 +2411,42 @@ def test_show_unlabeled_preserves_filter_sort_search_and_is_ignored_for_routes(p
     panel._on_search(None, None, None)
     panel.choose_candidate(0)
     panel._show_unlabeled.value = 1
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     panel._show_unlabeled.command()
     assert [state.tmcc_id for _, state in panel._candidates] == [2, 1]
     assert panel._candidate == (CommandScope.SWITCH, 1)
     assert panel._save_btn.enabled
     panel.set_filter("Routes")
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel._show_unlabeled.enabled
     assert panel._candidates == [(CommandScope.ROUTE, route)]
     assert panel._candidate is None and not panel._save_btn.enabled
     panel.cancel()
     panel.open_picker()
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel._show_unlabeled.value == 1
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel._show_unlabeled.enabled
     assert panel._candidates == [(CommandScope.ROUTE, route)]
     panel.set_filter("Switches")
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel._show_unlabeled.enabled and panel._show_unlabeled.value == 1
     assert [state.tmcc_id for _, state in panel._candidates] == [2, 1]
     assert (panel._sort, panel._descending, panel._search_field.value) == ("TMCC ID", True, "ALP")
     panel._show_unlabeled.value = 0
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     panel._show_unlabeled.command()
     assert [state.tmcc_id for _, state in panel._candidates] == [1]
     panel.set_filter("Routes")
     assert panel._candidates == [(CommandScope.ROUTE, route)]
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.dirty
 
 
@@ -2149,6 +2522,8 @@ def test_search_button_clears_text_and_restores_filtered_sorted_list(panel, filt
     assert (panel._filter, panel._sort, panel._descending) == (filter_name, "TMCC ID", True)
     assert panel._candidate is None
     assert not panel._save_btn.enabled
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.dirty
     button.command()
     assert field.is_editing
@@ -2202,6 +2577,8 @@ def test_picker_selection_distinguishes_route_and_switch_with_same_id(panel):
     panel.choose_candidate(0)
     assert panel._candidate == (CommandScope.ROUTE, 7)
     panel.add_selected()
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.components[0].is_route
 
 
@@ -2211,6 +2588,8 @@ def test_picker_rechecks_deleted_components_before_adding(panel):
     panel.choose_candidate(0)
     state.is_deleted = True
     panel.add_selected()
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.components
     assert "no longer available" in panel._status.value
 
@@ -2236,6 +2615,8 @@ def test_picker_arrows_and_tap_use_scrolled_coordinates(panel):
 def test_swiping_cards_does_not_select_or_reorder_and_tap_does(panel):
     add_switch(panel, 7)
     add_switch(panel, 3)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     original = RouteComponent.to_bytes(panel.draft.components)
     panel.select_row(0)
     start, end = SimpleNamespace(x=300, y=50), SimpleNamespace(x=20, y=50)
@@ -2244,11 +2625,15 @@ def test_swiping_cards_does_not_select_or_reorder_and_tap_does(panel):
     panel._scroll_end(panel._cards, end, True)
     assert panel._cards.dragged
     assert panel._selected == 0
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert RouteComponent.to_bytes(panel.draft.components) == original
     tap = SimpleNamespace(x=panel.card_width + 12, y=30)
     panel._scroll_start(panel._cards, tap)
     panel._scroll_end(panel._cards, tap, True)
     assert panel._selected == 1
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert RouteComponent.to_bytes(panel.draft.components) == original
 
 
@@ -2258,9 +2643,13 @@ def test_cancel_protects_components_metadata_and_pending_keyboard_edits(panel):
     panel._end_inline_edits()
     panel._name_field.value = "Yard departure"
     panel._on_metadata(None, None, None)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.dirty
     assert panel.confirm_close() is False
     panel.gui.app.yesno = lambda *_args: True
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     mod.RouteDiscardDialog.return_value.result = True
     assert panel.confirm_close() is True
     assert panel._lookup_route(12) is None
@@ -2274,22 +2663,34 @@ def test_touch_cancel_uses_large_pane_centered_confirmation(panel, monkeypatch, 
     panel.gui.emergency_box_width = width
     monkeypatch.setattr(panel.gui, "root", SimpleNamespace(tk=object()), raising=False)
     panel.gui.app.yesno = Mock(side_effect=AssertionError("touch displays must use the larger dialog"))
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     panel.draft.set_metadata("Unsaved", "")
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     mod.RouteDiscardDialog.return_value.result = result
     assert panel.confirm_close() is bool(result)
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     args, kwargs = mod.RouteDiscardDialog.call_args
     assert args == (panel.gui.root.tk,)
     assert width * 0.8 <= kwargs["width"] < width
     assert kwargs["text_size"] >= 18
     assert kwargs["button_height"] >= 64
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.dirty
 
 
 def test_desktop_cancel_uses_new_wording_in_native_dialog(desktop_panel):
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     desktop_panel.draft.set_metadata("Unsaved", "")
     desktop_panel.gui.app.yesno = Mock(return_value=True)
     assert desktop_panel.confirm_close()
     desktop_panel.gui.app.yesno.assert_called_once_with("Discard route changes?", "Discard unsaved route changes?")
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     mod.RouteDiscardDialog.assert_not_called()
 
 
@@ -2298,6 +2699,8 @@ def test_discard_dialog_has_large_message_and_buttons_with_safe_default(monkeypa
     logo = Mock()
     keep, discard = Mock(), Mock()
     button = Mock(side_effect=[keep, discard])
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod, "add_pycab_logo", logo)
     monkeypatch.setattr(mod.tk, "Frame", frame)
     monkeypatch.setattr(mod.tk, "Label", label)
@@ -2305,6 +2708,8 @@ def test_discard_dialog_has_large_message_and_buttons_with_safe_default(monkeypa
     dialog = object.__new__(mod.RouteDiscardDialog)
     dialog._width, dialog._text_size, dialog._button_height = 540, 18, 64
     dialog.bind = Mock()
+    # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
+    # noinspection PyTypeChecker
     dialog.body("body")
     frame.assert_called_with("body", width=540, height=128)
     logo.assert_called_once_with(frame.return_value)
@@ -2325,6 +2730,8 @@ def test_discard_dialog_has_large_message_and_buttons_with_safe_default(monkeypa
 @pytest.mark.parametrize("discard_focused", [False, True])
 def test_discard_dialog_return_only_discards_when_explicitly_focused(discard_focused):
     dialog = object.__new__(mod.RouteDiscardDialog)
+    # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
+    # noinspection PyTypeChecker
     dialog._discard_btn = object()
     dialog.focus_get = Mock(return_value=dialog._discard_btn if discard_focused else object())
     dialog.ok, dialog.cancel = Mock(), Mock()
@@ -2337,13 +2744,19 @@ def test_discard_dialog_return_only_discards_when_explicitly_focused(discard_foc
 
 def test_picker_cancel_does_not_discard_route_or_prompt_for_search(panel):
     add_switch(panel)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     before = RouteComponent.to_bytes(panel.draft.components)
     panel.open_picker()
     panel._search_field.value = "Main"
     panel.gui.app.yesno = lambda *_args: pytest.fail("picker cancel must not discard route")
     panel.cancel()
     assert not panel._picking
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert RouteComponent.to_bytes(panel.draft.components) == before
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     mod.RouteDiscardDialog.assert_not_called()
 
 
@@ -2352,12 +2765,16 @@ def test_unchanged_route_can_close_without_prompt(panel):
     panel.open_picker()
     panel.cancel()
     assert panel.confirm_close()
+    # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
+    # noinspection PyUnresolvedReferences
     mod.RouteDiscardDialog.assert_not_called()
 
 
 def test_invalid_metadata_is_visible_and_prevents_save(panel):
     panel._number_field.value = "abcd"
     panel._on_metadata(None, None, None)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.road_number == ""
     assert panel.confirm_close() is False
     panel._close = lambda: pytest.fail("invalid save must stay open")
@@ -2376,13 +2793,23 @@ def test_existing_metadata_edits_are_isolated_and_reopening_discards_them(panel)
     panel._number_field.value = "1234"
     panel._on_metadata(None, None, None)
     panel.set_position(1)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.dirty
     assert (state.road_name, state.road_number) == ("Yard Departure", "0012")
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert state.components[0].is_thru
     panel._on_closed()
     panel.configure(12, state)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert (panel.draft.road_name, panel.draft.road_number) == ("Yard Departure", "0012")
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.components[0].is_thru
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.dirty
 
 
@@ -2402,7 +2829,9 @@ def test_save_new_route_creates_provisional_target_only_on_save(panel, monkeypat
     panel.save()
     assert calls[0] == 12
     assert calls[1][-1] is panel._lookup_route(12)
-    assert len(calls[1]) == 4
+    assert len(calls[1]) == 5
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.dirty
 
 
@@ -2416,6 +2845,8 @@ def test_failed_save_keeps_unsaved_draft_open(panel, monkeypatch):
     monkeypatch.setattr(mod.BaseReq, "process_sync_reqs", fail)
     panel._close = lambda: pytest.fail("failed save must stay open")
     panel.save()
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.dirty
     assert "offline" in panel._status.value
 
@@ -2427,21 +2858,28 @@ def test_save_submits_metadata_and_ordered_components_without_operating_layout(p
     panel._name_field.value = "Yard Departure"
     panel._number_field.value = "0012"
     events = []
-    monkeypatch.setattr(mod.BaseReq, "process_sync_reqs", lambda reqs, **kw: events.append((reqs, kw)))
+    monkeypatch.setattr(mod.BaseReq, "process_sync_reqs", lambda submitted, **kw: events.append((submitted, kw)))
     panel._close = lambda: events.append("close")
     panel.gui.ops_mode = lambda **kw: events.append(kw)
     panel.save()
 
-    reqs, kwargs = events[0]
+    requests, kwargs = events[0]
     assert kwargs == {"do_async": True}
-    assert reqs[-1] is state
-    assert len(reqs) == 4
-    assert reqs[2].start == 0x60
-    assert reqs[2].data_bytes == b"\x00\x07\x00\x03" + b"\xff" * 28
+    assert requests[-1] is state
+    assert len(requests) == 5
+    assert requests[0].start == 0x02
+    assert requests[0].data_length == 1
+    assert requests[0].data_bytes == b"\x02"
+    assert requests[3].start == 0x60
+    assert requests[3].data_bytes == b"\x00\x07\x00\x03" + b"\xff" * 28
     assert events[1:] == ["close", {"update_info": True, "state": state}]
     assert panel.gui._scope_tmcc_ids[CommandScope.ROUTE] == 12
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.road_name == "Yard Departure"
     assert not state.components
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.dirty
 
 
@@ -2463,19 +2901,27 @@ def _gui(tmcc_id="42"):
     gui._state_store = Store()
     gui.tmcc_id_text = SimpleNamespace(value=tmcc_id)
     gui._scope_tmcc_ids = {CommandScope.ROUTE: 7}
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     gui.opened = []
     gui.show_popup = lambda *args, **kwargs: gui.opened.append((args, kwargs))
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     gui.warnings = []
     gui._app = SimpleNamespace(warn=lambda *args: gui.warnings.append(args))
     return gui
 
 
 def test_builder_uses_entered_id_not_previous_ops_selection_and_does_not_create_record(monkeypatch):
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(gui_mod, "RouteBuilderPanel", PanelRecorder)
     gui = _gui("42")
     gui.on_route_builder()
     assert gui._route_builder_panel.configured == [(42, None)]
     assert gui._state_store.states == {}
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     assert gui.opened == [((gui._route_builder_panel.overlay,), {"hide_image_box": True})]
 
 
@@ -2492,22 +2938,36 @@ def test_builder_opens_existing_route_from_ops_and_preserves_out_variant(panel, 
 
     gui.on_route_builder()
 
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     assert gui.opened == [((panel.overlay,), {"hide_image_box": True})]
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     assert not gui.warnings
     assert panel._main_page.visible
     assert panel._position.get() == "out"
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.components[0].flags == flags
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.dirty
     send.assert_not_called()
     panel.set_position(1)
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert panel.draft.components[0].flags == flags
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert not panel.draft.dirty
     panel._close = Mock()
     panel.save()
     requests = send.call_args.args[0]
-    assert requests[2].data_bytes == raw
+    assert requests[3].data_bytes == raw
     assert requests[-1] is state
     panel._close.assert_called_once()
+    # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+    # noinspection PyUnresolvedReferences
     assert state.components[0].flags == flags
 
 
@@ -2515,13 +2975,19 @@ def test_builder_opens_existing_route_from_ops_and_preserves_out_variant(panel, 
 def test_builder_rejects_invalid_new_route_ids(tmcc_id):
     gui = _gui(tmcc_id)
     gui.on_route_builder()
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     assert gui.warnings
+    # The headless fixture supplies these GUI/widget attributes or replaces the named API.
+    # noinspection PyUnresolvedReferences
     assert not gui.opened
 
 
 def test_declining_discard_prevents_scope_navigation():
     gui = _gui()
     gui._route_builder_panel = SimpleNamespace(visible=True)
+    # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
+    # noinspection PyTypeChecker
     gui._popup = SimpleNamespace(close_requested=lambda: False)
     gui.on_scope(CommandScope.SWITCH)
     assert gui.scope == CommandScope.ROUTE

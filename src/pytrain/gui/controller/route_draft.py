@@ -10,14 +10,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from typing import TYPE_CHECKING
+from typing import cast
 
 from ...db.comp_data import RouteData
 from ...db.component_state import RouteState
 from ...db.components import RouteComponent
-
-if TYPE_CHECKING:
-    from ...pdi.base_req import BaseReq
+from ...pdi.base_req import BaseReq
+from ...pdi.constants import PdiCommand
 
 RouteLookup = Callable[[int], RouteState | None]
 
@@ -77,7 +76,7 @@ class RouteDraft:
             self._validate_index(index)
             current = candidate[index]
             if current.tmcc_id == tmcc_id and current.is_switch and flags in {0, 1}:
-                # Reselecting OUT must not replace an existing OUT encoding.
+                # Selecting OUT again must not replace an existing OUT encoding.
                 component.flags = current.flags if flags == 1 and current.is_out else (current.flags & ~0x03) | flags
             candidate[index] = component
         components = self._copy_components(candidate)
@@ -114,20 +113,36 @@ class RouteDraft:
             raise ValueError(f"Select route {self.tmcc_id} before saving its components.")
         self.validate(lookup)
         with state.synchronizer:
-            data = state.comp_data if state.comp_data is not None else RouteData(None, self.tmcc_id)
-            return data.set_components_req(self._components)
+            data = state.comp_data
+            if data is None:
+                data = RouteData(None, self.tmcc_id)
+            # Route IDs are limited to two digits, so the generic memory builder
+            # always returns BaseReq for these writes.
+            return cast(BaseReq, data.set_components_req(self._components))
 
     def build_requests(self, state: RouteState, lookup: RouteLookup) -> list[BaseReq]:
-        """Build unsent name, number, and component writes without changing live state.
+        """Build unsent type, name, number, and component writes without changing live state.
 
+        Every save first writes the route marker (2) to byte 0x02, including saves
+        of existing records with an unset marker. This one-byte write preserves
+        the neighboring alphabetical links and all unrelated configuration.
         Metadata builders operate on a detached record. Their existing encoding
         pads nonzero road numbers to four digits and treats zero as empty.
         """
         components_req = self.build_request(state, lookup)
         data = RouteData(None, self.tmcc_id)
         return [
-            data.set_road_name_req(self.road_name),
-            data.set_road_number_req(int(self.road_number) if self.road_number else None),
+            BaseReq(
+                self.tmcc_id,
+                PdiCommand.BASE_MEMORY,
+                flags=0xC3,
+                scope=data.scope,
+                start=0x02,
+                data_length=1,
+                data_bytes=b"\x02",
+            ),
+            cast(BaseReq, data.set_road_name_req(self.road_name)),
+            cast(BaseReq, data.set_road_number_req(int(self.road_number) if self.road_number else None)),
             components_req,
         ]
 
@@ -177,17 +192,17 @@ class RouteDraft:
                 if route_id in visited:
                     continue
                 route = lookup(route_id)
-                if (
-                    route is None
-                    or route.is_deleted
-                    or not route.is_comp_data_record
-                    or route.comp_data.components is None
-                ):
+                if route is None or route.is_deleted or not route.is_comp_data_record:
                     raise ValueError(
                         f"Route {route_id} is unavailable or has not been loaded. Refresh route data first."
                     )
                 with route.synchronizer:
-                    nested = self._copy_components(route.comp_data.components)
+                    nested_components = getattr(route.comp_data, "components", None)
+                    if not isinstance(nested_components, (list, tuple)):
+                        raise ValueError(
+                            f"Route {route_id} is unavailable or has not been loaded. Refresh route data first."
+                        )
+                    nested = self._copy_components(nested_components)
                 visiting.add(route_id)
                 visit(nested)
                 visiting.remove(route_id)

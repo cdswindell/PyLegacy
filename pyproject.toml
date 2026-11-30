@@ -104,6 +104,7 @@ pylcs = "pytrain.cli.lcs:main"
 pyroutes = "pytrain.cli.routes:main"
 piconfig = "pytrain.cli.piconfig:main"
 reindex = "pytrain.cli.reindex:main"
+validate = "pytrain.cli.validate:main"
 
 [project.urls]
 Homepage = "https://github.com/cdswindell/PyLegacy"

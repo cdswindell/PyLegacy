@@ -7,6 +7,7 @@ import pytest
 
 from src.pytrain.comm.command_listener import SYNC_COMPLETE, CommandDispatcher
 from src.pytrain.db.component_state_store import ComponentStateStore
+from src.pytrain.pdi.base_req import BaseReq
 from src.pytrain.pdi.constants import (
     Amc2Action,
     Asc2Action,
@@ -297,3 +298,33 @@ def test_ping_and_ack_publish_nothing(monkeypatch, routing, packet):
     _drain(dispatcher)
 
     assert events.mock_calls == []
+
+
+@pytest.mark.parametrize(
+    "scope,record_type",
+    [
+        (CommandScope.ENGINE, 4),
+        (CommandScope.TRAIN, 3),
+        (CommandScope.SWITCH, 0),
+        (CommandScope.ACC, 1),
+        (CommandScope.ROUTE, 2),
+    ],
+)
+def test_memory_sentinel_reaches_explicit_reader_without_creating_component(routing, scope, record_type):
+    dispatcher, events = routing
+    data = bytearray(b"\xff" * PdiReq.scope_record_length(scope))
+    data[:3] = bytes((101, 5, record_type))
+    packet = BaseReq(100, PdiCommand.BASE_MEMORY, scope=scope, data_bytes=bytes(data)).as_bytes
+    dispatcher.subscribe(events.sentinel_received, scope, 100)
+    dispatcher.subscribe(events.roster_received, scope)
+
+    dispatcher.offer(packet)
+    _drain(dispatcher)
+
+    events.sentinel_received.assert_called_once()
+    delivered = events.sentinel_received.call_args.args[0]
+    assert delivered.as_bytes == packet
+    assert delivered.reverse_link == 101
+    assert delivered.forward_link == 5
+    assert events.mock_calls == [call.publish((scope, 100), delivered), call.sentinel_received(delivered)]
+    events.roster_received.assert_not_called()

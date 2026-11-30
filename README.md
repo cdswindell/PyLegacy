@@ -572,6 +572,10 @@ you to operate engines, control switches and accessories, and fire custom routes
 
 ### PyTrain
 
+### Validate
+
+Use `validate` standalone or in the PyTrain CLI to inspect state and Base 3 configuration without changing it. See the [validation command guide](doc/validation.md) for syntax, examples, field ranges, and checks.
+
 ### PiConfig
 
 ## Contributing

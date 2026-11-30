@@ -38,6 +38,8 @@ class TestRouteDraft:
     @pytest.mark.parametrize("tmcc_id", [0, 100, -1, True, None, "7", 7.0])
     def test_invalid_route_ids(self, tmcc_id):
         with pytest.raises(ValueError, match="Route ID"):
+            # Exercise runtime input/type validation with intentionally invalid test values.
+            # noinspection PyTypeChecker
             RouteDraft(tmcc_id)
 
     @pytest.mark.parametrize("tmcc_id", [1, 99])
@@ -46,6 +48,8 @@ class TestRouteDraft:
         assert draft.tmcc_id == tmcc_id
         assert draft.components == ()
         assert not draft.dirty
+        # dict.get is a one-ID lookup callback; its additional argument is optional.
+        # noinspection PyTypeChecker
         draft.validate({}.get)
 
     def test_draft_copies_input_and_component_snapshots(self):
@@ -63,13 +67,19 @@ class TestRouteDraft:
 
     def test_edit_remove_sort_and_dirty_tracking(self):
         draft = RouteDraft(7, [RouteComponent(8, 1)])
+        # dict.get is a one-ID lookup callback; its additional argument is optional.
+        # noinspection PyTypeChecker
         draft.set_component(None, 1, 0, {}.get)
         assert values(draft) == ((8, 1), (1, 0))
         assert draft.dirty
         draft.remove(1)
         assert not draft.dirty
+        # dict.get is a one-ID lookup callback; its additional argument is optional.
+        # noinspection PyTypeChecker
         draft.set_component(0, 8, 1, {}.get)
         assert not draft.dirty
+        # dict.get is a one-ID lookup callback; its additional argument is optional.
+        # noinspection PyTypeChecker
         draft.set_component(0, 99, 0, {}.get)
         assert draft.dirty
         draft.mark_saved()
@@ -82,12 +92,18 @@ class TestRouteDraft:
     def test_limit_allows_replacement_and_removal_but_not_append(self):
         draft = RouteDraft(7, [RouteComponent(i, 0) for i in range(1, 17)])
         with pytest.raises(ValueError, match="16"):
+            # dict.get is a one-ID lookup callback; its additional argument is optional.
+            # noinspection PyTypeChecker
             draft.set_component(None, 99, 1, {}.get)
         assert not draft.dirty
         assert len(draft.components) == 16
+        # dict.get is a one-ID lookup callback; its additional argument is optional.
+        # noinspection PyTypeChecker
         draft.set_component(0, 99, 1, {}.get)
         assert values(draft)[0] == (99, 1)
         draft.remove(0)
+        # dict.get is a one-ID lookup callback; its additional argument is optional.
+        # noinspection PyTypeChecker
         draft.set_component(None, 1, 1, {}.get)
         assert len(draft.components) == 16
         with pytest.raises(ValueError, match="16"):
@@ -97,10 +113,16 @@ class TestRouteDraft:
     def test_invalid_index_does_not_modify_draft(self, index):
         draft = RouteDraft(7, [RouteComponent(1, 0)])
         with pytest.raises(ValueError, match="Select"):
+            # Exercise runtime input/type validation with intentionally invalid test values.
+            # noinspection PyTypeChecker
             draft.remove(index)
         with pytest.raises(ValueError, match="Select"):
+            # dict.get is a one-ID lookup callback; its additional argument is optional.
+            # noinspection PyTypeChecker
             draft.set_component(index, 2, 1, {}.get)
         with pytest.raises(ValueError, match="Select"):
+            # Exercise runtime input/type validation with intentionally invalid test values.
+            # noinspection PyTypeChecker
             draft.move(index, 1)
         assert values(draft) == ((1, 0),)
         assert not draft.dirty
@@ -109,6 +131,8 @@ class TestRouteDraft:
     def test_invalid_component_does_not_modify_draft(self, tmcc_id, flags):
         draft = RouteDraft(7, [RouteComponent(1, 0)])
         with pytest.raises(ValueError):
+            # dict.get is a one-ID lookup callback; its additional argument is optional.
+            # noinspection PyTypeChecker
             draft.set_component(0, tmcc_id, flags, {}.get)
         assert values(draft) == ((1, 0),)
         assert not draft.dirty
@@ -117,29 +141,47 @@ class TestRouteDraft:
     def test_stored_out_flags_survive_load_reselect_reorder_and_save(self, flags):
         raw = bytes([flags, 8, 0, 1]) + b"\xff" * 28
         state = make_route(7, RouteComponent.from_bytes(raw))
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         before = state.comp_data.as_bytes()
+        # The fixture initializes route components and metadata before this snapshot is built.
+        # noinspection PyTypeChecker
         draft = RouteDraft(7, state.components)
         assert values(draft) == ((8, flags), (1, 0))
         assert not draft.dirty
+        # dict.get is a one-ID lookup callback; its additional argument is optional.
+        # noinspection PyTypeChecker
         draft.set_component(0, 8, 1, {}.get)
         assert values(draft) == ((8, flags), (1, 0))
         assert not draft.dirty
         draft.move(0, 1)
         draft.set_metadata("Yard", "0007")
+        # Patch the real request/state API to observe sends and failures without operating the layout.
+        # noinspection PyUnresolvedReferences
         with patch.object(BaseReq, "send") as send_base, patch.object(CommandReq, "send") as send_command:
+            # dict.get is a one-ID lookup callback; its additional argument is optional.
+            # noinspection PyTypeChecker
             requests = draft.build_requests(state, {}.get)
         send_base.assert_not_called()
         send_command.assert_not_called()
-        assert requests[2].data_bytes == bytes([0, 1, flags, 8]) + b"\xff" * 28
-        reopened = RouteDraft(7, RouteComponent.from_bytes(requests[2].data_bytes))
+        assert requests[3].data_bytes == bytes([0, 1, flags, 8]) + b"\xff" * 28
+        # The preceding payload assertion proves that this memory write contains component bytes.
+        # noinspection PyTypeChecker
+        reopened = RouteDraft(7, RouteComponent.from_bytes(requests[3].data_bytes))
         assert values(reopened) == ((1, 0), (8, flags))
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         assert state.comp_data.as_bytes() == before
 
     def test_nested_route_with_stored_out_variant_can_be_validated_and_saved(self):
         nested = make_route(8, RouteComponent.from_bytes(b"\x02\x05" + b"\xff" * 30))
         draft = RouteDraft(7, [RouteComponent(8, 3)])
+        # dict.get is a one-ID lookup callback; its additional argument is optional.
+        # noinspection PyTypeChecker
         request = draft.build_request(make_route(7), {8: nested}.get)
         assert request.data_bytes == b"\x03\x08" + b"\xff" * 30
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         assert nested.components[0].flags == 2
 
     def test_switch_ids_do_not_require_lookup(self):
@@ -167,6 +209,8 @@ class TestRouteDraft:
         }
         draft = RouteDraft(7)
         with pytest.raises(ValueError, match="itself|recursion"):
+            # dict.get is a one-ID lookup callback; its additional argument is optional.
+            # noinspection PyTypeChecker
             draft.set_component(None, 8, 3, routes.get)
         assert draft.components == ()
         assert not draft.dirty
@@ -175,12 +219,16 @@ class TestRouteDraft:
     def test_unverifiable_referenced_routes_are_rejected(self, missing):
         route = None if missing == "absent" else RouteState()
         if missing == "initialized":
+            # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+            # noinspection PyUnresolvedReferences
             route.initialize(CommandScope.ROUTE, 8)
         elif missing == "deleted":
             route = make_route(8)
             route._deleted = True
         draft = RouteDraft(7, [RouteComponent(8, 3)])
         with pytest.raises(ValueError, match="Route 8.*loaded"):
+            # dict.get is a one-ID lookup callback; its additional argument is optional.
+            # noinspection PyTypeChecker
             draft.validate({8: route}.get)
 
     def test_shared_subroutes_and_loaded_empty_route_are_valid(self):
@@ -198,32 +246,54 @@ class TestRouteDraft:
     def test_missing_deep_reference_is_rejected(self):
         draft = RouteDraft(7, [RouteComponent(8, 3)])
         with pytest.raises(ValueError, match="Route 9"):
+            # dict.get is a one-ID lookup callback; its additional argument is optional.
+            # noinspection PyTypeChecker
             draft.validate({8: make_route(8, [RouteComponent(9, 3)])}.get)
 
     def test_build_request_revalidates_graph_after_edit(self):
         routes = {8: make_route(8)}
         draft = RouteDraft(7)
+        # dict.get is a one-ID lookup callback; its additional argument is optional.
+        # noinspection PyTypeChecker
         draft.set_component(None, 8, 3, routes.get)
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         routes[8].comp_data.components = [RouteComponent(7, 3)]
         with pytest.raises(ValueError, match="itself"):
+            # dict.get is a one-ID lookup callback; its additional argument is optional.
+            # noinspection PyTypeChecker
             draft.build_request(make_route(7), routes.get)
         assert draft.dirty
 
     def test_build_request_preserves_live_state_metadata_and_flags_without_sending(self):
         state = make_route(7, [RouteComponent(1, 0x80), RouteComponent(8, 0x83)])
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         state.comp_data.set_road_name_req("Yard Route")
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         state.comp_data.set_road_number_req(1234)
         state.comp_data.prev_link = 6
         state.comp_data.next_link = 9
+        # The fixture initializes route components and metadata before this snapshot is built.
+        # noinspection PyTypeChecker
         draft = RouteDraft(7, state.components)
+        # dict.get is a one-ID lookup callback; its additional argument is optional.
+        # noinspection PyTypeChecker
         draft.set_component(None, 99, 0x81, {8: make_route(8)}.get)
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         before = state.comp_data.as_bytes()
         before_state = state.__dict__.copy()
+        # Patch the real request/state API to observe sends and failures without operating the layout.
+        # noinspection PyUnresolvedReferences
         with (
             patch.object(BaseReq, "send") as send_base,
             patch.object(CommandReq, "send") as send_command,
             patch.object(RouteComponent, "as_request", new_callable=PropertyMock) as as_request,
         ):
+            # dict.get is a one-ID lookup callback; its additional argument is optional.
+            # noinspection PyTypeChecker
             req = draft.build_request(state, {8: make_route(8)}.get)
         send_base.assert_not_called()
         send_command.assert_not_called()
@@ -236,6 +306,8 @@ class TestRouteDraft:
         assert req.start == 0x60
         assert req.data_length == 32
         assert req.data_bytes == b"\x80\x01\x83\x08\x81\x63" + b"\xff" * 26
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         assert state.comp_data.as_bytes() == before
         assert state.__dict__ == before_state
         assert draft.dirty
@@ -247,6 +319,8 @@ class TestRouteDraft:
         state._address = 7
         draft = RouteDraft(7, [RouteComponent(1, 0)])
         draft.remove(0)
+        # dict.get is a one-ID lookup callback; its additional argument is optional.
+        # noinspection PyTypeChecker
         req = draft.build_request(state, {}.get)
         assert req.data_bytes == b"\xff" * 32
         assert req.start == 0x60
@@ -255,11 +329,15 @@ class TestRouteDraft:
     @pytest.mark.parametrize("state", [None, SwitchState(), make_route(8)])
     def test_build_request_rejects_wrong_target(self, state):
         with pytest.raises(ValueError, match="route 7"):
+            # dict.get is a one-ID lookup callback; its additional argument is optional.
+            # noinspection PyTypeChecker
             RouteDraft(7).build_request(state, {}.get)
 
     def test_saved_request_works_with_existing_refresh_contract(self):
         state = make_route(7)
         draft = RouteDraft(7, [RouteComponent(1, 0)])
+        # dict.get is a one-ID lookup callback; its additional argument is optional.
+        # noinspection PyTypeChecker
         req = draft.build_request(state, {}.get)
         callback = Mock()
         with patch("src.pytrain.pdi.base3_db_refresh_manager.Base3DbRefreshManager.request_refresh") as refresh:
@@ -269,7 +347,11 @@ class TestRouteDraft:
 
     def test_append_edit_and_move_keep_sequence_and_selected_index(self):
         draft = RouteDraft(7, [RouteComponent(8, 0x80), RouteComponent(2, 1)])
+        # dict.get is a one-ID lookup callback; its additional argument is optional.
+        # noinspection PyTypeChecker
         draft.set_component(None, 1, 0, {}.get)
+        # dict.get is a one-ID lookup callback; its additional argument is optional.
+        # noinspection PyTypeChecker
         draft.set_component(1, 99, 1, {}.get)
         assert values(draft) == ((8, 0x80), (99, 1), (1, 0))
         draft.mark_saved()
@@ -302,6 +384,8 @@ class TestRouteDraft:
     def test_invalid_move_delta_is_atomic(self, delta):
         draft = RouteDraft(7, [RouteComponent(8, 0x80), RouteComponent(1, 1)])
         with pytest.raises(ValueError, match="integer"):
+            # Exercise runtime input/type validation with intentionally invalid test values.
+            # noinspection PyTypeChecker
             draft.move(0, delta)
         assert values(draft) == ((8, 0x80), (1, 1))
         assert not draft.dirty
@@ -309,6 +393,8 @@ class TestRouteDraft:
     @pytest.mark.parametrize("flags, mode", [(0x80, 1), (0xFD, 0), (0x7C, 1), (0x41, 0), (0x02, 0), (0xFE, 0)])
     def test_switch_mode_edit_preserves_all_other_flag_bits(self, flags, mode):
         draft = RouteDraft(7, [RouteComponent(8, flags)])
+        # dict.get is a one-ID lookup callback; its additional argument is optional.
+        # noinspection PyTypeChecker
         draft.set_component(0, 8, mode, {}.get)
         assert values(draft) == ((8, (flags & ~0x03) | mode),)
 
@@ -320,6 +406,8 @@ class TestRouteDraft:
         draft.set_metadata("Yard", "0007")
         assert not draft.dirty
         draft.set_metadata("Yard", "99")
+        # dict.get is a one-ID lookup callback; its additional argument is optional.
+        # noinspection PyTypeChecker
         draft.set_component(None, 8, 0, {}.get)
         draft.mark_saved()
         assert not draft.dirty
@@ -355,37 +443,56 @@ class TestRouteDraft:
         with pytest.raises(ValueError):
             RouteDraft(7, road_name=road_name, road_number=road_number)
 
-    def test_unified_save_uses_metadata_apis_without_sending_or_live_mutation(self):
+    @pytest.mark.parametrize("record_type", [2, 255])
+    def test_unified_save_uses_metadata_apis_without_sending_or_live_mutation(self, record_type):
         state = make_route(7, [RouteComponent(8, 0x80), RouteComponent(1, 1)])
+        state.comp_data.record_type = record_type
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         state.comp_data.set_road_name_req("Original")
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         state.comp_data.set_road_number_req(1234)
         state.comp_data.prev_link = 3
         state.comp_data.next_link = 8
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         before = state.comp_data.as_bytes()
         before_state = state.__dict__.copy()
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # The fixture initializes route components and metadata before this snapshot is built.
+        # noinspection PyTypeChecker,PyUnresolvedReferences
         draft = RouteDraft(7, state.components, state.comp_data.road_name, state.comp_data.road_number)
         draft.set_metadata("x" * 31, "7")
         draft.move(0, 1)
         metadata = RouteData(None, 7)
         expected = [metadata.set_road_name_req("x" * 31), metadata.set_road_number_req(7)]
+        # Patch the real request/state API to observe sends and failures without operating the layout.
+        # noinspection PyUnresolvedReferences
         with (
             patch.object(BaseReq, "send") as send_base,
             patch.object(CommandReq, "send") as send_command,
             patch.object(RouteComponent, "as_request", new_callable=PropertyMock) as as_request,
             patch.object(BaseReq, "process_sync_reqs") as sync,
         ):
+            # dict.get is a one-ID lookup callback; its additional argument is optional.
+            # noinspection PyTypeChecker
             requests = draft.build_requests(state, {}.get)
         send_base.assert_not_called()
         send_command.assert_not_called()
         as_request.assert_not_called()
         sync.assert_not_called()
         assert isinstance(requests, list)
-        assert len(requests) == 3
-        assert [req.as_bytes for req in requests[:2]] == [req.as_bytes for req in expected]
-        assert [req.start for req in requests] == [0x04, 0x24, 0x60]
-        assert requests[2].data_bytes == b"\x01\x01\x80\x08" + b"\xff" * 28
+        assert len(requests) == 4
+        assert requests[0].data_bytes == b"\x02"
+        assert requests[0].data_length == 1
+        assert [req.as_bytes for req in requests[1:3]] == [req.as_bytes for req in expected]
+        assert [req.start for req in requests] == [0x02, 0x04, 0x24, 0x60]
+        assert requests[3].data_bytes == b"\x01\x01\x80\x08" + b"\xff" * 28
         assert all(isinstance(req, BaseReq) and req.pdi_command == PdiCommand.BASE_MEMORY for req in requests)
         assert all(req.tmcc_id == 7 and req.scope == CommandScope.ROUTE and req.flags == 0xC3 for req in requests)
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         assert state.comp_data.as_bytes() == before
         assert state.__dict__ == before_state
         assert draft.dirty
@@ -395,6 +502,8 @@ class TestRouteDraft:
     def test_unified_save_works_with_existing_refresh_contract(self):
         state = make_route(7)
         draft = RouteDraft(7, road_name="Yard", road_number="1234")
+        # dict.get is a one-ID lookup callback; its additional argument is optional.
+        # noinspection PyTypeChecker
         requests = draft.build_requests(state, {}.get)
         callback = Mock()
         with patch("src.pytrain.pdi.base3_db_refresh_manager.Base3DbRefreshManager.request_refresh") as refresh:
@@ -412,31 +521,58 @@ class TestRouteDraft:
         if initialized:
             state.initialize(CommandScope.ROUTE, 7)
         original_data = state.comp_data
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         before = original_data.as_bytes() if original_data else None
         draft = RouteDraft(7, road_number=road_number)
+        # dict.get is a one-ID lookup callback; its additional argument is optional.
+        # noinspection PyTypeChecker
         requests = draft.build_requests(state, {}.get)
-        assert len(requests) == 3
-        assert requests[0].data_bytes == b"\x00" + b"\xff" * 31
-        assert requests[1].data_bytes == expected
-        assert requests[2].data_bytes == b"\xff" * 32
+        assert len(requests) == 4
+        assert requests[0].start == 0x02
+        assert requests[0].data_length == 1
+        assert requests[0].data_bytes == b"\x02"
+        assert requests[1].data_bytes == b"\x00" + b"\xff" * 31
+        assert requests[2].data_bytes == expected
+        assert requests[3].data_bytes == b"\xff" * 32
         assert state.comp_data is original_data
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         assert (state.comp_data.as_bytes() if state.comp_data else None) == before
         assert not draft.dirty
 
     def test_unified_save_graph_and_encoding_errors_leave_live_state_unchanged(self):
         state = make_route(7, [RouteComponent(1, 0)])
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         before = state.comp_data.as_bytes()
         routes = {8: make_route(8)}
+        # The fixture initializes route components and metadata before this snapshot is built.
+        # noinspection PyTypeChecker
         draft = RouteDraft(7, state.components)
+        # dict.get is a one-ID lookup callback; its additional argument is optional.
+        # noinspection PyTypeChecker
         draft.set_component(None, 8, 3, routes.get)
         draft.set_metadata("Changed", "1234")
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         routes[8].comp_data.components = [RouteComponent(7, 3)]
         with pytest.raises(ValueError, match="itself"):
+            # dict.get is a one-ID lookup callback; its additional argument is optional.
+            # noinspection PyTypeChecker
             draft.build_requests(state, routes.get)
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         routes[8].comp_data.components = []
+        # Patch the real request/state API to observe sends and failures without operating the layout.
+        # noinspection PyUnresolvedReferences
         with patch.object(RouteData, "set_road_number_req", side_effect=ValueError("Cannot encode")):
             with pytest.raises(ValueError, match="Cannot encode"):
+                # dict.get is a one-ID lookup callback; its additional argument is optional.
+                # noinspection PyTypeChecker
                 draft.build_requests(state, routes.get)
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         assert state.comp_data.as_bytes() == before
         assert draft.dirty
         assert values(draft) == ((1, 0), (8, 3))
@@ -445,6 +581,8 @@ class TestRouteDraft:
     @pytest.mark.parametrize("state", [None, SwitchState(), make_route(8)])
     def test_unified_save_rejects_wrong_target(self, state):
         with pytest.raises(ValueError, match="route 7"):
+            # dict.get is a one-ID lookup callback; its additional argument is optional.
+            # noinspection PyTypeChecker
             RouteDraft(7).build_requests(state, {}.get)
 
     def test_deleted_target_rejects_both_save_apis(self):
@@ -452,22 +590,42 @@ class TestRouteDraft:
         state._deleted = True
         draft = RouteDraft(7)
         with pytest.raises(ValueError, match="route 7"):
+            # dict.get is a one-ID lookup callback; its additional argument is optional.
+            # noinspection PyTypeChecker
             draft.build_request(state, {}.get)
         with pytest.raises(ValueError, match="route 7"):
+            # dict.get is a one-ID lookup callback; its additional argument is optional.
+            # noinspection PyTypeChecker
             draft.build_requests(state, {}.get)
 
     def test_cancel_by_discarding_draft_leaves_live_metadata_and_components_unchanged(self):
         state = make_route(7, [RouteComponent(8, 0x81), RouteComponent(1, 0)])
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         state.comp_data.set_road_name_req("Original")
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         state.comp_data.set_road_number_req(7)
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         before = state.comp_data.as_bytes()
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # The fixture initializes route components and metadata before this snapshot is built.
+        # noinspection PyTypeChecker,PyUnresolvedReferences
         draft = RouteDraft(7, state.components, state.comp_data.road_name, state.comp_data.road_number)
         draft.set_metadata("Changed", "9999")
         draft.move(0, 1)
+        # dict.get is a one-ID lookup callback; its additional argument is optional.
+        # noinspection PyTypeChecker
         draft.set_component(0, 99, 1, {}.get)
         draft.clear()
         del draft
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # noinspection PyUnresolvedReferences
         assert state.comp_data.as_bytes() == before
+        # This test inspects state/widgets already initialized by its fixture or the guarded branch.
+        # The fixture initializes route components and metadata before this snapshot is built.
+        # noinspection PyTypeChecker,PyUnresolvedReferences
         reopened = RouteDraft(7, state.components, state.comp_data.road_name, state.comp_data.road_number)
         assert values(reopened) == ((8, 0x81), (1, 0))
         assert (reopened.road_name, reopened.road_number) == ("Original", "0007")

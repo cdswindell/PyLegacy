@@ -417,6 +417,11 @@ class PdiDispatcher(Thread, Generic[Topic, Message]):
             self.publish((cmd.command, action) if action else cmd.command, cmd)
             return
         if isinstance(cmd, BaseReq) and cmd.tmcc_id == 100:
+            # Database list headers are not ordinary components. Deliver memory
+            # replies only to explicit sentinel readers, never to scope-wide state
+            # subscribers that would otherwise create an object with address 100.
+            if cmd.pdi_command == PdiCommand.BASE_MEMORY and cmd.is_comp_data_record:
+                self.publish((cmd.scope, cmd.tmcc_id), cmd)
             return
 
         action = cmd.action

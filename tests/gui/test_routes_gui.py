@@ -15,6 +15,7 @@ import pytest
 
 from pytrain.db.component_state import RouteState
 from pytrain.db.components import RouteComponent
+from pytrain.protocol.constants import CommandScope
 from pytrain.gui import guizero_base as base_mod
 from pytrain.gui.controller import routes_gui as mod
 from tests.gui.test_route_builder_panel import Widget, panel as panel
@@ -54,6 +55,8 @@ class RouteStore:
         self.created = []
 
     def get_state(self, scope, tmcc_id, create=False):
+        if scope != CommandScope.ROUTE:
+            return None
         if create and tmcc_id not in self.states:
             self.states[tmcc_id] = state = RouteState()
             state._address = tmcc_id
@@ -71,7 +74,11 @@ def host(monkeypatch, panel):
     monkeypatch.setattr(base_mod.ComponentStateStore, "get", lambda: store)
     for name in ("Box", "Text", "PushButton", "EditableText"):
         monkeypatch.setattr(mod, name, Widget)
+    # The headless fixture supplies the named widget/GUI attribute or patches the real API for this test.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod, "ListBox", ListWidget)
+    # The headless fixture supplies the named widget/GUI attribute or patches the real API for this test.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod, "TouchListBox", ListWidget)
     gui = mod.RoutesGui(stand_alone=False)
     gui._synchronized = True
@@ -82,7 +89,11 @@ def host(monkeypatch, panel):
         overlay = Widget(visible=False)
         builder.build(Widget())
         builder.build_footer(Widget())
+        # The headless fixture supplies the named widget/GUI attribute or patches the real API for this test.
+        # noinspection PyUnresolvedReferences
         overlay.confirm_close = builder.confirm_close
+        # The headless fixture supplies the named widget/GUI attribute or patches the real API for this test.
+        # noinspection PyUnresolvedReferences
         overlay.post_close_action = post_close_action
         return overlay
 
@@ -91,10 +102,16 @@ def host(monkeypatch, panel):
         overlay.show()
 
     def close_requested(overlay=None):
+        # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+        # noinspection PyUnresolvedReferences
         overlay = overlay or gui.panel.overlay
+        # The headless fixture supplies the named widget/GUI attribute or patches the real API for this test.
+        # noinspection PyUnresolvedReferences
         if not overlay.confirm_close():
             return False
         overlay.hide()
+        # The headless fixture supplies the named widget/GUI attribute or patches the real API for this test.
+        # noinspection PyUnresolvedReferences
         overlay.post_close_action(overlay)
         gui.controller_box.show()
         return True
@@ -103,6 +120,8 @@ def host(monkeypatch, panel):
     yield gui
     gui.close()
     gui.destroy_gui()
+    # Finalize the headless host resources explicitly so the fixture cannot leave a GUI thread running.
+    # noinspection PyProtectedMember
     gui._finalize_gui_resources()
 
 
@@ -126,6 +145,8 @@ def test_front_page_lists_routes_by_id_and_excludes_deleted_and_empty_records(ho
     route(host, 11, empty=True)
     host.refresh_routes()
     assert host._route_rows == [(2, "02   Main"), (20, "20   Yard")]
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     assert host.controller_box.visible and not host.panel.visible
     assert host._new_btn.enabled and not host._edit_btn.enabled
 
@@ -156,6 +177,8 @@ def test_sync_gates_both_creation_and_editing_until_queued_notification(host):
     host.create_route()
     host.edit_selected()
     assert not host._new_btn.enabled and not host._create_btn.enabled
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     assert not host._route_rows and not host.panel.visible
     assert "synchronization" in host._status.value
     host.start()
@@ -172,7 +195,11 @@ def test_create_rejects_invalid_ids_without_mutating_store(host, value):
     host._id_field.value = value
     host.create_route()
     assert "integer from 1 to 99" in host._status.value
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     assert host._new_box.visible and not host.panel.visible
+    # The headless fixture supplies the named widget/GUI attribute or patches the real API for this test.
+    # noinspection PyUnresolvedReferences
     assert not host.state_store.created
 
 
@@ -181,11 +208,23 @@ def test_create_opens_draft_and_cancel_returns_to_front_without_creating_record(
     host.new_route()
     host._id_field.value = str(tmcc_id)
     host.create_route()
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     assert host.panel.visible and not host.controller_box.visible
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     assert host.panel.draft.tmcc_id == tmcc_id and not host.panel.draft.components
+    # The headless fixture supplies the named widget/GUI attribute or patches the real API for this test.
+    # noinspection PyUnresolvedReferences
     assert not host.state_store.created
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     host.panel.cancel()
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     assert not host.panel.visible and host.controller_box.visible
+    # The headless fixture supplies the named widget/GUI attribute or patches the real API for this test.
+    # noinspection PyUnresolvedReferences
     assert not host.state_store.created
 
 
@@ -195,6 +234,8 @@ def test_new_route_rejects_an_existing_id_even_if_it_arrived_after_opening_form(
     host._id_field.value = "12"
     host.create_route()
     assert "already exists" in host._status.value
+    # The headless fixture supplies the named widget/GUI attribute or patches the real API for this test.
+    # noinspection PyUnresolvedReferences
     assert not host.panel.visible and not host.state_store.created
 
 
@@ -203,12 +244,22 @@ def test_edit_loads_existing_metadata_and_components_without_mutating_live_route
     host.refresh_routes()
     host._listbox.selection_set(0)
     host.edit_selected()
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     assert host.panel.draft.tmcc_id == 12
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     assert host.panel.draft.road_name == "Main line"
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     assert host.panel.draft.components[0].tmcc_id == 7
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     host.panel.draft.clear()
     assert state.components[0].tmcc_id == 7
     host.refresh_routes()
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     assert host.panel.visible and host.panel.draft.dirty
 
 
@@ -218,6 +269,8 @@ def test_edit_revalidates_selection_after_route_is_deleted(host):
     host._listbox.selection_set(0)
     state._deleted = True
     host.edit_selected()
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     assert not host.panel.visible
     assert "available route" in host._status.value
 
@@ -226,15 +279,23 @@ def test_edit_revalidates_selection_after_route_is_deleted(host):
 def test_window_close_respects_dirty_draft_confirmation(host, monkeypatch, allow):
     from pytrain.gui.controller import route_builder_panel
 
+    # The headless fixture supplies the named widget/GUI attribute or patches the real API for this test.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(route_builder_panel, "platform", "darwin")
     host.new_route()
     host._id_field.value = "12"
     host.create_route()
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     host.panel.draft.set_metadata("Changed", "")
     host.app.yesno.return_value = allow
     host.request_close()
+    # The headless app replaces this dialog API with a Mock so its invocation can be asserted.
+    # noinspection PyUnresolvedReferences
     host.app.yesno.assert_called_once()
     assert host.is_shutting_down is allow
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     assert host.panel.visible is not allow
 
 
@@ -246,14 +307,27 @@ def test_save_new_route_uses_existing_write_path_and_returns_to_list(host, monke
     host.new_route()
     host._id_field.value = "12"
     host.create_route()
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     host.panel._name_field.value = "New route"
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     host.panel.save()
+    # The headless fixture supplies the named widget/GUI attribute or patches the real API for this test.
+    # noinspection PyUnresolvedReferences
     assert host.state_store.created == [12]
     send.assert_called_once()
     requests = send.call_args.args[0]
-    assert len(requests) == 4 and requests[-1].tmcc_id == 12
+    assert len(requests) == 5 and requests[-1].tmcc_id == 12
+    assert requests[0].start == 0x02
+    assert requests[0].data_length == 1
+    assert requests[0].data_bytes == b"\x02"
     assert send.call_args.kwargs == {"do_async": True}
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     assert host.controller_box.visible and not host.panel.visible
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     assert not host.panel.draft.dirty
 
 
@@ -263,9 +337,15 @@ def test_clear_uses_database_clear_and_returns_to_list(host, monkeypatch):
     host._listbox.selection_set(0)
     host.edit_selected()
     clear = Mock(side_effect=lambda **_: setattr(state, "_deleted", True))
+    # The headless fixture supplies the named widget/GUI attribute or patches the real API for this test.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(state, "clear", clear)
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     host.panel.clear_route()
     clear.assert_called_once_with(notify=False, clear_db=True)
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     assert host.controller_box.visible and not host.panel.visible
     assert not host._route_rows
 
@@ -274,7 +354,11 @@ def test_clear_uses_database_clear_and_returns_to_list(host, monkeypatch):
 def test_front_page_desktop_bindings_and_real_editor_gestures(host, monkeypatch, system):
     from pytrain.gui.controller import route_builder_panel
 
+    # The headless fixture supplies the named widget/GUI attribute or patches the real API for this test.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod, "platform", system)
+    # The headless fixture supplies the named widget/GUI attribute or patches the real API for this test.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(route_builder_panel, "platform", system)
     host.build_gui()
     desktop = system in {"darwin", "win32"}
@@ -286,7 +370,11 @@ def test_front_page_desktop_bindings_and_real_editor_gestures(host, monkeypatch,
     host.refresh_routes()
     host._listbox.selection_set(0)
     host.edit_selected()
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     assert host.panel.desktop_controls is desktop
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     assert ("<Double-Button-1>" in host.panel._picker.bindings) is desktop
 
 
@@ -297,6 +385,8 @@ def test_double_click_opens_clicked_scrolled_row_but_not_blank_space(host, y, ex
     host.refresh_routes()
     host._route_list.top = 0.5
     assert host._double_click(SimpleNamespace(y=y)) == "break"
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     assert (host.panel.draft.tmcc_id if host.panel.draft else None) == expected
 
 
@@ -305,11 +395,15 @@ def test_scroll_does_not_select_or_open_a_route(host):
     host.refresh_routes()
     host._scroll(48)
     host._listbox.yview_scroll.assert_called_once_with(2, "units")
+    # The fixture has already opened this builder and initialized its draft/widgets for the assertion.
+    # noinspection PyUnresolvedReferences
     assert not host.panel.visible and host._selected_id() is None
 
 
 def test_run_window_owns_main_thread_and_sync_start_never_starts_thread(host, monkeypatch):
     run = Mock()
+    # The headless fixture supplies the named widget/GUI attribute or patches the real API for this test.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(host, "run", run)
     errors = []
 
