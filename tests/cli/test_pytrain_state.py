@@ -9,6 +9,7 @@ from src.pytrain.pdi.pdi_device import PdiDevice
 
 @pytest.fixture
 def state_train(bare_pytrain):
+    bare_pytrain._tmcc_buffer = Mock(spec=module.CommBufferSingleton)
     bare_pytrain._state_store = MagicMock(spec=module.ComponentStateStore)
     bare_pytrain._pdi_state_store = MagicMock(spec=module.PdiStateStore)
     return bare_pytrain
@@ -38,6 +39,8 @@ def test_load_client_state(state_train, monkeypatch, capsys, no_wait, headless, 
         state.is_synchronized.side_effect = sync
     state_train._state_store.get_state.return_value = state
     delay = Mock()
+    # Patch the imported sleeper in its runtime namespace; setattr checks that it exists.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(module, "sleep", delay)
     state_train._load_client_state()
     assert delay.call_args_list == [call(0.1)] * (len(sync) - 1 if sync and not no_wait else 0)
@@ -48,11 +51,13 @@ def test_load_client_state(state_train, monkeypatch, capsys, no_wait, headless, 
 
 @pytest.mark.parametrize("startup,no_wait", [(False, False), (False, True), (True, False), (True, True)])
 @pytest.mark.parametrize("sync", [None, [True], [False, True]])
-def test_roster_requests(state_train, monkeypatch, capsys, startup, no_wait, sync):
+@pytest.mark.parametrize("repair", [False, True])
+def test_roster_requests(state_train, monkeypatch, capsys, startup, no_wait, sync, repair):
     state_train._pdi_buffer = Mock(spec=module.PdiListener)
     state_train._dispatcher = Mock()
     state_train._force_sync = True
     state_train._no_d4 = False
+    state_train._repair = repair
     state_train._no_wait = no_wait
     state_train._base_addr = "192.0.2.2"
     state = Mock(spec=module.SyncState) if sync else None
@@ -60,19 +65,30 @@ def test_roster_requests(state_train, monkeypatch, capsys, startup, no_wait, syn
         state.is_synchronized.side_effect = sync
     state_train._state_store.get_state.return_value = state
     startup_factory = Mock()
+    # Replace the imported factory where the CLI invokes it; keep the existence check enabled.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(module, "StartupState", startup_factory)
     delay = Mock()
+    # Patch the imported sleeper in its runtime namespace; setattr checks that it exists.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(module, "sleep", delay)
     state_train._get_system_state(is_startup=startup)
     startup_factory.assert_called_once_with(
-        state_train._pdi_buffer, state_train._dispatcher, state_train._pdi_state_store, force_sync=True, no_d4=False
+        state_train._pdi_buffer,
+        state_train._dispatcher,
+        state_train._pdi_state_store,
+        force_sync=True,
+        no_d4=False,
+        repair=repair,
     )
     assert state_train._startup_state is startup_factory.return_value
-    waiting = not (startup and no_wait)
+    waiting = startup and not no_wait
     assert delay.call_count == (len(sync) - 1 if waiting and sync else 0)
     assert ("Done" in capsys.readouterr().out) is bool(waiting and sync)
 
 
+# RailSounds is Lionel's product name; the lowercase query exercises case-insensitive matching.
+# noinspection SpellCheckingInspection
 @pytest.mark.parametrize("query", [None, "freight", "diesel", "legacy", "railsounds", "bt", "abcd", "missing"])
 def test_db_filters(state_train, capsys, query):
     state = MagicMock(spec=module.EngineState)

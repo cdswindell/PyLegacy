@@ -18,6 +18,7 @@ from .multibyte_constants import (
     TMCC2LashupCommandEnum,
     TMCC2RawVariableEnum,
     TMCC2VariableEnum,
+    PyTrainCommandEnum,
     UnitAssignment,
     VolumeCode,
 )
@@ -50,6 +51,12 @@ class VariableCommandReq(MultiByteReq):
         address_bytes: bytes | None = None,
     ) -> Self:
         """Build from public data or a ramp wire payload when address_bytes is supplied."""
+        if isinstance(command, PyTrainCommandEnum):
+            from .pytrain_command_req import PyTrainCommandReq
+
+            if address_bytes is not None and address_bytes != bytes((3, TMCC2_VARIABLE_LENGTH_PARAMETER_INDEX)):
+                raise ValueError("PyTrain commands require three-byte words at framing address 1")
+            return PyTrainCommandReq(command, address, data_bytes, scope)
         if command in {TMCC2EngineCommandEnumEx.RAMP_CLAIM, TMCC2EngineCommandEnumEx.RAMP_RELEASE}:
             from .ramp_command_req import RampCommandReq
 
@@ -89,7 +96,12 @@ class VariableCommandReq(MultiByteReq):
             cmd_enum = next(
                 (
                     command
-                    for enum in (TMCC2DcdsCommandEnum, TMCC2EngineCommandEnumEx, TMCC2RawVariableEnum)
+                    for enum in (
+                        TMCC2DcdsCommandEnum,
+                        TMCC2EngineCommandEnumEx,
+                        TMCC2RawVariableEnum,
+                        PyTrainCommandEnum,
+                    )
                     for command in enum
                     if command.value.bits == pi
                 ),

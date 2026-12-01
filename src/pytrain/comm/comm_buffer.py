@@ -328,8 +328,14 @@ class CommBufferSingleton(CommBuffer, Thread):
             state_cmds.append(state)
         else:
             raise AttributeError(f"Invalid state: {state!r}")
+        from ..protocol.multibyte.multibyte_constants import PyTrainCommandEnum
+
         for state_cmd in state_cmds:
-            if isinstance(state_cmd, CommandReq):
+            if isinstance(state_cmd, CommandReq) and isinstance(state_cmd.command, PyTrainCommandEnum):
+                # Route forwarded administrative requests to SYNC for policy-checked
+                # execution; do not treat them as device updates or rebroadcast them.
+                CommandDispatcher.get().publish(CommandScope.SYNC, state_cmd)
+            elif isinstance(state_cmd, CommandReq):
                 CommandDispatcher.get().offer(state_cmd)
             elif isinstance(state_cmd, PdiReq):
                 PdiDispatcher.get().offer(state_cmd)
@@ -398,6 +404,14 @@ class CommBufferSingleton(CommBuffer, Thread):
         was_delayed: bool = False,
     ) -> None:
         from ..pdi.constants import PDI_SOP
+        from ..protocol.multibyte.pytrain_command_req import PyTrainCommandReq
+
+        if isinstance(command, PyTrainCommandReq) or (
+            isinstance(command, bytes) and PyTrainCommandReq.is_command_frame(command)
+        ):
+            # Even raw administrative packets must never enter either hardware queue.
+            self.update_state(command)
+            return
 
         if command:
             if delay > 0:

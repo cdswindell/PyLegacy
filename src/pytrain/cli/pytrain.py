@@ -55,6 +55,8 @@ from ..pdi.pdi_listener import PdiListener
 from ..pdi.pdi_req import AllReq, PdiReq, TmccReq
 from ..pdi.pdi_state_store import PdiStateStore
 from ..protocol.command_def import CommandDefEnum
+from ..protocol.multibyte.pytrain_command_req import PyTrainCommandReq
+from ..protocol.multibyte.multibyte_constants import PyTrainCommandEnum
 from ..protocol.command_req import CommandReq
 from ..protocol.constants import (
     BROADCAST_TOPIC,
@@ -107,6 +109,7 @@ ADMIN_COMMAND_TO_ACTION_MAP: dict[str, CommandDefEnum] = {
     "reboot": TMCC1SyncCommandEnum.REBOOT,
     "restart": TMCC1SyncCommandEnum.RESTART,
     "resync": TMCC1SyncCommandEnum.RESYNC,
+    "resync_repair": PyTrainCommandEnum.RESYNC,
     "shutdown": TMCC1SyncCommandEnum.SHUTDOWN,
     "update": TMCC1SyncCommandEnum.UPDATE,
     "upgrade": TMCC1SyncCommandEnum.UPGRADE,
@@ -231,6 +234,11 @@ class PyTrain:
         self._tmcc_buffer = CommBuffer.build(
             baudrate=self._baudrate, port=self._port, server=self._server, ser2=self._ser2 is True
         )
+
+        # Resolve the effective role before enabling startup database repairs.
+        self._repair = args.repair and self.is_server
+        if args.repair and self.is_client:
+            log.warning("-repair is only supported on servers; ignoring it on this client")
 
         listeners = []
         self._pdi_buffer = None
@@ -689,6 +697,9 @@ class PyTrain:
         )
         misc_opts.add_argument("-force_sync", action="store_true", help=argparse.SUPPRESS)
         misc_opts.add_argument("-no_cache_sync", action="store_true", help="Disable cache file synchronization")
+        misc_opts.add_argument(
+            "-repair", action="store_true", help="Repair unset train assignments at startup (server only)"
+        )
         misc_opts.add_argument("-no_d4", action="store_true", help="Do not load 4-digit engines and trains")
         misc_opts.add_argument("-no_wait", action="store_true", help="Do not wait for roster download")
         misc_opts.add_argument(
@@ -745,9 +756,15 @@ class PyTrain:
             self._command_processor_available.wait()
 
         if message.command in ACTION_TO_ADMIN_COMMAND_MAP:
+            if isinstance(message, PyTrainCommandReq):
+                self._handle_pytrain_command(message)
+                return
+            if isinstance(message.command, PyTrainCommandEnum):
+                log.warning("Synthetic administrative commands require the variable-command envelope")
+                return
             if message.command == TMCC1SyncCommandEnum.RESYNC:
                 if self.is_server:
-                    Thread(target=self._get_system_state, daemon=True).start()
+                    self._get_system_state()
                 return
             if message.command in (TMCC1SyncCommandEnum.UPDATE, TMCC1SyncCommandEnum.RESTART):
                 from ..utils.flatpak_updates import (
@@ -1003,6 +1020,17 @@ class PyTrain:
 
     # noinspection PyUnreachableCode
     def do_admin_cmd(self, command: CommandDefEnum, args: List[str] | None = None):
+        if isinstance(command, PyTrainCommandEnum):
+            if args not in (None, [], ["server"]):
+                raise ValueError("Synthetic administrative commands can only target the server")
+            request = PyTrainCommandReq.create(command)
+            remote = args == ["server"] or not request.can_execute(is_server=self.is_server)
+            if remote and self.is_client:
+                self._tmcc_buffer.update_state(request)
+                log.info("Requested server administrative command: %s", ACTION_TO_ADMIN_COMMAND_MAP[command])
+            else:
+                self._handle_pytrain_command(request)
+            return
         cmd = CommandReq(command)
         # special case to see if we want to operate on a different client node
         if self._server_ips and args and args[0] not in self._server_ips and args[0] != "me":
@@ -1579,8 +1607,8 @@ class PyTrain:
                         # see a committed QUIT. Remaining nodes keep running for clients.
                         self._claim_admin_exit(self._admin_enum("quit"), source="local")
                         raise KeyboardInterrupt()
-                    elif parse_only is False and args.command == "resync" and self.is_server:
-                        self._get_system_state()
+                    elif parse_only is False and args.command == "resync":
+                        self._handle_resync(ui_parts[1:])
                         return None
                     elif parse_only is False and args.command in ADMIN_COMMAND_TO_ACTION_MAP:
                         self.do_admin_cmd(self._admin_enum(args.command), ui_parts[1:])
@@ -1705,36 +1733,86 @@ class PyTrain:
                         ui_parser.reset_exit_on_error()
         return None
 
-    def _get_system_state(self, is_startup: bool = False):
+    def _handle_pytrain_command(self, request: PyTrainCommandReq) -> None:
+        """Interpret administrative payloads locally, enforcing each command's policy."""
+        if not request.can_execute(is_server=self.is_server):
+            log.warning("%s requires server execution", request.command.name)
+            return
+        if request.command is PyTrainCommandEnum.RESYNC:
+            repair = bool(request.data_bytes[0] & 1)
+            self._get_system_state(repair=repair)
+        else:
+            log.warning("Unsupported PyTrain administrative command: %s", request.command)
+
+    def _handle_resync(self, arguments: list[str]) -> None:
+        """Parse a per-request repair option without treating it as a node address."""
+        parser = PyTrainArgumentParser(prog="resync", description="Reload server state from the Lionel Base")
+        parser.add_argument("-repair", action="store_true", help="Repair unset train assignments during this resync")
+        parser.add_argument(
+            "target", nargs="?", help="Existing admin destination; server explicitly forwards repair resync"
+        )
+        parser.clear_exit_on_error()
+        args = parser.parse_args(arguments)
+        if args.repair:
+            if args.target not in (None, "server"):
+                raise ValueError("resync -repair can only target the server")
+            self.do_admin_cmd(self._admin_enum("resync_repair"), [args.target] if args.target else None)
+        elif self.is_server:
+            self._get_system_state()
+        else:
+            self.do_admin_cmd(TMCC1SyncCommandEnum.RESYNC, arguments)
+
+    def _get_system_state(self, is_startup: bool = False, repair: bool | None = None):
         """
         Send PDI requests to get data on all engines, trains, switches, routes, and accessories
-        from the Lionel Base 3
+        from the Lionel Base 3. Only initial startup waits for synchronization;
+        resync always returns after launching StartupState's background scan.
         """
         assert self._state_store is not None
-        assert self._pdi_buffer is not None
         assert self._dispatcher is not None
+        listener = self._pdi_buffer
+        sender_options = {}
+        if listener is None:
+            if self.is_server:
+                log.warning("Resync requires a Base 3 connection")
+                return
+            listener = PdiListener.get()
+            sender_options["request_sender"] = self._tmcc_buffer
+        enabled = self._repair if repair is None else repair
+        if is_startup and self.is_client:
+            enabled = False  # Startup repairs remain server-only, even with an explicit override.
+        base_address = self._base_addr or self._tmcc_buffer.base3_address
         sync_state = self._state_store.get_state(CommandScope.SYNC, 99)
-        self._startup_state = StartupState(
-            self._pdi_buffer,
-            self._dispatcher,
-            self._pdi_state_store,
-            force_sync=self._force_sync,
-            no_d4=self._no_d4,
-        )
-        if is_startup is False or self._no_wait is False:  # wait for roster download
+        # Serialize the check/start pair across client and local resync requests.
+        # Resync returns immediately, while the StartupState thread owns the scan.
+        with self._admin_state_lock:
+            current = getattr(self, "_startup_state", None)
+            if current is not None and current.is_alive():
+                log.warning("Resync ignored: a roster scan is already in progress")
+                return
+            self._startup_state = StartupState(
+                listener,
+                self._dispatcher,
+                self._pdi_state_store,
+                force_sync=self._force_sync,
+                no_d4=self._no_d4,
+                repair=enabled,
+                **sender_options,
+            )
+        if is_startup and not self._no_wait:  # Only initial startup waits for the roster.
             cycle = 0
             cursor = {0: "|", 1: "/", 2: "-", 3: "\\"}
-            print(f"Loading roster from Lionel Base at {self._base_addr}... {cursor[cycle]}", end="\r")
+            print(f"Loading roster from Lionel Base at {base_address}... {cursor[cycle]}", end="\r")
             if isinstance(sync_state, SyncState):
                 while not sync_state.is_synchronized():
                     cycle += 1
-                    print(f"Loading roster from Lionel Base at {self._base_addr}... {cursor[cycle % 4]}", end="\r")
+                    print(f"Loading roster from Lionel Base at {base_address}... {cursor[cycle % 4]}", end="\r")
                     sleep(0.10)
-                print(f"Loading roster from Lionel Base at {self._base_addr} ...Done")
+                print(f"Loading roster from Lionel Base at {base_address} ...Done")
             else:
                 print("")
         else:
-            log.info(f"Loading roster from Lionel Base at {self._base_addr}...")
+            log.info(f"Loading roster from Lionel Base at {base_address}...")
 
     def _get_engine_info(self, param) -> None:
         try:
@@ -2148,12 +2226,13 @@ class PyTrain:
             dest="command",
             help=f"Quit {PROGRAM_NAME} and restart on all nodes",
         )
+        group.add_argument("-resync_repair", action="store_const", const="resync_repair", dest="command", help=SUPPRESS)
         group.add_argument(
             "-resync",
             action="store_const",
             const="resync",
             dest="command",
-            help=f"Reload {PROGRAM_NAME} state from Lionel Base 3",
+            help=f"Reload {PROGRAM_NAME} state from Lionel Base 3 (resync [-repair])",
         )
         group.add_argument("-route", action="store_const", const=RouteCli, dest="command", help="Fire defined routes")
         group.add_argument(

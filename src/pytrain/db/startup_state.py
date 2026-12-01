@@ -15,6 +15,7 @@ from copy import deepcopy
 import time
 from threading import Condition, Event, Thread
 
+from ..comm.comm_buffer import CommBuffer
 from ..comm.command_listener import CommandDispatcher, SYNCING, SYNC_COMPLETE
 from ..db.component_state_store import ComponentStateStore
 from .comp_data import CompData, EngineData, TrainData
@@ -40,13 +41,24 @@ class StartupState(Thread):
         pdi_state_store: PdiStateStore,
         force_sync: bool = False,
         no_d4: bool = False,
+        repair: bool = False,
+        request_sender: PdiListener | CommBuffer | None = None,
     ) -> None:
+        """Discover initial state; repair unset assignments only when explicitly enabled.
+
+        ``repair=True`` enables repairs after a fresh, complete roster scan.
+        Clients provide their normal proxy as ``request_sender``; subscriptions
+        remain on their local PDI listener. The default performs discovery without repair writes
+        or collecting the detached snapshots needed by repairs.
+        """
         super().__init__(daemon=True, name=f"{PROGRAM_NAME} Startup State Sniffer")
         self.pdi_listener = listener
+        self._request_sender = request_sender if request_sender is not None else listener
         self.pdi_dispatcher = listener.dispatcher if listener else None
         self.pdi_state_store = pdi_state_store
         self._force_sync = force_sync
         self._no_d4 = no_d4
+        self._repair_enabled = repair is True
         self._d4_train_count_requested = False
         self._cv = Condition()
         self._ev = Event()
@@ -91,7 +103,7 @@ class StartupState(Thread):
             self._processed_configs.add(self._config_key(cmd))
             if state_requests:
                 for state_request in state_requests:
-                    self.pdi_listener.enqueue_command(state_request)
+                    self._request_sender.enqueue_command(state_request)
         elif isinstance(cmd, BaseReq) and cmd.pdi_command == PdiCommand.BASE_MEMORY:
             if cmd.scope == CommandScope.TRAIN and cmd.tmcc_id == 98:
                 self._dispatcher.offer(SYNC_COMPLETE)
@@ -119,7 +131,7 @@ class StartupState(Thread):
         if req:
             with self._cv:
                 self._waiting_for[req.as_key] = req
-            self.pdi_listener.enqueue_command(req)
+            self._request_sender.enqueue_command(req)
         else:
             with self._cv:
                 if not self._waiting_for:
@@ -133,7 +145,7 @@ class StartupState(Thread):
         Truncated/error replies cannot authorize a database modification, even if discovery otherwise
         reaches its completion event. Unsolicited packets are excluded by the caller.
         """
-        if self.pdi_dispatcher is None or self.pdi_dispatcher.is_server is not True:
+        if not self._repair_enabled or self.pdi_dispatcher is None:
             return
         if cmd.scope not in (CommandScope.ENGINE, CommandScope.TRAIN):
             return
@@ -179,7 +191,7 @@ class StartupState(Thread):
         duplicate membership, invalid records, and incomplete scans remain unchanged.
         No locomotive programming or optimistic local state mutation is performed.
         """
-        if self.pdi_dispatcher is None or self.pdi_dispatcher.is_server is not True:
+        if not self._repair_enabled or self.pdi_dispatcher is None:
             return
         with self._cv:
             if self._repairs_started:
@@ -281,11 +293,13 @@ class StartupState(Thread):
                 ):
                     raise ValueError("Startup assignment repair must write only bytes 0x1C and 0x1D")
                 for package in packages:
-                    self.pdi_listener.enqueue_command(package.as_request(address, CommandScope.ENGINE))
+                    self._request_sender.enqueue_command(package.as_request(address, CommandScope.ENGINE))
                 # Unsubscribe the startup walker before entering this method. The
                 # full reread then updates normal server state and all clients without
                 # starting another roster walk. FIFO dispatch places the reread after its update.
-                self.pdi_listener.enqueue_command(BaseReq(address, PdiCommand.BASE_MEMORY, scope=CommandScope.ENGINE))
+                self._request_sender.enqueue_command(
+                    BaseReq(address, PdiCommand.BASE_MEMORY, scope=CommandScope.ENGINE)
+                )
                 assignment = UnitAssignment(unit)
                 log.info(
                     "Engine %s: repairing train assignment; setting Train TMCC ID: %s, Train Unit: %s %s (%s)",
@@ -334,8 +348,8 @@ class StartupState(Thread):
 
     def run(self) -> None:
         self.pdi_listener.subscribe_any(self)
-        self.pdi_listener.enqueue_command(AllReq())
-        self.pdi_listener.enqueue_command(BaseReq(0, PdiCommand.BASE))
+        self._request_sender.enqueue_command(AllReq())
+        self._request_sender.enqueue_command(BaseReq(0, PdiCommand.BASE))
         if self._no_d4:
             log.info("Omitting 4-digit engines and trains...")
         else:
@@ -343,7 +357,7 @@ class StartupState(Thread):
             req = D4Req(0, PdiCommand.D4_ENGINE, D4Action.COUNT)
             with self._cv:
                 self._waiting_for[req.as_key] = req
-            self.pdi_listener.enqueue_command(req)
+            self._request_sender.enqueue_command(req)
         # Request engine/sw/acc roster at startup; do this by asking for
         # Eng/Train/Acc/Sw/Route then examining the rev links returned until
         # we find one out of range; make a request for each discovered entity
@@ -357,7 +371,7 @@ class StartupState(Thread):
             req = BaseReq(1, PdiCommand.BASE_MEMORY, scope=scope)
             with self._cv:
                 self._waiting_for[req.as_key] = req
-            self.pdi_listener.enqueue_command(req)
+            self._request_sender.enqueue_command(req)
 
         # now wait for all responses; this will not track LCS devices reporting their config
         # because of the AllReq
@@ -382,12 +396,12 @@ class StartupState(Thread):
             total_time += 0.25
         # register handlers for special cases where additional processing
         # is required to process state
-        if self.pdi_dispatcher is not None:
+        if self.pdi_dispatcher is not None and self.pdi_dispatcher.is_server:
             _ = Amc2StateSync(self.pdi_listener)
         # print out any stragglers; this is an error we should address
         for k, v in self._waiting_for.items():
             log.info(f"No initial state loaded for {k.as_key if hasattr(k, 'as_key') else k}: {v}")
         self.pdi_listener.unsubscribe_any(self)
 
-        # Repair engines that are in consists but their database record doesn't reflect the consist
-        self._repair_train_assignments()
+        if self._repair_enabled:
+            self._repair_train_assignments()

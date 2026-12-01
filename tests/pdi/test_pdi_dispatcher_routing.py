@@ -158,7 +158,7 @@ def test_device_replies_publish_the_expected_topics(monkeypatch, routing, comman
         pytest.param(
             _wire(PdiCommand.D4_TRAIN, b"\0\0" + D4Action.FIRST_REC.as_bytes + b"\0"),
             ((PdiCommand.D4_TRAIN, D4Action.FIRST_REC),),
-            False,
+            True,
             id="addressless-d4-action",
         ),
         pytest.param(_wire(PdiCommand.ALL_GET), (PdiCommand.ALL_GET,), False, id="addressless-no-action"),
