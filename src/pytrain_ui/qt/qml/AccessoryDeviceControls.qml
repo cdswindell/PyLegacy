@@ -191,6 +191,7 @@ Item {
         property string heldKey: ""
         property int heldAddress: 0
         property int step: 0
+        readonly property bool shortThrottle: height < 360
 
         function command(name, data) {
             root.controller.tmccCommand(root.accessory.key, root.accessory.tmccId, name, data)
@@ -258,7 +259,7 @@ Item {
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 8
-                spacing: 6
+                spacing: tmcc.shortThrottle ? 2 : 6
 
                 Label {
                     Layout.fillWidth: true
@@ -273,13 +274,13 @@ Item {
                     horizontalAlignment: Text.AlignHCenter
                     color: "#e4f6ff"
                     text: (tmcc.step > 0 ? "+" : "") + tmcc.step
-                    font.pixelSize: 36
+                    font.pixelSize: tmcc.shortThrottle ? 26 : 36
                     font.bold: true
                 }
 
                 CabButton {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 52
+                    Layout.preferredHeight: tmcc.shortThrottle ? 32 : 52
                     text: "◀ Dir ▶"
                     Accessible.name: "Toggle Direction"
                     onClicked: tmcc.command("TOGGLE_DIRECTION", 0)
@@ -291,6 +292,7 @@ Item {
                     objectName: "tmccAccessoryThrottleSlider"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    Layout.minimumHeight: 70
                     minimumValue: -5
                     maximumValue: 5
                     scaleStep: height < 170 ? 5 : 1
@@ -310,7 +312,7 @@ Item {
         id: stepButton
         required property int delta
         Layout.fillWidth: true
-        Layout.preferredHeight: 52
+        Layout.preferredHeight: tmcc.shortThrottle ? 32 : 52
         text: delta > 0 ? "+" : "−"
         font.pixelSize: 32
         onClicked: {

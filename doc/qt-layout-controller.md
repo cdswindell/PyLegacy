@@ -1,0 +1,147 @@
+# Qt layout controller
+
+`pycontrols` opens the live layout panels in one Qt application connected to the
+existing PyTrain runtime. The same panels support a single 5-inch Raspberry Pi
+screen, a resizable Mac window, or multiple independent panes. The legacy GUIs
+remain available.
+
+## Install and launch
+
+From a checkout of `qt-ui-rearchitecture`, install the updated executable:
+
+```sh
+python -m pip install -e '.[qt-gui]'
+```
+
+Connect to your PyTrain server, replacing `SERVER_IP` with its address:
+
+```sh
+pycontrols -server SERVER_IP
+```
+
+The default windowed preview is 800 × 480. Raspberry Pi hardware opens fullscreen
+using the display dimensions detected by Qt at runtime; omit `--width` and
+`--height` on the Pi. This also applies to `QtControlsGui` in a buttons file. To view and operate the live panels on a Mac:
+
+```sh
+pycontrols -server SERVER_IP --windowed --width 1000 --height 650 --first-screen Routes
+```
+
+The module entry point is also available without reinstalling console scripts:
+
+```sh
+python -m pytrain_ui.qt.pycontrols -server SERVER_IP --windowed
+```
+
+The dropdown lists panels alphabetically. Panel keys and display labels are
+matched without regard to case. `--first-screen` accepts a panel key or
+display label and selects the first pane's initial screen (Power Districts by
+default). With restricted choices, that screen must belong to the first pane.
+
+A single pane offers all eight panel choices by default. Restrict its choices,
+or repeat `--panels` to configure more panes:
+
+```sh
+pycontrols -server SERVER_IP --windowed --width 1600 --height 480 \
+  --panels 'Power Districts,Switches,Routes' \
+  --panels 'Motor Control,Accessories,Operating Accessories,PyTrain Administration,Launch Pad'
+```
+
+Each pane retains its own selection, filter, and device controls. The panes share
+one scope-state notification bridge. They do not instantiate a StateWatcher for
+every switch, route, or accessory. `--launch-id` selects the Launch Pad engine
+address (39 by default); `--track-id` optionally supplies its track-power accessory.
+
+## Panel conventions
+
+The synchronized Base 3 layout name appears above a centered panel selector,
+which is capped at 320 pixels wide. A
+24-pixel gap separates the selector from ALL STOP, which spans both header rows.
+The shared navy background has a 10-pixel panel identity border:
+
+| Panel | Border |
+| --- | --- |
+| Power Districts | Purple |
+| Switches | Silver |
+| Routes | Red |
+| Accessories | Amber |
+| Motor Control | Maroon |
+| Operating Accessories | Ochre |
+| PyTrain Administration | Azure |
+| Launch Pad | Lavender |
+
+Roster tiles adapt between one, two, and three columns according to the pane
+width. They retain visible state labels and scrolling single-line road names.
+Accessory tiles reuse PyCab's accessory thumbnail artwork.
+Road numbers follow road names as `#123`, with leading zeros suppressed.
+Green indicates On, Thru, or Aligned; amber indicates Off, Out, or Unaligned;
+unknown states use a neutral background. The badge uses the same state color.
+
+- Power Districts includes ACC and Train-addressed districts, with All/On/Off
+  filters and commands sent in the district's actual scope.
+- Switch tiles toggle Thru/Out. Route tiles set their route; they do not invent
+  an unalign command. Existing route dependency handling is unchanged.
+- Accessories reuse the catalog and ASC2/BPC2 command adapters. Holding an ASC2
+  tile activates it until release or cancellation. Device-specific and operating
+  accessories open their controls, with ACC and fixed-layout Info pages.
+- Motor Control separates Motors and Lights, using vertical sliders and labeled
+  green On/red Off icons. Single On/Off preserves the remembered level. Double
+  Off turns off and sets zero; double On turns on and sets 100. Tap pairs are
+  grouped by the same control within 400 ms, using the existing PyCab gesture code.
+  Narrow panes split Lights into Lights 1–2 and Lights 3–4; wider panes show all
+  four outputs together. Tab scrollbars reserve space only when the strip overflows.
+- Operating accessories use configured button artwork, labels, command bindings,
+  and analog ranges. Standard On/Off images are replaced by the shared Qt icons.
+  Held outputs are released when leaving their page.
+- Administration retains three-second hold guards and the shared network meter.
+- Launch Pad preserves its Launch/Abort artwork, beacon images, communications,
+  countdown font, and command mappings. On/Off controls use the Qt power icons.
+  The launch sequence is submitted from a worker; external pad commands update
+  its countdown and operating state. The original static beacon artwork alternates
+  while active: siren for 11 seconds, klaxon until toggled, with the original
+  four-second klaxon indication during gantry retraction.
+
+Buttons inside scrolling panels allow a 180-millisecond settling interval before
+starting a held command. A flick cancels that pending press; a completed short tap
+acts immediately on release. Settled holds retain their repeats and paired release
+commands, including cancellation or navigation away. Buttons outside scrolling
+panels retain their immediate press behavior.
+
+Unsaved Info or relay edits use Discard Changes when changing tabs or panels.
+Keep Editing and Escape retain the current view. StateInfo never uses a scrolling
+panel. Device configuration opens the existing LCS Device Manager.
+
+## Launch from buttons.py
+
+```python
+from pytrain_ui.qt import QtControlsGui
+
+layout = QtControlsGui(
+    first_screen="Routes",
+    screen_components=[
+        ['Power Districts', 'Switches', 'Routes'],
+        ['Motor Control', 'Operating Accessories', 'PyTrain Administration'],
+    ],
+    width=1600,
+    height=480,
+)
+```
+
+This registers the existing main-thread startup hook; it does not create another
+PyTrain instance. The `first_screen` keyword also works for a single-pane
+`QtControlsGui` without `screen_components`. The inherited `selection`, `active_state`, `subscribe`, and
+`wait_for_selection_change` APIs expose the focused pane's selected scope and ID.
+
+## Validation
+
+Run the fast checks and the real-window Qt tests separately:
+
+```sh
+tox -p
+tox -e qt-gui
+```
+
+Native regression coverage includes single- and two-pane 800 × 480 layouts,
+header spacing, power filters, motor single/double taps, metadata artwork, Info
+navigation, and Launch Pad controls. Physical Pi touch, installed Mac display,
+and real-device operation should also be exercised before retiring legacy GUIs.

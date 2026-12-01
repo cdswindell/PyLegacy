@@ -21,6 +21,24 @@ def _positive_dimension(value: str) -> int:
     return dimension
 
 
+def _layout_panels(value: str) -> tuple[str, ...]:
+    from .layout_config import panel_choices
+
+    try:
+        return panel_choices(value)
+    except ValueError as exc:
+        raise ArgumentTypeError(str(exc)) from exc
+
+
+def _first_screen(value: str) -> str:
+    from .layout_config import first_panel
+
+    try:
+        return first_panel(value)
+    except ValueError as exc:
+        raise ArgumentTypeError(str(exc)) from exc
+
+
 class QtCabCommand(CommandBase):
     def __init__(self, cli: "QtCabCli") -> None:
         self._cli = cli
@@ -71,6 +89,18 @@ class QtCabCommand(CommandBase):
             if self.pytrain is not None and self.pytrain.admin_exit_requested:
                 return 0
             options = getattr(self._cli, "args", None)
+            if getattr(options, "layout", False) is True:
+                from .app import run_layout
+
+                return run_layout(
+                    options.panels,
+                    width=options.width,
+                    height=options.height,
+                    full_screen=False if options.windowed else None,
+                    launch_id=options.launch_id,
+                    track_id=options.track_id,
+                    first_screen=options.first_screen,
+                )
             if getattr(options, "deck", False) is True:
                 from .app import run_deck
 
@@ -118,9 +148,24 @@ class QtCabCli(CliBase):
             action="store_true",
             help="Start on a train instead of an engine",
         )
+        parser.add_argument("--layout", action="store_true", help="Open the layout control panels")
+        parser.add_argument(
+            "--panels",
+            action="append",
+            type=_layout_panels,
+            help="Comma-separated choices for one pane; repeat for more panes",
+        )
+        parser.add_argument("--first-screen", type=_first_screen, help="Initial panel in the first layout pane")
+        parser.add_argument("--windowed", action="store_true", help="Keep the layout window out of fullscreen")
+        parser.add_argument(
+            "--launch-id", type=int, choices=range(1, 100), default=39, help="Launch Pad engine address"
+        )
+        parser.add_argument(
+            "--track-id", type=int, choices=range(1, 100), help="Optional Launch Pad track-power accessory"
+        )
         parser.add_argument("--deck", action="store_true", help="Open the two-pane Steam Deck Qt interface")
-        parser.add_argument("--width", type=_positive_dimension, default=1280, help="Steam Deck window width")
-        parser.add_argument("--height", type=_positive_dimension, default=800, help="Steam Deck window height")
+        parser.add_argument("--width", type=_positive_dimension, default=1280, help="Window width in pixels")
+        parser.add_argument("--height", type=_positive_dimension, default=800, help="Window height in pixels")
         parser.add_argument("--controller-profile", help="Steam Deck controller profile JSON file")
         parser.add_argument("-debug", action="store_true", help="Enable debug logging")
         parser.add_argument("-echo", action="store_true", help="Echo received TMCC/PDI commands to console")
@@ -135,6 +180,8 @@ class QtCabCli(CliBase):
 
     def __init__(self, arg_parser: ArgumentParser = None, cmd_line: list[str] = None, do_fire: bool = True) -> None:
         super().__init__(arg_parser, cmd_line, do_fire)
+        if self._args.layout and self._args.deck:
+            raise ValueError("--layout and --deck cannot be combined")
         self._scope = CommandScope.TRAIN if self._args.train else CommandScope.ENGINE
         self._tmcc_id = self._args.tmcc_id
         cmd = QtCabCommand(self)

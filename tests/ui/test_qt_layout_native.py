@@ -1,0 +1,402 @@
+"""Exercise the real single-pane and widescreen Qt layout host at Pi resolution."""
+
+import os
+import subprocess
+import sys
+
+import pytest
+
+
+# Embedded Qt identifiers and protocol names retain their public API spelling.
+# noinspection SpellCheckingInspection
+LAYOUT_CHILD = r"""
+import sys, traceback
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+from PySide6.QtCore import QTimer, QPointF, Qt, qInstallMessageHandler
+from PySide6.QtGui import QGuiApplication, QWindow
+from PySide6.QtQml import QQmlEngine, QQmlExpression
+from PySide6.QtTest import QTest
+from pytrain.db.component_state_store import ComponentStateStore
+from pytrain.db.comp_data import RouteData
+from pytrain.db.components import RouteComponent
+from pytrain.protocol.constants import CommandScope
+from pytrain.protocol.command_req import CommandReq
+from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1SwitchCommandEnum, TMCC1EngineCommandEnum
+from pytrain.pdi.pdi_req import PdiReq
+from pytrain.pdi.amc2_req import Amc2Req, Amc2Motor, Direction, OutputType, AccessType
+from pytrain.pdi.bpc2_req import Bpc2Req
+from pytrain.pdi.base_req import BaseReq
+from pytrain.pdi.constants import PdiCommand, Amc2Action, Bpc2Action
+from pytrain.gui.accessories.accessory_registry import AccessoryRegistry
+from pytrain.gui.accessories.configured_accessory import ConfiguredAccessory
+from pytrain.gui.accessories.accessory_gui_catalog import AccessoryGuiCatalog
+from pytrain_ui.qt.app import run_layout
+from pytrain_ui.qt.layout_config import PANELS
+from pytrain_ui.qt.admin_controller import AdminController
+
+store = ComponentStateStore.build()
+for scope, address, name in [
+    (CommandScope.ENGINE, 1, "Test engine"),
+    (CommandScope.ENGINE, 39, "Launch Pad"),
+    (CommandScope.ACC, 26, "Wind turbine"),
+    (CommandScope.ACC, 29, "Fluid loader"),
+]:
+    state = store.get_state(scope, address)
+    state.initialize(scope, address)
+    state.comp_data.road_name = name
+config = Amc2Req(26, PdiCommand.AMC2_RX, Amc2Action.CONFIG)
+# Seed a real CONFIG reply through its serializer; no hardware is involved.
+config._access_type = AccessType.ACC
+config._motor1 = Amc2Motor(1, OutputType.AC, Direction.AC, True, True, 60)
+config._motor2 = Amc2Motor(2, OutputType.AC, Direction.AC, True, False, 0)
+store.get_state(CommandScope.ACC, 26).update(Amc2Req(config.as_bytes))
+for address in range(1, 19):
+    state = store.get_state(CommandScope.ACC, address)
+    state.initialize(CommandScope.ACC, address)
+    state.comp_data.road_name = f"Power district {address}"
+    state.update(Bpc2Req(address, PdiCommand.BPC2_RX, Bpc2Action.CONTROL3, state=address % 2))
+for address in (1, 2):
+    state = store.get_state(CommandScope.SWITCH, address)
+    state.initialize(CommandScope.SWITCH, address)
+    state.comp_data.road_name = f"Turnout {address}"
+    state.update(CommandReq.build(TMCC1SwitchCommandEnum.THRU, address))
+    route = RouteData(None, address)
+    route.road_name = f"Route {address}"
+    route.components = [RouteComponent(address, 0)]
+    request = BaseReq(address, PdiCommand.BASE_MEMORY, scope=CommandScope.ROUTE, data_bytes=route.as_bytes())
+    store.get_state(CommandScope.ROUTE, address).update(BaseReq(request.as_bytes))
+registry = AccessoryRegistry.get()
+registry.bootstrap()
+configured = ConfiguredAccessory(
+    {"gui": "smoke", "tmcc_id": 29, "instance_id": "loader"}, registry, AccessoryGuiCatalog()
+)
+failures = []
+qml_warnings = []
+sent = []
+qInstallMessageHandler(
+    lambda _type, _context, message: (
+        qml_warnings.append(message)
+        if ".qml" in message or "TypeError" in message or "ReferenceError" in message
+        else None
+    )
+)
+
+
+def capture(request, **kwargs):
+    sent.append(request)
+    if isinstance(request, Amc2Req) and request.pdi_command == PdiCommand.AMC2_SET:
+        store.get_state(CommandScope.ACC, 26).update(Amc2Req(request.as_bytes))
+
+
+def app_factory(argv):
+    app = QGuiApplication(argv)
+
+    def checks():
+        try:
+            window = next(w for w in app.allWindows() if w.title().startswith("PyTrain"))
+            if len(sys.argv) > 2:
+                screen_size = app.primaryScreen().size()
+                assert window.width() == screen_size.width()
+                assert window.height() == screen_size.height()
+                assert window.visibility() == QWindow.Visibility.FullScreen, "The window must be fullscreen"
+                print("LAYOUT_NATIVE_OK")
+                return
+
+            def descendants(item):
+                yield item
+                for child in item.childItems():
+                    yield from descendants(child)
+
+            def named(name, parent=None):
+                return next(item for item in descendants(parent or window.contentItem()) if item.objectName() == name)
+
+            def evaluate(source, target):
+                expression = QQmlExpression(QQmlEngine.contextForObject(target), target, source)
+                result = expression.evaluate()
+                assert not expression.hasError(), expression.error().toString()
+                return result[0] if isinstance(result, tuple) else result
+
+            def click(item, wait=60, x=0.5):
+                point = item.mapToScene(QPointF(item.width() * x, item.height() / 2)).toPoint()
+                QTest.mouseClick(window, Qt.LeftButton, pos=point)
+                QTest.qWait(wait)
+
+            panes = [named("layoutPane" + str(index)) for index in range(int(sys.argv[1]))]
+            pane = panes[0]
+            controller = pane.property("controller")
+            grid = named("layoutTileGrid", pane)
+            assert grid.property("columns") in (1, 2, 3)
+            assert grid.property("count") == 18
+            header = named("layoutPanelChooser", pane)
+            stop = named("layoutAllStop", pane)
+            header_pos = header.mapToScene(QPointF(header.width(), header.height() / 2))
+            stop_pos = stop.mapToScene(QPointF(0, 0))
+            assert stop_pos.x() - header_pos.x() >= 23, "The screen chooser is too close to ALL STOP"
+            assert header.width() <= 320
+            pane_center = pane.mapToScene(QPointF(pane.width() / 2, 0)).x()
+            assert abs(header.mapToScene(QPointF(header.width() / 2, 0)).x() - pane_center) <= 1
+            title = named("layoutTitle", pane)
+            assert abs(title.mapToScene(QPointF(title.width() / 2, 0)).x() - pane_center) <= 1
+            assert stop.height() >= header.height() + 25, "ALL STOP does not span both title rows"
+            assert evaluate("border.width", pane) == 10
+            for label, expected in [("On", 9), ("Off", 9), ("All", 18)]:
+                click(named("layoutFilter" + label, pane))
+                assert grid.property("count") == expected, (label, grid.property("count"), expected)
+            controller.selectPanel("motors")
+            QTest.qWait(100)
+            key = controller.rows[0]["key"]
+            assert controller.motorView(key)["motors"][0] == {"level": 60, "on": True}
+            off = named("layoutMotorOff1", pane)
+            click(off, 450)
+            assert controller.motorView(key)["motors"][0] == {"level": 60, "on": False}
+            # Two completed taps anywhere within the same control, within 400 ms.
+            off = named("layoutMotorOff1", pane)
+            click(off, 40, x=0.2)
+            click(off, 70, x=0.8)
+            assert controller.motorView(key)["motors"][0] == {"level": 0, "on": False}
+            on = named("layoutMotorOn1", pane)
+            click(on, 40, x=0.2)
+            click(on, 70, x=0.8)
+            assert controller.motorView(key)["motors"][0] == {"level": 100, "on": True}
+            assert any(isinstance(request, Amc2Req) and request.speed == 100 for request in sent)
+            assert named("layoutMotorSlider1", pane).height() > 65
+            # Select Lights, then return to Motors without losing per-output state.
+            tabs = [item for item in descendants(pane) if item.property("text") == "Lights" and item.isVisible()]
+            click(tabs[0])
+            QTest.qWait(70)
+            assert named("layoutMotorSlider4", pane).isVisible()
+            window.setWidth(480 * len(panes))
+            QTest.qWait(100)
+            first_lights = named("layoutLightsFirstTab", pane)
+            second_lights = named("layoutLightsSecondTab", pane)
+            assert first_lights.property("text") == "Lights 1–2"
+            assert second_lights.isVisible()
+            narrow_center = pane.mapToScene(QPointF(pane.width() / 2, 0)).x()
+            assert abs(header.mapToScene(QPointF(header.width() / 2, 0)).x() - narrow_center) <= 1
+
+            def visible_outputs():
+                return sorted(
+                    item.objectName()
+                    for item in descendants(pane)
+                    if item.isVisible() and item.objectName().startswith("layoutMotorSlider")
+                )
+
+            assert visible_outputs() == ["layoutMotorSlider1", "layoutMotorSlider2"]
+            strip = named("layoutMotorTabs", pane)
+            boards = named("layoutMotorBoards", pane)
+            assert strip.height() == 40, "Tabs that fit must not reserve scrollbar space"
+            gap = boards.mapToScene(QPointF(0, 0)).y() - strip.mapToScene(QPointF(0, strip.height())).y()
+            assert abs(gap - 4) <= 1, "Measure the content gap from the visible tab edge"
+            click(second_lights)
+            assert visible_outputs() == ["layoutMotorSlider3", "layoutMotorSlider4"]
+            click(named("layoutMotorOn3", pane), 40, x=0.2)
+            click(named("layoutMotorOn3", pane), 70, x=0.8)
+            assert any(isinstance(packet, Amc2Req) and packet.lamp == 3 and packet.level == 100 for packet in sent)
+            assert controller.motorView(key)["lights"][2]["on"]
+            assert not controller.motorView(key)["lights"][0]["on"]
+            click(first_lights)
+            assert visible_outputs() == ["layoutMotorSlider1", "layoutMotorSlider2"]
+            window.setWidth(800 * len(panes))
+            QTest.qWait(100)
+            assert first_lights.property("text") == "Lights"
+            assert not second_lights.isVisible()
+            assert visible_outputs() == [
+                "layoutMotorSlider1",
+                "layoutMotorSlider2",
+                "layoutMotorSlider3",
+                "layoutMotorSlider4",
+            ]
+            assert controller.motorView(key)["lights"][2]["on"]
+            assert controller.motorView(key)["motors"][0]["level"] == 100
+            if len(panes) > 1:
+                assert panes[1].property("controller").panel == "power"
+            controller.selectPanel("operating")
+            QTest.qWait(100)
+            thumbnail = named("layoutThumbnail:configured:loader", pane)
+            assert thumbnail.isVisible()
+            assert thumbnail.width() == 64 and thumbnail.height() == 50
+            assert thumbnail.property("source").toString()
+            assert header.property("contentItem").property("truncated") is False, "The longest panel title must fit"
+            window.setWidth(480 * len(panes))
+            QTest.qWait(70)
+            assert header.property("contentItem").property("truncated") is False, "The title must fit a narrow pane"
+            window.setWidth(800 * len(panes))
+            QTest.qWait(70)
+            controller.openAccessory("configured:loader")
+            QTest.qWait(100)
+            assert controller.detail["operations"][-1]["imageSource"].endswith("smoke-fluid.png")
+            fixed_controls = named("layoutOperatingControls", pane)
+            assert fixed_controls.property("controlsOnly")
+            assert not evaluate("parent instanceof Flickable", fixed_controls)
+            accessory_tabs = named("layoutAccessoryTabs", pane)
+            accessory_header = named("layoutAccessoryHeader", pane)
+            assert accessory_tabs.height() == 40
+            header_bottom = accessory_header.mapToScene(QPointF(0, accessory_header.height())).y()
+            assert accessory_tabs.mapToScene(QPointF(0, 0)).y() - header_bottom >= 12
+            for button in descendants(fixed_controls):
+                if not button.isVisible() or not button.objectName().startswith("accessoryOperation-"):
+                    continue
+                bottom = button.mapToItem(fixed_controls, QPointF(0, button.height())).y()
+                assert bottom <= fixed_controls.height() + 1, "Fixed controls must fit without scrolling"
+                if button.property("text") in ("On", "Off"):
+                    assert button.property("font").pixelSize() >= 20
+                    caption = next(
+                        item
+                        for item in descendants(button)
+                        if item != button and item.property("text") == button.property("text")
+                    )
+                    caption_bottom = caption.mapToItem(button, QPointF(0, caption.height())).y()
+                    assert caption_bottom <= button.height() - 6, "Caption ink must stay clear of the button border"
+            acc = next(item for item in descendants(pane) if item.property("text") == "ACC" and item.isVisible())
+            click(acc)
+            acc_page = named("layoutOperatingAcc", pane)
+            keypad = named("accessoryCabKey_1", acc_page)
+            throttle = named("tmccAccessoryThrottle", acc_page)
+            assert keypad.width() >= 70, "ACC keys must retain a useful touch width"
+            assert 108 <= throttle.width() <= 164, "The throttle must stay in its own bounded column"
+            slider = named("tmccAccessoryThrottleSlider", acc_page)
+            assert slider.height() >= 70, "The short screen must retain slider space"
+            assert throttle.mapToScene(QPointF(0, 0)).x() > keypad.mapToScene(QPointF(0, 0)).x() + keypad.width()
+            info = next(item for item in descendants(pane) if item.property("text") == "Info" and item.isVisible())
+            click(info)
+            QTest.qWait(80)
+            assert controller.info.model["tmccId"] == 29
+            assert not any(item.isVisible() and item.property("text") == "Close" for item in descendants(pane))
+            # A draft survives Escape and Keep Editing, and is discarded only explicitly.
+            number_button = next(
+                item
+                for item in descendants(pane)
+                if str(item.property("text") or "").startswith("Road Number\n") and item.isVisible()
+            )
+            click(number_button)
+            name_field = named("stateInfoFieldEntry")
+            name_field.setProperty("text", "1234")
+            evaluate("navigate(() => controller.selectPanel('routes'))", pane)
+            QTest.qWait(40)
+            assert controller.panel == "operating"
+            QTest.keyClick(window, Qt.Key_Escape)
+            QTest.qWait(40)
+            assert name_field.property("text") == "1234"
+            evaluate("navigate(() => controller.selectPanel('routes'))", pane)
+            QTest.qWait(40)
+            keep = next(
+                item
+                for item in descendants(window.contentItem())
+                if item.property("text") == "Keep Editing" and item.isVisible()
+            )
+            click(keep)
+            assert controller.panel == "operating"
+            assert name_field.property("text") == "1234"
+            evaluate("navigate(() => controller.selectPanel('routes'))", pane)
+            QTest.qWait(40)
+            discard = next(
+                item
+                for item in descendants(window.contentItem())
+                if item.property("text") == "Discard" and item.isVisible()
+            )
+            click(discard)
+            assert controller.panel == "routes"
+            assert not controller.detail
+            controller.selectPanel("launch")
+            QTest.qWait(80)
+            assert named("layoutLaunchCountdown", pane).property("text") == "-00:00"
+            status = named("layoutLaunchStatus", pane)
+            toolbar = named("layoutLaunchToolbar", pane)
+            launch_key = named("layoutLaunchButton", pane)
+            assert status.height() == 52
+            for artwork_key in descendants(toolbar):
+                if artwork_key.objectName().startswith("layoutLaunchArtwork"):
+                    picture = named("launchArtworkImage", artwork_key)
+                    top_left = picture.mapToItem(artwork_key, QPointF(0, 0))
+                    assert top_left.x() >= 4 and top_left.y() >= 4
+                    assert top_left.x() + picture.width() <= artwork_key.width() - 4
+                    assert top_left.y() + picture.height() <= artwork_key.height() - 4
+            assert toolbar.mapToScene(QPointF(0, 0)).y() > status.mapToScene(QPointF(0, status.height())).y()
+            compact_toolbar_y = toolbar.mapToScene(QPointF(0, 0)).y()
+            window.setHeight(900)
+            QTest.qWait(70)
+            assert status.height() == 52
+            assert abs(toolbar.mapToScene(QPointF(0, 0)).y() - compact_toolbar_y) <= 1
+            assert (
+                toolbar.mapToScene(QPointF(0, 0)).y() - launch_key.mapToScene(QPointF(0, launch_key.height())).y() < 100
+            )
+            window.setHeight(480)
+            QTest.qWait(70)
+            controller.launch.togglePower()
+            QTest.qWait(40)
+            assert controller.launch.model["powered"]
+            controller.launch.commandReceived.emit(CommandReq.build(TMCC1EngineCommandEnum.BLOW_HORN_ONE, 39))
+            QTest.qWait(40)
+            siren = named("layoutLaunchArtworksiren", pane)
+            assert siren.property("flashing")
+            QTest.qWait(270)
+            assert not siren.property("flashOn"), "The active beacon must visibly alternate frames"
+            assert named("launchArtworkImage", siren).property("source").toString().endswith("red_light_off.jpg")
+            controller.launch.commandReceived.emit(CommandReq.build(TMCC1EngineCommandEnum.RING_BELL, 39))
+            QTest.qWait(40)
+            assert named("layoutLaunchArtworkklaxon", pane).property("flashing")
+            assert any(
+                request.command.name == "START_UP_IMMEDIATE" for request in sent if isinstance(request, CommandReq)
+            )
+            for panel in PANELS:
+                controller.selectPanel(panel)
+                QTest.qWait(30)
+                assert evaluate("String(border.color)", pane) == PANELS[panel][1]
+                if panel in ("operating", "admin"):
+                    assert header.property("contentItem").property("truncated") is False
+                if panel == "admin":
+                    reload_button = next(
+                        item
+                        for item in descendants(pane)
+                        if item.property("text") == "Reload Base 3 State" and item.isVisible()
+                    )
+                    assert reload_button.height() == 64
+                    window.setHeight(900)
+                    QTest.qWait(60)
+                    assert reload_button.height() == 64, "Administration buttons must not stretch with the window"
+                    window.setHeight(480)
+                    QTest.qWait(60)
+            assert not qml_warnings, "\n".join(qml_warnings)
+            print("LAYOUT_NATIVE_OK")
+        except Exception as error:
+            traceback.print_exc()
+            failures.append(error)
+        finally:
+            app.exit(1 if failures else 0)
+
+    QTimer.singleShot(120, checks)
+    return app
+
+
+panes = [tuple(PANELS)] * int(sys.argv[1])
+with (
+    patch("PySide6.QtGui.QGuiApplication", side_effect=app_factory),
+    patch("pytrain.comm.command_listener.CommandDispatcher.get", return_value=Mock()),
+    patch("pytrain.pdi.pdi_listener.PdiDispatcher.is_built", return_value=False),
+    patch(
+        "pytrain.gui.accessories.configured_accessory.ConfiguredAccessorySet.from_file",
+        return_value=SimpleNamespace(configured_all=lambda: [configured]),
+    ),
+    patch.object(CommandReq, "send", capture),
+    patch.object(PdiReq, "send", capture),
+):
+    code = run_layout(panes, width=800 * len(panes), height=480, full_screen=len(sys.argv) > 2)
+assert not failures, failures
+assert code == 0, code
+"""
+
+
+@pytest.mark.qt_gui
+@pytest.mark.parametrize("panes,fullscreen", [(1, False), (2, False), (1, True)])
+def test_layout_host_at_pi_resolution_preserves_controls_and_pane_independence(panes, fullscreen):
+    result = subprocess.run(
+        [sys.executable, "-c", LAYOUT_CHILD, str(panes), *(["fullscreen"] if fullscreen else [])],
+        env=dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"),
+        capture_output=True,
+        text=True,
+        timeout=35,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "LAYOUT_NATIVE_OK" in result.stdout

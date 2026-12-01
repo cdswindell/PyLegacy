@@ -10,6 +10,11 @@ Rectangle {
     property var controller
     property var accessory: ({})
     property bool configurationVisible: false
+    property bool controlsOnly: false
+    readonly property bool shortControls: controlsOnly && height < 400
+    readonly property real visibleHeaderHeight: controlsOnly ? 0 : cabHeader.height
+    readonly property real visibleTabHeight: controlsOnly ? 0 : operatingTabs.height
+    readonly property real controlsContentHeight: pageLayout.implicitHeight + (controlsOnly ? 12 : 24)
     property var infoController
     property bool infoSelected: false
     property int deviceControlTabIndex: 0
@@ -25,11 +30,11 @@ Rectangle {
     readonly property bool hasArtwork: (accessory.artworkSource || "").length > 0
     readonly property real editorTop: pageLayout.y + cabHeader.y + cabHeader.height + 8
     readonly property string kind: accessory.kind || ""
-    readonly property bool hasAccessoryCab: kind === "OPERATING" && (accessory.sharedCommandAddress === true || accessory.uncoupler === true)
+    readonly property bool hasAccessoryCab: !controlsOnly && kind === "OPERATING" && (accessory.sharedCommandAddress === true || accessory.uncoupler === true)
     readonly property int infoTabIndex: accessory.uncoupler ? 3 : hasAccessoryCab ? 2 : 1
     readonly property bool accessoryCabSelected: hasAccessoryCab && operatingTabs.currentIndex === (accessory.uncoupler ? 2 : 1)
     readonly property real accessoryCabArtworkLimit: Math.max(0,
-        pageLayout.height - cabHeader.height - operatingTabs.height - 2 * pageLayout.spacing
+        pageLayout.height - visibleHeaderHeight - visibleTabHeight - 2 * pageLayout.spacing
         - metrics.accessoryTabContentGap - operationFrame.topPadding
         - operationFrame.bottomPadding - 340)
     signal infoRequested(int tmccId)
@@ -84,12 +89,15 @@ Rectangle {
         id: pageLayout
         anchors.fill: parent
         anchors.margins: 12
+        anchors.topMargin: root.controlsOnly ? 0 : 12
+        anchors.bottomMargin: root.controlsOnly ? 0 : 12
         anchors.leftMargin: 6
         anchors.rightMargin: anchors.leftMargin
         spacing: 10
 
         RowLayout {
             id: cabHeader
+            visible: !root.controlsOnly
             Layout.fillWidth: true
             Layout.minimumHeight: titleControls.implicitHeight
             Layout.preferredHeight: Math.max(titleControls.implicitHeight, root.compact ? 76 : 96)
@@ -126,17 +134,18 @@ Rectangle {
             Layout.fillWidth: true
             spacing: 10
             enabled: !root.configurationVisible
-            visible: root.hasArtwork || (!!root.accessory.tmccId && root.kind !== "TMCC")
+            visible: (root.hasArtwork || (!!root.accessory.tmccId && root.kind !== "TMCC"))
+                && (!root.controlsOnly || root.height > operationFrame.implicitHeight + 100)
             Item {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.preferredHeight: root.hasArtwork ? Math.min(
                     root.hasAccessoryCab ? Math.min(root.height * 0.38, root.accessoryCabArtworkLimit)
                     : root.kind === "OPERATING" ? Math.min(root.height * 0.38, Math.max(0,
-                        pageLayout.height - cabHeader.height - operatingTabs.height - operationFrame.implicitHeight
+                        pageLayout.height - visibleHeaderHeight - visibleTabHeight - operationFrame.implicitHeight
                         - metrics.accessoryTabContentGap - 2 * pageLayout.spacing))
                     : root.kind === "AMC2" && root.infoSelected ? Math.min(root.height * 0.23,
-                        Math.max(0, pageLayout.height - cabHeader.height - metrics.accessoryFixedInfoMinimumHeight - 56
+                        Math.max(0, pageLayout.height - visibleHeaderHeight - metrics.accessoryFixedInfoMinimumHeight - 56
                             - metrics.accessoryTabInset - 2 * pageLayout.spacing))
                     : root.height * (root.compact && root.accessory.uncoupler ? 0.14 : 0.23),
                     width / Math.max(1, Number(root.accessory.artworkAspectRatio || 3))
@@ -161,7 +170,9 @@ Rectangle {
                         enabled: root.hasArtwork
                         holdEnabled: true
                         function showInfo() {
-                            if (root.kind === "OPERATING")
+                            if (root.controlsOnly)
+                                root.infoRequested(root.accessory.tmccId)
+                            else if (root.kind === "OPERATING")
                                 operatingTabs.currentIndex = root.infoTabIndex
                             else if (!root.infoSelected)
                                 root.infoRequested(root.accessory.tmccId)
@@ -221,6 +232,7 @@ Rectangle {
 
             RowLayout {
                 id: operatingTabs
+                visible: !root.controlsOnly
                 objectName: "operatingAccessoryTabs"
                 Layout.preferredWidth: parent.width * 2 / 3
                 Layout.maximumWidth: Layout.preferredWidth
@@ -275,7 +287,7 @@ Rectangle {
                 id: operationFrame
                 Layout.fillWidth: true
                 Layout.fillHeight: root.accessoryCabSelected
-                padding: 8
+                padding: root.shortControls ? 4 : 8
                 background: Rectangle {
                     radius: 8
                     color: "#16376b"
@@ -290,7 +302,7 @@ Rectangle {
                     Layout.alignment: Qt.AlignHCenter
                     Layout.maximumWidth: hasAnalog ? Infinity : columns * (targetButtonSize + 2 * cardInset)
                         + (columns - 1) * columnSpacing
-                    columns: Math.max(1, Math.min(3, buttonCount))
+                    columns: Math.max(1, Math.min(root.controlsOnly ? 4 : 3, buttonCount))
                     rowSpacing: 8
                     columnSpacing: 8
 
@@ -298,9 +310,20 @@ Rectangle {
                     readonly property bool hasAnalog: operations.some(operation => operation.analogInput)
                     readonly property int buttonCount: operations.reduce(
                         (count, operation) => count + (operation.analogInput ? 0 : operation.control === "command_pair" ? 2 : 1), 0)
-                    readonly property int cardInset: 9
+                    readonly property int cardInset: root.shortControls ? 5 : 9
                     readonly property int controlGap: 8
-                    readonly property int targetButtonSize: 2 * metrics.cabActionTileHeight(root.compact)
+                    readonly property int buttonRows: {
+                        let rows = 1, used = 0
+                        for (const operation of operations.filter(op => !op.analogInput)) {
+                            const span = operation.control === "command_pair" ? Math.min(2, columns) : 1
+                            if (used + span > columns) { rows++; used = 0 }
+                            used += span
+                        }
+                        return rows
+                    }
+                    readonly property int targetButtonSize: root.shortControls
+                        ? Math.max(64,Math.min(144,(root.height - (hasAnalog ? 108 : 24) - buttonRows*40)/buttonRows))
+                        : 2 * metrics.cabActionTileHeight(root.compact)
                     readonly property real columnWidth: Math.max(0, (width - (columns - 1) * columnSpacing) / columns)
 
                     Repeater {
@@ -479,8 +502,11 @@ Rectangle {
                                                     trialIcon: operationRow.legacyPowerIcon(stateIcon) || (stateIcon ? "" : "power-" + action)
                                                     iconSource: trialIcon ? "" : stateIcon
                                                     stacked: true
-                                                    font.pixelSize: root.compact ? 17 : 21
-                                                    iconSize: Math.round(operationControls.buttonSize * 0.64)
+                                                    padding: 10
+                                                    font.pixelSize: metrics.cabActionLabelSize(root.compact) + 7
+                                                    fitLabelWidth: true
+                                                    iconSize: Math.max(12,Math.min(operationControls.buttonSize*0.6,
+                                                        operationControls.buttonSize - 2*padding - font.pixelSize*1.3 - 6))
                                                     onClicked: operationRow.activate(action)
                                                 }
                                             }
@@ -555,7 +581,8 @@ Rectangle {
                                             Layout.fillWidth: !operationRow.vertical
                                             Layout.fillHeight: operationRow.vertical
                                             Layout.alignment: Qt.AlignHCenter
-                                            Layout.preferredHeight: operationRow.vertical ? -1 : 80
+                                            readonly property bool shortControl: root.controlsOnly && root.height < 400
+                                            Layout.preferredHeight: operationRow.vertical ? -1 : shortControl ? 56 : 80
                                             from: input ? input.minimum : 0
                                             to: input ? input.maximum : 1
                                             stepSize: 1
@@ -565,7 +592,7 @@ Rectangle {
                                             background: Rectangle {
                                                 x: operationRow.vertical ? (analogSlider.width - width) / 2
                                                     : analogSlider.leftPadding + analogSlider.handle.width / 2
-                                                y: operationRow.vertical ? analogSlider.topPadding + analogSlider.handle.height / 2 : 12
+                                                y: operationRow.vertical ? analogSlider.topPadding + analogSlider.handle.height / 2 : analogSlider.shortControl ? 6 : 12
                                                 width: operationRow.vertical ? 8
                                                     : Math.max(0, analogSlider.availableWidth - analogSlider.handle.width)
                                                 height: operationRow.vertical
@@ -578,12 +605,12 @@ Rectangle {
                                             handle: Item {
                                                 id: boomThumb
                                                 width: operationRow.vertical ? 34 : 96
-                                                height: operationRow.vertical ? 34 : 65
+                                                height: operationRow.vertical ? 34 : analogSlider.shortControl ? 40 : 65
                                                 x: operationRow.vertical ? (analogSlider.width - width) / 2
                                                     : analogSlider.leftPadding + analogSlider.visualPosition *
                                                         (analogSlider.availableWidth - width)
                                                 y: operationRow.vertical ? analogSlider.topPadding + analogSlider.visualPosition *
-                                                    (analogSlider.availableHeight - height) : 12
+                                                    (analogSlider.availableHeight - height) : analogSlider.shortControl ? 6 : 12
                                                 opacity: analogSlider.enabled ? 1 : 0.5
 
                                                 Rectangle {
@@ -618,8 +645,8 @@ Rectangle {
                                                     anchors.left: parent.left
                                                     anchors.right: parent.right
                                                     anchors.bottom: parent.bottom
-                                                    anchors.bottomMargin: 11
-                                                    height: 43
+                                                    anchors.bottomMargin: analogSlider.shortControl ? 4 : 11
+                                                    height: analogSlider.shortControl ? 32 : 43
                                                     caption: "RELATIVE"
                                                     valueText: Math.round(analogSlider.value).toString()
                                                     pressed: analogSlider.pressed
@@ -831,7 +858,7 @@ Rectangle {
         Item {
             Layout.fillHeight: true
             Layout.preferredHeight: 0
-            visible: root.kind === "OPERATING" && !root.accessoryCabSelected
+            visible: root.kind === "OPERATING" && !root.accessoryCabSelected && !root.controlsOnly
         }
     }
 }

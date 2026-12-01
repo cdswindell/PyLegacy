@@ -13,7 +13,7 @@ CabButton {
     property bool trackingPress: false
     signal accessoryPressChanged(bool active)
 
-    activateOnRelease: true
+    activateOnRelease: action !== "HOLD"
 
     contentItem: RowLayout {
         spacing: 6
@@ -64,8 +64,12 @@ CabButton {
     }
 
     onClicked: {
-        if (action !== "HOLD")
+        if (action === "HOLD" && deviceKind === "ASC2" && !heldAddress) {
+            heldAddress = tmccId
+            controller.holdQuickAction(heldAddress, true)
+        } else if (action !== "HOLD") {
             controller.quickAction(action, tmccId, deviceKind)
+        }
     }
     function trackPress(active) {
         if (trackingPress === active)
@@ -76,10 +80,6 @@ CabButton {
 
     onPressedChanged: {
         trackPress(pressed)
-        if (pressed && enabled && action === "HOLD" && deviceKind === "ASC2" && !heldAddress) {
-            heldAddress = tmccId
-            controller.holdQuickAction(heldAddress, true)
-        }
     }
     onReleased: releaseAccessory()
     onPressCanceled: releaseAccessory()

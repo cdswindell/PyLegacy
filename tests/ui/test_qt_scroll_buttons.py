@@ -1,0 +1,265 @@
+"""Scrolling over command buttons must not activate them or lose held releases."""
+
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+
+# Embedded Qt type and property names retain their public API spelling.
+# noinspection SpellCheckingInspection
+SCROLL_CHILD = r'''
+import sys
+from PySide6.QtCore import QPoint, Qt, QUrl
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtQuick import QQuickItem
+from PySide6.QtTest import QTest
+
+app = QGuiApplication([])
+engine = QQmlEngine()
+component = QQmlComponent(engine)
+component.setData(
+    b"""
+import QtQuick
+import QtQuick.Controls
+ApplicationWindow {
+    id: win
+    width: 400; height: 380; visible: true
+    property string calls: ""
+    QtObject {
+        id: backend
+        function holdQuickAction(address, active) { win.calls += address + (active ? "+;" : "-;") }
+        function quickAction(action, address, kind) { win.calls += action + ";" }
+    }
+    CabButton { objectName: "outside"; width: 120; height: 60; onClicked: win.calls += "outside;" }
+    Flickable {
+        id: scroll
+        objectName: "scroll"
+        y: 70; width: parent.width; height: parent.height-y
+        contentWidth: width; contentHeight: 1400
+        clip: true
+        CabButton { objectName: "cab"; y: 80; width: 330; height: 70; onClicked: win.calls += "cab;" }
+        CabButton {
+            objectName: "repeatCab"
+            y: 180
+            width: 330
+            height: 70
+            repeatWhileHeld: true
+            repeatInterval: 60
+            onClicked: win.calls += "repeatCab;"
+        }
+        FunctionButton { objectName: "function"; y: 280; width: 330; height: 70; onClicked: win.calls += "function;" }
+        FunctionButton {
+            objectName: "repeatFunction"
+            y: 380
+            width: 330
+            height: 70
+            repeatWhileHeld: true
+            repeatInterval: 60
+            onClicked: win.calls += "repeatFunction;"
+        }
+        FunctionButton {
+            objectName: "longHold"
+            y: 480
+            width: 330
+            height: 70
+            deferForHold: true
+            holdThreshold: 280
+            onClicked: win.calls += "short;"
+            onHeld: win.calls += "held;"
+        }
+        AccessoryActionButton {
+            objectName: "hold"
+            y: 580
+            width: 330
+            height: 70
+            controller: backend
+            tmccId: 24
+            deviceKind: "ASC2"
+            action: "HOLD"
+        }
+        CabButton {
+            objectName: "release"
+            y: 680
+            width: 330
+            height: 70
+            activateOnRelease: true
+            onClicked: win.calls += "release;"
+        }
+        CabButton {
+            objectName: "double"
+            y: 780
+            width: 330
+            height: 70
+            distinguishDoubleClick: true
+            onClicked: win.calls += "single;"
+            onDoubleClicked: win.calls += "double;"
+        }
+        CabButton {
+            objectName: "scrollHold"
+            y: 880; width: 330; height: 70
+            holdWithinBounds: true
+            onClicked: win.calls += "press;"
+            onReleased: win.calls += "release;"
+            onPressCanceled: win.calls += "release;"
+        }
+    }
+}
+""",
+    QUrl.fromLocalFile(sys.argv[1] + "/scroll_button_validation.qml"),
+)
+assert component.isReady(), [error.toString() for error in component.errors()]
+window = component.create()
+window.requestActivate()
+QTest.qWait(80)
+scroll = window.findChild(QQuickItem, "scroll")
+touch = QTest.createTouchDevice()
+use_touch = sys.argv[2] == "touch"
+
+
+def press(point):
+    if use_touch:
+        QTest.touchEvent(window, touch).press(0, point, window).commit()
+    else:
+        QTest.mousePress(window, Qt.LeftButton, pos=point)
+
+
+def move(point):
+    if use_touch:
+        QTest.touchEvent(window, touch).move(0, point, window).commit()
+    else:
+        QTest.mouseMove(window, point)
+
+
+def release(point):
+    if use_touch:
+        QTest.touchEvent(window, touch).release(0, point, window).commit()
+    else:
+        QTest.mouseRelease(window, Qt.LeftButton, pos=point)
+
+
+def reset(name):
+    scroll.setProperty("interactive", False)
+    scroll.setProperty("interactive", True)
+    button = window.findChild(QQuickItem, name)
+    scroll.setProperty("contentY", max(0, button.y() - 40))
+    window.setProperty("calls", "")
+    QTest.qWait(30)
+    return button, button.mapToScene(button.boundingRect().center()).toPoint()
+
+
+for name in ("cab", "repeatCab", "function", "repeatFunction", "longHold", "hold", "release", "double", "scrollHold"):
+    button, point = reset(name)
+    before = scroll.property("contentY")
+    press(point)
+    assert window.property("calls") == "", name + " fired before the scroll gesture was resolved"
+    QTest.qWait(20)
+    move(point - QPoint(0, 35))
+    QTest.qWait(20)
+    move(point - QPoint(0, 70))
+    release(point - QPoint(0, 70))
+    QTest.qWait(450)
+    assert window.property("calls") == "", name + " fired during or after a flick"
+    assert scroll.property("contentY") > before, name + " prevented scrolling"
+
+for name in ("cab", "function", "repeatCab", "repeatFunction", "release"):
+    button, point = reset(name)
+    press(point)
+    release(point)
+    QTest.qWait(30)
+    assert window.property("calls") == name + ";", name + " lost its short tap"
+
+button, point = reset("hold")
+press(point)
+release(point)
+assert window.property("calls") == "24+;24-;", "A quick momentary tap must remain balanced"
+
+for name in ("repeatCab", "repeatFunction"):
+    button, point = reset(name)
+    press(point)
+    QTest.qWait(360)
+    assert window.property("calls").count(name + ";") >= 3, name + " lost its repeat cadence"
+    release(point)
+    stopped = window.property("calls")
+    QTest.qWait(160)
+    assert window.property("calls") == stopped, name + " repeated after release"
+
+button, point = reset("hold")
+press(point)
+QTest.qWait(220)
+assert window.property("calls") == "24+;", "A settled hold must energize the original port"
+button.setProperty("tmccId", 25)
+release(point)
+assert window.property("calls") == "24+;24-;", "Release must use the captured address"
+button.setProperty("tmccId", 24)
+
+button, point = reset("hold")
+press(point)
+QTest.qWait(220)
+move(point - QPoint(0, 60))
+release(point - QPoint(0, 60))
+assert window.property("calls") == "24+;24-;", "Canceling an established hold must release exactly once"
+
+button, point = reset("scrollHold")
+press(point)
+QTest.qWait(220)
+assert window.property("calls") == "press;"
+move(point - QPoint(0, 60))
+release(point - QPoint(0, 60))
+assert window.property("calls") == "press;release;", "A touch hold inside a scroll area must cancel on a drag"
+
+for hide_after_commit in (False, True):
+    button, point = reset("hold")
+    press(point)
+    if hide_after_commit:
+        QTest.qWait(220)
+    button.setVisible(False)
+    release(point)
+    QTest.qWait(220)
+    assert window.property("calls") == ("24+;24-;" if hide_after_commit else ""), (
+        "Hiding a control lost its release guard"
+    )
+    button.setVisible(True)
+
+button, point = reset("longHold")
+press(point)
+QTest.qWait(340)
+release(point)
+assert window.property("calls") == "held;", "The long-hold action must fire once without a short action"
+
+button, point = reset("double")
+press(point)
+release(point)
+QTest.qWait(30)
+press(point)
+release(point)
+QTest.qWait(450)
+assert window.property("calls") == "double;", "Completed double taps must retain their existing behavior"
+
+outside = window.findChild(QQuickItem, "outside")
+point = outside.mapToScene(outside.boundingRect().center()).toPoint()
+window.setProperty("calls", "")
+press(point)
+assert window.property("calls") == "outside;", "Controls outside scroll areas must remain immediate"
+release(point)
+print("SCROLL_BUTTONS_OK")
+'''
+
+
+@pytest.mark.qt_gui
+@pytest.mark.parametrize("device", ["mouse", "touch"])
+def test_scroll_gestures_do_not_send_commands_and_preserve_button_lifecycle(device):
+    qml = Path(__file__).resolve().parents[2] / "src" / "pytrain_ui" / "qt" / "qml"
+    result = subprocess.run(
+        [sys.executable, "-c", SCROLL_CHILD, str(qml), device],
+        env=dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"),
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "SCROLL_BUTTONS_OK" in result.stdout

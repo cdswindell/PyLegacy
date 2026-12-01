@@ -45,6 +45,36 @@ def run_deck(
     )
 
 
+def run_layout(panels=None, *, width=800, height=480, full_screen=None, launch_id=39, track_id=None, first_screen=None):
+    """Run independent layout panels in one Qt application and PyTrain runtime."""
+    from pytrain.protocol.constants import CommandScope
+    from .layout_config import PANELS, initial_panels
+
+    panes = tuple([tuple(PANELS)] if panels is None else panels)
+    if (
+        width <= 0
+        or height <= 0
+        or not panes
+        or any(not pane or any(key not in PANELS for key in pane) for pane in panes)
+    ):
+        raise ValueError("Invalid layout dimensions or panel configuration")
+    panes = initial_panels(panes, first_screen)
+    if not 1 <= launch_id <= 99 or track_id is not None and not 1 <= track_id <= 99:
+        raise ValueError("Launch Pad and track addresses must be between 1 and 99")
+    return _run(
+        CommandScope.ENGINE,
+        1,
+        [],
+        width=width,
+        height=height,
+        full_screen=full_screen,
+        explicit_target=True,
+        layout_panels=panes,
+        launch_id=launch_id,
+        track_id=track_id,
+    )
+
+
 def _run(
     scope,
     tmcc_id,
@@ -57,6 +87,9 @@ def _run(
     full_screen=None,
     explicit_target=False,
     interface=None,
+    layout_panels=None,
+    launch_id=39,
+    track_id=None,
 ) -> int:
     try:
         from PySide6.QtCore import QTimer, QUrl
@@ -94,6 +127,12 @@ def _run(
     app = QGuiApplication(argv)
     app.setApplicationName("PyTrain")
     app.setOrganizationName("PyTrain")
+    fullscreen = full_screen if full_screen is not None else is_linux() and (is_steam_deck() or HostInfo().is_pi)
+    if layout_panels and fullscreen:
+        screen = app.primaryScreen()
+        if screen is not None:
+            size = screen.size()
+            width, height = size.width(), size.height()
 
     icon = QIcon()
     for size in ("small", "large"):
@@ -107,19 +146,27 @@ def _run(
     if not icon.isNull():
         app.setWindowIcon(icon)
 
-    restored_id = None if explicit_target else restore_engine()
+    restored_id = None if explicit_target or layout_panels else restore_engine()
     show_catalog = restored_id is None and not explicit_target
     if restored_id is not None:
         scope = CommandScope.ENGINE
         tmcc_id = restored_id
 
-    state_bridge = QtStateChangeBridge(
-        {CommandScope.SWITCH, CommandScope.ROUTE, CommandScope.ENGINE, CommandScope.TRAIN}, app
-    )
+    scopes = {CommandScope.SWITCH, CommandScope.ROUTE, CommandScope.ENGINE, CommandScope.TRAIN}
+    if layout_panels:
+        scopes.update({CommandScope.ACC, CommandScope.IRDA, CommandScope.BASE, CommandScope.SYNC})
+    state_bridge = QtStateChangeBridge(scopes, app)
     engine = QQmlApplicationEngine()
     network = NetworkMonitor(app)
     bundles = []
-    for side in ("left", "right") if deck else ("",):
+    sides = (
+        tuple(f"pane{index}" for index in range(len(layout_panels)))
+        if layout_panels
+        else ("left", "right")
+        if deck
+        else ("",)
+    )
+    for pane_index, side in enumerate(sides):
         cab = CabController(scope, tmcc_id, remember_initial=not show_catalog)
         accessories = AccessoryCatalogController()
         catalog = EngineCatalogController()
@@ -148,15 +195,18 @@ def _run(
             "lcsConfigController": lcs,
             "showCatalogAtStartup": show_catalog,
         }
+        if layout_panels:
+            from .layout_controller import LayoutController
+
+            layout = LayoutController(bundle, layout_panels[pane_index], launch_id, track_id)
+            bundle["layoutController"] = layout
+            state_bridge.changesReady.connect(layout.applyStateChanges)
         bundles.append(bundle)
         for name, controller in bundle.items():
             context_name = side + name[0].upper() + name[1:] if side else name
             engine.rootContext().setContextProperty(context_name, controller)
-    engine.rootContext().setContextProperty(
-        "startFullscreen",
-        full_screen if full_screen is not None else is_linux() and (is_steam_deck() or HostInfo().is_pi),
-    )
-    gamepad = None if deck else QtGamepadInput(QtCabInputSink(cab), cab)
+    engine.rootContext().setContextProperty("startFullscreen", fullscreen)
+    gamepad = None if deck or layout_panels else QtGamepadInput(QtCabInputSink(cab), cab)
     if deck:
         from .deck import QtDeckController
 
@@ -165,13 +215,22 @@ def _run(
         engine.rootContext().setContextProperty("deckWindowWidth", width)
         engine.rootContext().setContextProperty("deckWindowHeight", height)
 
+    if layout_panels:
+        engine.rootContext().setContextProperty(
+            "layoutPaneControllers", [bundle["layoutController"] for bundle in bundles]
+        )
+        engine.rootContext().setContextProperty("layoutWindowWidth", width)
+        engine.rootContext().setContextProperty("layoutWindowHeight", height)
+
     def remember_current_engine() -> None:
-        if cab.scope == CommandScope.ENGINE.name:
+        if not layout_panels and cab.scope == CommandScope.ENGINE.name:
             save_engine(cab.tmccId)
 
     cab.stateChanged.connect(remember_current_engine)
 
-    qml = files("pytrain_ui.qt.qml").joinpath("SteamDeckMain.qml" if deck else "Main.qml")
+    qml = files("pytrain_ui.qt.qml").joinpath(
+        "LayoutMain.qml" if layout_panels else "SteamDeckMain.qml" if deck else "Main.qml"
+    )
     with as_file(qml) as qml_path:
         engine.load(QUrl.fromLocalFile(str(qml_path)))
     if deck and engine.rootObjects():
@@ -220,11 +279,13 @@ def _run(
             ("state-change bridge", state_bridge.close),
             ("network monitor", network.close),
             ("session preferences", remember_current_engine),
-            ("gamepad", gamepad.close),
+            ("gamepad", gamepad.close if gamepad is not None else lambda: None),
         ]
         if selection_observer is not None:
             cleanup.insert(0, ("startup selection observer", selection_observer.close))
         for bundle in bundles:
+            if layout_panels:
+                cleanup.append(("layout", bundle["layoutController"].close))
             cleanup.extend(
                 [
                     ("state information", bundle["stateInfoController"].shutdown),

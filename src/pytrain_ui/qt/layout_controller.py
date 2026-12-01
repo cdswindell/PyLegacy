@@ -1,0 +1,349 @@
+"""Shared panel models for single-screen and multi-pane layout controllers."""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+
+from PySide6.QtCore import QObject, Property, Signal, Slot, QUrl
+
+from pytrain.db.component_state_store import ComponentStateStore
+from pytrain.protocol.command_req import CommandReq
+from pytrain.protocol.constants import CommandScope
+from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1AuxCommandEnum, TMCC1HaltCommandEnum
+from pytrain.protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum
+from pytrain.utils.path_utils import find_file
+
+from .launch_controller import LaunchPadController
+
+from .layout_config import PANELS
+
+log = logging.getLogger(__name__)
+
+
+class LayoutController(QObject):
+    """Adapt existing Qt controllers; never create a second PyTrain runtime."""
+
+    changed = Signal()
+    rowsChanged = Signal()
+    detailChanged = Signal()
+    targetChanged = Signal()
+
+    def __init__(self, bundle: dict, panels: tuple[str, ...], launch_id: int = 39, track_id: int | None = None):
+        super().__init__()
+        if not panels or any(panel not in PANELS for panel in panels):
+            raise ValueError("Invalid layout panel configuration")
+        self._bundle = bundle
+        self._panels = panels
+        self._panel = panels[0]
+        self._rows = []
+        self._detail = {}
+        self._motor_views = {}
+        self._revision = 0
+        self._held_address = 0
+        self._selected_key = ""
+        self._target = {"scope": "", "tmccId": 0}
+        self._error = ""
+        self._closed = False
+        self._launch = LaunchPadController(launch_id, track_id)
+        bundle["accessoryCatalogController"].changed.connect(self.refresh)
+        bundle["accessoryCatalogController"].operated.connect(self._accessory_operated)
+        if self._panel == "launch":
+            self._target = {"scope": "ENGINE", "tmccId": launch_id}
+        bundle["switchOpsController"].changed.connect(self.refresh)
+        bundle["routeOpsController"].changed.connect(self.refresh)
+        self.refresh()
+
+    @Property(list, constant=True)
+    def choices(self) -> list:
+        return [
+            {"key": key, "label": PANELS[key][0]}
+            for key in sorted(self._panels, key=lambda key: PANELS[key][0].casefold())
+        ]
+
+    @Property(str, notify=changed)
+    def panel(self) -> str:
+        return self._panel
+
+    @Property(str, notify=changed)
+    def accent(self) -> str:
+        return PANELS[self._panel][1]
+
+    @Property(str, notify=changed)
+    def layoutName(self) -> str:
+        state = ComponentStateStore.get_state(CommandScope.BASE, 0, create=False)
+        return getattr(state, "base_name", None) or "PyTrain"
+
+    @Property(QObject, constant=True)
+    def accessories(self):
+        return self._bundle["accessoryCatalogController"]
+
+    @Property(QObject, constant=True)
+    def admin(self):
+        return self._bundle["managePyTrainController"]
+
+    @Property(QObject, constant=True)
+    def info(self):
+        return self._bundle["stateInfoController"]
+
+    @Property(QObject, constant=True)
+    def lcs(self):
+        return self._bundle["lcsConfigController"]
+
+    @Property(QObject, constant=True)
+    def cab(self):
+        return self._bundle["cabController"]
+
+    @Property(QObject, constant=True)
+    def launch(self):
+        return self._launch
+
+    @Property(list, notify=rowsChanged)
+    def rows(self) -> list:
+        return self._rows
+
+    @Property("QVariantMap", notify=detailChanged)
+    def detail(self) -> dict:
+        return self._detail
+
+    @Property(int, notify=detailChanged)
+    def detailsRevision(self) -> int:
+        return self._revision
+
+    @Property("QVariantMap", notify=targetChanged)
+    def target(self) -> dict:
+        return self._target
+
+    @Property(str, notify=changed)
+    def error(self) -> str:
+        return self._error
+
+    @Slot(str, result=str)
+    def imageSource(self, filename: str) -> str:
+        path = find_file(filename) if filename else None
+        return QUrl.fromLocalFile(str(Path(path).resolve())).toString() if path else ""
+
+    @Slot(str, str, result=str)
+    def objectLabel(self, name: str, road_number: str) -> str:
+        number = road_number.strip()
+        if number.isascii() and number.isdecimal():
+            number = number.lstrip("0") or "0"
+        return f"{name} #{number}" if number else name
+
+    @staticmethod
+    def _power(state) -> int:
+        known = any(
+            getattr(state, field, None) is not None
+            for field in ("aux_state", "aux1_state", "aux2_state", "aux", "aux1", "aux2")
+        )
+        return 1 if state.is_aux_on else 0 if known else -1
+
+    @staticmethod
+    def _state_row(state) -> dict:
+        return {
+            "key": f"{state.scope.name}:{state.tmcc_id}",
+            "tmccId": state.tmcc_id,
+            "scope": state.scope.name,
+            "name": str(state.road_name or state.name or state.scope.title).strip(),
+            "roadNumber": str(state.road_number or ""),
+            "state": LayoutController._power(state),
+            "kind": "POWER",
+        }
+
+    def _build_rows(self) -> list:
+        if self._panel == "power":
+            store = ComponentStateStore.get()
+            return [
+                self._state_row(state)
+                for scope in (CommandScope.ACC, CommandScope.TRAIN)
+                for state in store.get_all(scope)
+                if not state.is_deleted and state.is_power_district
+            ]
+        if self._panel in {"switches", "routes"}:
+            scope = "SWITCH" if self._panel == "switches" else "ROUTE"
+            controller = self._bundle["switchOpsController" if scope == "SWITCH" else "routeOpsController"]
+            return [
+                dict(
+                    row,
+                    key=f"{scope}:{row['tmccId']}",
+                    scope=scope,
+                    name=row["roadName"],
+                    kind=scope,
+                    state=1 if row["stateText"] in {"THRU", "Aligned"} else -1 if row["stateText"] == "UNKNOWN" else 0,
+                )
+                for row in controller.rows
+            ]
+        result = []
+        for row in self.accessories.rows:
+            kind = row["kind"]
+            if self._panel == "operating" and kind != "OPERATING":
+                continue
+            if self._panel == "motors" and kind != "AMC2":
+                continue
+            if self._panel == "accessories" and kind in {"OPERATING", "AMC2", "BPC2"}:
+                continue
+            if self._panel not in {"operating", "motors", "accessories"}:
+                continue
+            if self._panel == "motors":
+                result.append(
+                    dict(
+                        key=row["key"],
+                        tmccId=row["primaryTmccId"],
+                        scope="ACC",
+                        name=row["roadName"],
+                        roadNumber=row["roadNumber"],
+                        kind=kind,
+                    )
+                )
+                continue
+            state = ComponentStateStore.get_state(CommandScope.ACC, row["primaryTmccId"], create=False)
+            result.append(
+                dict(
+                    row,
+                    tmccId=row["primaryTmccId"],
+                    scope="ACC",
+                    name=row["roadName"],
+                    state=self._power(state) if state else -1,
+                )
+            )
+        return result
+
+    @Slot()
+    def refresh(self) -> None:
+        if self._closed:
+            return
+        rows = sorted(self._build_rows(), key=lambda row: (row["tmccId"], row["scope"]))
+        if rows != self._rows:
+            self._rows = rows
+            self.rowsChanged.emit()
+        detail = dict(self.accessories.operatingView(self._selected_key)) if self._selected_key else {}
+        if detail:
+            detail["roadNumber"] = next(
+                (row.get("roadNumber", "") for row in self.accessories.rows if row["key"] == self._selected_key), ""
+            )
+        motors = {row["key"]: self.accessories.operatingView(row["key"]) for row in rows if row["kind"] == "AMC2"}
+        if detail != self._detail or motors != self._motor_views:
+            self._detail, self._motor_views = detail, motors
+            self._revision += 1
+            self.detailChanged.emit()
+        self.changed.emit()
+
+    @Slot(object)
+    def applyStateChanges(self, changes) -> None:
+        if self._closed:
+            return
+        if any(change.scope in {CommandScope.ACC, CommandScope.IRDA} for change in changes):
+            self.accessories.reload()
+        self._launch.applyStateChanges(changes)
+        self.refresh()
+
+    @Slot(str)
+    def selectPanel(self, panel: str) -> None:
+        if self._closed or panel not in self._panels or panel == self._panel:
+            return
+        self.back()
+        self._panel = panel
+        self._error = ""
+        self._target = (
+            {"scope": "ENGINE", "tmccId": self._launch.tmccId} if panel == "launch" else {"scope": "", "tmccId": 0}
+        )
+        self.targetChanged.emit()
+        self.refresh()
+
+    @Slot()
+    def back(self) -> None:
+        self.releaseRosterHold()
+        if self._selected_key:
+            self.accessories.releaseConfiguredHolds(self._selected_key)
+        self._selected_key = ""
+        self._detail = {}
+        self.detailChanged.emit()
+
+    @Slot(str)
+    def openAccessory(self, key: str) -> None:
+        if self._closed:
+            return
+        descriptor = self.accessories.descriptor(key)
+        if not descriptor:
+            return
+        self._selected_key = key
+        self._target = {"scope": "ACC", "tmccId": descriptor["primaryTmccId"]}
+        self.targetChanged.emit()
+        self.refresh()
+
+    @Slot(str, bool)
+    def _accessory_operated(self, key: str, _hold: bool) -> None:
+        if self._closed:
+            return
+        descriptor = self.accessories.descriptor(key)
+        if descriptor:
+            target = {"scope": "ACC", "tmccId": descriptor["primaryTmccId"]}
+            if target != self._target:
+                self._target = target
+                self.targetChanged.emit()
+
+    @Slot(str, result="QVariantMap")
+    def motorView(self, key: str) -> dict:
+        return self._motor_views.get(key, {})
+
+    @Slot(str)
+    def activate(self, key: str) -> None:
+        if self._closed:
+            return
+        row = next((item for item in self._rows if item["key"] == key), None)
+        if row is None:
+            return
+        self._target = {"scope": row["scope"], "tmccId": row["tmccId"]}
+        self.targetChanged.emit()
+        scope = CommandScope[row["scope"]]
+        state = ComponentStateStore.get_state(scope, row["tmccId"], create=False)
+        if row["kind"] == "POWER":
+            if state is None or state.is_deleted or not state.is_power_district:
+                return
+            enum = TMCC1AuxCommandEnum if scope == CommandScope.ACC else TMCC2EngineCommandEnum
+            command = (
+                (enum.AUX2_OPT_ONE if state.is_aux_on else enum.AUX1_OPT_ONE)
+                if scope == CommandScope.ACC
+                else (enum.AUX2_OPTION_ONE if state.is_aux_on else enum.AUX1_OPTION_ONE)
+            )
+            CommandReq.build(command, row["tmccId"], scope=scope).send(repeat=2)
+        elif scope in {CommandScope.SWITCH, CommandScope.ROUTE}:
+            controller = self._bundle["switchOpsController" if scope == CommandScope.SWITCH else "routeOpsController"]
+            controller.select(row["tmccId"])
+            controller.operate("SET" if scope == CommandScope.ROUTE else "OUT" if row["state"] == 1 else "THRU")
+        elif row["kind"] in {"ASC2", "BPC2"} and not row.get("uncoupler"):
+            self.accessories.toggleQuickAction(row["tmccId"], row["kind"])
+        elif row["kind"] == "TMCC":
+            CommandReq.build(TMCC1AuxCommandEnum.AUX2_OPT_ONE, row["tmccId"]).send()
+        else:
+            self.openAccessory(key)
+
+    @Slot(str, bool)
+    def hold(self, key: str, pressed: bool) -> None:
+        if not pressed:
+            self.releaseRosterHold()
+            return
+        if self._closed:
+            return
+        row = next((item for item in self._rows if item["key"] == key), None)
+        if row is not None and row["kind"] == "ASC2" and not row.get("uncoupler") and not self._held_address:
+            self.accessories.holdQuickAction(row["tmccId"], True)
+            self._held_address = row["tmccId"]
+
+    @Slot()
+    def releaseRosterHold(self) -> None:
+        if self._held_address:
+            self.accessories.holdQuickAction(self._held_address, False)
+            self._held_address = 0
+
+    @Slot()
+    def halt(self) -> None:
+        CommandReq.build(TMCC1HaltCommandEnum.HALT).send()
+
+    def close(self) -> None:
+        self._closed = True
+        for cleanup in (self.back, self._launch.close):
+            try:
+                cleanup()
+            except Exception as exc:
+                log.warning("Unable to close layout subsystem; continuing shutdown: %s", exc)

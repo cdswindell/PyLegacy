@@ -229,7 +229,12 @@ still required even where implementation and automated coverage are present.
 These tasks remain in the broader UI architecture project but are outside the
 pre-merge checklist. Deferral does not mean they have been implemented.
 
-- [ ] Convert the other GUIs in `pytrain.gui`, prioritizing the wide-screen host
+- [ ] Finish hardware validation and remaining entry-point migration for the other
+  GUIs in `pytrain.gui`. The new [Qt layout controller](qt-layout-controller.md)
+  implements single-pane and configurable wide-screen hosts, power districts,
+  switches, routes, accessories, motors/lights, administration, and Launch Pad.
+  It supports a windowed Mac launch and fullscreen Pi operation. Retain and
+  validate the legacy wide-screen host
   (`WideComponentStateGui`, also referred to as the WideScreenGui). Preserve its
   configurable independent panes and panel selection. Include the Launch Pad,
   systems, motors, power districts, component hosts, and remaining standalone

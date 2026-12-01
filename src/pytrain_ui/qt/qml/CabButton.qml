@@ -18,12 +18,32 @@ Control {
     property color selectedAccent: "transparent"
     property color pressedColor: "#5c9fc6"
     property bool interactionCanceled: false
+    property bool commandPressed: false
+    function finishPress() {
+        if (commandPressed) {
+            commandPressed = false
+            released()
+        }
+    }
+    ScrollPressGuard {
+        id: pressGuard
+        control: root
+        onActivated: {
+            root.commandPressed = true
+            root.clicked()
+            if (!root.isPointerPressed())
+                root.finishPress()
+        }
+    }
     function cancelInteraction() {
         interactionCanceled = true
         doubleTapTimer.stop()
         pressFlash.stop()
-        if (isPointerPressed())
+        pressGuard.cancel()
+        if (commandPressed) {
+            commandPressed = false
             pressCanceled()
+        }
     }
     readonly property bool pressed: isPointerPressed() && !interactionCanceled
 
@@ -83,6 +103,8 @@ Control {
                 doubleTapTimer.registerTap()
             } else if (root.activateOnRelease && !root.distinguishDoubleClick) {
                 root.clicked()
+            } else if (!root.distinguishDoubleClick) {
+                pressGuard.commit()
             }
         }
         onLongPressed: {
@@ -100,14 +122,16 @@ Control {
                 root.interactionCanceled = false
                 holdTriggered = false
                 if (!root.activateOnRelease && !root.distinguishDoubleClick)
-                    root.clicked()
+                    pressGuard.begin()
+                else
+                    pressGuard.prepare()
             } else {
-                root.released()
+                pressGuard.finish()
+                root.finishPress()
             }
         }
         onCanceled: {
-            doubleTapTimer.stop()
-            root.pressCanceled()
+            root.cancelInteraction()
         }
     }
 
@@ -121,13 +145,13 @@ Control {
         id: touchHandler
         enabled: root.enabled && root.holdWithinBounds
         acceptedDevices: PointerDevice.TouchScreen
-        gesturePolicy: TapHandler.DragWithinBounds
+        gesturePolicy: pressGuard.scrollable ? TapHandler.DragThreshold : TapHandler.DragWithinBounds
     }
 
     Timer {
         interval: root.repeatInterval
         repeat: true
-        running: root.visible && root.enabled && !root.interactionCanceled && root.repeatWhileHeld && root.pressed
+        running: root.visible && root.enabled && !root.interactionCanceled && root.repeatWhileHeld && root.commandPressed && root.pressed
         onTriggered: root.clicked()
     }
 

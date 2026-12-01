@@ -61,6 +61,7 @@ Control {
         interactionCanceled = true
         holdTimer.stop()
         pressFlash.stop()
+        pressGuard.cancel()
     }
     onVisibleChanged: if (!visible) cancelInteraction()
     onEnabledChanged: if (!enabled) cancelInteraction()
@@ -71,6 +72,11 @@ Control {
     ToolTip.delay: 500
     ToolTip.visible: root.enabled && root.pressed && root.holdHint.length > 0 && !root.holdTriggered
 
+    ScrollPressGuard {
+        id: pressGuard
+        control: root
+        onActivated: root.clicked()
+    }
     Timer { id: pressFlash; interval: 140 }
     onClicked: pressFlash.restart()
 
@@ -582,7 +588,7 @@ Control {
     Timer {
         interval: root.repeatInterval
         repeat: true
-        running: !root.interactionCanceled && root.visible && root.enabled && root.repeatWhileHeld && !root.deferForHold && tapHandler.pressed
+        running: !root.interactionCanceled && root.visible && root.enabled && root.repeatWhileHeld && !root.deferForHold && pressGuard.committed && tapHandler.pressed
         onTriggered: root.clicked()
     }
 
@@ -590,19 +596,31 @@ Control {
         id: tapHandler
         enabled: root.enabled
         acceptedButtons: Qt.LeftButton
+        gesturePolicy: TapHandler.DragThreshold
+        onTapped: {
+            if (root.interactionCanceled)
+                return
+            if (root.deferForHold) {
+                if (!root.holdTriggered)
+                    root.clicked()
+            } else {
+                pressGuard.commit()
+            }
+        }
         onCanceled: root.cancelInteraction()
         onPressedChanged: {
             if (pressed) {
                 root.interactionCanceled = false
                 root.holdTriggered = false
-                if (root.deferForHold)
+                if (root.deferForHold) {
+                    pressGuard.prepare()
                     holdTimer.restart()
-                else
-                    root.clicked()
+                } else {
+                    pressGuard.begin()
+                }
             } else {
                 holdTimer.stop()
-                if (!root.interactionCanceled && root.deferForHold && !root.holdTriggered)
-                    root.clicked()
+                pressGuard.finish()
             }
         }
     }

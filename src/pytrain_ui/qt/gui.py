@@ -158,6 +158,11 @@ class QtCabGui:
             deck = is_steam_deck() if self._deck is None else self._deck
             if self._close_requested.is_set():
                 return 0
+            layout_options = {}
+            if getattr(self, "_layout_panels", None):
+                layout_options = dict(
+                    layout_panels=self._layout_panels, launch_id=self._layout_launch_id, track_id=self._layout_track_id
+                )
             return _run(
                 self._initial_scope,
                 self._initial_id or 1,
@@ -169,6 +174,7 @@ class QtCabGui:
                 full_screen=self._full_screen,
                 explicit_target=self._initial_id is not None,
                 interface=self,
+                **layout_options,
             )
         finally:
             with self._condition:
