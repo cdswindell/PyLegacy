@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+import logging
 from threading import Thread
 
-from PySide6.QtCore import Property, QObject, Signal, Slot
+from PySide6.QtCore import Property, QObject, Qt, Signal, Slot
 
 from pytrain.comm.command_listener import CommandDispatcher
 from pytrain.db.component_state import RouteState, SwitchState
@@ -21,6 +23,9 @@ from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1HaltCommandEnum, TMCC1Sw
 from pytrain.protocol.tmcc2.tmcc2_constants import TMCC2RouteCommandEnum
 
 from .presentation import format_road_number, lcs_board_details
+from .state_info_controller import start_record_clear
+
+log = logging.getLogger(__name__)
 
 
 class OpsController(QObject):
@@ -28,13 +33,24 @@ class OpsController(QObject):
 
     changed = Signal()
     commandReceived = Signal(int, str)
+    clearFinished = Signal(int, str)
+    _clearCompleted = Signal(object, bool, str)
 
-    def __init__(self, scope: CommandScope, parent: QObject | None = None) -> None:
+    def __init__(
+        self,
+        scope: CommandScope,
+        parent: QObject | None = None,
+        *,
+        submit: Callable[[Callable[[], None]], None] = start_record_clear,
+    ) -> None:
         if scope not in {CommandScope.SWITCH, CommandScope.ROUTE}:
             raise ValueError(f"Unsupported operations scope: {scope}")
         super().__init__(parent)
         self._scope = scope
         self._closed = False
+        self._submit_clear = submit
+        self._clear_pending: tuple[SwitchState | RouteState, RouteDraft | None] | None = None
+        self._clearCompleted.connect(self._on_clear_completed, Qt.ConnectionType.QueuedConnection)
         self._rows: list[dict] = []
         self._selected_id = 0
         self._route_draft: RouteDraft | None = None
@@ -124,6 +140,8 @@ class OpsController(QObject):
         }
 
     def _refresh_row(self, tmcc_id: int) -> None:
+        if self._closed or self._clear_pending is not None:
+            return
         state = ComponentStateStore.get_state(self._scope, tmcc_id, create=False)
         if state is None or state.is_deleted:
             self.reload()
@@ -163,7 +181,8 @@ class OpsController(QObject):
 
     @Slot()
     def reload(self) -> None:
-        if self._closed:
+        # Cleanup can hold a state lock. Keep the current roster until completion.
+        if self._closed or self._clear_pending is not None:
             return
         states = sorted(
             (state for state in ComponentStateStore.get().get_all(self._scope) if not state.is_deleted),
@@ -267,6 +286,8 @@ class OpsController(QObject):
 
     @Slot(int, result=bool)
     def canClearRecord(self, tmcc_id: int) -> bool:
+        if self._closed or self._clear_pending is not None:
+            return False
         if not 1 <= tmcc_id <= 98:
             return False
         state = ComponentStateStore.get_state(self._scope, tmcc_id, create=False)
@@ -279,25 +300,61 @@ class OpsController(QObject):
             and (not state.is_comp_data_empty or state.is_user_defined)
         )
 
+    @Property(bool, notify=changed)
+    def clearBusy(self) -> bool:
+        return self._clear_pending is not None
+
     @Slot(int, result=str)
     def clearRecord(self, tmcc_id: int) -> str:
+        if self._closed:
+            return "The controller is closed."
+        if self._clear_pending is not None:
+            return "A record is already being cleared."
         if not self.canClearRecord(tmcc_id):
             return "No clearable Base 3 record at this TMCC ID."
         state = ComponentStateStore.get_state(self._scope, tmcc_id, create=False)
         if state is None:
             return "The record is no longer available."
-        try:
-            if not state.clear(notify=True, clear_db=True):
-                return "The record could not be cleared."
-        except (AssertionError, OSError, RuntimeError, ValueError) as exc:
-            self.reload()
-            return str(exc)
+        request = (state, self._route_draft)
+        self._clear_pending = request
+        self.changed.emit()
 
-        if self._scope == CommandScope.ROUTE:
-            self._route_draft = None
-            self._route_component_index = -1
-        self.reload()
+        def work() -> None:
+            cleared, error = False, ""
+            try:
+                cleared = bool(state.clear(notify=True, clear_db=True))
+            except Exception as exc:
+                error = str(exc) or "The record could not be cleared."
+                log.exception("Unable to clear %s %s", self._scope.title, tmcc_id)
+            finally:
+                if not self._closed:
+                    self._clearCompleted.emit(request, cleared, error)
+
+        try:
+            self._submit_clear(work)
+        except Exception as exc:
+            log.exception("Unable to start record cleanup")
+            self._clearCompleted.emit(request, False, str(exc) or "Unable to start record cleanup.")
         return ""
+
+    @Slot(object, bool, str)
+    def _on_clear_completed(self, request, cleared: bool, error: str) -> None:
+        if self._closed or self._clear_pending is not request:
+            return
+        state, draft = request
+        self._clear_pending = None
+        current = ComponentStateStore.get_state(self._scope, state.tmcc_id, create=False)
+        if current is not None and current is not state and not current.is_deleted:
+            error = "The record was replaced while cleanup was running."
+        elif cleared:
+            error = ""
+            if self._scope == CommandScope.ROUTE and self._route_draft is draft:
+                self._route_draft = None
+                self._route_component_index = -1
+        else:
+            error = error or "The record could not be cleared."
+        self.reload()
+        self.clearFinished.emit(state.tmcc_id, error)
 
     @staticmethod
     def _send_switch_set_address(tmcc_id: int) -> None:

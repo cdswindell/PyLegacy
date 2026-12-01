@@ -30,7 +30,27 @@ RosterPanel {
         (addSwitchPopup.visible && (addSwitchId.text.trim() !== "" || addRoadName.text.trim() !== "" ||
             addRoadNumber.text.trim() !== "" || addRoadName.keyboardDirty || !addCommandControl))
     readonly property bool hasUnsavedLcsChanges: lcsConfig.hasUnsavedChanges
+    property int clearingRouteId: 0
+    property int clearingSwitchId: 0
     signal routeCloseRequested()
+
+    Connections {
+        target: controller
+        function onClearFinished(tmccId, error) {
+            if (root.clearingRouteId === tmccId && routeBuilder.visible) {
+                root.clearingRouteId = 0
+                routeBuilderError.text = error
+                if (!error)
+                    routeBuilder.close()
+            }
+            if (root.clearingSwitchId === tmccId && switchEditor.visible) {
+                root.clearingSwitchId = 0
+                switchEditorError.text = error
+                if (!error)
+                    switchEditor.close()
+            }
+        }
+    }
 
     property string sortKey: "tmccId"
     property string routeStateFilter: "ALL"
@@ -796,6 +816,7 @@ RosterPanel {
     Popup {
         id: routeBuilder
         objectName: "routeBuilder"
+        onClosed: root.clearingRouteId = 0
         readonly property bool compact: height < 920
         readonly property int minimumButtonHeight: compact ? 40 : 58
         readonly property int footerHeight: compact ? 52 : 72
@@ -824,6 +845,7 @@ RosterPanel {
         }
 
         contentItem: ColumnLayout {
+            enabled: !controller.clearBusy
             spacing: routeBuilder.compact ? 5 : 9
 
             RowLayout {
@@ -1130,11 +1152,11 @@ RosterPanel {
                         return id === Number(routeIdField.text) && controller.canClearRecord(id)
                     }
                     onActivated: {
-                        const error = controller.clearRecord(controller.routeBuilderId)
+                        root.clearingRouteId = controller.routeBuilderId
+                        const error = controller.clearRecord(root.clearingRouteId)
+                        routeBuilderError.text = error || "Clearing route…"
                         if (error)
-                            routeBuilderError.text = error
-                        else
-                            routeBuilder.close()
+                            root.clearingRouteId = 0
                     }
                 }
                 CabButton {
@@ -1569,6 +1591,8 @@ RosterPanel {
 
     Popup {
         id: switchEditor
+        objectName: "switchEditor"
+        onClosed: root.clearingSwitchId = 0
         x: Math.max(0, (Overlay.overlay.width - width) / 2)
         y: Math.max(76, (Overlay.overlay.height - height) / 2)
         width: Math.min(root.width - 16, 540)
@@ -1584,6 +1608,7 @@ RosterPanel {
         }
 
         contentItem: ColumnLayout {
+            enabled: !controller.clearBusy
             spacing: 14
 
             Label {
@@ -1663,11 +1688,11 @@ RosterPanel {
                         return controller.canClearRecord(root.editingSwitchId)
                     }
                     onActivated: {
-                        const error = controller.clearRecord(root.editingSwitchId)
+                        root.clearingSwitchId = root.editingSwitchId
+                        const error = controller.clearRecord(root.clearingSwitchId)
+                        switchEditorError.text = error || "Clearing switch…"
                         if (error)
-                            switchEditorError.text = error
-                        else
-                            switchEditor.close()
+                            root.clearingSwitchId = 0
                     }
                 }
                 CabButton {

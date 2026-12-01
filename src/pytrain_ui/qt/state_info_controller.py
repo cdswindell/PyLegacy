@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
+import logging
+from threading import Event, Thread
 from time import monotonic
 
 from PySide6.QtCore import Property, QObject, Qt, Signal, Slot
@@ -36,6 +40,20 @@ _FIELDS = (
     ("sound", "Sound Type", "sound_type", SOUND_TYPE, "SOUND_TYPE"),
 )
 _READBACK_TIMEOUT = 10
+log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class _ClearRequest:
+    scope: CommandScope
+    address: int
+    state: ComponentState
+    view_generation: int
+
+
+def start_record_clear(work: Callable[[], None]) -> None:
+    """Use a daemon worker so record cleanup never gates application shutdown."""
+    Thread(target=work, name="PyCab record clear", daemon=True).start()
 
 
 class StateInfoController(QObject):
@@ -43,9 +61,16 @@ class StateInfoController(QObject):
     recordReady = Signal(str, int)
     recordCleared = Signal(str, int)
     _deletionReceived = Signal(str, int)
+    _clearCompleted = Signal(object, bool, str)
 
-    def __init__(self) -> None:
+    def __init__(self, *, submit: Callable[[Callable[[], None]], None] = start_record_clear) -> None:
         super().__init__()
+        self._submit_clear = submit
+        self._clear_request: _ClearRequest | None = None
+        self._clear_deletion_seen = False
+        self._view_generation = 0
+        self._shutdown = Event()
+        self._clearCompleted.connect(self._on_clear_completed, Qt.ConnectionType.QueuedConnection)
         self._scope = CommandScope.ENGINE
         self._id = 0
         self._device_kind = ""
@@ -64,7 +89,13 @@ class StateInfoController(QObject):
     @Slot(str, int)
     def _on_record_deleted(self, scope: str, tmcc_id: int) -> None:
         # A new record may already have been synchronized at the same address.
+        if self._shutdown.is_set():
+            return
         if ComponentStateStore.get_state(CommandScope[scope], tmcc_id, create=False) is None:
+            request = self._clear_request
+            if request is not None and (request.scope.name, request.address) == (scope, tmcc_id):
+                self._clear_deletion_seen = True
+                return
             self.recordCleared.emit(scope, tmcc_id)
 
     def _lookup(self):
@@ -82,6 +113,7 @@ class StateInfoController(QObject):
     @Slot(str, int, bool)
     @Slot(str, int, bool, str)
     def openFor(self, scope: str, tmcc_id: int, create: bool, device_kind: str = "") -> None:
+        self._view_generation += 1
         self._scope = CommandScope[scope]
         self._id = tmcc_id
         self._device_kind = device_kind
@@ -105,6 +137,7 @@ class StateInfoController(QObject):
 
     @Slot()
     def close(self) -> None:
+        self._view_generation += 1
         self._adding_accessory = False
         self._draft = None
         self._pending = None
@@ -113,6 +146,11 @@ class StateInfoController(QObject):
         self._accessory_saved_values.clear()
         self._model = {}
         self.changed.emit()
+
+    def shutdown(self) -> None:
+        """Ignore worker completions after exit without waiting for record cleanup."""
+        self._shutdown.set()
+        self.close()
 
     @staticmethod
     def _rows(values) -> list[dict]:
@@ -329,6 +367,21 @@ class StateInfoController(QObject):
             return
         if not self._id:
             return
+        clearing = self._clear_request
+        if clearing is not None and clearing.view_generation == self._view_generation:
+            # The worker may hold the state lock. Preserve displayed fields instead
+            # of reading that state from the GUI's periodic refresh timer.
+            model = dict(
+                self._model,
+                canClear=False,
+                editable=False,
+                busy=True,
+                status=f"Clearing {clearing.scope.title} {clearing.address}…",
+            )
+            if model != self._model:
+                self._model = model
+                self.changed.emit()
+            return
         state = self._lookup()
         draft = self._draft
         status = ""
@@ -390,7 +443,14 @@ class StateInfoController(QObject):
             "creating": draft is not None,
             "unsaved": bool(draft and draft.edited and self._pending is None),
             "canCreate": bool(draft and draft.can_create and self._pending is None),
-            "canClear": bool(not draft and not lcs_identity and state and state.is_deletable),
+            "canClear": bool(
+                not draft
+                and not lcs_identity
+                and state
+                and state.is_deletable
+                and self._clear_request is None
+                and not self._shutdown.is_set()
+            ),
             "lcsConfiguration": lcs_configuration,
             "lcsDeviceType": lcs_device_type,
             "lcsBoard": board,
@@ -599,12 +659,45 @@ class StateInfoController(QObject):
 
     @Slot()
     def clear(self) -> None:
+        if self._shutdown.is_set() or self._clear_request is not None:
+            return
         state = self._lookup()
         if state is None or not state.is_deletable or not self._model.get("canClear"):
             return
+        request = _ClearRequest(self._scope, self._id, state, self._view_generation)
+        self._clear_request = request
+        self._clear_deletion_seen = False
+        self._error = ""
+        self.refresh(False)
+
+        def work() -> None:
+            cleared, error = False, ""
+            try:
+                cleared = bool(request.state.clear(notify=True, clear_db=True))
+            except Exception as exc:
+                error = str(exc) or "Unable to clear this record."
+                log.exception("Unable to clear %s %s", request.scope.title, request.address)
+            finally:
+                if not self._shutdown.is_set():
+                    self._clearCompleted.emit(request, cleared, error)
+
         try:
-            if state.clear(notify=True, clear_db=True):
-                self.recordCleared.emit(self._scope.name, self._id)
-        except (AssertionError, OSError, RuntimeError, ValueError) as exc:
-            self._error = str(exc)
-            self.refresh(False)
+            self._submit_clear(work)
+        except Exception as exc:
+            log.exception("Unable to start record cleanup")
+            self._on_clear_completed(request, False, str(exc) or "Unable to start record cleanup.")
+
+    @Slot(object, bool, str)
+    def _on_clear_completed(self, request: _ClearRequest, cleared: bool, error: str) -> None:
+        if self._shutdown.is_set() or self._clear_request is not request:
+            return
+        deletion_seen = self._clear_deletion_seen
+        self._clear_request = None
+        self._clear_deletion_seen = False
+        current = ComponentStateStore.get_state(request.scope, request.address, create=False)
+        replaced = current is not None and current is not request.state and not current.is_deleted
+        if (cleared or deletion_seen) and not replaced:
+            self.recordCleared.emit(request.scope.name, request.address)
+        elif not replaced and request.view_generation == self._view_generation:
+            self._error = error or "The record could not be cleared."
+        self.refresh(False)

@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from time import monotonic, sleep
 from unittest.mock import Mock
 
 import pytest
@@ -33,6 +34,20 @@ def state_info(monkeypatch):
     states = ComponentStateDict(CommandScope.ENGINE)
     monkeypatch.setattr(ComponentStateStore, "get_state", lambda _scope, address, create=False: states.get(address))
     return module.StateInfoController(), states
+
+
+@pytest.fixture
+def clear_events():
+    core = pytest.importorskip("PySide6.QtCore")
+    return core.QCoreApplication.instance() or core.QCoreApplication([])
+
+
+def finish_clear(app, controller) -> None:
+    deadline = monotonic() + 2
+    while controller.model.get("busy") and monotonic() < deadline:
+        app.processEvents()
+        sleep(0.001)
+    assert not controller.model.get("busy"), "Record cleanup did not finish"
 
 
 def populate(state, name: str, number: str) -> None:
@@ -89,7 +104,7 @@ def test_four_digit_set_address_is_explicit_and_cancel_discards_draft(state_info
     assert controller.model["identity"][0]["value"] == "Engine 2468"
 
 
-def test_existing_record_edits_and_clear_delegate_to_base_state(state_info, monkeypatch) -> None:
+def test_existing_record_edits_and_clear_delegate_to_base_state(state_info, monkeypatch, clear_events) -> None:
     controller, states = state_info
     state = states[8]
     populate(state, "Test locomotive", "0084")
@@ -107,8 +122,10 @@ def test_existing_record_edits_and_clear_delegate_to_base_state(state_info, monk
     assert controller.edit("control", "2")
     update.assert_called_once_with("CONTROL_TYPE", 2, state, do_async=False)
     controller.clear()
+    finish_clear(clear_events, controller)
     clear.assert_called_once_with(notify=True, clear_db=True)
     cleared.assert_called_once_with("ENGINE", 8)
+    controller.shutdown()
 
 
 def test_state_info_cannot_clear_bpc2_train(state_info, monkeypatch) -> None:
@@ -214,7 +231,7 @@ def test_amc2_state_info_reads_module_configuration_and_protects_clear(monkeypat
     assert controller.model["lcsConfiguration"] == [{"label": label, "value": value} for label, value in info.items()]
 
 
-def test_tmcc_accessory_state_info_edits_identity_inline_and_can_clear(monkeypatch) -> None:
+def test_tmcc_accessory_state_info_edits_identity_inline_and_can_clear(monkeypatch, clear_events) -> None:
     module = pytest.importorskip("pytrain_ui.qt.state_info_controller")
     scope = CommandScope.ACC
     address = 60
@@ -244,7 +261,9 @@ def test_tmcc_accessory_state_info_edits_identity_inline_and_can_clear(monkeypat
     assert len(requests) == 3 and requests[-1] is accessory
     assert all(req.scope == scope and req.tmcc_id == address for req in requests[:-1])
     controller.clear()
+    finish_clear(clear_events, controller)
     clear.assert_called_once_with(notify=True, clear_db=True)
+    controller.shutdown()
 
 
 def test_sensor_track_state_info_edits_accessory_identity_and_uses_sensor_board(monkeypatch) -> None:

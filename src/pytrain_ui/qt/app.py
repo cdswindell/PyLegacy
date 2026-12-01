@@ -227,6 +227,7 @@ def _run(
         for bundle in bundles:
             cleanup.extend(
                 [
+                    ("state information", bundle["stateInfoController"].shutdown),
                     ("LCS readback", bundle["lcsConfigController"].clearConfigureStatus),
                     ("admin", bundle["managePyTrainController"].close),
                     ("accessories", bundle["accessoryCatalogController"].close),
