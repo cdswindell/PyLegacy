@@ -17,6 +17,7 @@ from unittest.mock import Mock, create_autospec
 import pytest
 
 from src.pytrain.comm.command_listener import CommandDispatcher
+from src.pytrain.comm.comm_buffer import CommBufferProxy
 from src.pytrain.db.comp_data import CompData, EngineData, TrainData, UpdatePkg
 from src.pytrain.db.component_state_store import ComponentStateStore
 from src.pytrain.db.components import ConsistComponent
@@ -42,15 +43,20 @@ def interface_mock(interface, *methods):
 
 
 @pytest.fixture
-def startup(monkeypatch):
+def startup(monkeypatch, request):
     monkeypatch.setattr(StartupState, Thread.start.__name__, lambda _self: None)
     monkeypatch.setattr(ComponentStateStore, "_instance", None)
     store = ComponentStateStore.build()
     listener = interface_mock(PdiListener, "enqueue_command", "subscribe_any", "unsubscribe_any")
     listener.dispatcher = Mock(spec=PdiDispatcher)
     listener.dispatcher.is_server = True
+    enabled = getattr(request, "param", True)
+    options = {} if enabled is None else {"repair": enabled}
     state = StartupState(
-        listener, interface_mock(CommandDispatcher, "offer"), interface_mock(PdiStateStore, "register_pdi_device")
+        listener,
+        interface_mock(CommandDispatcher, "offer"),
+        interface_mock(PdiStateStore, "register_pdi_device"),
+        **options,
     )
     return state, listener, store
 
@@ -233,11 +239,23 @@ def test_four_digit_engine_assignments_are_not_repaired(startup):
     listener.enqueue_command.assert_not_called()
 
 
-def test_client_never_repairs_even_with_a_complete_server_snapshot(startup):
-    state, listener, _store = startup
-    load_rosters(state, listener)
+def test_client_explicit_repair_uses_proxy_for_write_and_refetch(startup):
+    _state, listener, _store = startup
     listener.dispatcher.is_server = False
+    proxy = interface_mock(CommBufferProxy, "enqueue_command")
+    state = StartupState(
+        listener,
+        interface_mock(CommandDispatcher, "offer"),
+        interface_mock(PdiStateStore, "register_pdi_device"),
+        repair=True,
+        request_sender=proxy,
+    )
+    load_rosters(state, listener)
+    proxy.enqueue_command.reset_mock()
     repair(state)
+    write, read = queued(proxy)
+    assert (write.start, write.data_bytes) == (0x1C, bytes((20, 5)))
+    assert (read.flags, read.start, read.data_length) == (2, 0, 192)
     listener.enqueue_command.assert_not_called()
 
 
@@ -328,9 +346,16 @@ def test_failed_write_does_not_queue_a_refetch_or_change_local_assignment(startu
 
 # Use the real run loop and correlated callbacks, but keep all I/O in the fake enqueue function.
 # noinspection PyProtectedMember
-def test_run_repairs_only_after_discovery_unsubscribes_before_refetching(startup):
+@pytest.mark.parametrize("startup,enabled", [(True, True), (False, False), (None, False)], indirect=["startup"])
+@pytest.mark.parametrize("client", [False, True])
+def test_run_repairs_only_after_discovery_unsubscribes_before_refetching(startup, enabled, client):
     state, listener, store = startup
     state._no_d4 = True
+    sender = listener
+    if client:
+        listener.dispatcher.is_server = False
+        sender = interface_mock(CommBufferProxy, "enqueue_command")
+        state._request_sender = sender
     responses = []
     repaired = []
     unsubscribed = False
@@ -373,8 +398,16 @@ def test_run_repairs_only_after_discovery_unsubscribes_before_refetching(startup
         state(response)
 
     listener.unsubscribe_any.side_effect = unsubscribe
-    listener.enqueue_command.side_effect = enqueue
+    sender.enqueue_command.side_effect = enqueue
     state.run()
+    assert unsubscribed
+    assert len(responses) == 490
+    if not enabled:
+        assert repaired == []
+        assert state._repair_records == {}
+        assert state._repair_2d_reads == set()
+        distribution.update_client_state.assert_not_called()
+        return
     assert len(repaired) == 1
     assert repaired[0].data_bytes == bytes((20, 5))
     assert len(responses) == 490
@@ -456,3 +489,14 @@ def test_rejects_packages_outside_assignment_bytes_before_any_write(
     repair(state)
     listener.enqueue_command.assert_not_called()
     assert "must write only bytes 0x1C and 0x1D" in caplog.text
+
+
+# Exercise the repair guard directly as well as the run-loop opt-in gate.
+# noinspection PyProtectedMember
+@pytest.mark.parametrize("startup", [False, None], indirect=True)
+def test_repairs_disabled_explicitly_or_by_default_collect_no_snapshots_and_write_nothing(startup):
+    state, listener, _store = startup
+    load_rosters(state, listener)
+    repair(state)
+    listener.enqueue_command.assert_not_called()
+    assert state._repair_records == {}

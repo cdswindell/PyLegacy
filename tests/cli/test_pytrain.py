@@ -204,7 +204,18 @@ def test_parser_defaults(bare_pytrain):
     assert args.server_port == module.DEFAULT_SERVER_PORT
     assert args.cache_sync_port is None
     assert args.buttons_file is args.replay_file is None
-    for option in ("api", "ser2", "debug", "echo", "headless", "force_sync", "no_cache_sync", "no_d4", "no_wait"):
+    for option in (
+        "api",
+        "ser2",
+        "debug",
+        "echo",
+        "headless",
+        "force_sync",
+        "no_cache_sync",
+        "no_d4",
+        "no_wait",
+        "repair",
+    ):
         assert getattr(args, option) is False
 
 
@@ -250,6 +261,8 @@ def test_parser_version_and_optional_files(bare_pytrain, monkeypatch, capsys, pa
 def test_basic_properties_and_representation(pytrain_startup, monkeypatch, args, role, base):
     d = pytrain_startup
     pt = d.initialize(args)
+    # Patch the imported clock in its runtime namespace; setattr checks that it exists.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(module, "timer", lambda: pt._started_at + 65)
     # Patch the imported runtime symbol; setattr retains its existence check.
     # noinspection PyUnresolvedReferences
@@ -346,3 +359,20 @@ def test_isolation_restores_state_after_exception():
     assert dict(os.environ) == environment
     assert root.level == level and root.handlers == handlers
     assert [handler.level for handler in handlers] == handler_levels
+
+
+# Check the effective role and stored constructor option without starting services.
+# noinspection PyProtectedMember
+@pytest.mark.parametrize(
+    "args,server", [(["-base", "192.0.2.30"], True), (["-client"], False), (["-server", "192.0.2.10"], False)]
+)
+@pytest.mark.parametrize("repair", [False, True])
+def test_repair_option_enabled_only_on_servers(pytrain_startup, caplog, args, server, repair):
+    caplog.set_level(logging.WARNING, logger=module.__name__)
+    pt = pytrain_startup.initialize([*args, *(["-repair"] if repair else [])])
+    assert pt.is_server is server
+    assert pt._repair is (repair and server)
+    warnings = [record.message for record in caplog.records if record.name == module.__name__]
+    assert warnings == (
+        ["-repair is only supported on servers; ignoring it on this client"] if repair and not server else []
+    )

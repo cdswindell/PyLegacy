@@ -399,7 +399,13 @@ class PdiDispatcher(Thread, Generic[Topic, Message]):
 
         has_address = 1 <= cmd.tmcc_id <= 9999 or (cmd.scope == CommandScope.BASE and cmd.tmcc_id == 0)
         self._publish_request_topics(cmd, has_address)
-        if self.is_server and (has_address or is_ble_rx):
+        # A client walking the 4D database needs count/head/end replies too.
+        # These carry record numbers rather than a component TMCC ID.
+        discovery_reply = isinstance(cmd, D4Req) and (
+            (cmd.action == D4Action.COUNT and cmd.count is not None)
+            or (cmd.action in {D4Action.FIRST_REC, D4Action.NEXT_REC} and cmd.next_record_no is not None)
+        )
+        if self.is_server and (has_address or is_ble_rx or discovery_reply):
             self.update_client_state(cmd)
 
     def _dispatch_delete(self, cmd: PdiReq, state: ComponentState | None) -> None:
