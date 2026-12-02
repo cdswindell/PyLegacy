@@ -27,6 +27,14 @@ class PyTrainArgumentParser(ArgumentParser):
         for parent in parents:
             parent._parent = self
 
+    def _get_option_tuples(self, option_string):
+        candidates = super()._get_option_tuples(option_string)
+        prefix = option_string.partition("=")[0]
+
+        # Prefer names matching the whole prefix over short-option parsing.
+        matches = [candidate for candidate in candidates if candidate[1].startswith(prefix)]
+        return matches or candidates
+
     @property
     def parent(self) -> ArgumentParser:
         return self._parent

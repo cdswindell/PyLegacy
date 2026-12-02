@@ -2210,6 +2210,7 @@ class PyTrain:
             help=f"Elapsed time this instance of {PROGRAM_NAME} has been active,",
         )
         group.add_argument(
+            "-v",
             "-version",
             action="store_const",
             const="version",
