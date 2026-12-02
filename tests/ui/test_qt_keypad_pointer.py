@@ -11,8 +11,7 @@ import pytest
 
 # Embedded Qt API identifiers must retain their exact spelling.
 # noinspection SpellCheckingInspection
-POINTER_CHILD = r"""
-from pathlib import Path
+POINTER_CHILD = r'''from pathlib import Path
 import sys
 
 from PySide6.QtCore import QUrl, Qt
@@ -25,7 +24,7 @@ from PySide6.QtTest import QTest
 QQuickStyle.setStyle("Basic")
 app = QGuiApplication([])
 engine = QQmlEngine()
-source = b'''
+source = b"""
 import QtQuick
 import QtQuick.Controls
 import "."
@@ -53,7 +52,7 @@ ApplicationWindow {
     }
     Component.onCompleted: keypad.openFor("")
 }
-'''
+"""
 component = QQmlComponent(engine)
 component.setData(source, QUrl.fromLocalFile(str(Path(sys.argv[1]) / "pointer_validation.qml")))
 assert component.status() == QQmlComponent.Ready, [error.toString() for error in component.errors()]
@@ -62,23 +61,30 @@ assert isinstance(window, QQuickWindow)
 window.requestActivate()
 QTest.qWait(80)
 
+
 def items(parent):
     yield parent
     for child in parent.childItems():
         yield from items(child)
 
+
 def root_window():
     return next(surface for surface in app.allWindows() if surface.property("selectedId") is not None)
+
 
 def key(label):
     for surface in app.allWindows():
         if not hasattr(surface, "contentItem"):
             continue
         for item in items(surface.contentItem()):
-            if (item.isVisible() and item.property("text") == label
-                    and item.metaObject().indexOfSignal("clicked()") >= 0):
+            if (
+                item.isVisible()
+                and item.property("text") == label
+                and item.metaObject().indexOfSignal("clicked()") >= 0
+            ):
                 return item
     raise AssertionError("Missing keypad key: " + label)
+
 
 def click(item):
     surface = item.window()
@@ -87,6 +93,7 @@ def click(item):
     QTest.qWait(30)
     QTest.mouseRelease(surface, Qt.LeftButton, pos=position)
     QTest.qWait(30)
+
 
 if sys.argv[2] == "submit":
     for digit in "123":
@@ -109,6 +116,14 @@ label = {"submit": "↵", "close": "Close", "program": "Set Address"}[action]
 button = key(label)
 surface = button.window()
 position = button.mapToScene(button.boundingRect().center()).toPoint()
+for action_label in ("Close", "Set Address"):
+    action_key = key(action_label)
+    assert action_key.property("font").pixelSize() >= 28
+    assert action_key.height() >= 64
+    caption = next(
+        item for item in items(action_key) if item is not action_key and item.property("text") == action_label
+    )
+    assert not caption.property("truncated"), "Keypad action captions must fit"
 QTest.mousePress(surface, Qt.LeftButton, pos=position)
 QTest.qWait(80)
 assert root_window().property("keypadVisible"), "Keypad closed before the click was released"
@@ -123,7 +138,7 @@ assert root_window().property("programmedId") == (3233 if action == "program" el
 assert root_window().property("underlyingClicks") == 0, "Keypad click reached the row underneath"
 root_window().close()
 print("KEYPAD_POINTER_OK")
-"""
+'''
 
 
 @pytest.mark.skipif(

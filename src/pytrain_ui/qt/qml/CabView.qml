@@ -528,8 +528,10 @@ Rectangle {
                        || ["water_injector", "option_one_on", "option_one_off"].includes(action.key)
         labelSideInset: fitLabelWidth ? metrics.cabActionLabelInset : 0
         padding: root.compact ? 4 : 6
+        topPadding: Math.min(8, height / 10) + 2
         wideArtwork: action.key === "car_lights_on" || action.key === "car_lights_off"
-        iconSize: metrics.cabActionIconSize(availableTileHeight, root.compact)
+        captionBandHeight: metrics.cabActionBevelHeight(height, root.compact)
+        iconSize: Math.max(12, Math.min(metrics.cabActionIconSize(availableTileHeight, root.compact), availableHeight - 2))
         compact: auxiliary
         text: showGauge ? action.label + " " + (gaugeLevel >= 0 ? gaugeLevel + "%" : "—")
               : largeLabel ? "Set Address"

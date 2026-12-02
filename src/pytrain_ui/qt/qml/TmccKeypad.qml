@@ -61,6 +61,8 @@ Popup {
         focusPolicy: Qt.NoFocus
         font.bold: true
         font.pixelSize: 28
+        topPadding: 8
+        bottomPadding: 20
 
         contentItem: Item {
             BevelCaption {
@@ -171,9 +173,10 @@ Popup {
             KeyButton {
                 Layout.fillWidth: root.showSetAddress
                 Layout.preferredWidth: root.showSetAddress ? 0 : 150
-                Layout.preferredHeight: 58
+                objectName: "tmccKeypadCloseButton"
+                Layout.preferredHeight: 64
                 text: "Close"
-                font.pixelSize: 22
+                font.pixelSize: 28
                 onClicked: root.close()
             }
             Item { Layout.fillWidth: true; visible: !root.showSetAddress }
@@ -181,9 +184,10 @@ Popup {
                 visible: root.showSetAddress
                 Layout.fillWidth: true
                 Layout.preferredWidth: 0
-                Layout.preferredHeight: 58
+                objectName: "tmccKeypadSetAddressButton"
+                Layout.preferredHeight: 64
                 text: "Set Address"
-                font.pixelSize: 22
+                font.pixelSize: 28
                 highlighted: true
                 enabled: root.setAddressAllowed && root.acceptableInput && Number(root.entryText) !== 99
                 onClicked: root.setAddressRequested(Number(root.entryText))

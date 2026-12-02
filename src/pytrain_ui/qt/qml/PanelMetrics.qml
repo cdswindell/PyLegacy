@@ -16,6 +16,9 @@ QtObject {
     function cabActionTileHeight(compact) {
         return compact ? 72 : 112
     }
+    function cabActionBevelHeight(tileHeight, compact) {
+        return Math.max(compact ? 22 : 28, Math.min(compact ? 26 : 34, Math.round(tileHeight * 0.3)))
+    }
     readonly property int cabActionLabelInset: 4
     function cabActionLabelSize(compact) {
         return compact ? 13 : 17

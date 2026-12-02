@@ -96,18 +96,18 @@ Control {
 
     readonly property bool hasFaceArtwork: trialIcon !== "" || iconGlyph !== "" || stopSign
         || iconSource.toString().length > 0 || showGauge || speedChevrons > 0
-    readonly property bool captionOnBevel: hasFaceArtwork && stacked && labelChevron === 0 && !auxFace
+    readonly property bool captionOnBevel: auxFace || hasFaceArtwork && stacked
     FontMetrics { id: captionMetrics; font: root.font }
     property real captionBandHeight: 0
     readonly property int bevelCaptionLines: wrapLabel && /\s/.test(displayLabel) ? 2 : 1
-    readonly property real lowerBevelHeight: captionOnBevel
-        ? captionBandHeight > 0 ? captionBandHeight
-            : Math.min(height * 0.48, Math.max(height * 0.28, Math.ceil(captionMetrics.height) * bevelCaptionLines + 12))
+    readonly property real lowerBevelHeight: captionBandHeight > 0 ? captionBandHeight
+        : captionOnBevel ? Math.min(height * 0.48,
+            Math.max(height * 0.28, Math.ceil(captionMetrics.height) * bevelCaptionLines + 12))
         : Math.min(30, height * 0.28)
     readonly property real iconOpacity: enabled ? 1 : 0.5
 
     contentItem: GridLayout {
-        transform: Translate { y: root.visualPressed ? 3 : 0 }
+        transform: Translate { y: root.visualPressed ? 0 : -2 }
         columns: root.stacked ? 1 : 2
         rowSpacing: 4
         columnSpacing: root.compact ? 5 : 8
@@ -137,12 +137,10 @@ Control {
             source: visible ? Qt.resolvedUrl(root.detailedIcon) : ""
             opacity: root.iconOpacity
             Layout.alignment: Qt.AlignCenter
-            Layout.preferredWidth: root.wideArtwork ? Math.min(root.availableWidth, 112)
-                                                     : Math.min(root.iconSize, root.availableWidth)
-            Layout.preferredHeight: root.wideArtwork
-                                    ? Math.min(Layout.preferredWidth * 80 / 148,
-                                               Math.max(root.iconSize, root.availableHeight - root.font.pixelSize - 5))
-                                    : Layout.preferredWidth
+            Layout.preferredWidth: root.wideArtwork
+                ? Math.min(root.availableWidth, 112, Math.max(1,root.availableHeight - 6) * 148 / 80)
+                : Math.min(root.iconSize, root.availableWidth)
+            Layout.preferredHeight: root.wideArtwork ? Layout.preferredWidth * 80 / 148 : Layout.preferredWidth
             fillMode: Image.PreserveAspectFit
             transform: Translate { y: root.visualPressed ? 2 : 0 }
         }
@@ -415,6 +413,7 @@ Control {
             transform: Translate { y: root.visualPressed ? 2 : 0 }
 
             BevelCaption {
+                objectName: "functionButtonAuxLabel"
                 depressed: root.visualPressed
                 width: parent.width
                 text: root.displayLabel
@@ -423,72 +422,12 @@ Control {
                 font.bold: root.font.bold
                 horizontalAlignment: Text.AlignHCenter
             }
-
-            BevelCaption {
-                depressed: root.visualPressed
-                width: parent.width
-                text: root.subtitle || " "
-                color: root.enabled ? "#ffffff" : "#858c96"
-                font.pixelSize: Math.max(11, root.font.pixelSize - 2)
-                horizontalAlignment: Text.AlignHCenter
-                elide: Text.ElideRight
-            }
-        }
-
-        Item {
-            visible: root.labelChevron !== 0
-            Layout.fillWidth: true
-            Layout.alignment: Qt.AlignCenter
-            implicitHeight: smokeLabel.implicitHeight
-
-            Row {
-                anchors.centerIn: parent
-                height: smokeLabel.height
-                spacing: 4
-                layoutDirection: root.labelChevron < 0 ? Qt.LeftToRight : Qt.RightToLeft
-
-                FontMetrics {
-                    id: labelMetrics
-                    font: smokeLabel.font
-                }
-
-                Canvas {
-                    width: Math.ceil(labelMetrics.capitalHeight * 0.65) + 2
-                    height: Math.ceil(labelMetrics.capitalHeight) + 2
-                    // Align the drawing to the ink above the label baseline.
-                    y: smokeLabel.y + smokeLabel.baselineOffset - (labelMetrics.capitalHeight + height) / 2
-                    onPaint: {
-                        const context = getContext("2d")
-                        const pointsLeft = root.labelChevron < 0
-                        const edge = pointsLeft ? width - 2 : 2
-                        const point = pointsLeft ? 2 : width - 2
-                        context.clearRect(0, 0, width, height)
-                        context.strokeStyle = smokeLabel.color
-                        context.lineWidth = Math.max(2, labelMetrics.capitalHeight * 0.2)
-                        context.lineJoin = "round"
-                        context.beginPath()
-                        context.moveTo(edge, 2)
-                        context.lineTo(point, height / 2)
-                        context.lineTo(edge, height - 2)
-                        context.stroke()
-                    }
-                }
-
-                BevelCaption {
-                    id: smokeLabel
-                    depressed: root.visualPressed
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: root.displayLabel
-                    color: root.enabled ? (root.trialFace ? "#ffffff" : root.textColor) : "#858c96"
-                    font: root.font
-                }
-            }
         }
     }
 
     BevelCaption {
-        objectName: root.captionOnBevel ? "functionButtonLabel" : ""
-        visible: root.captionOnBevel
+        objectName: root.auxFace ? "functionButtonSubtitle" : root.captionOnBevel ? "functionButtonLabel" : ""
+        visible: root.captionOnBevel && (!root.auxFace || root.subtitle.length > 0)
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -496,8 +435,9 @@ Control {
         anchors.rightMargin: anchors.leftMargin
         anchors.bottomMargin: 5
         height: Math.max(0,root.lowerBevelHeight - 10)
-        text: root.displayLabel
-        font: root.font
+        text: root.auxFace ? root.subtitle : root.labelChevron < 0 ? "‹ " + root.displayLabel
+            : root.labelChevron > 0 ? root.displayLabel + " ›" : root.displayLabel
+        font: root.auxFace ? Qt.font({family:root.font.family, pixelSize:Math.max(11,root.font.pixelSize - 2)}) : root.font
         color: root.enabled ? root.textColor : "#858c96"
         depressed: root.visualPressed
         wrapMode: root.wrapLabel ? Text.WordWrap : Text.NoWrap
