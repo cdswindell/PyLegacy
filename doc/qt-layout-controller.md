@@ -158,8 +158,8 @@ from pytrain_ui.qt import QtControlsGui
 layout = QtControlsGui(
     first_screen="Routes",
     screen_components=[
-        ['Power Districts', 'Switches', 'Routes'],
-        ['Motor Control', 'Operating Accessories', 'PyTrain Administration'],
+        ["Power Districts", "Switches", "Routes"],
+        ["Motor Control", "Operating Accessories", "PyTrain Administration"],
     ],
     width=1600,
     height=480,
