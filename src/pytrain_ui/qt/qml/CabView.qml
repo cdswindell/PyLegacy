@@ -714,7 +714,7 @@ Rectangle {
                     anchors.top: parent.top
                     height: 56
                     currentIndex: root.currentPageIndex
-                    spacing: 6
+                    spacing: 3
                     padding: 0
                     background: Item {}
                     Repeater {
