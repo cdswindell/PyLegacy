@@ -499,15 +499,27 @@ def app_factory(argv):
             )
             surface_top = surface.mapToItem(coupler_key, QPointF(0, 0)).y()
             key_size = (coupler_key.width(), coupler_key.height())
+            border_color = evaluate("this.border.color.toString()", key_face)
+            border_width = evaluate("this.border.width", key_face)
+            assert coupler_caption.opacity() == 1
+            sample = coupler_key.mapToScene(QPointF(coupler_key.width() * 0.25, coupler_key.height() * 0.45)).toPoint()
+            normal_pixel = window.grabWindow().pixelColor(sample)
+
             point = coupler_key.mapToScene(coupler_key.boundingRect().center()).toPoint()
             QTest.mousePress(window, Qt.LeftButton, pos=point)
             QTest.qWait(20)
             assert key_face.property("depressed")
+            assert coupler_caption.opacity() == 0.6
+            assert evaluate("this.border.color.toString()", key_face) == border_color
+            assert evaluate("this.border.width", key_face) == border_width
+            pressed_pixel = window.grabWindow().pixelColor(sample)
+            assert pressed_pixel.lightnessF() < normal_pixel.lightnessF(), "Pressing must remove the center glow"
             assert surface.mapToItem(coupler_key, QPointF(0, 0)).y() > surface_top
             assert (coupler_key.width(), coupler_key.height()) == key_size
             QTest.mouseRelease(window, Qt.LeftButton, pos=point)
             QTest.qWait(180)
             assert not key_face.property("depressed")
+            assert coupler_caption.opacity() == 1
             assert keypad.width() >= 70, "ACC keys must retain a useful touch width"
             assert 108 <= throttle.width() <= 164, "The throttle must stay in its own bounded column"
             slider = named("tmccAccessoryThrottleSlider", acc_page)

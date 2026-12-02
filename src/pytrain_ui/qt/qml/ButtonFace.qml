@@ -20,8 +20,8 @@ Rectangle {
 
     radius: 6
     color: "#0a1926"
-    border.width: selected || focused ? 2 : 1
-    border.color: selected || focused ? "#78bff0" : "#102130"
+    border.width: !beveled && (selected || focused) ? 2 : 1
+    border.color: !beveled && (selected || focused) ? "#78bff0" : "#102130"
     clip: true
 
     Rectangle {
@@ -73,13 +73,15 @@ Rectangle {
             face.addColorStop(1,Qt.darker(faceColor,1.08))
             ctx.fillStyle = face
             ctx.fillRect(0,top,width,bottom-top)
-            const glow = ctx.createRadialGradient(width/2,top+(bottom-top)*0.56,0,
-                width/2,top+(bottom-top)*0.56,Math.max(width*0.65,(bottom-top)*0.85))
-            glow.addColorStop(0,root.depressed ? "#14cfe0eb" : "#61cfe0eb")
-            glow.addColorStop(0.55,root.depressed ? "#08a5bccb" : "#269fb4c2")
-            glow.addColorStop(1,"#080a1925")
-            ctx.fillStyle = glow
-            ctx.fillRect(0,top,width,bottom-top)
+            if (!root.depressed) {
+                const glow = ctx.createRadialGradient(width/2,top+(bottom-top)*0.56,0,
+                    width/2,top+(bottom-top)*0.56,Math.max(width*0.65,(bottom-top)*0.85))
+                glow.addColorStop(0,"#61cfe0eb")
+                glow.addColorStop(0.55,"#269fb4c2")
+                glow.addColorStop(1,"#080a1925")
+                ctx.fillStyle = glow
+                ctx.fillRect(0,top,width,bottom-top)
+            }
             const lower = ctx.createLinearGradient(0,bottom,0,height)
             lower.addColorStop(0,Qt.darker(faceColor,1.08))
             lower.addColorStop(0.3,Qt.darker(faceColor,1.45))

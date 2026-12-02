@@ -9,7 +9,8 @@ Text {
     readonly property real perspectiveSlope: Math.sin(perspectiveTilt * Math.PI / 180) / perspectiveDistance
     horizontalAlignment: Text.AlignHCenter
     verticalAlignment: Text.AlignVCenter
-    style: onBevel ? Text.Raised : Text.Normal
+    opacity: onBevel && depressed ? 0.6 : 1
+    style: onBevel && !depressed ? Text.Raised : Text.Normal
     styleColor: "#101820"
     transform: [
         Matrix4x4 {

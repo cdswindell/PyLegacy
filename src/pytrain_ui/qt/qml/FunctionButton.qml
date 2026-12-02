@@ -455,7 +455,7 @@ Control {
             : root.visualPressed ? ((root.deferForHold || root.repeatWhileHeld) ? root.pressedColor : Qt.darker(root.pressedColor, 1.45))
             : root.selected ? root.selectedColor : root.normalColor
         border.width: 1
-        border.color: root.selected ? "#78c9ff" : "#626b78"
+        border.color: !root.beveled && root.selected ? "#78c9ff" : "#626b78"
 
         ButtonFace {
             beveled: root.beveled
