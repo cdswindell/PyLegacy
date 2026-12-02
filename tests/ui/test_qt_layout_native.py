@@ -11,9 +11,10 @@ import pytest
 # noinspection SpellCheckingInspection
 LAYOUT_CHILD = r"""
 import sys, traceback
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, PropertyMock, patch
-from PySide6.QtCore import QTimer, QPointF, Qt, qInstallMessageHandler
+from PySide6.QtCore import QTimer, QPointF, Qt, QSettings, qInstallMessageHandler
 from PySide6.QtGui import QGuiApplication, QWindow
 from PySide6.QtQml import QQmlEngine, QQmlExpression
 from PySide6.QtTest import QTest
@@ -35,6 +36,7 @@ from pytrain_ui.qt.app import run_layout
 from pytrain_ui.qt.layout_config import PANELS
 from pytrain_ui.qt.admin_controller import AdminController
 
+settings_directory = TemporaryDirectory(prefix="pytrain-tile-view-")
 store = ComponentStateStore.build()
 base_state = store.get_state(CommandScope.BASE, 0)
 layout_name_value = PropertyMock(return_value="Sprucewood Lines")
@@ -56,8 +58,12 @@ store.get_state(CommandScope.ACC, 26).update(Amc2Req(config.as_bytes))
 for address in range(1, 19):
     state = store.get_state(CommandScope.ACC, address)
     state.initialize(CommandScope.ACC, address)
-    state.comp_data.road_name = f"Power district {address}"
     state.update(Bpc2Req(address, PdiCommand.BPC2_RX, Bpc2Action.CONTROL3, state=address % 2))
+    # Seed display metadata directly; this isolated UI test does not run Base cache synchronization.
+    # noinspection PyProtectedMember
+    state._road_name = "North Passenger Terminal to Yard" if address == 1 else f"Power district {address}"
+    # noinspection PyProtectedMember
+    state._road_number = "9999" if address == 1 else str(address)
 for address in (1, 2):
     state = store.get_state(CommandScope.SWITCH, address)
     state.initialize(CommandScope.SWITCH, address)
@@ -102,6 +108,8 @@ def app_factory(argv):
                 assert window.width() == screen_size.width()
                 assert window.height() == screen_size.height()
                 assert window.visibility() == QWindow.Visibility.FullScreen, "The window must be fullscreen"
+                layouts = QQmlEngine.contextForObject(window).contextProperty("layoutPaneControllers")
+                assert all(item.tileView.preferredColumns == 3 for item in layouts)
                 print("LAYOUT_NATIVE_OK")
                 return
 
@@ -127,9 +135,13 @@ def app_factory(argv):
             panes = [named("layoutPane" + str(index)) for index in range(int(sys.argv[1]))]
             pane = panes[0]
             controller = pane.property("controller")
+            assert controller.tileView.preferredColumns == 1
+            controller.tileView.setPreferredColumns(2)
+            QTest.qWait(40)
             grid = named("layoutTileGrid", pane)
             assert grid.property("columns") == 2
-            assert grid.property("cellHeight") == 106
+            initial_cell_height = grid.property("cellHeight")
+            assert initial_cell_height >= 106
             sort_row = named("layoutSortRow", pane)
             filter_bar = named("layoutFilterBar", pane)
             sort_bottom = sort_row.mapToScene(QPointF(0, sort_row.height())).y()
@@ -142,7 +154,7 @@ def app_factory(argv):
             context = QQmlEngine.contextForObject(grid).engine().rootContext()
             context.setContextProperty("layoutScaleBy", 1.25)
             QTest.qWait(30)
-            assert grid.property("cellHeight") == 132.5
+            assert grid.property("cellHeight") >= 132.5
             assert grid.property("columns") <= 2
             for factor in [1.0, 1.5]:
                 context.setContextProperty("layoutScaleBy", factor)
@@ -153,6 +165,51 @@ def app_factory(argv):
             context.setContextProperty("layoutScaleBy", 1.0)
             QTest.qWait(30)
             assert grid.property("count") == 18
+            column_picker = named("layoutColumnPicker", pane)
+
+            def choose_columns(count):
+                click(column_picker, 30)
+                click(named("layoutColumnOption" + str(count)), 60)
+
+            choose_columns(1)
+            assert grid.property("columns") == 1
+            assert grid.property("cellHeight") > initial_cell_height
+            first_name = named("layoutRoadName:ACC:1", grid)
+            assert evaluate("font.pixelSize", first_name) >= 38
+            assert first_name.property("text") == "North Passenger Terminal to Yard #9999", first_name.property("text")
+            assert first_name.property("truncated") is False
+            for other_pane in panes:
+                assert other_pane.property("controller").tileView.preferredColumns == 1
+            controller.selectPanel("routes")
+            QTest.qWait(40)
+            assert grid.property("columns") == 1
+            controller.selectPanel("power")
+            QTest.qWait(40)
+            window.setWidth(1920 * len(panes))
+            QTest.qWait(60)
+            assert column_picker.property("count") == 4
+            choose_columns(4)
+            assert grid.property("columns") == 4
+            window.setWidth(720 * len(panes))
+            QTest.qWait(60)
+            assert grid.property("columns") <= 2
+            assert controller.tileView.preferredColumns == 4
+            window.setWidth(1920 * len(panes))
+            QTest.qWait(60)
+            assert grid.property("columns") == 4
+            window.setWidth(800 * len(panes))
+            QTest.qWait(60)
+            choose_columns(2)
+            scroll_bar = named("layoutTileScrollBar", pane)
+            assert scroll_bar.isVisible()
+            window.setHeight(1800)
+            QTest.qWait(60)
+            assert not scroll_bar.isVisible()
+            assert evaluate("gutterWidth", scroll_bar) == 0
+            assert abs(grid.property("cellWidth") * 2 - grid.width()) <= 1
+            window.setHeight(480)
+            QTest.qWait(60)
+            assert scroll_bar.isVisible()
             header = named("layoutPanelChooser", pane)
             stop = named("layoutAllStop", pane)
             header_pos = header.mapToScene(QPointF(header.width(), header.height() / 2))
@@ -383,10 +440,17 @@ def app_factory(argv):
             assert toolbar.mapToScene(QPointF(0, 0)).y() > status.mapToScene(QPointF(0, status.height())).y()
             window.setWidth(720 * len(panes))
             QTest.qWait(70)
-            row_keys = [named(name, pane) for name in [
-                "layoutLaunchPower", "layoutLaunchLights", "layoutLaunchArtworksiren",
-                "layoutLaunchArtworkklaxon", "layoutLaunchArtworkleft", "layoutLaunchArtworkright",
-            ]]
+            row_keys = [
+                named(name, pane)
+                for name in [
+                    "layoutLaunchPower",
+                    "layoutLaunchLights",
+                    "layoutLaunchArtworksiren",
+                    "layoutLaunchArtworkklaxon",
+                    "layoutLaunchArtworkleft",
+                    "layoutLaunchArtworkright",
+                ]
+            ]
             row_top = row_keys[0].mapToScene(QPointF(0, 0)).y()
             for key_button in row_keys:
                 assert abs(key_button.mapToScene(QPointF(0, 0)).y() - row_top) <= 1
@@ -479,6 +543,10 @@ def app_factory(argv):
 panes = [tuple(PANELS)] * int(sys.argv[1])
 with (
     patch.object(type(base_state), "base_name", layout_name_value),
+    patch(
+        "pytrain_ui.qt.tile_view_preferences.QSettings",
+        lambda: QSettings(settings_directory.name + "/tile-view.ini", QSettings.Format.IniFormat),
+    ),
     patch("PySide6.QtGui.QGuiApplication", side_effect=app_factory),
     patch("pytrain.comm.command_listener.CommandDispatcher.get", return_value=Mock()),
     patch("pytrain.pdi.pdi_listener.PdiDispatcher.is_built", return_value=False),
@@ -489,7 +557,13 @@ with (
     patch.object(CommandReq, "send", capture),
     patch.object(PdiReq, "send", capture),
 ):
-    code = run_layout(panes, width=800 * len(panes), height=480, full_screen=len(sys.argv) > 2)
+    code = run_layout(
+        panes,
+        width=800 * len(panes),
+        height=480,
+        full_screen=len(sys.argv) > 2,
+        columns=3 if len(sys.argv) > 2 else None,
+    )
 assert not failures, failures
 assert code == 0, code
 """

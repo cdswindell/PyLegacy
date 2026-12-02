@@ -17,6 +17,31 @@ ColumnLayout {
         (showUnnamed || row.name && !row.inactive) && (stateFilter === -2 || row.state === stateFilter)
     ).slice().sort((a,b) => sortKey === "tmccId" ? a.tmccId - b.tmccId || a.scope.localeCompare(b.scope)
         : String(a[sortKey] || "").localeCompare(String(b[sortKey] || ""), undefined, {numeric: true}) || a.tmccId - b.tmccId)
+    FontMetrics { id: baseNameMetrics; font.pixelSize: 22 * root.sizeScale }
+    FontMetrics { id: nameMetrics; font.pixelSize: root.roadNameSize }
+    FontMetrics { id: stateMetrics; font.pixelSize: root.stateLabelSize }
+    readonly property bool thumbnails: ["accessories", "operating"].includes(panel)
+        && controller.rows.some(row => !!row.imageSource)
+    readonly property real measuredNameWidth: controller.rows.length
+        ? Math.max(...controller.rows.map(row => baseNameMetrics.advanceWidth((row.name || "Unnamed").slice(0,32) + " #9999")))
+        : baseNameMetrics.advanceWidth("North Passenger Terminal to Yard #9999")
+    readonly property real minimumTileWidth: measuredNameWidth / 2 + 68 * sizeScale + 9
+        + (thumbnails ? 64 * sizeScale + 9 : 0)
+    // Calculate capacity and text metrics with a possible gutter, avoiding overflow feedback loops.
+    readonly property int maximumColumns: Math.min(width < 900 * sizeScale ? 2 : 4,
+        Math.max(1, Math.floor((width - 14) / (minimumTileWidth + 6))))
+    readonly property int columnCount: Math.min(controller.tileView.preferredColumns, maximumColumns)
+    readonly property real nominalTileWidth: (width - 14) / columnCount - 6
+    readonly property real readability: Math.max(0, Math.min(1, (nominalTileWidth / sizeScale - 340) / 280))
+    readonly property int roadNameSize: Math.round((22 + 16.5 * readability) * sizeScale)
+    readonly property int stateLabelSize: Math.round((18 + 6 * readability) * sizeScale)
+    readonly property real nameTextHeight: 2 * Math.ceil(nameMetrics.height) + 2 * sizeScale
+    readonly property real stateTextHeight: Math.ceil(stateMetrics.height)
+    readonly property real tileCellHeight: Math.ceil(Math.max(106 * sizeScale,
+        nameTextHeight + stateTextHeight + 26 * sizeScale + 3))
+    readonly property bool contentOverflows: Math.ceil(rows.length / columnCount) * tileCellHeight
+        - 6 * sizeScale > list.height + 0.5
+    onColumnCountChanged: if (list) list.positionViewAtBeginning()
     onPanelChanged: { stateFilter = -2; list.positionViewAtBeginning() }
     spacing: 4
     RowLayout {
@@ -38,15 +63,52 @@ ColumnLayout {
             }
         }
     }
-    CheckBox {
-        objectName: "layoutShowUnnamed"
-        text: "Show Unnamed"
+    GridLayout {
+        Layout.fillWidth: true
         Layout.topMargin: 12 * root.sizeScale
         Layout.bottomMargin: 8 * root.sizeScale
-        Layout.minimumHeight: 48 * root.sizeScale
-        font.pixelSize: 20 * root.sizeScale
-        checked: root.showUnnamed
-        onToggled: root.showUnnamed = checked
+        columns: root.width < 480 * root.sizeScale ? 2 : 4
+        columnSpacing: 12 * root.sizeScale
+        rowSpacing: 8 * root.sizeScale
+        CheckBox {
+            objectName: "layoutShowUnnamed"
+            text: "Show Unnamed"
+            Layout.columnSpan: parent.columns === 2 ? 2 : 1
+            Layout.minimumHeight: 48 * root.sizeScale
+            font.pixelSize: 20 * root.sizeScale
+            checked: root.showUnnamed
+            onToggled: root.showUnnamed = checked
+        }
+        Item { visible: parent.columns === 4; Layout.fillWidth: true }
+        Label {
+            visible: root.maximumColumns > 1
+            text: "Columns"
+            color: "white"
+            font.pixelSize: 20 * root.sizeScale
+        }
+        ComboBox {
+            id: columnPicker
+            objectName: "layoutColumnPicker"
+            visible: root.maximumColumns > 1
+            Layout.preferredWidth: 88 * root.sizeScale
+            Layout.preferredHeight: 48 * root.sizeScale
+            font.pixelSize: 20 * root.sizeScale
+            model: Array.from({length: root.maximumColumns}, (_, index) => index + 1)
+            currentIndex: root.columnCount - 1
+            Accessible.name: "Tile columns"
+            delegate: ItemDelegate {
+                required property var modelData
+                objectName: "layoutColumnOption" + modelData
+                width: columnPicker.popup.width
+                height: 48 * root.sizeScale
+                text: String(modelData)
+                font.pixelSize: 20 * root.sizeScale
+            }
+            onActivated: index => {
+                root.controller.tileView.setPreferredColumns(index + 1)
+                currentIndex = Qt.binding(() => root.columnCount - 1)
+            }
+        }
     }
     Flickable {
         id: filterBar
@@ -84,9 +146,9 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
-        readonly property int columns: Math.min(2, Math.max(1, Math.floor((width-14)/(250 * root.sizeScale))))
-        cellWidth: (width-14)/columns
-        cellHeight: 106 * root.sizeScale
+        readonly property int columns: root.columnCount
+        cellWidth: (width - (root.contentOverflows ? 14 : 0)) / columns
+        cellHeight: root.tileCellHeight
         model: root.rows
         Label {
             objectName: "layoutNoneFound"
@@ -96,13 +158,17 @@ ColumnLayout {
             color: "#b0c5db"
             font.pixelSize: 20
         }
-        ScrollBar.vertical: ListScrollBar { policy: ScrollBar.AlwaysOn }
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ListScrollBar {
+            objectName: "layoutTileScrollBar"
+            policy: root.contentOverflows ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+        }
         delegate: Rectangle {
             id: tile
             required property var modelData
             objectName: "layoutTile:" + modelData.scope + ":" + modelData.tmccId
             width: list.cellWidth-6
-            height: 100 * root.sizeScale
+            height: list.cellHeight - 6 * root.sizeScale
             radius: 8
             color: modelData.state === 1 ? "#264c40" : modelData.state === 0 ? "#51442f" : "#27343f"
             border.color: modelData.state === 1 ? "#567d69" : modelData.state === 0 ? "#8b7652" : "#5b6c7d"
@@ -137,13 +203,27 @@ ColumnLayout {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     spacing: 3
-                    MarqueeLabel { Layout.fillWidth: true; Layout.preferredHeight: 30 * root.sizeScale; text: root.controller.objectLabel(tile.modelData.name, String(tile.modelData.roadNumber || "")); color: "white"; font.pixelSize: 22 * root.sizeScale }
+                    Label {
+                        objectName: "layoutRoadName:" + tile.modelData.key
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.minimumHeight: root.nameTextHeight
+                        Layout.preferredHeight: root.nameTextHeight
+                        text: root.controller.objectLabel(tile.modelData.name, String(tile.modelData.roadNumber || ""))
+                        color: "white"
+                        font.pixelSize: root.roadNameSize
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                        verticalAlignment: Text.AlignVCenter
+                    }
                     Label {
                         Layout.fillWidth: true
                         text: tile.modelData.state < 0 ? "Unknown" : root.panel === "switches" ? tile.modelData.state ? "Thru" : "Out"
                             : root.panel === "routes" ? tile.modelData.state ? "Aligned" : "Unaligned" : tile.modelData.state ? "On" : "Off"
                         color: "#b5c9db"
-                        font.pixelSize: 18 * root.sizeScale
+                        Layout.preferredHeight: root.stateTextHeight
+                        font.pixelSize: root.stateLabelSize
                     }
                 }
             }

@@ -109,6 +109,7 @@ class QtCabCommand(CommandBase):
                     track_id=options.track_id,
                     first_screen=options.first_screen,
                     scale_by=options.scale_by,
+                    columns=options.columns,
                 )
             if getattr(options, "deck", False) is True:
                 from .app import run_deck
@@ -170,6 +171,9 @@ class QtCabCli(CliBase):
             type=_positive_scale,
             default=1.0,
             help="Roster and motor/light control scale (default: 1.0)",
+        )
+        parser.add_argument(
+            "--columns", type=int, choices=range(1, 5), help="Preferred tile columns (default: saved local choice)"
         )
         parser.add_argument("--first-screen", type=_first_screen, help="Initial panel in the first layout pane")
         parser.add_argument("--windowed", action="store_true", help="Keep the layout window out of fullscreen")

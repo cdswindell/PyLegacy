@@ -17,6 +17,7 @@ class QtControlsGui(QtCabGui):
         screens: int | None = None,
         first_screen: str | None = None,
         scale_by: float = 1.0,
+        columns: int | None = None,
         width: int = 800,
         height: int = 480,
         full_screen: bool | None = None,
@@ -25,6 +26,9 @@ class QtControlsGui(QtCabGui):
     ):
         if not isfinite(scale_by) or scale_by <= 0:
             raise ValueError("The control scale must be finite and positive")
+        if columns is not None and not 1 <= columns <= 4:
+            raise ValueError("The preferred column count must be between 1 and 4")
+        self._layout_columns = columns
         self._layout_scale_by = scale_by
         if screens is not None and screens < 1:
             raise ValueError("The number of layout panes must be positive")

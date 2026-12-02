@@ -165,6 +165,7 @@ class QtCabGui:
                     launch_id=self._layout_launch_id,
                     track_id=self._layout_track_id,
                     layout_scale_by=self._layout_scale_by,
+                    layout_columns=self._layout_columns,
                 )
             return _run(
                 self._initial_scope,

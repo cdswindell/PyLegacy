@@ -20,7 +20,11 @@ def test_layout_interface_registers_one_startup_hook_and_reuses_runtime(runtime,
     run = Mock(return_value=0)
     monkeypatch.setattr(app, "_run", run)
     layout = QtControlsGui(
-        screen_components=["Power Districts,Routes", ["Motors", "Accessories"]], width=1600, height=480, scale_by=1.25
+        screen_components=["Power Districts,Routes", ["Motors", "Accessories"]],
+        width=1600,
+        height=480,
+        scale_by=1.25,
+        columns=3,
     )
     runtime.register_startup_gui.assert_called_once_with(layout.run, layout.close)
     assert layout.run() == 0
@@ -28,6 +32,7 @@ def test_layout_interface_registers_one_startup_hook_and_reuses_runtime(runtime,
     assert arguments["layout_panels"] == (("power", "routes"), ("motors", "accessories"))
     assert (arguments["width"], arguments["height"], arguments["deck"]) == (1600, 480, False)
     assert arguments["layout_scale_by"] == 1.25
+    assert arguments["layout_columns"] == 3
     assert arguments["interface"] is layout
     runtime.shutdown.assert_not_called()
 
@@ -53,6 +58,8 @@ def test_layout_interface_observes_scope_and_id_changes():
     "options",
     [
         {"screens": 0},
+        {"columns": 0},
+        {"columns": 5},
         {"scale_by": 0},
         {"scale_by": -1},
         {"scale_by": float("nan")},

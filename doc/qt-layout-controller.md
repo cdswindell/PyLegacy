@@ -52,8 +52,24 @@ one scope-state notification bridge. They do not instantiate a StateWatcher for
 every switch, route, or accessory. `--launch-id` selects the Launch Pad engine
 address (39 by default); `--track-id` optionally supplies its track-power accessory.
 
-The roster uses at most two columns, larger touch targets, and separated sort and
-filter rows. Its `scale_by` default is `1.0`, matching the component panels in
+The roster has a runtime Columns selector beside Show Unnamed. It starts with
+one column and larger road names, and remembers the selected count locally
+across restarts and all five roster panels. This preference is shared across
+layout panes; it does not resize Motors, accessory operating controls, or Admin.
+An optional `--columns 1` through `--columns 4` selects the initial preference;
+`QtControlsGui(columns=2)` provides the same behavior in a buttons file. Omit it
+to use the saved local choice. The chosen preference is still limited by available
+space and can be changed at runtime.
+
+The maximum is calculated from panel width, font measurements, road names up to
+32 characters plus ` #9999`, ID badges, thumbnails, and padding. Small panels
+offer at most two columns; wider panels can offer up to four. Resizing temporarily
+reduces the displayed count when necessary and restores the preferred count when
+space returns. Fewer columns enlarge road names up to approximately 75% over the
+base size, enlarge status text, and provide two-line names in taller tiles. The
+scrollbar and its gutter appear only when the tiles overflow.
+
+The roster retains larger touch targets and separated sort and filter rows. Its `scale_by` default is `1.0`, matching the component panels in
 `make_gui.py`. Increase control sizing with `--scale-by 1.25` or
 `QtControlsGui(scale_by=1.25)`. This setting scales roster, motor/light, Admin, and Launch Pad controls and shared headings;
 It also enlarges the accessory Back/title row and ACC keypad content; the keypad

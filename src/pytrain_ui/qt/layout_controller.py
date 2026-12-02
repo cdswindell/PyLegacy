@@ -17,6 +17,7 @@ from pytrain.utils.path_utils import find_file
 from .launch_controller import LaunchPadController
 
 from .layout_config import PANELS
+from .tile_view_preferences import TileViewPreferences
 
 log = logging.getLogger(__name__)
 
@@ -29,10 +30,19 @@ class LayoutController(QObject):
     detailChanged = Signal()
     targetChanged = Signal()
 
-    def __init__(self, bundle: dict, panels: tuple[str, ...], launch_id: int = 39, track_id: int | None = None):
+    def __init__(
+        self,
+        bundle: dict,
+        panels: tuple[str, ...],
+        launch_id: int = 39,
+        track_id: int | None = None,
+        *,
+        tile_view: TileViewPreferences | None = None,
+    ):
         super().__init__()
         if not panels or any(panel not in PANELS for panel in panels):
             raise ValueError("Invalid layout panel configuration")
+        self._tile_view = tile_view if tile_view is not None else TileViewPreferences(parent=self)
         self._bundle = bundle
         self._panels = panels
         self._panel = panels[0]
@@ -53,6 +63,10 @@ class LayoutController(QObject):
         bundle["switchOpsController"].changed.connect(self.refresh)
         bundle["routeOpsController"].changed.connect(self.refresh)
         self.refresh()
+
+    @Property(QObject, constant=True)
+    def tileView(self) -> TileViewPreferences:
+        return self._tile_view
 
     @Property(list, constant=True)
     def choices(self) -> list:
