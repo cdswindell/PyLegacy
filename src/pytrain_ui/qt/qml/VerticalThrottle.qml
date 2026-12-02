@@ -13,6 +13,7 @@ Item {
     property bool awaitingConfirmation: false
     property bool largeTouch: false
     property real thumbScale: 1
+    property real scaleLabelSize: largeTouch ? 14 : 11
     property bool springReturn: false
     property int scaleStep: 20
     property int valueStep: 1
@@ -119,7 +120,7 @@ Item {
             anchors.rightMargin: 3
             y: root.valueToY(stepValue) + handle.height / 2 - height / 2
             text: stepValue
-            font.pixelSize: root.largeTouch ? 14 : 11
+            font.pixelSize: root.scaleLabelSize
             color: "#c1d8eb"
         }
     }

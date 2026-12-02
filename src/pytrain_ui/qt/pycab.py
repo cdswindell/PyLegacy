@@ -165,7 +165,11 @@ class QtCabCli(CliBase):
             help="Comma-separated choices for one pane; repeat for more panes",
         )
         parser.add_argument(
-            "--scale-by", "-scale_by", type=_positive_scale, default=1.0, help="Roster control scale (default: 1.0)"
+            "--scale-by",
+            "-scale_by",
+            type=_positive_scale,
+            default=1.0,
+            help="Roster and motor/light control scale (default: 1.0)",
         )
         parser.add_argument("--first-screen", type=_first_screen, help="Initial panel in the first layout pane")
         parser.add_argument("--windowed", action="store_true", help="Keep the layout window out of fullscreen")

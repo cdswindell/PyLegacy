@@ -3,6 +3,7 @@ import QtQuick.Controls
 
 TabButton {
     id: root
+    property real labelPixelSize: 18
     implicitWidth: 100
     padding: 0
     topInset: 0
@@ -11,7 +12,7 @@ TabButton {
     contentItem: Text {
         text: root.text
         color: root.checked ? "#ffffff" : "#aeb7c2"
-        font.pixelSize: 18
+        font.pixelSize: root.labelPixelSize
         font.bold: true
         fontSizeMode: Text.HorizontalFit
         minimumPixelSize: 12

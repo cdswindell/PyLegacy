@@ -162,6 +162,21 @@ def app_factory(argv):
             key = controller.rows[0]["key"]
             assert controller.motorView(key)["motors"][0] == {"level": 60, "on": True}
             off = named("layoutMotorOff1", pane)
+            assert off.height() >= 144
+            power_icon = named("layoutMotorPowerIcon", off)
+            power_label = named("layoutMotorPowerLabel", off)
+            assert power_icon.width() == 64 and power_icon.height() == 64
+            assert evaluate("font.pixelSize", power_label) == 28
+            label_bottom = power_label.mapToScene(QPointF(0, power_label.height())).y()
+            button_bottom = off.mapToScene(QPointF(0, off.height())).y()
+            assert button_bottom - label_bottom >= 12
+            context.setContextProperty("layoutScaleBy", 1.25)
+            QTest.qWait(30)
+            assert off.height() >= 180
+            assert power_icon.width() == 80
+            assert evaluate("font.pixelSize", power_label) == 35
+            context.setContextProperty("layoutScaleBy", 1.0)
+            QTest.qWait(30)
             click(off, 450)
             assert controller.motorView(key)["motors"][0] == {"level": 60, "on": False}
             # Two completed taps anywhere within the same control, within 400 ms.
@@ -199,7 +214,7 @@ def app_factory(argv):
             assert visible_outputs() == ["layoutMotorSlider1", "layoutMotorSlider2"]
             strip = named("layoutMotorTabs", pane)
             boards = named("layoutMotorBoards", pane)
-            assert strip.height() == 40, "Tabs that fit must not reserve scrollbar space"
+            assert strip.height() == 52, "Tabs that fit must not reserve scrollbar space"
             gap = boards.mapToScene(QPointF(0, 0)).y() - strip.mapToScene(QPointF(0, strip.height())).y()
             assert abs(gap - 4) <= 1, "Measure the content gap from the visible tab edge"
             click(second_lights)

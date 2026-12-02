@@ -5,10 +5,12 @@ import QtQuick.Layouts
 ColumnLayout {
     id: root
     required property var controller
+    readonly property real controlScale: typeof layoutScaleBy === "undefined" ? 1 : layoutScaleBy
+    readonly property real tabWidth: Math.max(120 * controlScale, Math.min(150 * controlScale, (width-12)/3))
     property bool motors: true
     property int lightPage: 0
     // Four columns need room for two touch buttons, the scale, and their insets.
-    readonly property bool splitLights: width < 700
+    readonly property bool splitLights: width < 700 * controlScale
     PanelMetrics { id: metrics }
     spacing: metrics.accessoryTabContentGap
     Flickable {
@@ -16,9 +18,9 @@ ColumnLayout {
         objectName: "layoutMotorTabs"
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        Layout.preferredHeight: 40 + (contentWidth > width ? 12 : 0)
+        Layout.preferredHeight: 52 * root.controlScale + (contentWidth > width ? 12 : 0)
         contentWidth: tabButtons.implicitWidth
-        contentHeight: 40
+        contentHeight: 52 * root.controlScale
         clip: true
         flickableDirection: Flickable.HorizontalFlick
         ScrollBar.horizontal: ListScrollBar {
@@ -30,11 +32,11 @@ ColumnLayout {
         Row {
             id: tabButtons
             spacing: 6
-            CabPageTab { text: "Motors"; width: 130; height: 40; checked: root.motors; onClicked: root.motors = true }
+            CabPageTab { text: "Motors"; width: root.tabWidth; height: 52 * root.controlScale; labelPixelSize: 22 * root.controlScale; checked: root.motors; onClicked: root.motors = true }
             CabPageTab {
                 objectName: "layoutLightsFirstTab"
                 text: root.splitLights ? "Lights 1–2" : "Lights"
-                width: 130; height: 40
+                width: root.tabWidth; height: 52 * root.controlScale; labelPixelSize: 22 * root.controlScale
                 checked: !root.motors && (!root.splitLights || root.lightPage === 0)
                 onClicked: { root.motors = false; root.lightPage = 0 }
             }
@@ -42,7 +44,7 @@ ColumnLayout {
                 objectName: "layoutLightsSecondTab"
                 visible: root.splitLights
                 text: "Lights 3–4"
-                width: visible ? 130 : 0; height: 40
+                width: visible ? root.tabWidth : 0; height: 52 * root.controlScale; labelPixelSize: 22 * root.controlScale
                 checked: !root.motors && root.lightPage === 1
                 onClicked: { root.motors = false; root.lightPage = 1 }
             }
@@ -74,14 +76,14 @@ ColumnLayout {
                     id: board
                     required property var modelData
                     width: boardColumn.width
-                    height: Math.max(240, boards.height)
+                    height: Math.max(440 * root.controlScale, boards.height)
                     padding: 8
                     readonly property var reading: { root.controller.detailsRevision; return root.controller.motorView(modelData.key) }
                     background: Rectangle { color: "transparent"; border.color: "#7297b0"; radius: 8 }
                     ColumnLayout {
                         anchors.fill: parent
                         spacing: 6
-                        Label { text: "AMC2 " + board.modelData.tmccId + " · " + root.controller.objectLabel(board.modelData.name, String(board.modelData.roadNumber || "")); color: "#b0c5db"; font.pixelSize: 17; Layout.fillWidth: true; elide: Text.ElideRight }
+                        Label { text: "AMC2 " + board.modelData.tmccId + " · " + root.controller.objectLabel(board.modelData.name, String(board.modelData.roadNumber || "")); color: "#b0c5db"; font.pixelSize: 22 * root.controlScale; Layout.fillWidth: true; elide: Text.ElideRight }
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
@@ -108,7 +110,7 @@ ColumnLayout {
                                         anchors.fill: parent
                                         anchors.margins: 6
                                         spacing: 5
-                                        Label { text: (channel.motor ? "Motor " : "Light ") + channel.outputNumber; color: "white"; font.pixelSize: 16; Layout.alignment: Qt.AlignHCenter }
+                                        Label { text: (channel.motor ? "Motor " : "Light ") + channel.outputNumber; color: "white"; font.pixelSize: 24 * root.controlScale; Layout.alignment: Qt.AlignHCenter }
                                         RowLayout {
                                             Layout.fillWidth: true
                                             spacing: 5
@@ -120,15 +122,16 @@ ColumnLayout {
                                                     Layout.fillWidth: true
                                                     Layout.minimumWidth: 0
                                                     Layout.preferredWidth: 1
-                                                    Layout.minimumHeight: 84
-                                                    Layout.preferredHeight: 84
+                                                    Layout.minimumHeight: 144 * root.controlScale
+                                                    Layout.preferredHeight: 144 * root.controlScale
+                                                    padding: 12 * root.controlScale
                                                     selected: channel.reading.on === modelData
                                                     selectedAccent: modelData ? "#137d59" : "#82571c"
                                                     distinguishDoubleClick: true
                                                     contentItem: ColumnLayout {
-                                                        spacing: 1
-                                                        PowerIcon { Layout.preferredWidth: 30; Layout.preferredHeight: 30; Layout.alignment: Qt.AlignHCenter; powerOn: modelData }
-                                                        Label { text: modelData ? "On" : "Off"; color: "white"; font.pixelSize: metrics.cabActionLabelSize(true); Layout.alignment: Qt.AlignHCenter }
+                                                        spacing: 8 * root.controlScale
+                                                        PowerIcon { objectName: "layoutMotorPowerIcon"; Layout.preferredWidth: 64 * root.controlScale; Layout.preferredHeight: 64 * root.controlScale; Layout.alignment: Qt.AlignHCenter; powerOn: modelData }
+                                                        Label { text: modelData ? "On" : "Off"; color: "white"; objectName: "layoutMotorPowerLabel"; font.pixelSize: 28 * root.controlScale; Layout.alignment: Qt.AlignHCenter }
                                                     }
                                                     onClicked: channel.setPower(modelData)
                                                     onDoubleClicked: channel.setLevel(modelData ? 100 : 0)
@@ -139,8 +142,11 @@ ColumnLayout {
                                             objectName: "layoutMotorSlider" + channel.outputNumber
                                             Layout.fillHeight: true
                                             Layout.minimumHeight: 70
-                                            Layout.preferredWidth: Math.min(130,channel.width-12)
+                                            Layout.preferredWidth: Math.min(180 * root.controlScale,channel.width-12)
                                             Layout.alignment: Qt.AlignHCenter
+                                            largeTouch: true
+                                            thumbScale: root.controlScale
+                                            scaleLabelSize: 20 * root.controlScale
                                             minimumValue: 0; maximumValue: 100; scaleStep: 25
                                             value: channel.reading.level
                                             handleCaption: ""
