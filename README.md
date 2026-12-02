@@ -116,7 +116,11 @@ PyTrain Service registered successfully!
 #### Automatic Base 3 discovery
 
 Run `pytrain -base` without an IP address to discover a Lionel Base 3 on the local network.
-Discovery probes addresses `.1` through `.254` on each detected local subnet, excluding the host's own address.
+Discovery first broadcasts a Cab3-compatible UDP request on port **50002** using each detected local IPv4
+interface's subnet mask. Newer Base3 firmware replies directly with its address. PyTrain retries once
+with a 300 ms response window per attempt and interface. If no valid reply arrives or UDP is unavailable
+(for example, port 50002 is already in use), discovery falls back to the existing TCP scan for older firmware.
+The fallback probes addresses `.1` through `.254` on each detected local subnet, excluding the host's own address.
 The probes run concurrently using threads, with a default maximum of **32** workers.
 
 Set the optional `PYTRAIN_DISCOVERY_WORKERS` environment variable to tune concurrency for the machine or network:
