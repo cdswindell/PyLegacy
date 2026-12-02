@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import List
 
 from ..protocol.constants import DEFAULT_BASE_PORT
+from .base_discovery import discover_base
 
 log = logging.getLogger(__name__)
 
@@ -202,7 +203,7 @@ def find_base_address_multiprocessing() -> str | None:
 
 
 def find_base_address(max_workers: int | None = None) -> str | None:
-    """Discover a Lionel Base using bounded concurrent TCP probes.
+    """Discover a Lionel Base using UDP, then bounded concurrent TCP probes.
 
     Threading avoids multiprocessing semaphore resources. On an early match,
     outstanding probes are cancelled where possible; in-flight socket probes
@@ -217,8 +218,13 @@ def find_base_address(max_workers: int | None = None) -> str | None:
     if isinstance(max_workers, bool) or not isinstance(max_workers, int) or max_workers < 1:
         raise ValueError("Discovery max_workers must be a positive integer")
 
+    address = discover_base()
+    if address is not None:
+        return address
+
+    local_ips = get_ip_address()
     possible_ips = []
-    for ip in get_ip_address():
+    for ip in local_ips:
         parts = ip.split(".")
         me = int(parts[-1])
         network = ".".join(parts[:-1]) + "."

@@ -3,6 +3,12 @@ import pytest
 from pytrain.utils import ip_tools
 
 
+@pytest.fixture(autouse=True)
+def disable_udp_discovery(monkeypatch):
+    """Keep legacy scan tests independent of the host network."""
+    monkeypatch.setattr(ip_tools, "discover_base", lambda: None)
+
+
 def test_threaded_base_discovery_finds_base(monkeypatch):
     monkeypatch.setattr(ip_tools, "get_ip_address", lambda: ["192.168.1.10"])
     monkeypatch.setattr(
@@ -94,3 +100,12 @@ def test_invalid_explicit_discovery_workers(monkeypatch, value):
     monkeypatch.setenv("PYTRAIN_DISCOVERY_WORKERS", "8")
     with pytest.raises(ValueError, match="positive integer"):
         ip_tools.find_base_address(max_workers=value)
+
+
+def test_udp_discovery_skips_tcp_scan(monkeypatch):
+    monkeypatch.setattr(
+        ip_tools, "get_ip_address", lambda: pytest.fail("UDP discovery must not wait for hostname lookup")
+    )
+    monkeypatch.setattr(ip_tools, "discover_base", lambda: "192.168.1.124")
+    monkeypatch.setattr(ip_tools, "ThreadPoolExecutor", lambda **kwargs: pytest.fail("UDP success must skip TCP scan"))
+    assert ip_tools.find_base_address() == "192.168.1.124"
