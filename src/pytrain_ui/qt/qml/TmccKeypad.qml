@@ -63,7 +63,8 @@ Popup {
         font.pixelSize: 28
 
         contentItem: Item {
-            Text {
+            BevelCaption {
+                depressed: keyControl.down
                 anchors.fill: parent
                 visible: keyControl.text !== "⌫"
                 text: keyControl.text

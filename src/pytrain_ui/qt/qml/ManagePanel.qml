@@ -113,7 +113,8 @@ Rectangle {
                     }
                 }
 
-                Text {
+                BevelCaption {
+                    depressed: selectionButton.visualPressed
                     anchors.verticalCenter: parent.verticalCenter
                     text: selectionButton.text
                     color: selectionButton.enabled ? "#ffffff" : "#858c96"

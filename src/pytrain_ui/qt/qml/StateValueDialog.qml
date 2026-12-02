@@ -81,7 +81,8 @@ Popup {
         focusPolicy: Qt.NoFocus
         implicitHeight: 72
         Layout.minimumWidth: 0
-        contentItem: Text {
+        contentItem: BevelCaption {
+            depressed: button.down
             text: button.text
             font: button.font
             color: button.enabled ? "white" : "#7d8591"

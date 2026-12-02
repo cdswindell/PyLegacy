@@ -37,6 +37,7 @@ Rectangle {
         implicitWidth: root.controlWidth
         implicitHeight: root.controlHeight
         padding: 4
+        bevelCaptionHeight: Math.min(18,height * 0.14)
         activateOnRelease: true
         contentItem: Item {
             clip: true
@@ -49,7 +50,6 @@ Rectangle {
                 opacity: parent.parent.enabled ? 1 : 0.4
             }
         }
-        background: Rectangle { color: "#eeeeee"; border.color: "#aaaaaa"; border.width: 2 }
         onClicked: root.launch.operate(action)
     }
     component GroupLabel: Label {
@@ -139,8 +139,8 @@ Rectangle {
                         Layout.preferredWidth: root.controlWidth; Layout.preferredHeight: root.controlHeight
                         enabled: root.state.available
                         activateOnRelease: true
+                        bevelCaptionHeight: 14
                         contentItem: PowerIcon { powerOn: !root.state.powered }
-                        background: Rectangle { color: "#eeeeee"; border.color: "#aaaaaa"; border.width: 2 }
                         onClicked: root.launch.togglePower()
                     }
                 }
@@ -151,8 +151,8 @@ Rectangle {
                         Layout.preferredWidth: root.controlWidth; Layout.preferredHeight: root.controlHeight
                         enabled: root.state.powered
                         activateOnRelease: true
+                        bevelCaptionHeight: 14
                         contentItem: PowerIcon { powerOn: !root.state.lights }
-                        background: Rectangle { color: "#eeeeee"; border.color: "#aaaaaa"; border.width: 2 }
                         onClicked: root.launch.operate("lights")
                     }
                 }

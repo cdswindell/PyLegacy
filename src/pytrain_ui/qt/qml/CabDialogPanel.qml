@@ -155,7 +155,8 @@ Rectangle {
         font.pixelSize: 24
         font.bold: true
         rightPadding: navigates ? 36 : padding
-        contentItem: Text {
+        contentItem: BevelCaption {
+            depressed: button.down
             text: button.text
             font: button.font
             color: "#f5f7fa"

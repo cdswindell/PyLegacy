@@ -108,7 +108,7 @@ Popup {
                     font.pixelSize: 26
                     onClicked: root.close()
 
-                    contentItem: Text {
+                    contentItem: BevelCaption {
                         text: parent.text
                         color: "#dfe4ea"
                         font: parent.font
@@ -116,11 +116,9 @@ Popup {
                         verticalAlignment: Text.AlignVCenter
                     }
 
-                    background: Rectangle {
-                        radius: 8
-                        color: parent.down ? "#355775" : "#343b45"
-                        border.width: 1
-                        border.color: "#596371"
+                    background: ButtonFace {
+                        depressed: parent.down
+                        focused: parent.activeFocus
                     }
                 }
             }

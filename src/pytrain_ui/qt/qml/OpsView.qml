@@ -496,7 +496,8 @@ RosterPanel {
                     }
                 }
 
-                Label {
+                BevelCaption {
+                    depressed: actionButton.visualPressed
                     Layout.minimumWidth: 0
                     Layout.fillWidth: true
                     text: actionButton.text

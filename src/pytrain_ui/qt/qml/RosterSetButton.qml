@@ -19,7 +19,8 @@ Button {
     Accessible.ignored: !showButton
     opacity: showButton ? 1 : 0
     enabled: showButton && addressAllowed && /^[0-9]+$/.test(entryText) && Number(entryText) > 0 && Number(entryText) <= maximumId
-    contentItem: Text {
+    contentItem: BevelCaption {
+            depressed: root.down
         text: root.text
         color: root.enabled ? "white" : "#7d8591"
         font.pixelSize: 24

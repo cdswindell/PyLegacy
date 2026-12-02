@@ -34,7 +34,8 @@ RowLayout {
             font.bold: true
             font.pixelSize: root.width < 600 ? 11 : 12
             onClicked: root.profileSelected(modelData.key, modelData.width, modelData.height)
-            contentItem: Text {
+            contentItem: BevelCaption {
+            depressed: choice.down
                 text: choice.text
                 font: choice.font
                 color: "#f4f6f8"

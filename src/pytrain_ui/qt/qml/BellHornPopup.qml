@@ -43,7 +43,8 @@ Popup {
         font.pixelSize: 24
         contentItem: Item {
             transform: Translate { y: button.down ? 2 : -1 }
-            Text {
+            BevelCaption {
+                depressed: button.down
                 anchors.fill: parent
                 visible: !crossing.visible
                 text: button.text

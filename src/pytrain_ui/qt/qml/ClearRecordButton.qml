@@ -14,7 +14,8 @@ DelayButton {
     onVisibleChanged: if (visible) checked = false
     font.bold: true
     font.pixelSize: 20
-    contentItem: Text {
+    contentItem: BevelCaption {
+            depressed: clearButton.down
         text: clearButton.text
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter

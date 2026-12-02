@@ -106,7 +106,8 @@ Rectangle {
         id: button
         property bool selected: false
         font.bold: true
-        contentItem: Text {
+        contentItem: BevelCaption {
+            depressed: button.down
             text: button.text
             font: button.font
             color: button.enabled ? "#ffffff" : "#9bacbf"

@@ -89,15 +89,25 @@ Control {
     font.pixelSize: compact ? 12 : 14
     font.bold: true
     focusPolicy: Qt.StrongFocus
-    topPadding: padding + Math.min(8, height / 8)
-    bottomPadding: padding + Math.min(13, height / 5 + 2)
+    topPadding: padding + Math.min(8, height / 10)
+    bottomPadding: (root.captionOnBevel ? 0 : padding) + root.lowerBevelHeight + 2
     leftPadding: padding + 8
     rightPadding: leftPadding
 
+    readonly property bool hasFaceArtwork: trialIcon !== "" || iconGlyph !== "" || stopSign
+        || iconSource.toString().length > 0 || showGauge || speedChevrons > 0
+    readonly property bool captionOnBevel: hasFaceArtwork && stacked && labelChevron === 0 && !auxFace
+    FontMetrics { id: captionMetrics; font: root.font }
+    property real captionBandHeight: 0
+    readonly property int bevelCaptionLines: wrapLabel && /\s/.test(displayLabel) ? 2 : 1
+    readonly property real lowerBevelHeight: captionOnBevel
+        ? captionBandHeight > 0 ? captionBandHeight
+            : Math.min(height * 0.48, Math.max(height * 0.28, Math.ceil(captionMetrics.height) * bevelCaptionLines + 12))
+        : Math.min(30, height * 0.28)
     readonly property real iconOpacity: enabled ? 1 : 0.5
 
     contentItem: GridLayout {
-        transform: Translate { y: root.visualPressed ? 5 : 0 }
+        transform: Translate { y: root.visualPressed ? 3 : 0 }
         columns: root.stacked ? 1 : 2
         rowSpacing: 4
         columnSpacing: root.compact ? 5 : 8
@@ -377,14 +387,13 @@ Control {
             opacity: root.iconOpacity
         }
 
-        Text {
+        BevelCaption {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             Layout.alignment: Qt.AlignCenter
-            visible: root.labelChevron === 0 && !root.auxFace
-            objectName: "functionButtonLabel"
-            style: Text.Raised
-            styleColor: "#101820"
+            visible: !root.captionOnBevel && root.labelChevron === 0 && !root.auxFace
+            objectName: root.captionOnBevel ? "" : "functionButtonLabel"
+            depressed: root.visualPressed
             text: root.displayLabel
             wrapMode: root.wrapLabel ? (root.breakLongWords ? Text.Wrap : Text.WordWrap) : Text.NoWrap
             Layout.leftMargin: root.labelSideInset
@@ -405,7 +414,8 @@ Control {
             spacing: 2
             transform: Translate { y: root.visualPressed ? 2 : 0 }
 
-            Text {
+            BevelCaption {
+                depressed: root.visualPressed
                 width: parent.width
                 text: root.displayLabel
                 color: root.enabled ? "#ffffff" : "#858c96"
@@ -414,7 +424,8 @@ Control {
                 horizontalAlignment: Text.AlignHCenter
             }
 
-            Text {
+            BevelCaption {
+                depressed: root.visualPressed
                 width: parent.width
                 text: root.subtitle || " "
                 color: root.enabled ? "#ffffff" : "#858c96"
@@ -463,8 +474,9 @@ Control {
                     }
                 }
 
-                Text {
+                BevelCaption {
                     id: smokeLabel
+                    depressed: root.visualPressed
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.displayLabel
                     color: root.enabled ? (root.trialFace ? "#ffffff" : root.textColor) : "#858c96"
@@ -472,6 +484,27 @@ Control {
                 }
             }
         }
+    }
+
+    BevelCaption {
+        objectName: root.captionOnBevel ? "functionButtonLabel" : ""
+        visible: root.captionOnBevel
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.leftMargin: root.labelSideInset + 8
+        anchors.rightMargin: anchors.leftMargin
+        anchors.bottomMargin: 5
+        height: Math.max(0,root.lowerBevelHeight - 10)
+        text: root.displayLabel
+        font: root.font
+        color: root.enabled ? root.textColor : "#858c96"
+        depressed: root.visualPressed
+        wrapMode: root.wrapLabel ? Text.WordWrap : Text.NoWrap
+        maximumLineCount: 2
+        fontSizeMode: Text.Fit
+        minimumPixelSize: root.minimumLabelPixelSize
+        elide: Text.ElideRight
     }
 
     background: Rectangle {
@@ -483,6 +516,7 @@ Control {
         border.color: root.selected ? "#78c9ff" : "#626b78"
 
         ButtonFace {
+            captionHeight: root.lowerBevelHeight
             anchors.fill: parent
             depressed: root.visualPressed
             selected: root.selected

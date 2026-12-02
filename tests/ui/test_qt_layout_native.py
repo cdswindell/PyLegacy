@@ -147,6 +147,15 @@ def app_factory(argv):
             show_unnamed = named("layoutShowUnnamed", pane)
             assert show_unnamed.property("text") == "Show Unnamed"
             assert evaluate("font.pixelSize", show_unnamed) == 20
+            sort_row = named("layoutSortRow", pane)
+            sort_faces = [item for item in descendants(sort_row) if item.objectName() == "buttonBevel"]
+            assert len(sort_faces) == 3
+            assert all(face.property("sideBevelWidth") == 0 for face in sort_faces)
+            assert all(
+                item.property("perspectiveTilt") == 16
+                for item in descendants(sort_row)
+                if item.objectName() == "cabButtonLabel"
+            )
             assert show_unnamed.mapToScene(QPointF(0, 0)).y() - sort_bottom >= 16
             unnamed_bottom = show_unnamed.mapToScene(QPointF(0, show_unnamed.height())).y()
             assert filter_bar.mapToScene(QPointF(0, 0)).y() - unnamed_bottom >= 16
@@ -353,6 +362,8 @@ def app_factory(argv):
             strip = named("layoutMotorTabs", pane)
             boards = named("layoutMotorBoards", pane)
             assert strip.height() == 60, "Tabs that fit must not reserve scrollbar space"
+            assert not any(item.objectName() == "buttonBevel" for item in descendants(strip))
+            assert evaluate("font.pixelSize", first_lights.property("contentItem")) == 22
             gap = boards.mapToScene(QPointF(0, 0)).y() - strip.mapToScene(QPointF(0, strip.height())).y()
             assert abs(gap - 4) <= 1, "Measure the content gap from the visible tab edge"
             click(second_lights)
@@ -466,7 +477,25 @@ def app_factory(argv):
             assert key_face.property("lowerDepth") >= 8
             surface_bottom = surface.mapToItem(coupler_key, QPointF(0, surface.height())).y()
             caption_bottom = coupler_caption.mapToItem(coupler_key, QPointF(0, coupler_caption.height())).y()
-            assert caption_bottom <= surface_bottom + 1, "Captions belong on the raised face"
+            caption_top = coupler_caption.mapToItem(coupler_key, QPointF(0, 0)).y()
+            assert caption_top >= surface_bottom - 1, "Captions belong on the lower bevel"
+            assert caption_bottom <= coupler_key.height() - 4
+            assert key_face.property("sideBevelWidth") == 0
+            assert surface.x() <= 2
+            assert surface.width() >= coupler_key.width() - 4
+            assert coupler_caption.property("perspectiveTilt") == 16
+            top_right = coupler_caption.mapToItem(coupler_key, QPointF(coupler_caption.width(), 0))
+            top_left = coupler_caption.mapToItem(coupler_key, QPointF(0, 0))
+            bottom_right = coupler_caption.mapToItem(
+                coupler_key, QPointF(coupler_caption.width(), coupler_caption.height())
+            )
+            bottom_left = coupler_caption.mapToItem(coupler_key, QPointF(0, coupler_caption.height()))
+            ratio = (bottom_right.x() - bottom_left.x()) / (top_right.x() - top_left.x())
+            assert 0.9 < ratio < 1, "Caption perspective must be subtle"
+            assert any(
+                item.property("source") and str(item.property("source").toString()).endswith("front-coupler-relief.png")
+                for item in descendants(coupler_key)
+            )
             surface_top = surface.mapToItem(coupler_key, QPointF(0, 0)).y()
             key_size = (coupler_key.width(), coupler_key.height())
             point = coupler_key.mapToScene(coupler_key.boundingRect().center()).toPoint()
@@ -643,6 +672,8 @@ def app_factory(argv):
                     assert abs(restart.y() - reload_button.y()) < 1
                     assert update.y() >= reload_button.y() + reload_button.height()
                     assert evaluate("font.pixelSize", reload_button) == 26
+                    assert named("buttonBevel", reload_button).property("sideBevelWidth") == 0
+                    assert named("functionButtonLabel", reload_button).property("perspectiveTilt") == 16
                     checkbox = named("layoutAllNodes", pane)
                     indicator = named("layoutAllNodesIndicator", pane)
                     assert checkbox.height() >= 64

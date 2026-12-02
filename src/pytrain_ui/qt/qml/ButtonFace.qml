@@ -8,21 +8,25 @@ Rectangle {
     property bool focused: false
     property color accent: "transparent"
     property color selectedAccent: "transparent"
+    property real captionHeight: 0
     readonly property color faceAccent: selected && selectedAccent.a > 0 ? selectedAccent : accent
     readonly property bool tinted: faceAccent.a > 0
     readonly property real pressOffset: depressed ? 3 : 0
-    readonly property real bevelInset: Math.min(6, height / 8)
-    readonly property real lowerDepth: depressed ? 3 : Math.min(11, height / 5)
+    readonly property real sideBevelWidth: 0
+    readonly property real topDepth: Math.min(8, height / 10)
+    readonly property real lowerDepth: Math.max(0, Math.min(height - topDepth - 2,
+        captionHeight > 0 ? captionHeight : Math.min(30, height * 0.28)))
 
-    radius: 7
-    color: "#080e15"
+    radius: 6
+    color: "#0a1926"
     border.width: selected || focused ? 2 : 1
-    border.color: selected || focused ? "#78bff0" : "#101820"
+    border.color: selected || focused ? "#78bff0" : "#102130"
+    clip: true
 
     Canvas {
         id: bevel
         anchors.fill: parent
-        anchors.margins: 2
+        anchors.margins: root.border.width
         opacity: root.enabled ? 1 : 0.45
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
@@ -30,49 +34,47 @@ Rectangle {
             target: root
             function onDepressedChanged() { bevel.requestPaint() }
             function onFaceAccentChanged() { bevel.requestPaint() }
+            function onSelectedChanged() { bevel.requestPaint() }
+            function onCaptionHeightChanged() { bevel.requestPaint() }
         }
         onPaint: {
             const ctx = getContext("2d")
             ctx.reset()
-            const inset = root.bevelInset
-            const top = inset + root.pressOffset
-            const bottom = height - root.lowerDepth
-            function facet(points, color) {
-                ctx.beginPath()
-                ctx.moveTo(points[0][0], points[0][1])
-                for (let index = 1; index < points.length; ++index)
-                    ctx.lineTo(points[index][0], points[index][1])
-                ctx.closePath()
-                ctx.fillStyle = color
-                ctx.fill()
-            }
-            facet([[0,0],[width,0],[width-inset,top],[inset,top]],
-                root.tinted ? Qt.lighter(root.faceAccent, 1.65) : "#8b9ba7")
-            facet([[0,0],[inset,top],[inset,bottom],[0,height]],
-                root.tinted ? Qt.lighter(root.faceAccent, 1.15) : "#526572")
-            facet([[width,0],[width,height],[width-inset,bottom],[width-inset,top]], "#17232c")
-            facet([[0,height],[inset,bottom],[width-inset,bottom],[width,height]], "#0c151e")
+            const top = root.topDepth + root.pressOffset
+            const bottom = Math.max(top, height - root.lowerDepth)
+            const faceColor = root.tinted ? root.faceAccent : root.selected ? "#17658b" : "#304857"
+            const crest = ctx.createLinearGradient(0,0,0,top)
+            crest.addColorStop(0,Qt.lighter(faceColor,root.depressed ? 1.15 : 2.1))
+            crest.addColorStop(1,Qt.lighter(faceColor,1.25))
+            ctx.fillStyle = crest
+            ctx.fillRect(0,0,width,top)
+            const face = ctx.createLinearGradient(0,top,0,bottom)
+            face.addColorStop(0,Qt.lighter(faceColor,1.12))
+            face.addColorStop(0.55,faceColor)
+            face.addColorStop(1,Qt.darker(faceColor,1.08))
+            ctx.fillStyle = face
+            ctx.fillRect(0,top,width,bottom-top)
+            const glow = ctx.createRadialGradient(width/2,top+(bottom-top)*0.56,0,
+                width/2,top+(bottom-top)*0.56,Math.max(width*0.65,(bottom-top)*0.85))
+            glow.addColorStop(0,root.depressed ? "#14cfe0eb" : "#61cfe0eb")
+            glow.addColorStop(0.55,root.depressed ? "#08a5bccb" : "#269fb4c2")
+            glow.addColorStop(1,"#080a1925")
+            ctx.fillStyle = glow
+            ctx.fillRect(0,top,width,bottom-top)
+            const lower = ctx.createLinearGradient(0,bottom,0,height)
+            lower.addColorStop(0,Qt.darker(faceColor,1.08))
+            lower.addColorStop(0.3,Qt.darker(faceColor,1.45))
+            lower.addColorStop(1,Qt.darker(faceColor,2.4))
+            ctx.fillStyle = lower
+            ctx.fillRect(0,bottom,width,height-bottom)
         }
     }
 
-    Rectangle {
+    Item {
         objectName: "raisedButtonSurface"
-        anchors.fill: parent
-        anchors.leftMargin: root.bevelInset + 2
-        anchors.rightMargin: root.bevelInset + 2
-        anchors.topMargin: root.bevelInset + root.pressOffset + 2
-        anchors.bottomMargin: root.lowerDepth + 2
-        radius: 3
-        border.color: root.tinted ? Qt.lighter(root.faceAccent, 1.35) : "#8495a1"
-        opacity: root.enabled ? 1 : 0.45
-        gradient: root.selected && root.selectedAccent.a === 0 ? selectionGradient : standardGradient
-        SelectionGradient { id: selectionGradient; selected: true; depressed: root.depressed }
-        Gradient {
-            id: standardGradient
-            GradientStop { position: 0; color: root.tinted ? Qt.lighter(root.faceAccent, 1.3) : root.depressed ? "#283846" : "#536777" }
-            GradientStop { position: 0.16; color: root.tinted ? root.faceAccent : "#3b5060" }
-            GradientStop { position: 0.82; color: root.tinted ? Qt.darker(root.faceAccent, 1.12) : "#2d4152" }
-            GradientStop { position: 1; color: root.tinted ? Qt.darker(root.faceAccent, 1.25) : "#263847" }
-        }
+        x: root.border.width
+        y: root.border.width + root.topDepth + root.pressOffset
+        width: Math.max(0,parent.width - 2 * root.border.width)
+        height: Math.max(0,parent.height - y - root.lowerDepth - root.border.width)
     }
 }

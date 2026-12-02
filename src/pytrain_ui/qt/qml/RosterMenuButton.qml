@@ -17,7 +17,8 @@ Button {
     contentItem: Item {
         readonly property int titleGap: 8
 
-        Text {
+        BevelCaption {
+            depressed: root.down
             id: titleLabel
             width: Math.max(0, parent.width - chevron.width - parent.titleGap)
             anchors.verticalCenter: parent.verticalCenter
@@ -28,7 +29,8 @@ Button {
             color: "#f4f6f8"
             elide: Text.ElideRight
         }
-        Text {
+        BevelCaption {
+            depressed: root.down
             id: chevron
             x: Math.min(titleLabel.paintedWidth, titleLabel.width) + parent.titleGap
             anchors.verticalCenter: titleLabel.verticalCenter

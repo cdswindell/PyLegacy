@@ -76,16 +76,15 @@ GridLayout {
                 stopSign: numeric && key.digit === 0
                 octagonLabel: "R"
                 stacked: true
+                captionBandHeight: root.keyHeight * 0.4
                 padding: root.contentScale > 1 ? 8 : 3
                 fitLabelWidth: true
                 minimumLabelPixelSize: root.contentScale > 1 ? Math.max(10, Math.floor(font.pixelSize * 0.8)) : 10
-                wrapLabel: root.contentScale > 1
+                wrapLabel: true
                 breakLongWords: false
                 labelSideInset: metrics.cabActionLabelInset
-                readonly property int captionLines: labelMetrics.advanceWidth(text) * font.pixelSize
-                    / metrics.cabActionLabelSize(root.compact) > availableWidth - 2 * labelSideInset ? 2 : 1
                 iconSize: Math.max(10, Math.min(availableWidth,
-                    availableHeight - captionLines * Math.ceil(font.pixelSize * 1.25) - 4,
+                    availableHeight,
                     metrics.cabActionIconSize(height, root.compact) * root.contentScale * (key.small ? 0.65 : 1)))
                 readonly property real wordWidth: Math.max(1, ...text.split(/\s+/).map(word => labelMetrics.advanceWidth(word)))
                 font.pixelSize: Math.min(

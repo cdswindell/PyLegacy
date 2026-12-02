@@ -1065,7 +1065,7 @@ Rectangle {
                                     text: root.analogModeLabel(modelData)
                                     font: analogMode.font
                                     highlighted: analogMode.highlightedIndex === index
-                                    contentItem: Text {
+                                    contentItem: BevelCaption {
                                         text: modeChoice.text
                                         font: modeChoice.font
                                         color: "#ffffff"
@@ -1078,7 +1078,7 @@ Rectangle {
                                     }
                                 }
                                 ToolTip.text: root.analogModeLabel(currentText) + (currentText === "Horn" ? " · 0–15" : " · 0–7")
-                                contentItem: Text {
+                                contentItem: BevelCaption {
                                     text: analogMode.currentText === "Momentum" ? "Mom." : root.analogModeLabel(analogMode.displayText)
                                     color: "#e9edf2"
                                     font: analogMode.font

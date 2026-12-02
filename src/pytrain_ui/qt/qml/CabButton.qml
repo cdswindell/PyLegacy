@@ -6,6 +6,8 @@ Control {
 
     property string text: ""
     property bool selected: false
+    property real bevelCaptionHeight: 0
+    readonly property real lowerBevelHeight: buttonFace.lowerDepth
     property bool activateOnRelease: false
     property bool activateOnHold: false
     property bool distinguishDoubleClick: false
@@ -73,24 +75,27 @@ Control {
     font.pixelSize: 20
     font.bold: true
     focusPolicy: Qt.StrongFocus
-    topPadding: padding + Math.min(8, height / 8)
-    bottomPadding: padding + Math.min(13, height / 5 + 2)
+    topPadding: padding + buttonFace.topDepth
+    bottomPadding: padding + buttonFace.lowerDepth
     leftPadding: padding + 8
     rightPadding: leftPadding
 
-    contentItem: Text {
-        transform: Translate { y: root.visualPressed ? 5 : 0 }
-        style: Text.Raised
-        styleColor: "#101820"
+    contentItem: BevelCaption {
+        objectName: "cabButtonLabel"
+        depressed: root.visualPressed
         text: root.text
         font: root.font
         color: root.enabled ? "#ffffff" : "#7d8591"
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: Math.max(10, Math.floor(root.font.pixelSize * 0.7))
         elide: Text.ElideRight
     }
 
     background: ButtonFace {
+        id: buttonFace
+        captionHeight: root.bevelCaptionHeight
         depressed: root.visualPressed
         selected: root.selected
         focused: root.activeFocus
