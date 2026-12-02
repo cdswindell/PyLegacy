@@ -154,7 +154,16 @@ class AdminController(QObject):
         runtime = self._runtime
         message = ""
         try:
-            if command == Sync.RESYNC:
+            if command == Sync.QUIT:
+                if runtime.is_server:
+                    runtime.request_gui_server_action(command, broadcast=all_nodes)
+                    self.exitRequested.emit()
+                elif all_nodes:
+                    CommandReq.build(command).send()
+                else:
+                    runtime.request_local_quit()
+                    self.exitRequested.emit()
+            elif command == Sync.RESYNC:
                 CommandReq.build(command).send()
             elif self._flatpak_tag and command == Sync.UPDATE:
                 if all_nodes:

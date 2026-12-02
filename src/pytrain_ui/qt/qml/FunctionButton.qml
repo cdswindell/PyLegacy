@@ -41,7 +41,9 @@ Control {
     property bool compact: false
     property bool stacked: false
     property bool wrapLabel: false
+    property bool breakLongWords: false
     property bool fitLabelWidth: false
+    property int minimumLabelPixelSize: 10
     property bool wideArtwork: false
     property int iconSize: compact ? 30 : 42
     property bool deferForHold: false
@@ -375,12 +377,13 @@ Control {
             Layout.minimumWidth: 0
             Layout.alignment: Qt.AlignCenter
             visible: root.labelChevron === 0 && !root.auxFace
+            objectName: "functionButtonLabel"
             text: root.displayLabel
-            wrapMode: root.wrapLabel ? Text.WordWrap : Text.NoWrap
+            wrapMode: root.wrapLabel ? (root.breakLongWords ? Text.Wrap : Text.WordWrap) : Text.NoWrap
             Layout.leftMargin: root.labelSideInset
             Layout.rightMargin: root.labelSideInset
             fontSizeMode: root.fitLabelWidth ? Text.HorizontalFit : Text.FixedSize
-            minimumPixelSize: 10
+            minimumPixelSize: root.minimumLabelPixelSize
             color: root.enabled ? (root.trialFace ? "#ffffff" : root.textColor) : "#858c96"
             font: root.largeLabel ? Qt.font({family: root.font.family, pixelSize: root.largeLabelSize, bold: root.font.bold}) : root.font
             horizontalAlignment: Text.AlignHCenter

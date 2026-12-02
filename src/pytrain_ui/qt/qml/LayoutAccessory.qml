@@ -5,6 +5,7 @@ import QtQuick.Layouts
 ColumnLayout {
     id: root
     required property var controller
+    readonly property real controlScale: typeof layoutScaleBy === "undefined" ? 1 : layoutScaleBy
     readonly property var accessory: controller.detail
     property int page: 0
     readonly property bool device: accessory.kind !== "OPERATING" || accessory.uncoupler === true
@@ -24,12 +25,12 @@ ColumnLayout {
         objectName: "layoutAccessoryHeader"
         spacing: 16
         Layout.fillWidth: true
-        Layout.minimumHeight: 42
-        Layout.preferredHeight: 42
-        Layout.maximumHeight: 42
-        CabButton { text: "Back"; Layout.preferredHeight: 42; Layout.preferredWidth: 72; font.pixelSize: 16; activateOnRelease: true; onClicked: root.navigate(() => root.controller.back()) }
-        MarqueeLabel { Layout.fillWidth: true; Layout.preferredHeight: 30; text: root.controller.objectLabel(root.accessory.title || "Accessory", String(root.accessory.roadNumber || "")); color: "white"; font.pixelSize: 20 }
-        CabButton { visible: root.accessory.kind === "AMC2" || root.accessory.uncoupler === true; text: "Configure"; Layout.preferredHeight: 42; Layout.preferredWidth: 100; font.pixelSize: 16; activateOnRelease: true; onClicked: root.navigate(() => root.configureRequested(root.accessory.tmccId)) }
+        Layout.minimumHeight: 56 * root.controlScale
+        Layout.preferredHeight: 56 * root.controlScale
+        Layout.maximumHeight: 56 * root.controlScale
+        CabButton { text: "Back"; Layout.preferredHeight: 56 * root.controlScale; Layout.preferredWidth: 96 * root.controlScale; font.pixelSize: 22 * root.controlScale; activateOnRelease: true; onClicked: root.navigate(() => root.controller.back()) }
+        MarqueeLabel { Layout.fillWidth: true; Layout.preferredHeight: 40 * root.controlScale; text: root.controller.objectLabel(root.accessory.title || "Accessory", String(root.accessory.roadNumber || "")); color: "white"; font.pixelSize: 28 * root.controlScale }
+        CabButton { visible: root.accessory.kind === "AMC2" || root.accessory.uncoupler === true; text: "Configure"; Layout.preferredHeight: 56 * root.controlScale; Layout.preferredWidth: 132 * root.controlScale; font.pixelSize: 22 * root.controlScale; activateOnRelease: true; onClicked: root.navigate(() => root.configureRequested(root.accessory.tmccId)) }
     }
     AccessoryDeviceControls {
         id: deviceControls
@@ -39,6 +40,7 @@ ColumnLayout {
         controller: root.controller.accessories
         accessory: root.accessory
         compact: true
+        keyContentScale: 2.5 * root.controlScale
         infoController: root.controller.info
         controlTabIndex: root.page
         infoSelected: root.page === infoTabIndex
@@ -53,11 +55,11 @@ ColumnLayout {
         visible: !root.device
         Layout.fillWidth: true
         Layout.topMargin: 8
-        Layout.preferredHeight: 40 + (contentWidth > width ? 12 : 0)
+        Layout.preferredHeight: 46 + (contentWidth > width ? 12 : 0)
         Layout.minimumHeight: Layout.preferredHeight
         Layout.maximumHeight: Layout.preferredHeight
         contentWidth: accessoryTabButtons.implicitWidth
-        contentHeight: 40
+        contentHeight: 46
         clip: true
         flickableDirection: Flickable.HorizontalFlick
         ScrollBar.horizontal: ListScrollBar {
@@ -74,7 +76,7 @@ ColumnLayout {
                 CabPageTab {
                     required property string modelData
                     required property int index
-                    width: 110; height: 40; text: modelData
+                    width: 110; height: 46; text: modelData
                     checked: root.page === index
                     onClicked: root.navigate(() => {
                         root.page = index
@@ -109,6 +111,7 @@ ColumnLayout {
         accessory: ({ kind: "TMCC", key: root.accessory.key || "", tmccId: root.accessory.tmccId || 0,
             cabKeyLabels: root.accessory.cabKeyLabels || ({}) })
         compact: true
+        keyContentScale: 2.5 * root.controlScale
         showTmccTab: false
         fillTmccKeypad: true
     }

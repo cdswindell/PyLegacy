@@ -54,9 +54,18 @@ address (39 by default); `--track-id` optionally supplies its track-power access
 
 The roster uses at most two columns, larger touch targets, and separated sort and
 filter rows. Its `scale_by` default is `1.0`, matching the component panels in
-`make_gui.py`. Increase roster and motor/light control sizing with `--scale-by 1.25` or
-`QtControlsGui(scale_by=1.25)`. This setting scales roster and motor/light controls and text; it
-does not change the device resolution or the operating accessory controls.
+`make_gui.py`. Increase control sizing with `--scale-by 1.25` or
+`QtControlsGui(scale_by=1.25)`. This setting scales roster, motor/light, Admin, and Launch Pad controls and shared headings;
+It also enlarges the accessory Back/title row and ACC keypad content; the keypad
+uses 2.5 times the original icon and label sizes at scale 1. Short windows can
+scroll the enlarged keypad while its throttle stays alongside. It does not change
+the device resolution.
+Admin actions use two columns with 128-pixel-tall buttons at the default scale,
+larger network readings, and separated functional blocks. Hold Quit for three
+seconds to exit locally; All nodes broadcasts Quit through the PyTrain runtime.
+Tabs are about 15% taller, and AMC2 board headings use larger text. Launch and
+Abort artwork is 25% larger; lower Launch Pad controls are about 65% larger and
+wrap into rows on narrow displays. Short windows scroll to keep those controls accessible.
 
 ## Panel conventions
 

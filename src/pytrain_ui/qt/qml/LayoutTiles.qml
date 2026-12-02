@@ -46,9 +46,9 @@ ColumnLayout {
         visible: root.filters.length > 0
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        Layout.preferredHeight: visible ? 52 * root.sizeScale + (contentWidth > width ? 12 : 0) : 0
+        Layout.preferredHeight: visible ? 60 * root.sizeScale + (contentWidth > width ? 12 : 0) : 0
         contentWidth: filterButtons.implicitWidth
-        contentHeight: 52 * root.sizeScale
+        contentHeight: 60 * root.sizeScale
         clip: true
         flickableDirection: Flickable.HorizontalFlick
         ScrollBar.horizontal: ListScrollBar { orientation: Qt.Horizontal; height: 10; width: parent.width; policy: filterBar.contentWidth > filterBar.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
@@ -61,7 +61,7 @@ ColumnLayout {
                     required property string modelData
                     required property int index
                     objectName: "layoutFilter" + modelData
-                    width: 120 * root.sizeScale; height: 52 * root.sizeScale; text: modelData
+                    width: 120 * root.sizeScale; height: 60 * root.sizeScale; text: modelData
                     checked: root.stateFilter === (index === 0 ? -2 : index === 1 ? 1 : 0)
                     onClicked: root.stateFilter = index === 0 ? -2 : index === 1 ? 1 : 0
                 }

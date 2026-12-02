@@ -145,13 +145,15 @@ def app_factory(argv):
             header_pos = header.mapToScene(QPointF(header.width(), header.height() / 2))
             stop_pos = stop.mapToScene(QPointF(0, 0))
             assert stop_pos.x() - header_pos.x() >= 23, "The screen chooser is too close to ALL STOP"
-            assert header.width() <= 320
+            assert header.width() <= 420
+            assert evaluate("font.pixelSize", header.property("contentItem")) == 26
             header_bottom = stop.mapToScene(QPointF(0, stop.height())).y()
             assert sort_row.mapToScene(QPointF(0, 0)).y() - header_bottom >= 20
             pane_center = pane.mapToScene(QPointF(pane.width() / 2, 0)).x()
             assert abs(header.mapToScene(QPointF(header.width() / 2, 0)).x() - pane_center) <= 1
             title = named("layoutTitle", pane)
             assert abs(title.mapToScene(QPointF(title.width() / 2, 0)).x() - pane_center) <= 1
+            assert evaluate("font.pixelSize", title) == 32
             assert stop.height() >= header.height() + 25, "ALL STOP does not span both title rows"
             assert evaluate("border.width", pane) == 10
             for label, expected in [("On", 9), ("Off", 9), ("All", 18)]:
@@ -159,6 +161,7 @@ def app_factory(argv):
                 assert grid.property("count") == expected, (label, grid.property("count"), expected)
             controller.selectPanel("motors")
             QTest.qWait(100)
+            assert evaluate("font.pixelSize", named("layoutMotorBoardTitle", pane)) == 30
             key = controller.rows[0]["key"]
             assert controller.motorView(key)["motors"][0] == {"level": 60, "on": True}
             off = named("layoutMotorOff1", pane)
@@ -214,7 +217,7 @@ def app_factory(argv):
             assert visible_outputs() == ["layoutMotorSlider1", "layoutMotorSlider2"]
             strip = named("layoutMotorTabs", pane)
             boards = named("layoutMotorBoards", pane)
-            assert strip.height() == 52, "Tabs that fit must not reserve scrollbar space"
+            assert strip.height() == 60, "Tabs that fit must not reserve scrollbar space"
             gap = boards.mapToScene(QPointF(0, 0)).y() - strip.mapToScene(QPointF(0, strip.height())).y()
             assert abs(gap - 4) <= 1, "Measure the content gap from the visible tab edge"
             click(second_lights)
@@ -260,7 +263,8 @@ def app_factory(argv):
             assert not evaluate("parent instanceof Flickable", fixed_controls)
             accessory_tabs = named("layoutAccessoryTabs", pane)
             accessory_header = named("layoutAccessoryHeader", pane)
-            assert accessory_tabs.height() == 40
+            assert accessory_header.height() == 56
+            assert accessory_tabs.height() == 46
             header_bottom = accessory_header.mapToScene(QPointF(0, accessory_header.height())).y()
             assert accessory_tabs.mapToScene(QPointF(0, 0)).y() - header_bottom >= 12
             for button in descendants(fixed_controls):
@@ -282,6 +286,12 @@ def app_factory(argv):
             acc_page = named("layoutOperatingAcc", pane)
             keypad = named("accessoryCabKey_1", acc_page)
             throttle = named("tmccAccessoryThrottle", acc_page)
+            assert evaluate("font.pixelSize", keypad) >= 32
+            assert keypad.property("iconSize") >= 80
+            assert keypad.height() >= 196
+            brake_key = named("accessoryCabKey_BRAKE", acc_page)
+            caption = named("functionButtonLabel", brake_key)
+            assert caption.property("truncated") is False
             assert keypad.width() >= 70, "ACC keys must retain a useful touch width"
             assert 108 <= throttle.width() <= 164, "The throttle must stay in its own bounded column"
             slider = named("tmccAccessoryThrottleSlider", acc_page)
@@ -334,6 +344,9 @@ def app_factory(argv):
             toolbar = named("layoutLaunchToolbar", pane)
             launch_key = named("layoutLaunchButton", pane)
             assert status.height() == 52
+            assert launch_key.width() >= 165
+            power_key = named("layoutLaunchPower", pane)
+            assert power_key.width() >= 106 and power_key.height() >= 104
             for artwork_key in descendants(toolbar):
                 if artwork_key.objectName().startswith("layoutLaunchArtwork"):
                     picture = named("launchArtworkImage", artwork_key)
@@ -380,10 +393,27 @@ def app_factory(argv):
                         for item in descendants(pane)
                         if item.property("text") == "Reload Base 3 State" and item.isVisible()
                     )
-                    assert reload_button.height() == 64
+                    assert reload_button.height() == 128
+                    assert evaluate("font.pixelSize", named("layoutAdminVersion", pane)) == 32
+                    quit_button = named("layoutAdminQUIT", pane)
+                    assert quit_button.property("text") == "Quit"
+                    assert quit_button.property("holdThreshold") == 3000
+                    assert quit_button.property("deferForHold") is True
+                    actions = named("layoutAdminActions", pane)
+                    assert actions.property("columns") == 2
+                    restart = named("layoutAdminRESTART", pane)
+                    update = named("layoutAdminUPDATE", pane)
+                    assert abs(restart.y() - reload_button.y()) < 1
+                    assert update.y() >= reload_button.y() + reload_button.height()
+                    assert evaluate("font.pixelSize", reload_button) == 26
+                    checkbox = named("layoutAllNodes", pane)
+                    indicator = named("layoutAllNodesIndicator", pane)
+                    assert checkbox.height() >= 64
+                    assert indicator.width() == 44 and indicator.height() == 44
+                    assert evaluate("font.pixelSize", checkbox.property("contentItem")) == 26
                     window.setHeight(900)
                     QTest.qWait(60)
-                    assert reload_button.height() == 64, "Administration buttons must not stretch with the window"
+                    assert reload_button.height() == 128, "Administration buttons must not stretch with the window"
                     window.setHeight(480)
                     QTest.qWait(60)
             assert not qml_warnings, "\n".join(qml_warnings)

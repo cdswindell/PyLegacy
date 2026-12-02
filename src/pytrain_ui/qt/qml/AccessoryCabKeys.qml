@@ -7,6 +7,7 @@ GridLayout {
     PanelMetrics { id: metrics }
     required property int tmccId
     required property bool compact
+    property real contentScale: 1
     property bool accScope: false
     property var keyLabels: ({})
     signal commandRequested(string command, int value)
@@ -74,12 +75,15 @@ GridLayout {
                 stopSign: numeric && key.digit === 0
                 octagonLabel: "R"
                 stacked: true
-                padding: 3
+                padding: root.contentScale > 1 ? 8 : 3
                 fitLabelWidth: true
+                minimumLabelPixelSize: root.contentScale > 1 ? Math.ceil(metrics.cabActionLabelSize(root.compact) * root.contentScale * 0.8) : 10
+                wrapLabel: root.contentScale > 1
+                breakLongWords: root.contentScale > 1
                 labelSideInset: metrics.cabActionLabelInset
                 iconSize: Math.max(10, Math.min(width - 8,
-                    metrics.cabActionIconSize(height, root.compact) * (key.small ? 0.65 : 1)))
-                font.pixelSize: metrics.cabActionLabelSize(root.compact) + (key.label && !key.icon ? 6 : 0)
+                    metrics.cabActionIconSize(height, root.compact) * root.contentScale * (key.small ? 0.65 : 1)))
+                font.pixelSize: (metrics.cabActionLabelSize(root.compact) + (key.label && !key.icon ? 6 : 0)) * root.contentScale
                 font.bold: key.command === "SET_ADDRESS" || /^Aux [123]$/.test(key.label || "")
                 showRepeatDecorator: repeatWhileHeld
                 repeatWhileHeld: numeric || !!key.interval

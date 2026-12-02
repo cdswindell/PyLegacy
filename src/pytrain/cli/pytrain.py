@@ -901,6 +901,10 @@ class PyTrain:
                         self._received_admin_cmds.discard(command)
             raise
 
+    def request_local_quit(self) -> None:
+        """Exit this runtime through normal teardown without notifying other nodes."""
+        self._request_admin_exit(TMCC1SyncCommandEnum.QUIT, source="local")
+
     def request_local_restart(self) -> None:
         """Request a local restart through the normal shutdown lifecycle.
 

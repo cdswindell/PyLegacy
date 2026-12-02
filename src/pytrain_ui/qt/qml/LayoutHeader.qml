@@ -5,12 +5,13 @@ import QtQuick.Layouts
 GridLayout {
     id: root
     required property var controller
+    readonly property real controlScale: typeof layoutScaleBy === "undefined" ? 1 : layoutScaleBy
     property var navigate: function(action) { action() }
     columns: 3
     columnSpacing: 24
     rowSpacing: 6
     readonly property int stopWidth: width < 440 ? 64 : 106
-    implicitHeight: Math.max(86, titleLabel.implicitHeight + choiceBox.implicitHeight + rowSpacing)
+    implicitHeight: Math.max(108 * controlScale, titleLabel.implicitHeight + 64 * controlScale + rowSpacing)
 
     Item {
         Layout.row: 0; Layout.column: 0; Layout.rowSpan: 2
@@ -27,7 +28,7 @@ GridLayout {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         color: "#f4f6f8"
-        font.pixelSize: root.width < 440 ? 18 : 22
+        font.pixelSize: (root.width < 440 ? 26 : 32) * root.controlScale
         font.bold: true
     }
     ComboBox {
@@ -36,9 +37,9 @@ GridLayout {
         Layout.row: 1; Layout.column: 1
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        Layout.maximumWidth: 320
+        Layout.maximumWidth: 420 * root.controlScale
         Layout.alignment: Qt.AlignHCenter
-        Layout.preferredHeight: 44
+        Layout.preferredHeight: 64 * root.controlScale
         model: root.controller.choices
         textRole: "label"
         valueRole: "key"
@@ -49,11 +50,11 @@ GridLayout {
         rightPadding: 0
         contentItem: Text {
             text: choiceBox.displayText
-            font.pixelSize: 18
+            font.pixelSize: (root.width < 440 ? 22 : 26) * root.controlScale
             color: "#ffffff"
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
+            wrapMode: Text.WordWrap
             leftPadding: 28
             rightPadding: 28
         }

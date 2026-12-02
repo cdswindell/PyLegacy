@@ -18,9 +18,9 @@ ColumnLayout {
         objectName: "layoutMotorTabs"
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        Layout.preferredHeight: 52 * root.controlScale + (contentWidth > width ? 12 : 0)
+        Layout.preferredHeight: 60 * root.controlScale + (contentWidth > width ? 12 : 0)
         contentWidth: tabButtons.implicitWidth
-        contentHeight: 52 * root.controlScale
+        contentHeight: 60 * root.controlScale
         clip: true
         flickableDirection: Flickable.HorizontalFlick
         ScrollBar.horizontal: ListScrollBar {
@@ -32,11 +32,11 @@ ColumnLayout {
         Row {
             id: tabButtons
             spacing: 6
-            CabPageTab { text: "Motors"; width: root.tabWidth; height: 52 * root.controlScale; labelPixelSize: 22 * root.controlScale; checked: root.motors; onClicked: root.motors = true }
+            CabPageTab { text: "Motors"; width: root.tabWidth; height: 60 * root.controlScale; labelPixelSize: 22 * root.controlScale; checked: root.motors; onClicked: root.motors = true }
             CabPageTab {
                 objectName: "layoutLightsFirstTab"
                 text: root.splitLights ? "Lights 1–2" : "Lights"
-                width: root.tabWidth; height: 52 * root.controlScale; labelPixelSize: 22 * root.controlScale
+                width: root.tabWidth; height: 60 * root.controlScale; labelPixelSize: 22 * root.controlScale
                 checked: !root.motors && (!root.splitLights || root.lightPage === 0)
                 onClicked: { root.motors = false; root.lightPage = 0 }
             }
@@ -44,7 +44,7 @@ ColumnLayout {
                 objectName: "layoutLightsSecondTab"
                 visible: root.splitLights
                 text: "Lights 3–4"
-                width: visible ? root.tabWidth : 0; height: 52 * root.controlScale; labelPixelSize: 22 * root.controlScale
+                width: visible ? root.tabWidth : 0; height: 60 * root.controlScale; labelPixelSize: 22 * root.controlScale
                 checked: !root.motors && root.lightPage === 1
                 onClicked: { root.motors = false; root.lightPage = 1 }
             }
@@ -83,7 +83,7 @@ ColumnLayout {
                     ColumnLayout {
                         anchors.fill: parent
                         spacing: 6
-                        Label { text: "AMC2 " + board.modelData.tmccId + " · " + root.controller.objectLabel(board.modelData.name, String(board.modelData.roadNumber || "")); color: "#b0c5db"; font.pixelSize: 22 * root.controlScale; Layout.fillWidth: true; elide: Text.ElideRight }
+                        Label { objectName: "layoutMotorBoardTitle"; text: "AMC2 " + board.modelData.tmccId + " · " + root.controller.objectLabel(board.modelData.name, String(board.modelData.roadNumber || "")); color: "#b0c5db"; font.pixelSize: 30 * root.controlScale; Layout.fillWidth: true; elide: Text.ElideRight }
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
