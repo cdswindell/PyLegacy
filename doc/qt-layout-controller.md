@@ -63,9 +63,12 @@ the device resolution.
 Admin actions use two columns with 128-pixel-tall buttons at the default scale,
 larger network readings, and separated functional blocks. Hold Quit for three
 seconds to exit locally; All nodes broadcasts Quit through the PyTrain runtime.
-Tabs are about 15% taller, and AMC2 board headings use larger text. Launch and
-Abort artwork is 25% larger; lower Launch Pad controls are about 65% larger and
-wrap into rows on narrow displays. Short windows scroll to keep those controls accessible.
+Tabs are about 15% taller, and AMC2 board headings use larger bold text with
+additional separation before the controls. Show Unnamed appears below sorting
+with a larger caption and spacing above and below. Launch and
+Abort artwork uses 185-pixel squares at scale 1. Lower Launch Pad controls fit in
+one row and adapt to the available width, retaining approximately 106-pixel
+buttons on the portrait Pi display. Short windows scroll vertically when needed.
 
 ## Panel conventions
 

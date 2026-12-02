@@ -6,9 +6,13 @@ Rectangle {
     id: root
     required property var controller
     readonly property real controlScale: typeof layoutScaleBy === "undefined" ? 1 : layoutScaleBy
-    readonly property real controlWidth: 106 * controlScale
-    readonly property real controlHeight: 104 * controlScale
-    readonly property real launchSize: Math.min(165 * controlScale, root.width * 0.2875)
+    readonly property bool showComms: width > 1000
+    readonly property int controlCount: showComms ? 8 : 6
+    readonly property real toolbarGap: 4
+    readonly property real controlWidth: Math.min(106 * controlScale,
+        Math.max(1, (width - 20 - toolbarGap * (showComms ? 5 : 4) - (showComms ? 12 : 6)) / controlCount))
+    readonly property real controlHeight: controlWidth * 104 / 106
+    readonly property real launchSize: Math.min(185 * controlScale, root.width * 0.322)
     readonly property var launch: controller.launch
     readonly property var state: launch.model
     color: "white"
@@ -51,7 +55,9 @@ Rectangle {
     component GroupLabel: Label {
         color: "#111111"
         font.family: "Arial"
-        font.pixelSize: 24 * root.controlScale
+        font.pixelSize: Math.min(24 * root.controlScale, root.controlWidth * 0.28)
+        Layout.preferredWidth: root.controlWidth
+        horizontalAlignment: Text.AlignHCenter
         font.underline: true
         Layout.alignment: Qt.AlignHCenter
     }
@@ -97,6 +103,7 @@ Rectangle {
                     }
                 }
                 ArtworkKey {
+                    objectName: "layoutAbortButton"
                     Layout.preferredWidth: root.launchSize
                     Layout.preferredHeight: width
                     artwork: root.controller.imageSource("abort.jpg")
@@ -120,9 +127,8 @@ Rectangle {
             }
             GridLayout {
                 objectName: "layoutLaunchToolbar"
-                columns: root.width < 720 ? 2 : root.width > 1000 ? 6 : 5
-                rowSpacing: 12
-                columnSpacing: 12
+                columns: root.showComms ? 6 : 5
+                columnSpacing: root.toolbarGap
                 Layout.alignment: Qt.AlignHCenter
                 Layout.fillHeight: false
                 Layout.maximumHeight: implicitHeight
@@ -141,6 +147,7 @@ Rectangle {
                 ColumnLayout {
                     GroupLabel { text: "Lights" }
                     CabButton {
+                        objectName: "layoutLaunchLights"
                         Layout.preferredWidth: root.controlWidth; Layout.preferredHeight: root.controlHeight
                         enabled: root.state.powered
                         activateOnRelease: true
@@ -152,7 +159,7 @@ Rectangle {
                 ColumnLayout { GroupLabel { text: "Siren" } ArtworkKey { enabled: root.state.powered; action: "siren"; flashing: root.state.siren; artwork: root.controller.imageSource(root.state.siren ? "red_light.jpg" : "red_light_off.jpg"); Accessible.name: "Siren" } }
                 ColumnLayout { GroupLabel { text: "Klaxon" } ArtworkKey { enabled: root.state.powered; action: "klaxon"; flashing: root.state.klaxon; artwork: root.controller.imageSource(root.state.klaxon ? "red_light.jpg" : "red_light_off.jpg"); Accessible.name: "Klaxon" } }
                 ColumnLayout {
-                    visible: root.width > 1000
+                    visible: root.showComms
                     GroupLabel { text: "Comms" }
                     RowLayout {
                         ArtworkKey { enabled: root.state.powered; action: "engineer"; artwork: root.controller.imageSource("walkie_talkie.png"); Accessible.name: "Engineer communications" }
@@ -160,7 +167,6 @@ Rectangle {
                     }
                 }
                 ColumnLayout {
-                    Layout.columnSpan: root.width < 720 ? 2 : 1
                     Layout.alignment: Qt.AlignHCenter
                     GroupLabel { text: "Gantry" }
                     RowLayout {

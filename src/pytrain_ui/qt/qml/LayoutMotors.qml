@@ -83,8 +83,9 @@ ColumnLayout {
                     ColumnLayout {
                         anchors.fill: parent
                         spacing: 6
-                        Label { objectName: "layoutMotorBoardTitle"; text: "AMC2 " + board.modelData.tmccId + " · " + root.controller.objectLabel(board.modelData.name, String(board.modelData.roadNumber || "")); color: "#b0c5db"; font.pixelSize: 30 * root.controlScale; Layout.fillWidth: true; elide: Text.ElideRight }
+                        Label { objectName: "layoutMotorBoardTitle"; font.bold: true; Layout.bottomMargin: 12 * root.controlScale; text: "AMC2 " + board.modelData.tmccId + " · " + root.controller.objectLabel(board.modelData.name, String(board.modelData.roadNumber || "")); color: "#b0c5db"; font.pixelSize: 30 * root.controlScale; Layout.fillWidth: true; elide: Text.ElideRight }
                         RowLayout {
+                            objectName: "layoutMotorChannels"
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             spacing: 8

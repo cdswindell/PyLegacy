@@ -12,7 +12,7 @@ import pytest
 LAYOUT_CHILD = r"""
 import sys, traceback
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, PropertyMock, patch
 from PySide6.QtCore import QTimer, QPointF, Qt, qInstallMessageHandler
 from PySide6.QtGui import QGuiApplication, QWindow
 from PySide6.QtQml import QQmlEngine, QQmlExpression
@@ -36,6 +36,8 @@ from pytrain_ui.qt.layout_config import PANELS
 from pytrain_ui.qt.admin_controller import AdminController
 
 store = ComponentStateStore.build()
+base_state = store.get_state(CommandScope.BASE, 0)
+layout_name_value = PropertyMock(return_value="Sprucewood Lines")
 for scope, address, name in [
     (CommandScope.ENGINE, 1, "Test engine"),
     (CommandScope.ENGINE, 39, "Launch Pad"),
@@ -131,7 +133,12 @@ def app_factory(argv):
             sort_row = named("layoutSortRow", pane)
             filter_bar = named("layoutFilterBar", pane)
             sort_bottom = sort_row.mapToScene(QPointF(0, sort_row.height())).y()
-            assert filter_bar.mapToScene(QPointF(0, 0)).y() - sort_bottom >= 16
+            show_unnamed = named("layoutShowUnnamed", pane)
+            assert show_unnamed.property("text") == "Show Unnamed"
+            assert evaluate("font.pixelSize", show_unnamed) == 20
+            assert show_unnamed.mapToScene(QPointF(0, 0)).y() - sort_bottom >= 16
+            unnamed_bottom = show_unnamed.mapToScene(QPointF(0, show_unnamed.height())).y()
+            assert filter_bar.mapToScene(QPointF(0, 0)).y() - unnamed_bottom >= 16
             context = QQmlEngine.contextForObject(grid).engine().rootContext()
             context.setContextProperty("layoutScaleBy", 1.25)
             QTest.qWait(30)
@@ -161,7 +168,12 @@ def app_factory(argv):
                 assert grid.property("count") == expected, (label, grid.property("count"), expected)
             controller.selectPanel("motors")
             QTest.qWait(100)
-            assert evaluate("font.pixelSize", named("layoutMotorBoardTitle", pane)) == 30
+            board_title = named("layoutMotorBoardTitle", pane)
+            assert evaluate("font.pixelSize", board_title) == 30
+            assert evaluate("font.bold", board_title) is True
+            motor_channels = named("layoutMotorChannels", pane)
+            title_bottom = board_title.mapToScene(QPointF(0, board_title.height())).y()
+            assert motor_channels.mapToScene(QPointF(0, 0)).y() - title_bottom >= 18
             key = controller.rows[0]["key"]
             assert controller.motorView(key)["motors"][0] == {"level": 60, "on": True}
             off = named("layoutMotorOff1", pane)
@@ -344,7 +356,8 @@ def app_factory(argv):
             toolbar = named("layoutLaunchToolbar", pane)
             launch_key = named("layoutLaunchButton", pane)
             assert status.height() == 52
-            assert launch_key.width() >= 165
+            assert launch_key.width() >= 185
+            assert named("layoutAbortButton", pane).width() >= 185
             power_key = named("layoutLaunchPower", pane)
             assert power_key.width() >= 106 and power_key.height() >= 104
             for artwork_key in descendants(toolbar):
@@ -355,6 +368,20 @@ def app_factory(argv):
                     assert top_left.x() + picture.width() <= artwork_key.width() - 4
                     assert top_left.y() + picture.height() <= artwork_key.height() - 4
             assert toolbar.mapToScene(QPointF(0, 0)).y() > status.mapToScene(QPointF(0, status.height())).y()
+            window.setWidth(720 * len(panes))
+            QTest.qWait(70)
+            row_keys = [named(name, pane) for name in [
+                "layoutLaunchPower", "layoutLaunchLights", "layoutLaunchArtworksiren",
+                "layoutLaunchArtworkklaxon", "layoutLaunchArtworkleft", "layoutLaunchArtworkright",
+            ]]
+            row_top = row_keys[0].mapToScene(QPointF(0, 0)).y()
+            for key_button in row_keys:
+                assert abs(key_button.mapToScene(QPointF(0, 0)).y() - row_top) <= 1
+                left_edge = key_button.mapToItem(toolbar, QPointF(0, 0)).x()
+                assert left_edge >= 0 and left_edge + key_button.width() <= toolbar.width() + 1
+                assert key_button.width() >= 100, "The Pi row must retain large control buttons"
+            window.setWidth(800 * len(panes))
+            QTest.qWait(70)
             compact_toolbar_y = toolbar.mapToScene(QPointF(0, 0)).y()
             window.setHeight(900)
             QTest.qWait(70)
@@ -416,6 +443,14 @@ def app_factory(argv):
                     assert reload_button.height() == 128, "Administration buttons must not stretch with the window"
                     window.setHeight(480)
                     QTest.qWait(60)
+            for layout_name in ["Sprucewood Lines", "North Valley Railroad", "A Very Long Railroad Layout Name"]:
+                layout_name_value.return_value = layout_name
+                controller.changed.emit()
+                for pane_width in [720, 480, 440, 400, 360, 800]:
+                    window.setWidth(pane_width * len(panes))
+                    QTest.qWait(30)
+                    assert header.height() > 0 and title.height() > 0
+                    assert title.property("text") == layout_name
             assert not qml_warnings, "\n".join(qml_warnings)
             print("LAYOUT_NATIVE_OK")
         except Exception as error:
@@ -430,6 +465,7 @@ def app_factory(argv):
 
 panes = [tuple(PANELS)] * int(sys.argv[1])
 with (
+    patch.object(type(base_state), "base_name", layout_name_value),
     patch("PySide6.QtGui.QGuiApplication", side_effect=app_factory),
     patch("pytrain.comm.command_listener.CommandDispatcher.get", return_value=Mock()),
     patch("pytrain.pdi.pdi_listener.PdiDispatcher.is_built", return_value=False),

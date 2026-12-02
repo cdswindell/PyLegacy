@@ -37,7 +37,16 @@ ColumnLayout {
                 onClicked: root.sortKey = modelData.key
             }
         }
-        CheckBox { text: "Unnamed"; checked: root.showUnnamed; onToggled: root.showUnnamed = checked }
+    }
+    CheckBox {
+        objectName: "layoutShowUnnamed"
+        text: "Show Unnamed"
+        Layout.topMargin: 12 * root.sizeScale
+        Layout.bottomMargin: 8 * root.sizeScale
+        Layout.minimumHeight: 48 * root.sizeScale
+        font.pixelSize: 20 * root.sizeScale
+        checked: root.showUnnamed
+        onToggled: root.showUnnamed = checked
     }
     Flickable {
         id: filterBar

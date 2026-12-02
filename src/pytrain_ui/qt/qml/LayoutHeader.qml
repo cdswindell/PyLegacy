@@ -11,7 +11,17 @@ GridLayout {
     columnSpacing: 24
     rowSpacing: 6
     readonly property int stopWidth: width < 440 ? 64 : 106
-    implicitHeight: Math.max(108 * controlScale, titleLabel.implicitHeight + 64 * controlScale + rowSpacing)
+    readonly property real centerWidth: Math.max(1, width - 2 * stopWidth - 2 * columnSpacing)
+    readonly property real titleRowHeight: titleMetrics.height *
+        (titleMetrics.advanceWidth(controller.layoutName) > centerWidth ? 2 : 1)
+    readonly property real selectorHeight: 64 * controlScale
+    // Header height must not depend on a wrapped child's implicit height.
+    implicitHeight: Math.max(108 * controlScale, titleRowHeight + selectorHeight + rowSpacing)
+    FontMetrics {
+        id: titleMetrics
+        font.pixelSize: (root.width < 440 ? 26 : 32) * root.controlScale
+        font.bold: true
+    }
 
     Item {
         Layout.row: 0; Layout.column: 0; Layout.rowSpan: 2
@@ -24,12 +34,17 @@ GridLayout {
         objectName: "layoutTitle"
         Layout.row: 0; Layout.column: 1
         Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        Layout.minimumHeight: root.titleRowHeight
+        Layout.preferredHeight: root.titleRowHeight
+        Layout.maximumHeight: root.titleRowHeight
         text: root.controller.layoutName
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
+        maximumLineCount: 2
+        elide: Text.ElideRight
         color: "#f4f6f8"
-        font.pixelSize: (root.width < 440 ? 26 : 32) * root.controlScale
-        font.bold: true
+        font: titleMetrics.font
     }
     ComboBox {
         id: choiceBox
@@ -39,7 +54,9 @@ GridLayout {
         Layout.minimumWidth: 0
         Layout.maximumWidth: 420 * root.controlScale
         Layout.alignment: Qt.AlignHCenter
-        Layout.preferredHeight: 64 * root.controlScale
+        Layout.minimumHeight: root.selectorHeight
+        Layout.preferredHeight: root.selectorHeight
+        Layout.maximumHeight: root.selectorHeight
         model: root.controller.choices
         textRole: "label"
         valueRole: "key"
