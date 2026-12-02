@@ -73,8 +73,15 @@ Control {
     font.pixelSize: 20
     font.bold: true
     focusPolicy: Qt.StrongFocus
+    topPadding: padding + Math.min(8, height / 8)
+    bottomPadding: padding + Math.min(13, height / 5 + 2)
+    leftPadding: padding + 8
+    rightPadding: leftPadding
 
     contentItem: Text {
+        transform: Translate { y: root.visualPressed ? 5 : 0 }
+        style: Text.Raised
+        styleColor: "#101820"
         text: root.text
         font: root.font
         color: root.enabled ? "#ffffff" : "#7d8591"

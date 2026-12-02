@@ -663,15 +663,15 @@ class MakeGui(_MakeBase):
             return ""
         args = getattr(self, "_args", None)
         options = [
-            "--deck",
-            "--width",
+            "-deck",
+            "-width",
             str(getattr(args, "width", 1280)),
-            "--height",
+            "-height",
             str(getattr(args, "height", 800)),
         ]
         profile = getattr(args, "controller_profile", None)
         if profile:
-            options.extend(["--controller-profile", str(profile)])
+            options.extend(["-controller-profile", str(profile)])
         probe = "import sys; from pytrain_ui.launcher import select_backend; sys.exit(select_backend([])[0] != 'qt')"
         return (
             "# Preserve legacy SER2 and no-cache-sync configurations.\n"

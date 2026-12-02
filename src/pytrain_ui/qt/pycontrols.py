@@ -6,7 +6,7 @@ from .pycab import main as cab_main
 
 def main(args: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if args is None else args
-    return cab_main(["--layout", "--width", "800", "--height", "480", *arguments])
+    return cab_main(["-layout", "-width", "800", "-height", "480", *arguments])
 
 
 if __name__ == "__main__":

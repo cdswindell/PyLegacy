@@ -195,19 +195,19 @@ def test_pycontrols_entry_point_uses_one_runtime_and_supports_size_overrides(mon
 
     launch = Mock(return_value=0)
     monkeypatch.setattr(pycontrols, "cab_main", launch)
-    assert pycontrols.main(["--width", "1600", "--panels", "power,routes", "--panels", "motors"]) == 0
+    assert pycontrols.main(["-width", "1600", "-panels", "power,routes", "-panels", "motors"]) == 0
     launch.assert_called_once_with(
         [
-            "--layout",
-            "--width",
+            "-layout",
+            "-width",
             "800",
-            "--height",
+            "-height",
             "480",
-            "--width",
+            "-width",
             "1600",
-            "--panels",
+            "-panels",
             "power,routes",
-            "--panels",
+            "-panels",
             "motors",
         ]
     )
@@ -369,3 +369,39 @@ def test_operating_roster_requires_one_explicit_power_control(layout, operations
     row = controller.rows[0]
     assert row["state"] == expected
     assert row["showState"] is (expected >= 0)
+
+
+@pytest.mark.parametrize("prefix", ["-", "--"])
+def test_all_qt_startup_options_accept_single_dash_and_legacy_aliases(prefix):
+    from pytrain_ui.qt.pycab import QtCabCli
+
+    arguments = []
+    values = {
+        "layout": None,
+        "panels": "Routes,Switches",
+        "scale-by": "1.25",
+        "columns": "2",
+        "first-screen": "routes",
+        "windowed": None,
+        "launch-id": "40",
+        "track-id": "16",
+        "width": "480",
+        "height": "800",
+        "controller-profile": "/profiles/My Deck.json",
+    }
+    for flag, value in values.items():
+        arguments.append(prefix + flag)
+        if value is not None:
+            arguments.append(value)
+    parser = QtCabCli.command_parser()
+    options = parser.parse_args(arguments)
+    assert options.layout and options.windowed
+    assert options.panels == [("routes", "switches")]
+    assert options.scale_by == 1.25
+    assert options.columns == 2
+    assert options.first_screen == "routes"
+    assert (options.launch_id, options.track_id) == (40, 16)
+    assert (options.width, options.height) == (480, 800)
+    assert options.controller_profile == "/profiles/My Deck.json"
+    assert parser.parse_args([prefix + "deck"]).deck
+    assert "-width WIDTH" in parser.format_help()

@@ -25,9 +25,9 @@ Presentation-neutral code owns semantic state, action applicability, press/hold/
 
 The `pycab` launcher now prefers the Qt cab when PySide6 is installed. Compatibility paths remain available throughout migration:
 
-- `pycab --legacy` forces the GuiZero cab.
+- `pycab -legacy` forces the GuiZero cab.
 - `pycab-legacy` directly launches the GuiZero cab.
-- `pycab --qt` or `pycab-qt` explicitly launches the Qt cab.
+- `pycab -qt` or `pycab-qt` explicitly launches the Qt cab.
 - `PYTRAIN_LEGACY_GUI=1` opts out of the Qt default without changing scripts or services.
 
 The legacy cab should remain available until the Qt implementation has been exercised on macOS, Raspberry Pi touch hardware, and Steam Deck controller hardware. Retirement of GuiZero requires conversion and validation of the entire GUI suite, including the wide-screen GUI (`WideComponentStateGui`). It is a separate decision from making Qt the preferred cab presentation or merging this branch.
@@ -108,8 +108,8 @@ profile focus binding is pressed. Only the focused pane handles keyboard shortcu
 The panes share one scope-state notification bridge and the synchronized PyTrain
 runtime, while keeping selections, filters, editors, and controller state separate.
 
-Use `pycab-qt --deck --width 1280 --height 800` to request the two-pane host
-explicitly, and `--controller-profile /path/to/profile.json` for a custom profile.
+Use `pycab-qt -deck -width 1280 -height 800` to request the two-pane host
+explicitly, and `-controller-profile /path/to/profile.json` for a custom profile.
 Platform-aware `pycab` launches select it automatically when
 `PYTRAIN_PLATFORM=steamdeck` is set.
 
@@ -123,7 +123,7 @@ than bypassing it. The profile help chord opens Qt help across both panes.
 
 Deep chooser, Route Builder, and LCS wizard navigation currently uses the touchscreen;
 those editors block engine commands. The existing legacy Deck frontend remains
-available through `--legacy` or `PYTRAIN_LEGACY_GUI=1`. Real Deck validation is still
+available through `-legacy` or `PYTRAIN_LEGACY_GUI=1`. Real Deck validation is still
 required for Gamescope sizing, SDL/hidraw access, touchpad behavior, and every
 physical binding. Qt code and profile JSON are included by the existing package-data
 globs. This checkout contains no Flatpak manifest: the external Flatpak must install

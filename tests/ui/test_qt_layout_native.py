@@ -461,6 +461,23 @@ def app_factory(argv):
             assert coupler_caption.property("truncated") is False
             assert abs(coupler_key.width() - keypad.width()) <= 1
             assert abs(coupler_key.height() - keypad.height()) <= 1
+            key_face = named("buttonBevel", coupler_key)
+            surface = named("raisedButtonSurface", coupler_key)
+            assert key_face.property("lowerDepth") >= 8
+            surface_bottom = surface.mapToItem(coupler_key, QPointF(0, surface.height())).y()
+            caption_bottom = coupler_caption.mapToItem(coupler_key, QPointF(0, coupler_caption.height())).y()
+            assert caption_bottom <= surface_bottom + 1, "Captions belong on the raised face"
+            surface_top = surface.mapToItem(coupler_key, QPointF(0, 0)).y()
+            key_size = (coupler_key.width(), coupler_key.height())
+            point = coupler_key.mapToScene(coupler_key.boundingRect().center()).toPoint()
+            QTest.mousePress(window, Qt.LeftButton, pos=point)
+            QTest.qWait(20)
+            assert key_face.property("depressed")
+            assert surface.mapToItem(coupler_key, QPointF(0, 0)).y() > surface_top
+            assert (coupler_key.width(), coupler_key.height()) == key_size
+            QTest.mouseRelease(window, Qt.LeftButton, pos=point)
+            QTest.qWait(180)
+            assert not key_face.property("depressed")
             assert keypad.width() >= 70, "ACC keys must retain a useful touch width"
             assert 108 <= throttle.width() <= 164, "The throttle must stay in its own bounded column"
             slider = named("tmccAccessoryThrottleSlider", acc_page)

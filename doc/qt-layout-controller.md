@@ -20,43 +20,43 @@ pycontrols -server SERVER_IP
 ```
 
 The default windowed preview is 800 × 480. Raspberry Pi hardware opens fullscreen
-using the display dimensions detected by Qt at runtime; omit `--width` and
-`--height` on the Pi. This also applies to `QtControlsGui` in a buttons file. To view and operate the live panels on a Mac:
+using the display dimensions detected by Qt at runtime; omit `-width` and
+`-height` on the Pi. This also applies to `QtControlsGui` in a buttons file. To view and operate the live panels on a Mac:
 
 ```sh
-pycontrols -server SERVER_IP --windowed --width 1000 --height 650 --first-screen Routes
+pycontrols -server SERVER_IP -windowed -width 1000 -height 650 -first-screen Routes
 ```
 
 The module entry point is also available without reinstalling console scripts:
 
 ```sh
-python -m pytrain_ui.qt.pycontrols -server SERVER_IP --windowed
+python -m pytrain_ui.qt.pycontrols -server SERVER_IP -windowed
 ```
 
 The dropdown lists panels alphabetically. Panel keys and display labels are
-matched without regard to case. `--first-screen` accepts a panel key or
+matched without regard to case. `-first-screen` accepts a panel key or
 display label and selects the first pane's initial screen (Power Districts by
 default). With restricted choices, that screen must belong to the first pane.
 
 A single pane offers all eight panel choices by default. Restrict its choices,
-or repeat `--panels` to configure more panes:
+or repeat `-panels` to configure more panes:
 
 ```sh
-pycontrols -server SERVER_IP --windowed --width 1600 --height 480 \
-  --panels 'Power Districts,Switches,Routes' \
-  --panels 'Motor Control,Accessories,Operating Accessories,PyTrain Administration,Launch Pad'
+pycontrols -server SERVER_IP -windowed -width 1600 -height 480 \
+  -panels 'Power Districts,Switches,Routes' \
+  -panels 'Motor Control,Accessories,Operating Accessories,PyTrain Administration,Launch Pad'
 ```
 
 Each pane retains its own selection, filter, and device controls. The panes share
 one scope-state notification bridge. They do not instantiate a StateWatcher for
-every switch, route, or accessory. `--launch-id` selects the Launch Pad engine
-address (39 by default); `--track-id` optionally supplies its track-power accessory.
+every switch, route, or accessory. `-launch-id` selects the Launch Pad engine
+address (39 by default); `-track-id` optionally supplies its track-power accessory.
 
 The roster has a runtime Columns selector beside Show Unnamed. It starts with
 one column and larger road names, and remembers the selected count locally
 across restarts and all five roster panels. This preference is shared across
 layout panes; it does not resize Motors, accessory operating controls, or Admin.
-An optional `--columns 1` through `--columns 4` selects the initial preference;
+An optional `-columns 1` through `-columns 4` selects the initial preference;
 `QtControlsGui(columns=2)` provides the same behavior in a buttons file. Omit it
 to use the saved local choice. The chosen preference is still limited by available
 space and can be changed at runtime.
@@ -75,7 +75,7 @@ widen to fit four-digit IDs. Launch Pad status messages use a 60-pixel base font
 and wrap within a reserved status area.
 
 The roster retains larger touch targets and separated sort and filter rows. Its `scale_by` default is `1.0`, matching the component panels in
-`make_gui.py`. Increase control sizing with `--scale-by 1.25` or
+`make_gui.py`. Increase control sizing with `-scale-by 1.25` or
 `QtControlsGui(scale_by=1.25)`. This setting scales roster, motor/light, Admin, and Launch Pad controls and shared headings;
 It also enlarges the accessory Back/title row and ACC keypad content; the keypad
 uses 2.5 times the original icon and label sizes at scale 1. Short windows can

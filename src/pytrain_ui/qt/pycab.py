@@ -158,14 +158,16 @@ class QtCabCli(CliBase):
             action="store_true",
             help="Start on a train instead of an engine",
         )
-        parser.add_argument("--layout", action="store_true", help="Open the layout control panels")
+        parser.add_argument("-layout", "--layout", action="store_true", help="Open the layout control panels")
         parser.add_argument(
+            "-panels",
             "--panels",
             action="append",
             type=_layout_panels,
             help="Comma-separated choices for one pane; repeat for more panes",
         )
         parser.add_argument(
+            "-scale-by",
             "--scale-by",
             "-scale_by",
             type=_positive_scale,
@@ -173,23 +175,36 @@ class QtCabCli(CliBase):
             help="Roster and motor/light control scale (default: 1.0)",
         )
         parser.add_argument(
-            "--columns", type=int, choices=range(1, 5), help="Preferred tile columns (default: saved local choice)"
+            "-columns",
+            "--columns",
+            type=int,
+            choices=range(1, 5),
+            help="Preferred tile columns (default: saved local choice)",
         )
-        parser.add_argument("--first-screen", type=_first_screen, help="Initial panel in the first layout pane")
-        parser.add_argument("--windowed", action="store_true", help="Keep the layout window out of fullscreen")
         parser.add_argument(
-            "--launch-id", type=int, choices=range(1, 100), default=39, help="Launch Pad engine address"
+            "-first-screen", "--first-screen", type=_first_screen, help="Initial panel in the first layout pane"
         )
         parser.add_argument(
-            "--track-id", type=int, choices=range(1, 100), help="Optional Launch Pad track-power accessory"
+            "-windowed", "--windowed", action="store_true", help="Keep the layout window out of fullscreen"
         )
-        parser.add_argument("--deck", action="store_true", help="Open the two-pane Steam Deck Qt interface")
-        parser.add_argument("--width", type=_positive_dimension, default=1280, help="Window width in pixels")
-        parser.add_argument("--height", type=_positive_dimension, default=800, help="Window height in pixels")
-        parser.add_argument("--controller-profile", help="Steam Deck controller profile JSON file")
+        parser.add_argument(
+            "-launch-id", "--launch-id", type=int, choices=range(1, 100), default=39, help="Launch Pad engine address"
+        )
+        parser.add_argument(
+            "-track-id", "--track-id", type=int, choices=range(1, 100), help="Optional Launch Pad track-power accessory"
+        )
+        parser.add_argument("-deck", "--deck", action="store_true", help="Open the two-pane Steam Deck Qt interface")
+        parser.add_argument("-width", "--width", type=_positive_dimension, default=1280, help="Window width in pixels")
+        parser.add_argument(
+            "-height", "--height", type=_positive_dimension, default=800, help="Window height in pixels"
+        )
+        parser.add_argument(
+            "-controller-profile", "--controller-profile", help="Steam Deck controller profile JSON file"
+        )
         parser.add_argument("-debug", action="store_true", help="Enable debug logging")
         parser.add_argument("-echo", action="store_true", help="Echo received TMCC/PDI commands to console")
         parser = PyTrainArgumentParser("Qt cab options", parents=[parser, cls.cli_parser()], conflict_handler="resolve")
+        parser.add_argument("-help", action="help", help="Show this help message and exit")
         parser.add_argument(
             "-base",
             nargs="?",
@@ -201,7 +216,7 @@ class QtCabCli(CliBase):
     def __init__(self, arg_parser: ArgumentParser = None, cmd_line: list[str] = None, do_fire: bool = True) -> None:
         super().__init__(arg_parser, cmd_line, do_fire)
         if self._args.layout and self._args.deck:
-            raise ValueError("--layout and --deck cannot be combined")
+            raise ValueError("-layout and -deck cannot be combined")
         self._scope = CommandScope.TRAIN if self._args.train else CommandScope.ENGINE
         self._tmcc_id = self._args.tmcc_id
         cmd = QtCabCommand(self)

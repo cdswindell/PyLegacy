@@ -29,15 +29,15 @@ From your PyLegacy checkout, activate your Python environment and install the Qt
 
 ```sh
 python -m pip install -e '.[qt-gui]'
-pycab --qt -client
+pycab -qt -client
 ```
 
 PyCab starts fullscreen on a detected Raspberry Pi or an installation configured for Steam Deck. Use **Manage PyTrain → Quit** to exit from the touchscreen. The desktop app also supports the normal window close action.
 
 | Startup option | What it does |
 | --- | --- |
-| `--qt` | Launches the Qt version of PyCab explicitly. The launcher also defaults to Qt when PySide6 is installed. |
-| `--legacy` | Opens the older GuiZero cab. `PYTRAIN_LEGACY_GUI=1` also selects it when neither launcher flag is specified. |
+| `-qt` | Launches the Qt version of PyCab explicitly. The launcher also defaults to Qt when PySide6 is installed. |
+| `-legacy` | Opens the older GuiZero cab. `PYTRAIN_LEGACY_GUI=1` also selects it when neither launcher flag is specified. |
 | `-h`, `--help` | Shows the Qt command-line options and exits. |
 | `tmcc_id` | Optional starting TMCC ID. The parser default is 1. PyCab can also restore the last engine or open the roster. |
 | `-train` | Requests train scope at startup. Opens Train scope. |
@@ -47,15 +47,15 @@ PyCab starts fullscreen on a detected Raspberry Pi or an installation configured
 | `-port PORT` | Sets the serial device. The default is `/dev/ttyUSB0`. |
 | `-baudrate RATE` | Sets serial baud rate. Supported values are 9600, 19200, 38400, 57600, and 115200. The default is 9600. |
 | `-echo` | Prints received TMCC and PDI commands in the terminal. |
-| `--deck` | Opens the two-pane Qt Steam Deck host explicitly. `PYTRAIN_PLATFORM=steamdeck` also selects this host. |
-| `--width`, `--height` | Set the Deck host dimensions; defaults are 1280 × 800. |
-| `--controller-profile` | Loads a Steam Deck controller profile JSON file. |
+| `-deck` | Opens the two-pane Qt Steam Deck host explicitly. `PYTRAIN_PLATFORM=steamdeck` also selects this host. |
+| `-width`, `-height` | Set the Deck host dimensions; defaults are 1280 × 800. |
+| `-controller-profile` | Loads a Steam Deck controller profile JSON file. |
 
 ```sh
-pycab --qt -client -server 192.168.1.20 -echo
-pycab --qt -base
-pycab --qt -base 192.168.1.30
-pycab --qt -h
+pycab -qt -client -server 192.168.1.20 -echo
+pycab -qt -base
+pycab -qt -base 192.168.1.30
+pycab -qt -h
 ```
 
 If the shell reports that `pycab` was not found, activate the same environment you used to install the Qt extra.
@@ -364,4 +364,4 @@ A Steam Deck installation opens a single 1280 × 800 Qt window with two independ
 
 The Qt adapter uses the existing Steam Deck controller profile and input provider/router. Left/right stick targets, focused controls, repeating actions, catalog navigation, and profile help are supported. Changing focus, scope, or selection, disconnecting, or exiting releases held/repeating actions. Admin chords retain the normal hold guard. Deep choosers, Route Builder, and LCS wizard navigation currently use the touchscreen; these editors block engine commands.
 
-The primary Deck deployment is Flatpak. That external package must include the Qt extra/platform plugins, preserve controller/device access, and set `PYTRAIN_PLATFORM=steamdeck` or launch with `--deck`. This checkout does not contain its Flatpak manifest, so these captures and Python tests do not verify the installed Flatpak. Physical controller, Gamescope, font, and touch behavior still need a Deck test. The legacy frontend remains available with `--legacy` or `PYTRAIN_LEGACY_GUI=1`.
+The primary Deck deployment is Flatpak. That external package must include the Qt extra/platform plugins, preserve controller/device access, and set `PYTRAIN_PLATFORM=steamdeck` or launch with `-deck`. This checkout does not contain its Flatpak manifest, so these captures and Python tests do not verify the installed Flatpak. Physical controller, Gamescope, font, and touch behavior still need a Deck test. The legacy frontend remains available with `-legacy` or `PYTRAIN_LEGACY_GUI=1`.

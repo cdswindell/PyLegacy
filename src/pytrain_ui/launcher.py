@@ -6,8 +6,8 @@ import importlib.util
 import os
 import sys
 
-LEGACY_FLAG = "--legacy"
-QT_FLAG = "--qt"
+LEGACY_FLAG = "-legacy"
+QT_FLAG = "-qt"
 LEGACY_ENV = "PYTRAIN_LEGACY_GUI"
 
 
@@ -33,12 +33,12 @@ def select_backend(
     preferred presentation when its optional dependency is installed.
     """
     forwarded = list(args)
-    force_legacy = LEGACY_FLAG in forwarded
-    force_qt = QT_FLAG in forwarded
+    force_legacy = any(flag in forwarded for flag in (LEGACY_FLAG, "--legacy"))
+    force_qt = any(flag in forwarded for flag in (QT_FLAG, "--qt"))
     if force_legacy and force_qt:
-        raise ValueError("Choose either --qt or --legacy, not both")
+        raise ValueError("Choose either -qt or -legacy, not both")
 
-    forwarded = [arg for arg in forwarded if arg not in {LEGACY_FLAG, QT_FLAG}]
+    forwarded = [arg for arg in forwarded if arg not in {LEGACY_FLAG, QT_FLAG, "--legacy", "--qt"}]
     if qt_installed is None:
         qt_installed = qt_available()
     if legacy_env is None:
@@ -48,7 +48,7 @@ def select_backend(
         return "legacy", forwarded
     if force_qt:
         if not qt_installed:
-            raise RuntimeError("PySide6 is not installed; install the qt-gui extra or omit --qt")
+            raise RuntimeError("PySide6 is not installed; install the qt-gui extra or omit -qt")
         return "qt", forwarded
     if _truthy(legacy_env):
         return "legacy", forwarded

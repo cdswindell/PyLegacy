@@ -82,12 +82,15 @@ GridLayout {
                 wrapLabel: root.contentScale > 1
                 breakLongWords: false
                 labelSideInset: metrics.cabActionLabelInset
-                iconSize: Math.max(10, Math.min(width - 8,
+                readonly property int captionLines: labelMetrics.advanceWidth(text) * font.pixelSize
+                    / metrics.cabActionLabelSize(root.compact) > availableWidth - 2 * labelSideInset ? 2 : 1
+                iconSize: Math.max(10, Math.min(availableWidth,
+                    availableHeight - captionLines * Math.ceil(font.pixelSize * 1.25) - 4,
                     metrics.cabActionIconSize(height, root.compact) * root.contentScale * (key.small ? 0.65 : 1)))
                 readonly property real wordWidth: Math.max(1, ...text.split(/\s+/).map(word => labelMetrics.advanceWidth(word)))
                 font.pixelSize: Math.min(
                     (metrics.cabActionLabelSize(root.compact) + (key.label && !key.icon ? 6 : 0)) * root.contentScale,
-                    metrics.cabActionLabelSize(root.compact) * Math.max(1, width - 2 * padding - 2 * labelSideInset) / wordWidth)
+                    metrics.cabActionLabelSize(root.compact) * Math.max(1, availableWidth - 2 * labelSideInset) / wordWidth)
                 font.bold: key.command === "SET_ADDRESS" || /^Aux [123]$/.test(key.label || "")
                 showRepeatDecorator: repeatWhileHeld
                 repeatWhileHeld: numeric || !!key.interval

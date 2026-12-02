@@ -89,10 +89,15 @@ Control {
     font.pixelSize: compact ? 12 : 14
     font.bold: true
     focusPolicy: Qt.StrongFocus
+    topPadding: padding + Math.min(8, height / 8)
+    bottomPadding: padding + Math.min(13, height / 5 + 2)
+    leftPadding: padding + 8
+    rightPadding: leftPadding
 
     readonly property real iconOpacity: enabled ? 1 : 0.5
 
     contentItem: GridLayout {
+        transform: Translate { y: root.visualPressed ? 5 : 0 }
         columns: root.stacked ? 1 : 2
         rowSpacing: 4
         columnSpacing: root.compact ? 5 : 8
@@ -378,6 +383,8 @@ Control {
             Layout.alignment: Qt.AlignCenter
             visible: root.labelChevron === 0 && !root.auxFace
             objectName: "functionButtonLabel"
+            style: Text.Raised
+            styleColor: "#101820"
             text: root.displayLabel
             wrapMode: root.wrapLabel ? (root.breakLongWords ? Text.Wrap : Text.WordWrap) : Text.NoWrap
             Layout.leftMargin: root.labelSideInset
@@ -477,47 +484,10 @@ Control {
 
         ButtonFace {
             anchors.fill: parent
-            visible: !root.trialFace
             depressed: root.visualPressed
             selected: root.selected
             focused: root.activeFocus
             accent: root.faceAccent
-        }
-
-        Rectangle {
-            visible: root.trialFace
-            anchors.fill: parent
-            anchors.margins: 3
-            anchors.topMargin: root.visualPressed ? 5 : 2
-            anchors.bottomMargin: root.visualPressed ? 2 : 5
-            radius: parent.radius - 2
-            border.color: root.visualPressed ? "#121c27" : "#718a9c"
-            gradient: root.selected ? selectedGradient : functionGradient
-            SelectionGradient {
-                id: selectedGradient
-                selected: true
-                depressed: root.visualPressed
-            }
-            Gradient {
-                id: functionGradient
-                GradientStop {
-                    position: 0
-                    color: root.visualPressed ? "#101a25" : root.neutralFace ? "#405667" : root.speedFace ? "#405372" : "#365768"
-                }
-                GradientStop {
-                    position: 0.22
-                    color: root.neutralFace ? "#2d4152" : root.speedFace ? "#2b3e56" : "#274653"
-                }
-                GradientStop {
-                    position: 0.65
-                    color: root.neutralFace ? "#253748" : root.speedFace ? "#23354b" : "#203944"
-                }
-                GradientStop {
-                    position: 1
-                    color: root.visualPressed ? "#5c8199" : "#263b50"
-                }
-            }
-            opacity: root.enabled ? 1 : 0.45
         }
 
         Item {
