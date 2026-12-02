@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from math import isfinite
 import signal
 import sys
 from importlib.resources import as_file, files
@@ -45,11 +46,23 @@ def run_deck(
     )
 
 
-def run_layout(panels=None, *, width=800, height=480, full_screen=None, launch_id=39, track_id=None, first_screen=None):
+def run_layout(
+    panels=None,
+    *,
+    width=800,
+    height=480,
+    full_screen=None,
+    launch_id=39,
+    track_id=None,
+    first_screen=None,
+    scale_by=1.0,
+):
     """Run independent layout panels in one Qt application and PyTrain runtime."""
     from pytrain.protocol.constants import CommandScope
     from .layout_config import PANELS, initial_panels
 
+    if not isfinite(scale_by) or scale_by <= 0:
+        raise ValueError("The control scale must be finite and positive")
     panes = tuple([tuple(PANELS)] if panels is None else panels)
     if (
         width <= 0
@@ -70,6 +83,7 @@ def run_layout(panels=None, *, width=800, height=480, full_screen=None, launch_i
         full_screen=full_screen,
         explicit_target=True,
         layout_panels=panes,
+        layout_scale_by=scale_by,
         launch_id=launch_id,
         track_id=track_id,
     )
@@ -88,6 +102,7 @@ def _run(
     explicit_target=False,
     interface=None,
     layout_panels=None,
+    layout_scale_by=1.0,
     launch_id=39,
     track_id=None,
 ) -> int:
@@ -219,6 +234,7 @@ def _run(
         engine.rootContext().setContextProperty(
             "layoutPaneControllers", [bundle["layoutController"] for bundle in bundles]
         )
+        engine.rootContext().setContextProperty("layoutScaleBy", layout_scale_by)
         engine.rootContext().setContextProperty("layoutWindowWidth", width)
         engine.rootContext().setContextProperty("layoutWindowHeight", height)
 

@@ -5,6 +5,7 @@ import QtQuick.Layouts
 ColumnLayout {
     id: root
     required property var controller
+    readonly property real sizeScale: typeof layoutScaleBy === "undefined" ? 1 : layoutScaleBy
     property string sortKey: "tmccId"
     property int stateFilter: -2
     property bool showUnnamed: false
@@ -19,6 +20,7 @@ ColumnLayout {
     onPanelChanged: { stateFilter = -2; list.positionViewAtBeginning() }
     spacing: 4
     RowLayout {
+        objectName: "layoutSortRow"
         Layout.fillWidth: true
         Repeater {
             model: [{key:"tmccId", label:"TMCC ID"},{key:"name",label:"Name"},{key:"roadNumber",label:"Road #"}]
@@ -27,9 +29,9 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.preferredWidth: 1
-                Layout.preferredHeight: 44
+                Layout.preferredHeight: 56 * root.sizeScale
                 text: modelData.label
-                font.pixelSize: 16
+                font.pixelSize: 20 * root.sizeScale
                 selected: root.sortKey === modelData.key
                 activateOnRelease: true
                 onClicked: root.sortKey = modelData.key
@@ -39,12 +41,14 @@ ColumnLayout {
     }
     Flickable {
         id: filterBar
+        objectName: "layoutFilterBar"
+        Layout.topMargin: visible ? 12 * root.sizeScale : 0
         visible: root.filters.length > 0
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        Layout.preferredHeight: visible ? 44 + (contentWidth > width ? 12 : 0) : 0
+        Layout.preferredHeight: visible ? 52 * root.sizeScale + (contentWidth > width ? 12 : 0) : 0
         contentWidth: filterButtons.implicitWidth
-        contentHeight: 44
+        contentHeight: 52 * root.sizeScale
         clip: true
         flickableDirection: Flickable.HorizontalFlick
         ScrollBar.horizontal: ListScrollBar { orientation: Qt.Horizontal; height: 10; width: parent.width; policy: filterBar.contentWidth > filterBar.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
@@ -57,7 +61,7 @@ ColumnLayout {
                     required property string modelData
                     required property int index
                     objectName: "layoutFilter" + modelData
-                    width: 120; height: 44; text: modelData
+                    width: 120 * root.sizeScale; height: 52 * root.sizeScale; text: modelData
                     checked: root.stateFilter === (index === 0 ? -2 : index === 1 ? 1 : 0)
                     onClicked: root.stateFilter = index === 0 ? -2 : index === 1 ? 1 : 0
                 }
@@ -70,9 +74,9 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
-        readonly property int columns: Math.min(3, Math.max(1, Math.floor((width-14)/210)))
+        readonly property int columns: Math.min(2, Math.max(1, Math.floor((width-14)/(250 * root.sizeScale))))
         cellWidth: (width-14)/columns
-        cellHeight: 74
+        cellHeight: 106 * root.sizeScale
         model: root.rows
         Label {
             objectName: "layoutNoneFound"
@@ -88,7 +92,7 @@ ColumnLayout {
             required property var modelData
             objectName: "layoutTile:" + modelData.scope + ":" + modelData.tmccId
             width: list.cellWidth-6
-            height: 68
+            height: 100 * root.sizeScale
             radius: 8
             color: modelData.state === 1 ? "#264c40" : modelData.state === 0 ? "#51442f" : "#27343f"
             border.color: modelData.state === 1 ? "#567d69" : modelData.state === 0 ? "#8b7652" : "#5b6c7d"
@@ -96,26 +100,26 @@ ColumnLayout {
             Accessible.name: modelData.scope + " " + modelData.tmccId + " " + root.controller.objectLabel(modelData.name, String(modelData.roadNumber || ""))
             RowLayout {
                 anchors.fill: parent
-                anchors.margins: 7
+                anchors.margins: 10 * root.sizeScale
                 spacing: 9
                 Rectangle {
-                    Layout.preferredWidth: 40
+                    Layout.preferredWidth: 48 * root.sizeScale
                     Layout.fillHeight: true
                     radius: 6
                     color: tile.modelData.state === 1 ? "#116947" : tile.modelData.state === 0 ? "#79511c" : "#142631"
                     border.color: "#91a7b5"
                     Column {
                         anchors.centerIn: parent
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: tile.modelData.scope === "SWITCH" ? "SW" : tile.modelData.scope === "ROUTE" ? "RTE" : tile.modelData.scope === "TRAIN" ? "TRN" : "ACC"; color: "#c0d2e0"; font.pixelSize: 11 }
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: tile.modelData.tmccId; color: "#ffffff"; font.pixelSize: 20; font.bold: true }
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: tile.modelData.scope === "SWITCH" ? "SW" : tile.modelData.scope === "ROUTE" ? "RTE" : tile.modelData.scope === "TRAIN" ? "TRN" : "ACC"; color: "#c0d2e0"; font.pixelSize: 14 * root.sizeScale }
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: tile.modelData.tmccId; color: "#ffffff"; font.pixelSize: 26 * root.sizeScale; font.bold: true }
                     }
                 }
                 Image {
                     objectName: "layoutThumbnail:" + tile.modelData.key
                     visible: ["accessories","operating"].includes(root.panel) && !!tile.modelData.imageSource
                     source: visible ? tile.modelData.imageSource : ""
-                    Layout.preferredWidth: visible ? 64 : 0
-                    Layout.preferredHeight: 50
+                    Layout.preferredWidth: visible ? 64 * root.sizeScale : 0
+                    Layout.preferredHeight: 50 * root.sizeScale
                     fillMode: Image.PreserveAspectFit
                     asynchronous: true
                 }
@@ -123,13 +127,13 @@ ColumnLayout {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     spacing: 3
-                    MarqueeLabel { Layout.fillWidth: true; Layout.preferredHeight: 22; text: root.controller.objectLabel(tile.modelData.name, String(tile.modelData.roadNumber || "")); color: "white"; font.pixelSize: 17 }
+                    MarqueeLabel { Layout.fillWidth: true; Layout.preferredHeight: 30 * root.sizeScale; text: root.controller.objectLabel(tile.modelData.name, String(tile.modelData.roadNumber || "")); color: "white"; font.pixelSize: 22 * root.sizeScale }
                     Label {
                         Layout.fillWidth: true
                         text: tile.modelData.state < 0 ? "Unknown" : root.panel === "switches" ? tile.modelData.state ? "Thru" : "Out"
                             : root.panel === "routes" ? tile.modelData.state ? "Aligned" : "Unaligned" : tile.modelData.state ? "On" : "Off"
                         color: "#b5c9db"
-                        font.pixelSize: 14
+                        font.pixelSize: 18 * root.sizeScale
                     }
                 }
             }

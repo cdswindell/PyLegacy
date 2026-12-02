@@ -1,6 +1,7 @@
 """Buttons-file entry point for the Qt single-screen and widescreen layout host."""
 
 from collections.abc import Iterable
+from math import isfinite
 
 from .gui import QtCabGui
 from .layout_config import PANELS, initial_panels, panel_choices
@@ -15,12 +16,16 @@ class QtControlsGui(QtCabGui):
         screen_components: Iterable[str | Iterable[str]] | None = None,
         screens: int | None = None,
         first_screen: str | None = None,
+        scale_by: float = 1.0,
         width: int = 800,
         height: int = 480,
         full_screen: bool | None = None,
         launch_tmcc_id: int = 39,
         launch_track_id: int | None = None,
     ):
+        if not isfinite(scale_by) or scale_by <= 0:
+            raise ValueError("The control scale must be finite and positive")
+        self._layout_scale_by = scale_by
         if screens is not None and screens < 1:
             raise ValueError("The number of layout panes must be positive")
         if not 1 <= launch_tmcc_id <= 99 or launch_track_id is not None and not 1 <= launch_track_id <= 99:

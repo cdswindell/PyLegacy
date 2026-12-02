@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from math import isfinite
 from argparse import ArgumentParser, ArgumentTypeError
 
 from pytrain.cli import CliBase
@@ -19,6 +20,13 @@ def _positive_dimension(value: str) -> int:
     if dimension <= 0:
         raise ArgumentTypeError("Window dimensions must be greater than zero")
     return dimension
+
+
+def _positive_scale(value: str) -> float:
+    scale = float(value)
+    if not isfinite(scale) or scale <= 0:
+        raise ArgumentTypeError("The control scale must be finite and positive")
+    return scale
 
 
 def _layout_panels(value: str) -> tuple[str, ...]:
@@ -100,6 +108,7 @@ class QtCabCommand(CommandBase):
                     launch_id=options.launch_id,
                     track_id=options.track_id,
                     first_screen=options.first_screen,
+                    scale_by=options.scale_by,
                 )
             if getattr(options, "deck", False) is True:
                 from .app import run_deck
@@ -154,6 +163,9 @@ class QtCabCli(CliBase):
             action="append",
             type=_layout_panels,
             help="Comma-separated choices for one pane; repeat for more panes",
+        )
+        parser.add_argument(
+            "--scale-by", "-scale_by", type=_positive_scale, default=1.0, help="Roster control scale (default: 1.0)"
         )
         parser.add_argument("--first-screen", type=_first_screen, help="Initial panel in the first layout pane")
         parser.add_argument("--windowed", action="store_true", help="Keep the layout window out of fullscreen")

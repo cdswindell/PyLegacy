@@ -126,7 +126,19 @@ def app_factory(argv):
             pane = panes[0]
             controller = pane.property("controller")
             grid = named("layoutTileGrid", pane)
-            assert grid.property("columns") in (1, 2, 3)
+            assert grid.property("columns") == 2
+            assert grid.property("cellHeight") == 106
+            sort_row = named("layoutSortRow", pane)
+            filter_bar = named("layoutFilterBar", pane)
+            sort_bottom = sort_row.mapToScene(QPointF(0, sort_row.height())).y()
+            assert filter_bar.mapToScene(QPointF(0, 0)).y() - sort_bottom >= 16
+            context = QQmlEngine.contextForObject(grid).engine().rootContext()
+            context.setContextProperty("layoutScaleBy", 1.25)
+            QTest.qWait(30)
+            assert grid.property("cellHeight") == 132.5
+            assert grid.property("columns") <= 2
+            context.setContextProperty("layoutScaleBy", 1.0)
+            QTest.qWait(30)
             assert grid.property("count") == 18
             header = named("layoutPanelChooser", pane)
             stop = named("layoutAllStop", pane)
@@ -134,6 +146,8 @@ def app_factory(argv):
             stop_pos = stop.mapToScene(QPointF(0, 0))
             assert stop_pos.x() - header_pos.x() >= 23, "The screen chooser is too close to ALL STOP"
             assert header.width() <= 320
+            header_bottom = stop.mapToScene(QPointF(0, stop.height())).y()
+            assert sort_row.mapToScene(QPointF(0, 0)).y() - header_bottom >= 20
             pane_center = pane.mapToScene(QPointF(pane.width() / 2, 0)).x()
             assert abs(header.mapToScene(QPointF(header.width() / 2, 0)).x() - pane_center) <= 1
             title = named("layoutTitle", pane)

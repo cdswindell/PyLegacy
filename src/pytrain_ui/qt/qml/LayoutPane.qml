@@ -45,6 +45,7 @@ Rectangle {
             Layout.fillHeight: true
             LayoutTiles {
                 anchors.fill: parent
+                anchors.topMargin: 10
                 visible: !root.showingAccessory && !["motors","admin","launch"].includes(root.controller.panel)
                 controller: root.controller
             }

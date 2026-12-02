@@ -52,6 +52,12 @@ one scope-state notification bridge. They do not instantiate a StateWatcher for
 every switch, route, or accessory. `--launch-id` selects the Launch Pad engine
 address (39 by default); `--track-id` optionally supplies its track-power accessory.
 
+The roster uses at most two columns, larger touch targets, and separated sort and
+filter rows. Its `scale_by` default is `1.0`, matching the component panels in
+`make_gui.py`. Increase roster sizing with `--scale-by 1.25` or
+`QtControlsGui(scale_by=1.25)`. This setting scales roster controls and text; it
+does not change the device resolution or the operating accessory controls.
+
 ## Panel conventions
 
 The synchronized Base 3 layout name appears above a centered panel selector,
