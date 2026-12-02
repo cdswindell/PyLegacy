@@ -23,6 +23,7 @@ DelayButton {
         color: clearButton.enabled ? "#ff6666" : "#858c96"
     }
     background: ButtonFace {
+        beveled: false
         depressed: clearButton.down
         focused: clearButton.activeFocus
         Rectangle {

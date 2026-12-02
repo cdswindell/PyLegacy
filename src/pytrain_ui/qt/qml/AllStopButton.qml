@@ -3,6 +3,7 @@ import QtQuick.Layouts
 
 CabButton {
     property bool compact: false
+    beveled: true
     objectName: "allStopButton"
     Layout.minimumWidth: compact ? 106 : 132
     Layout.maximumWidth: compact ? 106 : 132

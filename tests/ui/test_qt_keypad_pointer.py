@@ -124,6 +124,8 @@ for action_label in ("Close", "Set Address"):
         item for item in items(action_key) if item is not action_key and item.property("text") == action_label
     )
     assert not caption.property("truncated"), "Keypad action captions must fit"
+    assert caption.property("perspectiveTilt") == 0
+    assert action_key.property("background").property("beveled") is False
 QTest.mousePress(surface, Qt.LeftButton, pos=position)
 QTest.qWait(80)
 assert root_window().property("keypadVisible"), "Keypad closed before the click was released"

@@ -3,6 +3,7 @@ import QtQuick
 Rectangle {
     id: root
     objectName: "buttonBevel"
+    property bool beveled: false
     property bool depressed: false
     property bool selected: false
     property bool focused: false
@@ -11,11 +12,11 @@ Rectangle {
     property real captionHeight: 0
     readonly property color faceAccent: selected && selectedAccent.a > 0 ? selectedAccent : accent
     readonly property bool tinted: faceAccent.a > 0
-    readonly property real pressOffset: depressed ? 3 : 0
+    readonly property real pressOffset: beveled && depressed ? 3 : 0
     readonly property real sideBevelWidth: 0
-    readonly property real topDepth: Math.min(8, height / 10)
-    readonly property real lowerDepth: Math.max(0, Math.min(height - topDepth - 2,
-        captionHeight > 0 ? captionHeight : Math.min(30, height * 0.28)))
+    readonly property real topDepth: beveled ? Math.min(8, height / 10) : 0
+    readonly property real lowerDepth: beveled ? Math.max(0, Math.min(height - topDepth - 2,
+        captionHeight > 0 ? captionHeight : Math.min(30, height * 0.28))) : 0
 
     radius: 6
     color: "#0a1926"
@@ -23,8 +24,25 @@ Rectangle {
     border.color: selected || focused ? "#78bff0" : "#102130"
     clip: true
 
+    Rectangle {
+        visible: !root.beveled
+        anchors.fill: parent
+        anchors.margins: 2
+        radius: Math.max(0,root.radius - 2)
+        opacity: root.enabled ? 1 : 0.45
+        border.color: root.tinted ? Qt.lighter(root.faceAccent,1.35) : "#718a9c"
+        gradient: root.selected && !root.tinted ? selectionGradient : flatGradient
+        SelectionGradient { id: selectionGradient; selected: true; depressed: root.depressed }
+        Gradient {
+            id: flatGradient
+            GradientStop { position: 0; color: root.tinted ? Qt.lighter(root.faceAccent,1.3) : root.depressed ? "#203444" : "#405667" }
+            GradientStop { position: 1; color: root.tinted ? Qt.darker(root.faceAccent,1.3) : "#263b50" }
+        }
+    }
+
     Canvas {
         id: bevel
+        visible: root.beveled
         anchors.fill: parent
         anchors.margins: root.border.width
         opacity: root.enabled ? 1 : 0.45
@@ -32,6 +50,7 @@ Rectangle {
         onHeightChanged: requestPaint()
         Connections {
             target: root
+            function onBeveledChanged() { bevel.requestPaint() }
             function onDepressedChanged() { bevel.requestPaint() }
             function onFaceAccentChanged() { bevel.requestPaint() }
             function onSelectedChanged() { bevel.requestPaint() }

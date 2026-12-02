@@ -462,6 +462,7 @@ Rectangle {
 
     component ActionTile: FunctionButton {
         id: actionTile
+        beveled: true
         required property var action
         readonly property var commandCab: root.actionController(action)
         readonly property bool carTarget: action.target === "car"
@@ -642,6 +643,7 @@ Rectangle {
                 Layout.preferredWidth: root.compact ? 106 : 132
                 Layout.preferredHeight: root.compact ? 72 : 88
                 text: "Reset"
+                beveled: true
                 enabled: !bellHornPanel.visible && (!root.stateInfoVisible || !root.stateInfoFromRoster)
                 font.pixelSize: root.compact ? 20 : 24
                 font.bold: true

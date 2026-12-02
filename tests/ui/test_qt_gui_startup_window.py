@@ -77,6 +77,8 @@ def check_cab_keys(workspace):
     ):
         key = named(name, view)
         assert key.isVisible(), name
+        assert key.property("beveled")
+        assert named("buttonBevel", key).property("beveled")
         band = key.property("lowerBevelHeight")
         assert 0 < band <= key.height() * 0.34, "Main keys need a shallow bevel"
         band_heights.append(band)
@@ -103,6 +105,8 @@ def check_cab_keys(workspace):
         edge = key.height() - key.property("lowerBevelHeight")
         primary_bottom = primary.mapToItem(key, QPointF(0, primary.height())).y()
         assert primary_bottom < edge, "Aux identifiers belong on the main face"
+        assert primary.property("perspectiveTilt") == 0
+        assert subtitle.property("perspectiveTilt") == 16
         assert subtitle.isVisible() == bool(key.property("subtitle"))
         if subtitle.isVisible():
             populated += 1
@@ -110,6 +114,17 @@ def check_cab_keys(workspace):
             assert subtitle.mapToItem(key, QPointF(0, 0)).y() >= edge
             assert not subtitle.property("truncated")
     assert populated >= 2, "Exercise the Sequence and Lights sublabels"
+    picker = named("variableControlSelector", view)
+    assert picker.property("contentItem").property("perspectiveTilt") == 0
+    assert picker.property("background").property("beveled") is False
+    reset = next(
+        item
+        for item in descendants(view)
+        if item.property("text") == "Reset" and item.metaObject().indexOfSignal("clicked()") >= 0
+    )
+    assert reset.property("beveled")
+    assert reset.property("contentItem").property("perspectiveTilt") == 0
+    assert named("allStopButton", view).property("beveled")
     view.setProperty("effectsVisible", True)
     QTest.qWait(80)
     master = named("actionControl_master_volume_up", view)
@@ -119,6 +134,8 @@ def check_cab_keys(workspace):
         item for item in descendants(view) if item.isVisible() and item.objectName().startswith("actionControl_")
     ]
     assert all(abs(item.property("lowerBevelHeight") - band_heights[0]) <= 1 for item in controls)
+    address_key = named("actionControl_set_address", view)
+    assert named("functionButtonLabel", address_key).property("perspectiveTilt") == 0
     view.setProperty("effectsVisible", False)
     QTest.qWait(30)
 
@@ -167,6 +184,13 @@ def factory(argv):
                 workspace.setProperty("activeScope", "SWITCH")
                 app.processEvents()
                 assert (gui.scope, gui.tmcc_id) == (CommandScope.SWITCH, 4), gui.selection
+                add = next(
+                    item for item in descendants(workspace) if item.property("text") == "Add…" and item.isVisible()
+                )
+                assert add.property("beveled")
+                for item in descendants(workspace):
+                    if item.property("text") in ("Thru", "Out") and item.metaObject().indexOfProperty("beveled") >= 0:
+                        assert item.property("beveled") is False
                 routes = context.contextProperty("routeOpsController")
                 routes.select(6)
                 workspace.setProperty("activeScope", "ROUTE")

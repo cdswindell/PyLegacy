@@ -64,6 +64,7 @@ GridLayout {
             active: modelData !== null
 
             sourceComponent: FunctionButton {
+                beveled: true
                 readonly property var key: cell.modelData
                 readonly property bool numeric: key.digit !== undefined
                 objectName: "accessoryCabKey_" + (numeric ? key.digit : key.command)

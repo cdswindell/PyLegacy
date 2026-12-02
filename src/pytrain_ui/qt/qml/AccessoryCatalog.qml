@@ -235,6 +235,7 @@ RosterPanel {
                 titleFont: rosterTitle.titleFont
                 ChoiceButton {
                     text: "Add…"
+                    beveled: true
                     enabled: !lcsConfig || !lcsConfig.visible
                     onClicked: root.addRequested()
                 }

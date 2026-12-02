@@ -3,12 +3,13 @@ import QtQuick
 Text {
     id: root
     property bool depressed: false
-    readonly property real perspectiveTilt: 16
+    property bool onBevel: false
+    readonly property real perspectiveTilt: onBevel ? 16 : 0
     readonly property real perspectiveDistance: 220
     readonly property real perspectiveSlope: Math.sin(perspectiveTilt * Math.PI / 180) / perspectiveDistance
     horizontalAlignment: Text.AlignHCenter
     verticalAlignment: Text.AlignVCenter
-    style: Text.Raised
+    style: onBevel ? Text.Raised : Text.Normal
     styleColor: "#101820"
     transform: [
         Matrix4x4 {

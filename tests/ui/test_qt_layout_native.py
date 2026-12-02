@@ -150,9 +150,10 @@ def app_factory(argv):
             sort_row = named("layoutSortRow", pane)
             sort_faces = [item for item in descendants(sort_row) if item.objectName() == "buttonBevel"]
             assert len(sort_faces) == 3
+            assert all(face.property("beveled") is False for face in sort_faces)
             assert all(face.property("sideBevelWidth") == 0 for face in sort_faces)
             assert all(
-                item.property("perspectiveTilt") == 16
+                item.property("perspectiveTilt") == 0
                 for item in descendants(sort_row)
                 if item.objectName() == "cabButtonLabel"
             )
@@ -529,6 +530,16 @@ def app_factory(argv):
                 for item in descendants(pane)
                 if str(item.property("text") or "").startswith("Road Number\n") and item.isVisible()
             )
+            assert number_button.property("background").property("beveled") is False
+            clear_buttons = [
+                item
+                for item in descendants(pane)
+                if item.property("text") == "Clear" and item.property("delay") == 3000
+            ]
+            assert clear_buttons
+            for clear in clear_buttons:
+                assert clear.property("background").property("beveled") is False
+                assert clear.property("contentItem").property("perspectiveTilt") == 0
             click(number_button)
             name_field = named("stateInfoFieldEntry")
             name_field.setProperty("text", "1234")
@@ -673,7 +684,8 @@ def app_factory(argv):
                     assert update.y() >= reload_button.y() + reload_button.height()
                     assert evaluate("font.pixelSize", reload_button) == 26
                     assert named("buttonBevel", reload_button).property("sideBevelWidth") == 0
-                    assert named("functionButtonLabel", reload_button).property("perspectiveTilt") == 16
+                    assert named("buttonBevel", reload_button).property("beveled") is False
+                    assert named("functionButtonLabel", reload_button).property("perspectiveTilt") == 0
                     checkbox = named("layoutAllNodes", pane)
                     indicator = named("layoutAllNodesIndicator", pane)
                     assert checkbox.height() >= 64

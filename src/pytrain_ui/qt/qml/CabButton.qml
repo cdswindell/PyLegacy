@@ -5,6 +5,7 @@ Control {
     id: root
 
     property string text: ""
+    property bool beveled: false
     property bool selected: false
     property real bevelCaptionHeight: 0
     readonly property real lowerBevelHeight: buttonFace.lowerDepth
@@ -95,6 +96,7 @@ Control {
 
     background: ButtonFace {
         id: buttonFace
+        beveled: root.beveled
         captionHeight: root.bevelCaptionHeight
         depressed: root.visualPressed
         selected: root.selected

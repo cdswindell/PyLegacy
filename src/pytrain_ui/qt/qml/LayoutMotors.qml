@@ -124,7 +124,6 @@ ColumnLayout {
                                             Repeater {
                                                 model: [true,false]
                                                 CabButton {
-                                                    id: powerKey
                                                     required property bool modelData
                                                     objectName: (modelData ? "layoutMotorOn" : "layoutMotorOff") + channel.outputNumber
                                                     Layout.fillWidth: true
@@ -136,19 +135,10 @@ ColumnLayout {
                                                     selected: channel.reading.on === modelData
                                                     selectedAccent: modelData ? "#137d59" : "#82571c"
                                                     distinguishDoubleClick: true
-                                                    bevelCaptionHeight: 48 * root.controlScale
-                                                    contentItem: Item { PowerIcon { objectName: "layoutMotorPowerIcon"; width: 64 * root.controlScale; height: width; anchors.centerIn: parent; powerOn: powerKey.modelData } }
-                                                    BevelCaption {
-                                                        anchors.left: parent.left
-                                                        anchors.right: parent.right
-                                                        anchors.bottom: parent.bottom
-                                                        anchors.bottomMargin: 10 * root.controlScale
-                                                        height: powerKey.lowerBevelHeight - 16 * root.controlScale
-                                                        text: powerKey.modelData ? "On" : "Off"
-                                                        color: "white"
-                                                        objectName: "layoutMotorPowerLabel"
-                                                        font.pixelSize: 28 * root.controlScale
-                                                        depressed: powerKey.visualPressed
+                                                    contentItem: ColumnLayout {
+                                                        spacing: 8 * root.controlScale
+                                                        PowerIcon { objectName: "layoutMotorPowerIcon"; Layout.preferredWidth: 64 * root.controlScale; Layout.preferredHeight: 64 * root.controlScale; Layout.alignment: Qt.AlignHCenter; powerOn: modelData }
+                                                        Label { text: modelData ? "On" : "Off"; color: "white"; objectName: "layoutMotorPowerLabel"; font.pixelSize: 28 * root.controlScale; Layout.alignment: Qt.AlignHCenter }
                                                     }
                                                     onClicked: channel.setPower(modelData)
                                                     onDoubleClicked: channel.setLevel(modelData ? 100 : 0)

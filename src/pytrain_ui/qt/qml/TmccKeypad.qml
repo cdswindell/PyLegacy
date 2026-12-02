@@ -62,7 +62,7 @@ Popup {
         font.bold: true
         font.pixelSize: 28
         topPadding: 8
-        bottomPadding: 20
+        bottomPadding: 8
 
         contentItem: Item {
             BevelCaption {

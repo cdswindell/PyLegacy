@@ -551,6 +551,7 @@ RosterPanel {
                 paired: switchLcsButton.visible
                 TouchButton {
                     text: "Add…"
+                    beveled: true
                     font.pixelSize: controller && controller.scope === "ROUTE" ? 24 : pageAllStop.font.pixelSize
                     enabled: !!controller && !(lcsConfig.visible || routeBuilder.visible || routePicker.visible)
                     onClicked: {
@@ -1109,6 +1110,7 @@ RosterPanel {
                     Layout.minimumHeight: routeBuilder.minimumButtonHeight
                     symbol: "add"
                     text: "Add…"
+                    beveled: true
                     enabled: controller && controller.routeComponents.length < 16
                     onClicked: root.openRoutePicker()
                 }
@@ -1351,6 +1353,7 @@ RosterPanel {
                             Layout.preferredWidth: 74
                             Layout.preferredHeight: 42
                             text: "Add"
+                            beveled: true
                             onClicked: {
                                 const error = controller.addRouteComponent(modelData.scope, modelData.tmccId)
                                 if (error.length > 0)

@@ -118,6 +118,7 @@ Rectangle {
             elide: Text.ElideRight
         }
         background: ButtonFace {
+            beveled: false
             depressed: button.down
             selected: button.selected
             focused: button.activeFocus

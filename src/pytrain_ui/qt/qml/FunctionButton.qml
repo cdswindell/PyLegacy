@@ -5,6 +5,7 @@ import QtQuick.Layouts
 Control {
     id: root
 
+    property bool beveled: false
     property string text: ""
     property string displayLabel: text
     property int labelChevron: 0
@@ -89,18 +90,18 @@ Control {
     font.pixelSize: compact ? 12 : 14
     font.bold: true
     focusPolicy: Qt.StrongFocus
-    topPadding: padding + Math.min(8, height / 10)
-    bottomPadding: (root.captionOnBevel ? 0 : padding) + root.lowerBevelHeight + 2
+    topPadding: padding + (beveled ? Math.min(8, height / 10) : 0)
+    bottomPadding: (root.captionOnBevel ? 0 : padding) + root.lowerBevelHeight + (beveled ? 2 : 0)
     leftPadding: padding + 8
     rightPadding: leftPadding
 
     readonly property bool hasFaceArtwork: trialIcon !== "" || iconGlyph !== "" || stopSign
         || iconSource.toString().length > 0 || showGauge || speedChevrons > 0
-    readonly property bool captionOnBevel: auxFace || hasFaceArtwork && stacked
+    readonly property bool captionOnBevel: beveled && (auxFace || hasFaceArtwork && stacked)
     FontMetrics { id: captionMetrics; font: root.font }
     property real captionBandHeight: 0
     readonly property int bevelCaptionLines: wrapLabel && /\s/.test(displayLabel) ? 2 : 1
-    readonly property real lowerBevelHeight: captionBandHeight > 0 ? captionBandHeight
+    readonly property real lowerBevelHeight: !beveled ? 0 : captionBandHeight > 0 ? captionBandHeight
         : captionOnBevel ? Math.min(height * 0.48,
             Math.max(height * 0.28, Math.ceil(captionMetrics.height) * bevelCaptionLines + 12))
         : Math.min(30, height * 0.28)
@@ -426,6 +427,7 @@ Control {
     }
 
     BevelCaption {
+        onBevel: true
         objectName: root.auxFace ? "functionButtonSubtitle" : root.captionOnBevel ? "functionButtonLabel" : ""
         visible: root.captionOnBevel && (!root.auxFace || root.subtitle.length > 0)
         anchors.left: parent.left
@@ -456,6 +458,7 @@ Control {
         border.color: root.selected ? "#78c9ff" : "#626b78"
 
         ButtonFace {
+            beveled: root.beveled
             captionHeight: root.lowerBevelHeight
             anchors.fill: parent
             depressed: root.visualPressed
