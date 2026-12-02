@@ -67,7 +67,12 @@ offer at most two columns; wider panels can offer up to four. Resizing temporari
 reduces the displayed count when necessary and restores the preferred count when
 space returns. Fewer columns enlarge road names up to approximately 75% over the
 base size, enlarge status text, and provide two-line names in taller tiles. The
-scrollbar and its gutter appear only when the tiles overflow.
+scrollbar and its gutter appear only when the tiles overflow. State feedback
+updates tiles in place, retaining the active tile and scroll position. Show
+Unnamed appears only on Power Districts, Switches, and Accessories. Operating
+Accessories always shows the Columns selector. ID badges use larger numbers and
+widen to fit four-digit IDs. Launch Pad status messages use a 60-pixel base font
+and wrap within a reserved status area.
 
 The roster retains larger touch targets and separated sort and filter rows. Its `scale_by` default is `1.0`, matching the component panels in
 `make_gui.py`. Increase control sizing with `--scale-by 1.25` or

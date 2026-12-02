@@ -178,6 +178,7 @@ def app_factory(argv):
             assert evaluate("font.pixelSize", first_name) >= 38
             assert first_name.property("text") == "North Passenger Terminal to Yard #9999", first_name.property("text")
             assert first_name.property("truncated") is False
+            assert named("layoutTileBadge:ACC:1", pane).width() >= 80
             for other_pane in panes:
                 assert other_pane.property("controller").tileView.preferredColumns == 1
             controller.selectPanel("routes")
@@ -229,6 +230,55 @@ def app_factory(argv):
             for label, expected in [("On", 9), ("Off", 9), ("All", 18)]:
                 click(named("layoutFilter" + label, pane))
                 assert grid.property("count") == expected, (label, grid.property("count"), expected)
+            for columns in [1, 2]:
+                choose_columns(columns)
+                evaluate("positionViewAtIndex(14, GridView.Beginning)", grid)
+                QTest.qWait(60)
+                active_tile = named("layoutTile:ACC:15", pane)
+                scroll_y = grid.property("contentY")
+                tile_y = active_tile.mapToScene(QPointF(0, 0)).y()
+                assert scroll_y > 0
+                previous_commands = len(sent)
+                next_state = 0 if store.get_state(CommandScope.ACC, 15).is_aux_on else 1
+                click(active_tile)
+                assert any(
+                    isinstance(request, CommandReq) and request.address == 15 for request in sent[previous_commands:]
+                )
+                store.get_state(CommandScope.ACC, 15).update(
+                    Bpc2Req(15, PdiCommand.BPC2_RX, Bpc2Action.CONTROL3, state=next_state)
+                )
+                controller.refresh()
+                QTest.qWait(60)
+                assert named("layoutTile:ACC:15", pane) is active_tile
+                assert evaluate("modelData.state", active_tile) == next_state
+                assert abs(grid.property("contentY") - scroll_y) <= 1
+                assert abs(active_tile.mapToScene(QPointF(0, 0)).y() - tile_y) <= 1
+                store.get_state(CommandScope.ACC, 3).update(
+                    Bpc2Req(3, PdiCommand.BPC2_RX, Bpc2Action.CONTROL3, state=0)
+                )
+                controller.refresh()
+                QTest.qWait(30)
+                assert abs(grid.property("contentY") - scroll_y) <= 1
+            choose_columns(1)
+            click(named("layoutFilterOn", pane))
+            evaluate("positionViewAtIndex(5, GridView.Beginning)", grid)
+            QTest.qWait(60)
+            filtered_y = grid.property("contentY")
+            assert filtered_y > 0
+            click(named("layoutTile:ACC:13", pane))
+            store.get_state(CommandScope.ACC, 13).update(Bpc2Req(13, PdiCommand.BPC2_RX, Bpc2Action.CONTROL3, state=0))
+            controller.refresh()
+            QTest.qWait(60)
+            assert grid.property("count") == 7
+            assert abs(grid.property("contentY") - filtered_y) <= grid.property("cellHeight")
+            assert grid.property("contentY") > 0
+            for address in [3, 13]:
+                store.get_state(CommandScope.ACC, address).update(
+                    Bpc2Req(address, PdiCommand.BPC2_RX, Bpc2Action.CONTROL3, state=1)
+                )
+            controller.refresh()
+            click(named("layoutFilterAll", pane))
+            choose_columns(2)
             controller.selectPanel("motors")
             QTest.qWait(100)
             board_title = named("layoutMotorBoardTitle", pane)
@@ -321,6 +371,9 @@ def app_factory(argv):
             controller.selectPanel("operating")
             QTest.qWait(100)
             thumbnail = named("layoutThumbnail:configured:loader", pane)
+            assert not named("layoutShowUnnamed", pane).isVisible()
+            assert named("layoutColumnPicker", pane).isVisible()
+            assert named("layoutTileBadge:configured:loader", pane).width() >= 80
             assert thumbnail.isVisible()
             assert thumbnail.width() == 64 and thumbnail.height() == 50
             assert thumbnail.property("source").toString()
@@ -425,7 +478,8 @@ def app_factory(argv):
             status = named("layoutLaunchStatus", pane)
             toolbar = named("layoutLaunchToolbar", pane)
             launch_key = named("layoutLaunchButton", pane)
-            assert status.height() == 52
+            assert status.height() >= 84
+            assert evaluate("font.pixelSize", status) == 60
             assert launch_key.width() >= 185
             assert named("layoutAbortButton", pane).width() >= 185
             power_key = named("layoutLaunchPower", pane)
@@ -462,16 +516,23 @@ def app_factory(argv):
             compact_toolbar_y = toolbar.mapToScene(QPointF(0, 0)).y()
             window.setHeight(900)
             QTest.qWait(70)
-            assert status.height() == 52
+            assert status.height() >= 84
+            assert evaluate("font.pixelSize", status) == 60
             assert abs(toolbar.mapToScene(QPointF(0, 0)).y() - compact_toolbar_y) <= 1
             assert (
-                toolbar.mapToScene(QPointF(0, 0)).y() - launch_key.mapToScene(QPointF(0, launch_key.height())).y() < 100
+                toolbar.mapToScene(QPointF(0, 0)).y() - launch_key.mapToScene(QPointF(0, launch_key.height())).y()
+                <= status.height() + 14
             )
             window.setHeight(480)
             QTest.qWait(70)
             controller.launch.togglePower()
             QTest.qWait(40)
             assert controller.launch.model["powered"]
+            controller.launch.commandReceived.emit(CommandReq.build(TMCC1EngineCommandEnum.REAR_COUPLER, 39))
+            QTest.qWait(40)
+            assert status.property("text") == "All Systems Nominal"
+            assert status.property("truncated") is False
+            assert toolbar.mapToScene(QPointF(0, 0)).y() >= status.mapToScene(QPointF(0, status.height())).y()
             controller.launch.commandReceived.emit(CommandReq.build(TMCC1EngineCommandEnum.BLOW_HORN_ONE, 39))
             QTest.qWait(40)
             siren = named("layoutLaunchArtworksiren", pane)
@@ -489,6 +550,10 @@ def app_factory(argv):
                 controller.selectPanel(panel)
                 QTest.qWait(30)
                 assert evaluate("String(border.color)", pane) == PANELS[panel][1]
+                if panel in ["power", "switches", "routes", "accessories", "operating"]:
+                    assert named("layoutShowUnnamed", pane).isVisible() == (
+                        panel in ["power", "switches", "accessories"]
+                    )
                 if panel in ("operating", "admin"):
                     assert header.property("contentItem").property("truncated") is False
                 if panel == "admin":

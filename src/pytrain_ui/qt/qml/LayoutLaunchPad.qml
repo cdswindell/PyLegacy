@@ -115,12 +115,12 @@ Rectangle {
             Label {
                 objectName: "layoutLaunchStatus"
                 Layout.fillWidth: true
-                Layout.minimumHeight: 52
-                Layout.preferredHeight: 52
-                Layout.maximumHeight: 52
+                Layout.minimumHeight: 84 * root.controlScale
+                Layout.preferredHeight: Math.max(84 * root.controlScale, Math.ceil(implicitHeight) + 16 * root.controlScale)
+                Layout.maximumHeight: Layout.preferredHeight
                 wrapMode: Text.WordWrap
                 text: root.state.available ? root.state.message : "Launch Pad record not available"
-                font.family: "Arial"; font.pixelSize: 20; font.bold: true
+                font.family: "Arial"; font.pixelSize: 60 * root.controlScale; font.bold: true
                 color: text.includes("**") ? "#ba1717" : "#111111"
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter

@@ -10,22 +10,47 @@ ColumnLayout {
     property int stateFilter: -2
     property bool showUnnamed: false
     readonly property string panel: controller.panel
+    readonly property bool supportsUnnamed: ["power", "switches", "accessories"].includes(panel)
     readonly property var filters: panel === "power" ? ["All", "On", "Off"]
         : panel === "switches" ? ["All", "Thru", "Out"]
         : panel === "routes" ? ["All", "Aligned", "Unaligned"] : []
     readonly property var rows: controller.rows.filter(row =>
-        (showUnnamed || row.name && !row.inactive) && (stateFilter === -2 || row.state === stateFilter)
+        (panel === "operating" || supportsUnnamed && showUnnamed || row.name && !row.inactive) && (stateFilter === -2 || row.state === stateFilter)
     ).slice().sort((a,b) => sortKey === "tmccId" ? a.tmccId - b.tmccId || a.scope.localeCompare(b.scope)
         : String(a[sortKey] || "").localeCompare(String(b[sortKey] || ""), undefined, {numeric: true}) || a.tmccId - b.tmccId)
+    onRowsChanged: if (tileModel) syncTiles()
+    Component.onCompleted: syncTiles()
+    ListModel { id: tileModel; dynamicRoles: true }
+    function syncTiles() {
+        // Preserve delegates and the viewport when authoritative state changes.
+        for (let index = 0; index < rows.length; ++index) {
+            const nextRow = rows[index]
+            let existing = index
+            while (existing < tileModel.count && tileModel.get(existing).tileKey !== nextRow.key)
+                ++existing
+            if (existing === tileModel.count)
+                tileModel.insert(index, {tileKey: nextRow.key, rowData: nextRow})
+            else {
+                if (existing !== index)
+                    tileModel.move(existing, index, 1)
+                tileModel.setProperty(index, "rowData", nextRow)
+            }
+        }
+        if (tileModel.count > rows.length)
+            tileModel.remove(rows.length, tileModel.count - rows.length)
+    }
     FontMetrics { id: baseNameMetrics; font.pixelSize: 22 * root.sizeScale }
     FontMetrics { id: nameMetrics; font.pixelSize: root.roadNameSize }
+    FontMetrics { id: badgeNumberMetrics; font.pixelSize: 38 * root.sizeScale; font.bold: true }
+    readonly property real badgeWidth: Math.max(80 * sizeScale, controller.rows.length
+        ? Math.max(...controller.rows.map(row => badgeNumberMetrics.advanceWidth(String(row.tmccId)))) + 16 * sizeScale : 0)
     FontMetrics { id: stateMetrics; font.pixelSize: root.stateLabelSize }
     readonly property bool thumbnails: ["accessories", "operating"].includes(panel)
         && controller.rows.some(row => !!row.imageSource)
     readonly property real measuredNameWidth: controller.rows.length
         ? Math.max(...controller.rows.map(row => baseNameMetrics.advanceWidth((row.name || "Unnamed").slice(0,32) + " #9999")))
         : baseNameMetrics.advanceWidth("North Passenger Terminal to Yard #9999")
-    readonly property real minimumTileWidth: measuredNameWidth / 2 + 68 * sizeScale + 9
+    readonly property real minimumTileWidth: measuredNameWidth / 2 + badgeWidth + 20 * sizeScale + 9
         + (thumbnails ? 64 * sizeScale + 9 : 0)
     // Calculate capacity and text metrics with a possible gutter, avoiding overflow feedback loops.
     readonly property int maximumColumns: Math.min(width < 900 * sizeScale ? 2 : 4,
@@ -73,6 +98,7 @@ ColumnLayout {
         CheckBox {
             objectName: "layoutShowUnnamed"
             text: "Show Unnamed"
+            visible: root.supportsUnnamed
             Layout.columnSpan: parent.columns === 2 ? 2 : 1
             Layout.minimumHeight: 48 * root.sizeScale
             font.pixelSize: 20 * root.sizeScale
@@ -81,7 +107,7 @@ ColumnLayout {
         }
         Item { visible: parent.columns === 4; Layout.fillWidth: true }
         Label {
-            visible: root.maximumColumns > 1
+            visible: root.maximumColumns > 1 || root.panel === "operating"
             text: "Columns"
             color: "white"
             font.pixelSize: 20 * root.sizeScale
@@ -89,7 +115,7 @@ ColumnLayout {
         ComboBox {
             id: columnPicker
             objectName: "layoutColumnPicker"
-            visible: root.maximumColumns > 1
+            visible: root.maximumColumns > 1 || root.panel === "operating"
             Layout.preferredWidth: 88 * root.sizeScale
             Layout.preferredHeight: 48 * root.sizeScale
             font.pixelSize: 20 * root.sizeScale
@@ -149,7 +175,7 @@ ColumnLayout {
         readonly property int columns: root.columnCount
         cellWidth: (width - (root.contentOverflows ? 14 : 0)) / columns
         cellHeight: root.tileCellHeight
-        model: root.rows
+        model: tileModel
         Label {
             objectName: "layoutNoneFound"
             anchors.centerIn: parent
@@ -165,7 +191,8 @@ ColumnLayout {
         }
         delegate: Rectangle {
             id: tile
-            required property var modelData
+            required property var rowData
+            readonly property var modelData: rowData
             objectName: "layoutTile:" + modelData.scope + ":" + modelData.tmccId
             width: list.cellWidth-6
             height: list.cellHeight - 6 * root.sizeScale
@@ -179,15 +206,16 @@ ColumnLayout {
                 anchors.margins: 10 * root.sizeScale
                 spacing: 9
                 Rectangle {
-                    Layout.preferredWidth: 48 * root.sizeScale
+                    objectName: "layoutTileBadge:" + tile.modelData.key
+                    Layout.preferredWidth: root.badgeWidth
                     Layout.fillHeight: true
                     radius: 6
                     color: tile.modelData.state === 1 ? "#116947" : tile.modelData.state === 0 ? "#79511c" : "#142631"
                     border.color: "#91a7b5"
                     Column {
                         anchors.centerIn: parent
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: tile.modelData.scope === "SWITCH" ? "SW" : tile.modelData.scope === "ROUTE" ? "RTE" : tile.modelData.scope === "TRAIN" ? "TRN" : "ACC"; color: "#c0d2e0"; font.pixelSize: 14 * root.sizeScale }
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: tile.modelData.tmccId; color: "#ffffff"; font.pixelSize: 26 * root.sizeScale; font.bold: true }
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: tile.modelData.scope === "SWITCH" ? "SW" : tile.modelData.scope === "ROUTE" ? "RTE" : tile.modelData.scope === "TRAIN" ? "TRN" : "ACC"; color: "#c0d2e0"; font.pixelSize: 18 * root.sizeScale }
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: tile.modelData.tmccId; color: "#ffffff"; font.pixelSize: 38 * root.sizeScale; font.bold: true }
                     }
                 }
                 Image {
