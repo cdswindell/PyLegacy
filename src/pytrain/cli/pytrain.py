@@ -893,7 +893,8 @@ class PyTrain:
         state = self._state_store.get_state(CommandScope.SYNC, 99, False)
         return state.is_synchronized() if state else False
 
-    def _on_engine_discovery(self, tmcc_id: int) -> None:
+    @staticmethod
+    def _on_engine_discovery(tmcc_id: int) -> None:
         """Record an unknown engine trigger until Base 3 retrieval is implemented."""
         log.info("Engine %s requires Base 3 discovery", tmcc_id)
 
