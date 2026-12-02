@@ -10,6 +10,8 @@ Item {
     required property var accessory
     required property bool compact
     property bool showTmccTab: true
+    property real tabScale: 1
+    property real tabLabelPixelSize: 18
     property real keyContentScale: 1
     property bool fillTmccKeypad: false
     property var infoController
@@ -39,8 +41,8 @@ Item {
         anchors.top: parent.top
         anchors.topMargin: metrics.accessoryTabInset
         visible: root.kind === "AMC2" || root.kind === "SENSOR" || (root.kind === "TMCC" && root.showTmccTab) || root.uncoupler
-        width: parent.width * 2 / 3
-        height: 56
+        width: Math.min(parent.width, parent.width * 2 / 3 * root.tabScale)
+        height: 56 * root.tabScale
         spacing: 6
         padding: 0
         currentIndex: root.infoSelected ? root.infoTabIndex : root.controlTabIndex
@@ -59,6 +61,7 @@ Item {
                 height: deviceTabs.height
                 y: 0
                 text: modelData
+                labelPixelSize: root.tabLabelPixelSize * root.tabScale
                 onClicked: {
                     // Navigation owns selection so canceled edits retain their tab and draft.
                     deviceTabs.currentIndex = Qt.binding(() => root.infoSelected ? root.infoTabIndex : root.controlTabIndex)

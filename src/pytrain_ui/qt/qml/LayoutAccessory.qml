@@ -41,6 +41,8 @@ ColumnLayout {
         accessory: root.accessory
         compact: true
         keyContentScale: 2.5 * root.controlScale
+        tabScale: root.controlScale
+        tabLabelPixelSize: 22
         infoController: root.controller.info
         controlTabIndex: root.page
         infoSelected: root.page === infoTabIndex
@@ -55,11 +57,11 @@ ColumnLayout {
         visible: !root.device
         Layout.fillWidth: true
         Layout.topMargin: 8
-        Layout.preferredHeight: 46 + (contentWidth > width ? 12 : 0)
+        Layout.preferredHeight: 46 * root.controlScale + (contentWidth > width ? 12 : 0)
         Layout.minimumHeight: Layout.preferredHeight
         Layout.maximumHeight: Layout.preferredHeight
         contentWidth: accessoryTabButtons.implicitWidth
-        contentHeight: 46
+        contentHeight: 46 * root.controlScale
         clip: true
         flickableDirection: Flickable.HorizontalFlick
         ScrollBar.horizontal: ListScrollBar {
@@ -76,7 +78,8 @@ ColumnLayout {
                 CabPageTab {
                     required property string modelData
                     required property int index
-                    width: 110; height: 46; text: modelData
+                    width: 110 * root.controlScale; height: 46 * root.controlScale; text: modelData
+                    labelPixelSize: 22 * root.controlScale
                     checked: root.page === index
                     onClicked: root.navigate(() => {
                         root.page = index
@@ -112,6 +115,8 @@ ColumnLayout {
             cabKeyLabels: root.accessory.cabKeyLabels || ({}) })
         compact: true
         keyContentScale: 2.5 * root.controlScale
+        tabScale: root.controlScale
+        tabLabelPixelSize: 22
         showTmccTab: false
         fillTmccKeypad: true
     }

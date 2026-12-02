@@ -144,6 +144,12 @@ def app_factory(argv):
             QTest.qWait(30)
             assert grid.property("cellHeight") == 132.5
             assert grid.property("columns") <= 2
+            for factor in [1.0, 1.5]:
+                context.setContextProperty("layoutScaleBy", factor)
+                QTest.qWait(30)
+                filter_tab = named("layoutFilterAll", pane)
+                assert filter_tab.height() == 60 * factor
+                assert evaluate("font.pixelSize", filter_tab.property("contentItem")) == 22 * factor
             context.setContextProperty("layoutScaleBy", 1.0)
             QTest.qWait(30)
             assert grid.property("count") == 18
@@ -277,6 +283,13 @@ def app_factory(argv):
             accessory_header = named("layoutAccessoryHeader", pane)
             assert accessory_header.height() == 56
             assert accessory_tabs.height() == 46
+            controls_tab = next(item for item in descendants(accessory_tabs) if item.property("text") == "Controls")
+            context.setContextProperty("layoutScaleBy", 1.5)
+            QTest.qWait(30)
+            assert accessory_tabs.height() == 69
+            assert evaluate("font.pixelSize", controls_tab.property("contentItem")) == 33
+            context.setContextProperty("layoutScaleBy", 1.0)
+            QTest.qWait(30)
             header_bottom = accessory_header.mapToScene(QPointF(0, accessory_header.height())).y()
             assert accessory_tabs.mapToScene(QPointF(0, 0)).y() - header_bottom >= 12
             for button in descendants(fixed_controls):

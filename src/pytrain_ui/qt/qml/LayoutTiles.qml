@@ -71,6 +71,7 @@ ColumnLayout {
                     required property int index
                     objectName: "layoutFilter" + modelData
                     width: 120 * root.sizeScale; height: 60 * root.sizeScale; text: modelData
+                    labelPixelSize: 22 * root.sizeScale
                     checked: root.stateFilter === (index === 0 ? -2 : index === 1 ? 1 : 0)
                     onClicked: root.stateFilter = index === 0 ? -2 : index === 1 ? 1 : 0
                 }
