@@ -164,6 +164,24 @@ class LayoutController(QObject):
             "kind": "POWER",
         }
 
+    @staticmethod
+    def _operating_power_state(view: dict) -> int:
+        """Use a single explicit power control, never a shared command address."""
+        candidates = [
+            operation
+            for operation in view.get("operations", [])
+            if any(
+                str(operation.get(field, "")).strip().casefold() in {"power", "main power"}
+                for field in ("key", "label")
+            )
+        ]
+        if len(candidates) != 1:
+            return -1
+        operation = candidates[0]
+        if operation.get("control") not in {"latch", "command_toggle", "command_pair"}:
+            return -1
+        return {"ON": 1, "OFF": 0}.get(operation.get("state"), -1)
+
     def _build_rows(self) -> list:
         if self._panel == "power":
             store = ComponentStateStore.get()
@@ -210,14 +228,19 @@ class LayoutController(QObject):
                     )
                 )
                 continue
-            state = ComponentStateStore.get_state(CommandScope.ACC, row["primaryTmccId"], create=False)
+            if kind == "OPERATING":
+                power = self._operating_power_state(self.accessories.operatingView(row["key"]))
+            else:
+                state = ComponentStateStore.get_state(CommandScope.ACC, row["primaryTmccId"], create=False)
+                power = self._power(state) if state else -1
             result.append(
                 dict(
                     row,
                     tmccId=row["primaryTmccId"],
                     scope="ACC",
                     name=row["roadName"],
-                    state=self._power(state) if state else -1,
+                    state=power,
+                    showState=kind != "OPERATING" or power >= 0,
                 )
             )
         return result

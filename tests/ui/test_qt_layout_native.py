@@ -9,8 +9,7 @@ import pytest
 
 # Embedded Qt identifiers and protocol names retain their public API spelling.
 # noinspection SpellCheckingInspection
-LAYOUT_CHILD = r"""
-import sys, traceback
+LAYOUT_CHILD = r"""import sys, traceback
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, PropertyMock, patch
@@ -178,7 +177,17 @@ def app_factory(argv):
             assert evaluate("font.pixelSize", first_name) >= 38
             assert first_name.property("text") == "North Passenger Terminal to Yard #9999", first_name.property("text")
             assert first_name.property("truncated") is False
-            assert named("layoutTileBadge:ACC:1", pane).width() >= 80
+            badge = named("layoutTileBadge:ACC:1", pane)
+            assert badge.width() >= 80
+            state_label = named("layoutTileStatus:ACC:1", badge)
+            number_label = named("layoutTileNumber:ACC:1", badge)
+            assert state_label.property("text") == "On"
+            assert state_label.parentItem() is badge
+            assert (
+                state_label.mapToItem(badge, QPointF(0, 0)).y()
+                >= number_label.mapToItem(badge, QPointF(0, number_label.height())).y() + 5
+            )
+            assert state_label.y() + state_label.height() <= badge.height() - 5
             for other_pane in panes:
                 assert other_pane.property("controller").tileView.preferredColumns == 1
             controller.selectPanel("routes")
@@ -251,6 +260,7 @@ def app_factory(argv):
                 QTest.qWait(60)
                 assert named("layoutTile:ACC:15", pane) is active_tile
                 assert evaluate("modelData.state", active_tile) == next_state
+                assert named("layoutTileStatus:ACC:15", active_tile).property("text") == ("On" if next_state else "Off")
                 assert abs(grid.property("contentY") - scroll_y) <= 1
                 assert abs(active_tile.mapToScene(QPointF(0, 0)).y() - tile_y) <= 1
                 store.get_state(CommandScope.ACC, 3).update(
@@ -374,6 +384,13 @@ def app_factory(argv):
             assert not named("layoutShowUnnamed", pane).isVisible()
             assert named("layoutColumnPicker", pane).isVisible()
             assert named("layoutTileBadge:configured:loader", pane).width() >= 80
+            window.setWidth(720 * len(panes))
+            QTest.qWait(70)
+            assert named("layoutColumnPicker", pane).property("count") >= 2
+            choose_columns(2)
+            road_name = named("layoutRoadName:configured:loader", pane)
+            assert thumbnail.mapToScene(QPointF(0, thumbnail.height())).y() <= road_name.mapToScene(QPointF(0, 0)).y()
+            assert not named("layoutTileStatus:configured:loader", pane).isVisible()
             assert thumbnail.isVisible()
             assert thumbnail.width() == 64 and thumbnail.height() == 50
             assert thumbnail.property("source").toString()
@@ -416,6 +433,13 @@ def app_factory(argv):
                     )
                     caption_bottom = caption.mapToItem(button, QPointF(0, caption.height())).y()
                     assert caption_bottom <= button.height() - 6, "Caption ink must stay clear of the button border"
+            window.setHeight(1280)
+            QTest.qWait(70)
+            artwork = named("accessoryArtwork", fixed_controls)
+            controls_frame = named("accessoryOperationFrame", fixed_controls)
+            image_bottom = artwork.mapToItem(fixed_controls, QPointF(0, artwork.height())).y()
+            controls_top = controls_frame.mapToItem(fixed_controls, QPointF(0, 0)).y()
+            assert 0 <= controls_top - image_bottom <= 20, "Controls must sit directly below the image"
             acc = next(item for item in descendants(pane) if item.property("text") == "ACC" and item.isVisible())
             click(acc)
             acc_page = named("layoutOperatingAcc", pane)
@@ -423,14 +447,30 @@ def app_factory(argv):
             throttle = named("tmccAccessoryThrottle", acc_page)
             assert evaluate("font.pixelSize", keypad) >= 32
             assert keypad.property("iconSize") >= 80
-            assert keypad.height() >= 196
+            viewport = named("accessoryKeypadViewport", acc_page)
+            assert not evaluate("this instanceof Flickable", viewport)
+            assert keypad.height() >= 150
+            last_key = named("accessoryCabKey_AUX2_OPT_ONE", acc_page)
+            bottom = last_key.mapToItem(viewport, QPointF(0, last_key.height())).y()
+            assert bottom <= viewport.height() + 1, "All keypad rows must fit without scrolling"
             brake_key = named("accessoryCabKey_BRAKE", acc_page)
             caption = named("functionButtonLabel", brake_key)
             assert caption.property("truncated") is False
+            coupler_key = named("accessoryCabKey_FRONT_COUPLER", acc_page)
+            coupler_caption = named("functionButtonLabel", coupler_key)
+            assert coupler_caption.property("truncated") is False
+            assert abs(coupler_key.width() - keypad.width()) <= 1
+            assert abs(coupler_key.height() - keypad.height()) <= 1
             assert keypad.width() >= 70, "ACC keys must retain a useful touch width"
             assert 108 <= throttle.width() <= 164, "The throttle must stay in its own bounded column"
             slider = named("tmccAccessoryThrottleSlider", acc_page)
-            assert slider.height() >= 70, "The short screen must retain slider space"
+            assert slider.height() >= 70
+            window.setHeight(480)
+            QTest.qWait(70)
+            bottom = last_key.mapToItem(viewport, QPointF(0, last_key.height())).y()
+            assert bottom <= viewport.height() + 1, "Short screens must fit all keypad rows"
+            assert last_key.height() > 0
+            assert not evaluate("this instanceof Flickable", viewport)
             assert throttle.mapToScene(QPointF(0, 0)).x() > keypad.mapToScene(QPointF(0, 0)).x() + keypad.width()
             info = next(item for item in descendants(pane) if item.property("text") == "Info" and item.isVisible())
             click(info)
@@ -488,9 +528,9 @@ def app_factory(argv):
                 if artwork_key.objectName().startswith("layoutLaunchArtwork"):
                     picture = named("launchArtworkImage", artwork_key)
                     top_left = picture.mapToItem(artwork_key, QPointF(0, 0))
-                    assert top_left.x() >= 4 and top_left.y() >= 4
-                    assert top_left.x() + picture.width() <= artwork_key.width() - 4
-                    assert top_left.y() + picture.height() <= artwork_key.height() - 4
+                    assert top_left.x() >= 3.99 and top_left.y() >= 3.99
+                    assert top_left.x() + picture.width() <= artwork_key.width() - 3.99
+                    assert top_left.y() + picture.height() <= artwork_key.height() - 3.99
             assert toolbar.mapToScene(QPointF(0, 0)).y() > status.mapToScene(QPointF(0, status.height())).y()
             window.setWidth(720 * len(panes))
             QTest.qWait(70)
@@ -509,16 +549,18 @@ def app_factory(argv):
             for key_button in row_keys:
                 assert abs(key_button.mapToScene(QPointF(0, 0)).y() - row_top) <= 1
                 left_edge = key_button.mapToItem(toolbar, QPointF(0, 0)).x()
-                assert left_edge >= 0 and left_edge + key_button.width() <= toolbar.width() + 1
+                assert left_edge >= -0.01 and left_edge + key_button.width() <= toolbar.width() + 1
                 assert key_button.width() >= 100, "The Pi row must retain large control buttons"
             window.setWidth(800 * len(panes))
             QTest.qWait(70)
-            compact_toolbar_y = toolbar.mapToScene(QPointF(0, 0)).y()
             window.setHeight(900)
             QTest.qWait(70)
             assert status.height() >= 84
             assert evaluate("font.pixelSize", status) == 60
-            assert abs(toolbar.mapToScene(QPointF(0, 0)).y() - compact_toolbar_y) <= 1
+            launch_viewport = named("layoutLaunchViewport", pane)
+            assert not evaluate("this instanceof Flickable", launch_viewport)
+            toolbar_bottom = toolbar.mapToItem(launch_viewport, QPointF(0, toolbar.height())).y()
+            assert toolbar_bottom <= launch_viewport.height() + 1
             assert (
                 toolbar.mapToScene(QPointF(0, 0)).y() - launch_key.mapToScene(QPointF(0, launch_key.height())).y()
                 <= status.height() + 14
@@ -554,6 +596,15 @@ def app_factory(argv):
                     assert named("layoutShowUnnamed", pane).isVisible() == (
                         panel in ["power", "switches", "accessories"]
                     )
+                    for state_label in [
+                        item
+                        for item in descendants(pane)
+                        if item.isVisible() and item.objectName().startswith("layoutTileStatus:")
+                    ]:
+                        badge = state_label.parentItem()
+                        assert badge.objectName().startswith("layoutTileBadge:")
+                        assert state_label.property("truncated") is False
+                        assert state_label.y() + state_label.height() <= badge.height() - 5
                 if panel in ("operating", "admin"):
                     assert header.property("contentItem").property("truncated") is False
                 if panel == "admin":

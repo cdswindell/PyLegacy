@@ -233,29 +233,21 @@ Item {
             onTriggered: root.controller.tmccCommand(tmcc.heldKey, tmcc.heldAddress, "RELATIVE_SPEED", tmcc.step)
         }
 
-        Flickable {
+        Item {
             id: keypadViewport
             objectName: "accessoryKeypadViewport"
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumWidth: 0
-            contentWidth: width
-            contentHeight: keypad.height
-            interactive: contentHeight > height
             clip: true
-            flickableDirection: Flickable.VerticalFlick
-            ScrollBar.vertical: ListScrollBar { id: keypadScroll; policy: keypadViewport.interactive ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
 
             AccessoryCabKeys {
                 id: keypad
-                anchors.rightMargin: keypadScroll.gutterWidth
-                contentScale: root.keyContentScale
+                contentScale: Math.min(root.keyContentScale, Math.max(1, keyHeight / 196 * 2.5))
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                height: root.keyContentScale > 1
-                    ? Math.max(keypadViewport.height, rows * 196 * root.keyContentScale / 2.5 + (rows - 1) * rowSpacing)
-                    : root.fillTmccKeypad ? keypadViewport.height
+                height: root.keyContentScale > 1 || root.fillTmccKeypad ? keypadViewport.height
                     : Math.min(keypadViewport.height, rows * metrics.cabActionTileHeight(root.compact) + (rows - 1) * rowSpacing)
                 tmccId: root.accessory.tmccId || 0
                 accScope: true

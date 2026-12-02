@@ -336,3 +336,36 @@ def test_invalid_first_screen_is_rejected_before_creating_qt(first_screen, monke
 def test_object_labels_append_unpadded_road_numbers_without_changing_identity(layout, number, expected):
     controller, _, _ = layout
     assert controller.objectLabel("Yard", number) == expected
+
+
+@pytest.mark.parametrize(
+    "operations,expected",
+    [
+        ([], -1),
+        ([{"key": "dispense", "control": "latch", "state": "ON"}], -1),
+        ([{"key": "power", "control": "momentary", "state": "ON"}], -1),
+        ([{"key": "power", "control": "latch", "state": "UNKNOWN"}], -1),
+        ([{"key": "power", "control": "latch", "state": "ON"}], 1),
+        ([{"label": "Main Power", "control": "command_pair", "state": "OFF"}], 0),
+        ([{"label": "POWER", "control": "command_toggle", "state": "ON"}], 1),
+        (
+            [
+                {"key": "power", "control": "latch", "state": "ON"},
+                {"label": "Power", "control": "latch", "state": "OFF"},
+            ],
+            -1,
+        ),
+    ],
+)
+def test_operating_roster_requires_one_explicit_power_control(layout, operations, expected):
+    controller, bundle, states = layout
+    catalog = bundle["accessoryCatalogController"]
+    catalog.rows = [
+        {"key": "configured:station", "kind": "OPERATING", "primaryTmccId": 30, "roadName": "Station", "roadNumber": ""}
+    ]
+    catalog.operatingView.return_value = {"operations": operations}
+    states[CommandScope.ACC, 30] = power_state(CommandScope.ACC, 30, True)
+    controller.selectPanel("operating")
+    row = controller.rows[0]
+    assert row["state"] == expected
+    assert row["showState"] is (expected >= 0)

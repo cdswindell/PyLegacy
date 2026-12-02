@@ -42,8 +42,12 @@ ColumnLayout {
     FontMetrics { id: baseNameMetrics; font.pixelSize: 22 * root.sizeScale }
     FontMetrics { id: nameMetrics; font.pixelSize: root.roadNameSize }
     FontMetrics { id: badgeNumberMetrics; font.pixelSize: 38 * root.sizeScale; font.bold: true }
-    readonly property real badgeWidth: Math.max(80 * sizeScale, controller.rows.length
-        ? Math.max(...controller.rows.map(row => badgeNumberMetrics.advanceWidth(String(row.tmccId)))) + 16 * sizeScale : 0)
+    FontMetrics { id: badgeScopeMetrics; font.pixelSize: 18 * root.sizeScale }
+    readonly property var badgeStates: panel === "routes" ? ["Aligned", "Unaligned", "Unknown"]
+        : panel === "switches" ? ["Thru", "Out", "Unknown"] : ["On", "Off", "Unknown"]
+    readonly property real badgeWidth: Math.max(80 * sizeScale,
+        Math.max(...badgeStates.map(text => badgeScopeMetrics.advanceWidth(text))) + 12 * sizeScale,
+        controller.rows.length ? Math.max(...controller.rows.map(row => badgeNumberMetrics.advanceWidth(String(row.tmccId)))) + 16 * sizeScale : 0)
     FontMetrics { id: stateMetrics; font.pixelSize: root.stateLabelSize }
     readonly property bool thumbnails: ["accessories", "operating"].includes(panel)
         && controller.rows.some(row => !!row.imageSource)
@@ -51,19 +55,21 @@ ColumnLayout {
         ? Math.max(...controller.rows.map(row => baseNameMetrics.advanceWidth((row.name || "Unnamed").slice(0,32) + " #9999")))
         : baseNameMetrics.advanceWidth("North Passenger Terminal to Yard #9999")
     readonly property real minimumTileWidth: measuredNameWidth / 2 + badgeWidth + 20 * sizeScale + 9
-        + (thumbnails ? 64 * sizeScale + 9 : 0)
     // Calculate capacity and text metrics with a possible gutter, avoiding overflow feedback loops.
     readonly property int maximumColumns: Math.min(width < 900 * sizeScale ? 2 : 4,
         Math.max(1, Math.floor((width - 14) / (minimumTileWidth + 6))))
     readonly property int columnCount: Math.min(controller.tileView.preferredColumns, maximumColumns)
     readonly property real nominalTileWidth: (width - 14) / columnCount - 6
+    readonly property bool stackedThumbnails: thumbnails && columnCount > 1
     readonly property real readability: Math.max(0, Math.min(1, (nominalTileWidth / sizeScale - 340) / 280))
     readonly property int roadNameSize: Math.round((22 + 16.5 * readability) * sizeScale)
     readonly property int stateLabelSize: Math.round((18 + 6 * readability) * sizeScale)
     readonly property real nameTextHeight: 2 * Math.ceil(nameMetrics.height) + 2 * sizeScale
     readonly property real stateTextHeight: Math.ceil(stateMetrics.height)
+    readonly property real badgeContentHeight: Math.ceil(badgeScopeMetrics.height)
+        + Math.ceil(badgeNumberMetrics.height) + stateTextHeight + 18 * sizeScale
     readonly property real tileCellHeight: Math.ceil(Math.max(106 * sizeScale,
-        nameTextHeight + stateTextHeight + 26 * sizeScale + 3))
+        Math.max(nameTextHeight + (stackedThumbnails ? 56 * sizeScale : 0), badgeContentHeight) + 26 * sizeScale))
     readonly property bool contentOverflows: Math.ceil(rows.length / columnCount) * tileCellHeight
         - 6 * sizeScale > list.height + 0.5
     onColumnCountChanged: if (list) list.positionViewAtBeginning()
@@ -172,6 +178,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
+        interactive: root.contentOverflows
         readonly property int columns: root.columnCount
         cellWidth: (width - (root.contentOverflows ? 14 : 0)) / columns
         cellHeight: root.tileCellHeight
@@ -199,60 +206,80 @@ ColumnLayout {
             radius: 8
             color: modelData.state === 1 ? "#264c40" : modelData.state === 0 ? "#51442f" : "#27343f"
             border.color: modelData.state === 1 ? "#567d69" : modelData.state === 0 ? "#8b7652" : "#5b6c7d"
+            readonly property string stateText: modelData.state < 0 ? "Unknown" : root.panel === "switches"
+                ? modelData.state ? "Thru" : "Out" : root.panel === "routes"
+                ? modelData.state ? "Aligned" : "Unaligned" : modelData.state ? "On" : "Off"
             Accessible.role: Accessible.Button
-            Accessible.name: modelData.scope + " " + modelData.tmccId + " " + root.controller.objectLabel(modelData.name, String(modelData.roadNumber || ""))
-            RowLayout {
+            Accessible.name: modelData.scope + " " + modelData.tmccId + " " + root.controller.objectLabel(modelData.name, String(modelData.roadNumber || "")) + (modelData.showState === false ? "" : " " + stateText)
+            GridLayout {
+                columns: 3
+                rowSpacing: 6 * root.sizeScale
+                columnSpacing: 9
                 anchors.fill: parent
                 anchors.margins: 10 * root.sizeScale
-                spacing: 9
                 Rectangle {
                     objectName: "layoutTileBadge:" + tile.modelData.key
+                    Layout.row: 0
+                    Layout.column: 0
+                    Layout.rowSpan: root.stackedThumbnails ? 2 : 1
                     Layout.preferredWidth: root.badgeWidth
                     Layout.fillHeight: true
                     radius: 6
                     color: tile.modelData.state === 1 ? "#116947" : tile.modelData.state === 0 ? "#79511c" : "#142631"
                     border.color: "#91a7b5"
                     Column {
-                        anchors.centerIn: parent
+                        anchors.top: parent.top
+                        anchors.topMargin: 6 * root.sizeScale
+                        anchors.horizontalCenter: parent.horizontalCenter
                         Text { anchors.horizontalCenter: parent.horizontalCenter; text: tile.modelData.scope === "SWITCH" ? "SW" : tile.modelData.scope === "ROUTE" ? "RTE" : tile.modelData.scope === "TRAIN" ? "TRN" : "ACC"; color: "#c0d2e0"; font.pixelSize: 18 * root.sizeScale }
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: tile.modelData.tmccId; color: "#ffffff"; font.pixelSize: 38 * root.sizeScale; font.bold: true }
+                        Text { objectName: "layoutTileNumber:" + tile.modelData.key; anchors.horizontalCenter: parent.horizontalCenter; text: tile.modelData.tmccId; color: "#ffffff"; font.pixelSize: 38 * root.sizeScale; font.bold: true }
+                    }
+                    Text {
+                        objectName: "layoutTileStatus:" + tile.modelData.key
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.margins: 6 * root.sizeScale
+                        height: root.stateTextHeight
+                        visible: tile.modelData.showState !== false
+                        text: tile.stateText
+                        color: "#d4e3ee"
+                        font.pixelSize: root.stateLabelSize
+                        fontSizeMode: Text.HorizontalFit
+                        minimumPixelSize: Math.round(18 * root.sizeScale)
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
                     }
                 }
                 Image {
                     objectName: "layoutThumbnail:" + tile.modelData.key
                     visible: ["accessories","operating"].includes(root.panel) && !!tile.modelData.imageSource
+                    Layout.row: 0
+                    Layout.column: 1
+                    Layout.columnSpan: root.stackedThumbnails ? 2 : 1
+                    Layout.alignment: Qt.AlignLeft
                     source: visible ? tile.modelData.imageSource : ""
                     Layout.preferredWidth: visible ? 64 * root.sizeScale : 0
                     Layout.preferredHeight: 50 * root.sizeScale
                     fillMode: Image.PreserveAspectFit
                     asynchronous: true
                 }
-                ColumnLayout {
+                Label {
+                    objectName: "layoutRoadName:" + tile.modelData.key
+                    Layout.row: root.stackedThumbnails ? 1 : 0
+                    Layout.column: root.stackedThumbnails ? 1 : 2
+                    Layout.columnSpan: root.stackedThumbnails ? 2 : 1
                     Layout.fillWidth: true
+                    Layout.fillHeight: true
                     Layout.minimumWidth: 0
-                    spacing: 3
-                    Label {
-                        objectName: "layoutRoadName:" + tile.modelData.key
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.minimumHeight: root.nameTextHeight
-                        Layout.preferredHeight: root.nameTextHeight
-                        text: root.controller.objectLabel(tile.modelData.name, String(tile.modelData.roadNumber || ""))
-                        color: "white"
-                        font.pixelSize: root.roadNameSize
-                        wrapMode: Text.Wrap
-                        maximumLineCount: 2
-                        elide: Text.ElideRight
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        text: tile.modelData.state < 0 ? "Unknown" : root.panel === "switches" ? tile.modelData.state ? "Thru" : "Out"
-                            : root.panel === "routes" ? tile.modelData.state ? "Aligned" : "Unaligned" : tile.modelData.state ? "On" : "Off"
-                        color: "#b5c9db"
-                        Layout.preferredHeight: root.stateTextHeight
-                        font.pixelSize: root.stateLabelSize
-                    }
+                    Layout.minimumHeight: root.nameTextHeight
+                    text: root.controller.objectLabel(tile.modelData.name, String(tile.modelData.roadNumber || ""))
+                    color: "white"
+                    font.pixelSize: root.roadNameSize
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 2
+                    elide: Text.ElideRight
+                    verticalAlignment: Text.AlignVCenter
                 }
             }
             TapHandler {

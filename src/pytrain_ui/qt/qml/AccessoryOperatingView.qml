@@ -285,6 +285,7 @@ Rectangle {
 
             Frame {
                 id: operationFrame
+                objectName: "accessoryOperationFrame"
                 Layout.fillWidth: true
                 Layout.fillHeight: root.accessoryCabSelected
                 padding: root.shortControls ? 4 : 8
@@ -858,7 +859,7 @@ Rectangle {
         Item {
             Layout.fillHeight: true
             Layout.preferredHeight: 0
-            visible: root.kind === "OPERATING" && !root.accessoryCabSelected && !root.controlsOnly
+            visible: root.kind === "OPERATING" && !root.accessoryCabSelected
         }
     }
 }

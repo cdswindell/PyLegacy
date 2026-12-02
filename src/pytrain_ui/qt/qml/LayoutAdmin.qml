@@ -2,22 +2,22 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Flickable {
+Item {
     id: root
     required property var controller
     readonly property real controlScale: typeof layoutScaleBy === "undefined" ? 1 : layoutScaleBy
-    contentWidth: width
-    contentHeight: form.implicitHeight
+    readonly property real fitScale: Math.min(1, height / Math.max(1, form.implicitHeight))
     clip: true
-    flickableDirection: Flickable.VerticalFlick
-    ScrollBar.vertical: ListScrollBar { id: adminScroll; policy: root.contentHeight > root.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
     property bool allNodes: false
     Component.onCompleted: controller.admin.setNetworkVisible(visible)
     onVisibleChanged: controller.admin.setNetworkVisible(visible)
     Component.onDestruction: if (controller) controller.admin.setNetworkVisible(false)
     ColumnLayout {
         id: form
-        width: root.width - (adminScroll.visible ? 14 : 0)
+        width: root.width
+        x: (root.width - width * scale) / 2
+        scale: root.fitScale
+        transformOrigin: Item.TopLeft
         spacing: 24 * root.controlScale
         ColumnLayout {
             Layout.fillWidth: true

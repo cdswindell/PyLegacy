@@ -61,19 +61,19 @@ Rectangle {
         font.underline: true
         Layout.alignment: Qt.AlignHCenter
     }
-    Flickable {
+    Item {
         id: viewport
         objectName: "layoutLaunchViewport"
         anchors.fill: parent
-        contentWidth: width
-        contentHeight: launchForm.implicitHeight + 20
+        readonly property real fitScale: Math.min(1, height / Math.max(1, launchForm.implicitHeight + 20))
         clip: true
-        flickableDirection: Flickable.VerticalFlick
-        ScrollBar.vertical: ListScrollBar { policy: viewport.contentHeight > viewport.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
         ColumnLayout {
             id: launchForm
-            x: 10; y: 10
+            x: (viewport.width - width * scale) / 2
+            y: 10
             width: viewport.width - 20
+            scale: viewport.fitScale
+            transformOrigin: Item.TopLeft
             spacing: 6
             RowLayout {
                 Layout.fillWidth: true

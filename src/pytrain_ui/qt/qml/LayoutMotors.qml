@@ -50,13 +50,20 @@ ColumnLayout {
             }
         }
     }
-    Flickable {
+    ComboBox {
+        id: boardPicker
+        objectName: "layoutMotorBoardPicker"
+        visible: root.controller.rows.length > 1
+        Layout.fillWidth: true
+        Layout.preferredHeight: 48 * root.controlScale
+        model: root.controller.rows.map(row => "AMC2 " + row.tmccId + " · " + row.name)
+        font.pixelSize: 22 * root.controlScale
+    }
+    Item {
         id: boards
         objectName: "layoutMotorBoards"
         Layout.fillWidth: true
         Layout.fillHeight: true
-        contentWidth: width
-        contentHeight: boardColumn.height
         clip: true
         Label {
             anchors.centerIn: parent
@@ -65,18 +72,17 @@ ColumnLayout {
             color: "#b0c5db"
             font.pixelSize: 20
         }
-        ScrollBar.vertical: ListScrollBar { policy: ScrollBar.AsNeeded }
         Column {
             id: boardColumn
-            width: boards.width-14
+            width: boards.width
             spacing: 12
             Repeater {
-                model: root.controller.rows
+                model: root.controller.rows.length ? [root.controller.rows[Math.max(0, Math.min(boardPicker.currentIndex, root.controller.rows.length - 1))]] : []
                 Frame {
                     id: board
                     required property var modelData
                     width: boardColumn.width
-                    height: Math.max(440 * root.controlScale, boards.height)
+                    height: boards.height
                     padding: 8
                     readonly property var reading: { root.controller.detailsRevision; return root.controller.motorView(modelData.key) }
                     background: Rectangle { color: "transparent"; border.color: "#7297b0"; radius: 8 }

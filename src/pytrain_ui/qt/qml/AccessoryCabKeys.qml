@@ -5,6 +5,7 @@ GridLayout {
     id: root
 
     PanelMetrics { id: metrics }
+    FontMetrics { id: labelMetrics; font.pixelSize: metrics.cabActionLabelSize(root.compact) }
     required property int tmccId
     required property bool compact
     property real contentScale: 1
@@ -16,7 +17,7 @@ GridLayout {
     rows: accScope ? 5 : 6
     columnSpacing: 7
     rowSpacing: 7
-    readonly property real keyHeight: Math.max(1, (height - (rows - 1) * rowSpacing) / rows)
+    readonly property real keyHeight: Math.max(1, Math.floor((height - (rows - 1) * rowSpacing) / rows))
 
     Repeater {
         // Recreate pressed keys when changing targets so a hold cannot continue on another ID.
@@ -77,13 +78,16 @@ GridLayout {
                 stacked: true
                 padding: root.contentScale > 1 ? 8 : 3
                 fitLabelWidth: true
-                minimumLabelPixelSize: root.contentScale > 1 ? Math.ceil(metrics.cabActionLabelSize(root.compact) * root.contentScale * 0.8) : 10
+                minimumLabelPixelSize: root.contentScale > 1 ? Math.max(10, Math.floor(font.pixelSize * 0.8)) : 10
                 wrapLabel: root.contentScale > 1
-                breakLongWords: root.contentScale > 1
+                breakLongWords: false
                 labelSideInset: metrics.cabActionLabelInset
                 iconSize: Math.max(10, Math.min(width - 8,
                     metrics.cabActionIconSize(height, root.compact) * root.contentScale * (key.small ? 0.65 : 1)))
-                font.pixelSize: (metrics.cabActionLabelSize(root.compact) + (key.label && !key.icon ? 6 : 0)) * root.contentScale
+                readonly property real wordWidth: Math.max(1, ...text.split(/\s+/).map(word => labelMetrics.advanceWidth(word)))
+                font.pixelSize: Math.min(
+                    (metrics.cabActionLabelSize(root.compact) + (key.label && !key.icon ? 6 : 0)) * root.contentScale,
+                    metrics.cabActionLabelSize(root.compact) * Math.max(1, width - 2 * padding - 2 * labelSideInset) / wordWidth)
                 font.bold: key.command === "SET_ADDRESS" || /^Aux [123]$/.test(key.label || "")
                 showRepeatDecorator: repeatWhileHeld
                 repeatWhileHeld: numeric || !!key.interval
