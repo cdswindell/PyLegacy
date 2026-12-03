@@ -634,6 +634,7 @@ Rectangle {
 
         RowLayout {
             id: cabHeader
+            visible: !stateInfo.addingRecord
             Layout.fillWidth: true
             Layout.minimumHeight: Layout.preferredHeight
             Layout.preferredHeight: Math.max(titleControls.implicitHeight, root.compact ? 76 : 96)
@@ -1185,7 +1186,7 @@ Rectangle {
 
         Item {
             id: infoTabSlot
-            visible: root.stateInfoVisible
+            visible: root.stateInfoVisible && !stateInfo.addingRecord
             Layout.fillWidth: true
             Layout.leftMargin: drivingArea.Layout.leftMargin
             Layout.preferredHeight: root.stateInfoFromRoster ? (root.compact ? 80 : 112)
@@ -1219,15 +1220,31 @@ Rectangle {
             }
         }
 
+        Item {
+            visible: root.stateInfoVisible && stateInfo.addingRecord
+            Layout.fillHeight: true
+            Layout.preferredHeight: 0
+        }
+
         StateInfoView {
             id: stateInfo
             visible: root.stateInfoVisible
             showCloseButton: !root.stateInfoFromTab
             Layout.fillWidth: true
-            Layout.fillHeight: true
+            Layout.fillHeight: !addingRecord
+            Layout.alignment: Qt.AlignHCenter
+            Layout.maximumWidth: addingRecord ? Math.max(0, Math.min(620, root.width - 40)) : Infinity
+            Layout.preferredHeight: addingRecord ? implicitHeight : -1
+            Layout.maximumHeight: addingRecord ? Math.min(implicitHeight, cabLayout.height - 2 * cabLayout.spacing) : Infinity
             Layout.minimumHeight: 0
             controller: root.infoController
             onCloseRequested: root.stateInfoClosed()
+        }
+
+        Item {
+            visible: root.stateInfoVisible && stateInfo.addingRecord
+            Layout.fillHeight: true
+            Layout.preferredHeight: 0
         }
 
         Connections {

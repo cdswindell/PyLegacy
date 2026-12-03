@@ -32,6 +32,7 @@ def roster_states(monkeypatch):
             control_type_label="Legacy",
             is_started=False,
             speed=None,
+            direction_label="FW",
         )
 
     states = [
@@ -102,6 +103,9 @@ def test_completed_updates_refresh_roster_colors_without_rebuilding_unchanged_ro
     catalog = EngineCatalogController()
     changed = Mock()
     catalog.catalogChanged.connect(changed)
+    operating_changed = Mock()
+    catalog.operatingStatesChanged.connect(operating_changed)
+    key = f"{scope.name}:100"
     updates = frozenset({StateChange(scope, 100)})
 
     def active():
@@ -112,13 +116,24 @@ def test_completed_updates_refresh_roster_colors_without_rebuilding_unchanged_ro
         state.speed = 20
         catalog.applyStateChanges(updates)
         assert active()
+        assert catalog.operatingStates == {key: {"speed": 20, "direction": "Fwd"}}
+        operating_changed.assert_called_once()
         changed.assert_called_once()
         state.speed = 21
         catalog.applyStateChanges(updates)
         changed.assert_called_once()
+        assert catalog.operatingStates[key] == {"speed": 21, "direction": "Fwd"}
+        state.direction_label = "RV"
+        catalog.applyStateChanges(updates)
+        assert catalog.operatingStates[key] == {"speed": 21, "direction": "Rev"}
+        changed.assert_called_once()
+        state.direction_label = "--"
+        catalog.applyStateChanges(updates)
+        assert catalog.operatingStates[key]["direction"] == "—", "Unknown direction must not imply forward"
         state.is_started, state.speed = True, 0
         catalog.applyStateChanges(updates)
         assert active(), "A started engine or train stays highlighted while stopped"
+        assert catalog.operatingStates == {}, "Stopped rows must hide the speed and direction readout"
         changed.assert_called_once()
         state.is_started = False
         catalog.applyStateChanges(updates)

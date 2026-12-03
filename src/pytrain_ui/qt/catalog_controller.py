@@ -34,6 +34,7 @@ class EngineCatalogController(QObject):
     """Expose an engine roster without watching every engine's operating state."""
 
     catalogChanged = Signal()
+    operatingStatesChanged = Signal()
     commandReceived = Signal()
 
     def __init__(self, parent: QObject | None = None) -> None:
@@ -42,6 +43,7 @@ class EngineCatalogController(QObject):
         self._engines: list[dict] = []
         self._trains: list[dict] = []
         self._type_filters: list[dict] = []
+        self._operating_states: dict[str, dict] = {}
         self.commandReceived.connect(self.reload, Qt.ConnectionType.QueuedConnection)
         self._dispatcher = CommandDispatcher.get() if CommandDispatcher.is_built() else None
         if self._dispatcher is not None:
@@ -89,6 +91,7 @@ class EngineCatalogController(QObject):
             return
         rows: list[dict] = []
         type_labels: dict[str, str] = {}
+        operating_states: dict[str, dict] = {}
         store = ComponentStateStore.get()
         states = sorted(
             [*store.get_all(CommandScope.ENGINE), *store.get_all(CommandScope.TRAIN)], key=lambda state: state.tmcc_id
@@ -96,6 +99,10 @@ class EngineCatalogController(QObject):
         for state in states:
             if is_pseudo_train(state):
                 continue
+            speed = int(getattr(state, "speed", 0) or 0)
+            if speed != 0:
+                direction = {"FW": "Fwd", "RV": "Rev"}.get(getattr(state, "direction_label", "--"), "—")
+                operating_states[f"{state.scope.name}:{state.tmcc_id}"] = {"speed": speed, "direction": direction}
             road_name = str(getattr(state, "road_name", "") or getattr(state, "name", "") or "").strip()
             road_number = format_road_number(getattr(state, "road_number", None))
             type_key, type_label = self._engine_type(state)
@@ -123,6 +130,14 @@ class EngineCatalogController(QObject):
         if (engines, trains, type_filters) != (self._engines, self._trains, self._type_filters):
             self._engines, self._trains, self._type_filters = engines, trains, type_filters
             self.catalogChanged.emit()
+        if operating_states != self._operating_states:
+            self._operating_states = operating_states
+            self.operatingStatesChanged.emit()
+
+    @Property("QVariantMap", notify=operatingStatesChanged)
+    def operatingStates(self) -> dict:
+        """Update moving readouts without rebuilding roster rows during a tap."""
+        return self._operating_states
 
     @Property(list, notify=catalogChanged)
     def engines(self) -> list[dict]:

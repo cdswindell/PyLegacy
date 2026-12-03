@@ -68,6 +68,7 @@ def test_create_stages_metadata_and_waits_for_base_readback(state_info, monkeypa
 
     controller.openFor("ENGINE", 8, True)
     assert controller.model["canCreate"]
+    assert controller.model["status"] == "Edit the engine details, then select Add Engine."
     assert controller.edit("name", "Test locomotive")
     assert controller.edit("number", "84")
     dispatch.assert_not_called()
@@ -694,16 +695,59 @@ def app_factory(argv):
 
             evaluate('window.changeScope("ACCESSORY", false); window.openStateInfo("ACC", 0, true)')
             QTest.qWait(60)
-            for width, height in ((720, 1280), (480, 800)):
+
+            def check_add_panel(action_name, title):
+                action = visible(action_name)
+                cancel = visible("closeStateInfoButton")
+                details = visible("stateInfoDetails")
+                panel = details.parentItem().parentItem()
+                heading = visible("stateInfoTitle")
+                assert heading.property("text") == title
+                assert window.property("title") == "PyTrain — " + title
+                assert panel.width() <= 620 and panel.height() < 600, (
+                    title, panel.width(), panel.height())
+                center = panel.mapToItem(panel.parentItem(), QPointF(panel.width() / 2, 0)).x()
+                assert abs(center - panel.parentItem().width() / 2) <= 1
+                assert action.width() == cancel.width()
+                assert action.height() == cancel.height() == 66
+                assert abs(cancel.mapToItem(panel, QPointF(0, 0)).x() - 12) <= 1
+                right = action.mapToItem(panel, QPointF(action.width(), 0)).x()
+                assert abs(panel.width() - right - 12) <= 1, "The footer must span the form evenly"
+                bottom = cancel.mapToItem(panel, QPointF(0, cancel.height())).y()
+                assert abs(panel.height() - bottom - 12) <= 1
+                field_bottom = details.mapToScene(QPointF(0, details.height())).y()
+                footer_top = cancel.mapToScene(QPointF(0, 0)).y()
+                assert 60 <= footer_top - field_bottom <= 70, "Keep one button-height gap above the footer"
+                caption = action.property("contentItem")
+                assert caption.property("lineCount") == 1, title + " must remain on one line"
+                assert not caption.property("truncated")
+
+            for width, height in ((720, 1280), (639, 800), (480, 800)):
                 window.resize(width, height)
                 QTest.qWait(60)
-                add_button = visible("addAccessoryButton")
-                cancel_button = visible("closeStateInfoButton")
-                assert add_button.width() == cancel_button.width()
-                assert add_button.height() == cancel_button.height() == 66
-                caption = add_button.property("contentItem")
-                assert caption.property("lineCount") == 1, "Add Accessory must remain on one line"
-                assert not caption.property("truncated")
+                check_add_panel("addAccessoryButton", "Add Accessory")
+                instructions = visible("addAccessoryInstructions")
+                heading = visible("stateInfoTitle")
+                gap = instructions.mapToScene(QPointF(0, 0)).y() - heading.mapToScene(
+                    QPointF(0, heading.height())).y()
+                assert 10 <= gap <= 14, "Instructions must follow the title without blank panel space"
+                assert visible("newAccessoryTmccId").height() == 50
+                assert visible("accessoryRoadName").height() == 50
+                assert visible("accessoryRoadNumber").height() == 50
+            click(visible("closeStateInfoButton"))
+
+            evaluate('window.changeScope("ENGINE", false); window.openStateInfo("ENGINE", 8, true)')
+            QTest.qWait(60)
+            for width, height in ((720, 1280), (639, 800), (480, 800)):
+                window.resize(width, height)
+                QTest.qWait(60)
+                check_add_panel("addEngineButton", "Add Engine")
+                address_button = visible("setEngineAddressButton")
+                panel = visible("stateInfoDetails").parentItem().parentItem()
+                top_right = address_button.mapToItem(panel, QPointF(address_button.width(), 0))
+                assert abs(top_right.x() - panel.width() + 12) <= 1
+                assert abs(top_right.y() - 12) <= 1, "Set Address must stay in the upper-right corner"
+                assert visible("addEngineButton").property("text") == "Add Engine"
             click(visible("closeStateInfoButton"))
             window.resize(720, 1280)
             QTest.qWait(60)
@@ -811,6 +855,26 @@ def app_factory(argv):
                 artwork = visible("accessoryArtwork") if evaluate("accessoryOperatingView.hasArtwork") else None
                 artwork_height = artwork.height() if artwork is not None else 0
                 control_index = 1 if kind == "AMC2" else 0
+                if kind == "AMC2":
+                    slider_heights = []
+                    for width, height in ((720, 1280), (1280, 800)):
+                        window.resize(width, height)
+                        QTest.qWait(80)
+                        synchronize = visible("amc2SynchronizeMotors")
+                        controls = synchronize.parentItem()
+                        scope_key = next(item for item in descendants(window.contentItem())
+                                         if item.isVisible() and item.property("modelData") == "ENGINE")
+                        scope_top = scope_key.mapToScene(QPointF(0, 0)).y()
+                        bottom = controls.mapToScene(QPointF(0, controls.height())).y()
+                        assert 0 <= scope_top - bottom <= 24, (
+                            "AMC2 controls must use the space above scope navigation",
+                            width, height, scope_top - bottom)
+                        slider_heights.append(visible("amc2Slider1").height())
+                        assert slider_heights[-1] >= 76
+                        assert synchronize.mapToScene(QPointF(0, synchronize.height())).y() <= scope_top
+                    assert slider_heights[0] > slider_heights[1] + 200, "Tall displays must expand both motor sliders"
+                    window.resize(720, 1280)
+                    QTest.qWait(80)
                 if kind == "ASC2":
                     click(visible("accessoryDeviceControlTab1"))
                     QTest.qWait(50)

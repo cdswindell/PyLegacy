@@ -226,6 +226,8 @@ RosterPanel {
                 objectName: "engineRosterRow"
                 required property var modelData
                 readonly property bool activeEntry: modelData.isActive === true
+                readonly property var operatingState: root.catalog && root.catalog.operatingStates
+                    ? root.catalog.operatingStates[root.scope + ":" + modelData.tmccId] || ({}) : ({})
                 width: listView.width - rosterScrollBar.gutterWidth
                 height: 108
                 radius: 8
@@ -257,9 +259,12 @@ RosterPanel {
                             font.bold: true
                         }
                         Label {
+                            objectName: "engineRosterSubtitle"
                             Layout.fillWidth: true
-                            text: row.modelData.engineTypeLabel +
-                                  (row.modelData.controlTypeLabel ? " · " + row.modelData.controlTypeLabel : "")
+                            text: (row.operatingState.speed
+                                ? "Speed " + row.operatingState.speed + " · " + row.operatingState.direction + " · " : "")
+                                + row.modelData.engineTypeLabel
+                                + (row.modelData.controlTypeLabel ? " · " + row.modelData.controlTypeLabel : "")
                             color: "#a9b2bd"
                             font.pixelSize: 20
                             elide: Text.ElideRight

@@ -86,7 +86,7 @@ Search by name, road number, TMCC ID, or engine type. All rosters use equal-size
 
 Engine and Train type tabs appear only when they have entries matching the current search. If a selected type becomes empty, the roster returns to All.
 
-Engine and Train rows have a muted green background when the engine or train is started up or has a nonzero reported speed. The color follows the existing state, including synchronized readbacks; it does not track recent activity.
+Engine and Train rows have a muted green background when the engine or train is started up or has a nonzero reported speed. The color follows the existing state, including synchronized readbacks; it does not track recent activity. Moving rows show **Speed** and **Fwd/Rev** below the road name, followed by engine type and control type. The speed and direction readout disappears at zero speed. Updates preserve the roster rows and scroll position.
 
 Tap a sort button to change order. Double-tap or hold a sort button to apply that order and return to the first row. The same behavior applies across scopes. Train and Route rosters leave the **Set** position blank so the search field, delete key, and keypad key remain aligned with the other scopes.
 
@@ -182,9 +182,9 @@ Tap an enabled state tile below the controls to edit its value. Dimmed tiles are
 
 **Info** is an Engine/Train cab tab and shows roster fields, live status, and consist details. The other tabs remain available; the cab image keeps the same size, shape, and position across Controls, Speed/Volume, and Info. Info opened this way has no redundant **Close** button. Double-tapping the image also opens information. Leaving a tab or choosing a title-menu destination with a pending draft prompts before discarding it.
 
-**Engine Information** shows roster fields, live status, and consist details. Tap a field to edit it. On the Pi, **Road Name** opens a touchscreen keyboard with **Save**. **Road Number** opens a numeric editor. **Engine Type**, **Control Type**, and **Sound Type** show selectable choices. Scroll the engine type list as needed. For an existing engine, confirm the field editor to write the change. For a new engine, field edits are staged until you tap **Create**. Hold **Clear** for three seconds to clear an existing record. Leaving with pending changes can prompt you to keep editing or discard them.
+**Engine Information** shows roster fields, live status, and consist details. Tap a field to edit it. On the Pi, **Road Name** opens a touchscreen keyboard with **Save**. **Road Number** opens a numeric editor. **Engine Type**, **Control Type**, and **Sound Type** show selectable choices. Scroll the engine type list as needed. For an existing engine, confirm the field editor to write the change. For a new engine, field edits are staged until you tap **Add Engine**. Its compact panel keeps **Set Address** in the upper-right corner and places equal-size Cancel and Add Engine buttons below the fields. Hold **Clear** for three seconds to clear an existing record. Leaving with pending changes can prompt you to keep editing or discard them.
 
-<img src="screens/engine-information-pi.png" width="280" alt="Engine Information and Real Time Status"> <img src="screens/create-engine.png" width="280" alt="Create Engine for an unused address">
+<img src="screens/engine-information-pi.png" width="280" alt="Engine Information and Real Time Status"> <img src="screens/create-engine.png" width="280" alt="Add Engine for an unused address">
 
 <img src="screens/engine-road-name-touch-keyboard.png" width="420" alt="Road Name editor with the on-screen keyboard">
 
@@ -310,6 +310,8 @@ For the Smoke Fluid Loader, Lights use numeric 9 On and 8 Off. Because reliable 
 
 **Motors** and **Lights** are separate tabs. Each channel has a vertical 0–100% slider and On/Off buttons. Off keeps the remembered slider level; On returns to it. Double-tap On to set 100%, or Off to set 0%, regardless of the previous value. An off channel's slider is dimmed but remains movable; moving it turns the channel on at the new level. Slider commands are sent on release.
 
+The AMC2 controls fill the available height above the scope buttons. Taller screens get longer sliders; shorter screens compress the panel.
+
 **Synchronize**, below the two motor controls, raises the slower motor to the faster motor's speed while preserving its direction. Off motors count as zero, regardless of their remembered slider level. The button is disabled whenever their running speeds already match, including both off or both at 100%.
 
 **Info** is a third tab beside Motors and Lights. Its fixed layout shows editable name/number plus read-only AMC2 configuration, board information, and firmware without a scroll panel. On compact screens, the fields are arranged more tightly to keep them visible above the footer. **Configure**, beside the image, opens the current AMC2 configuration options, including output type and restore-on-power-up settings. Double-clicking, double-tapping, or holding an accessory image opens its Info tab; this applies to AMC2, Sensor Track, and configured Operating accessories.
@@ -324,7 +326,7 @@ The **Action** tab contains the available track actions in a scrolling list, wit
 
 ### Add an accessory
 
-**Add…** opens a creation panel for TMCC ID, Road Name, and Road Number. For a TMCC/Command Control accessory, follow the PROGRAM-mode tip before **Add Accessory**. That action sends SET ADDRESS and writes the identity fields. If the road number is blank, it follows the entered TMCC ID when that ID loses focus or is accepted from its keypad. Once you supply your own road number, later ID changes preserve it.
+**Add…** opens a compact, centered panel for TMCC ID, Road Name, and Road Number over the disabled roster. It follows the Add Switch layout, with instructions below the title and equal-size Cancel and Add Accessory buttons below the fields. For a TMCC/Command Control accessory, follow the PROGRAM-mode tip before **Add Accessory**. That action sends SET ADDRESS and writes the identity fields. If the road number is blank, it follows the entered TMCC ID when that ID loses focus or is accepted from its keypad. Once you supply your own road number, later ID changes preserve it.
 
 <img src="screens/accessory-add.png" width="300" alt="Add Accessory with address, name, number, and programming instructions">
 

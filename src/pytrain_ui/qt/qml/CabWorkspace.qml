@@ -30,7 +30,7 @@ Rectangle {
             if (model.addingAccessory)
                 return "Add Accessory"
             if (model.creating)
-                return "Create Engine"
+                return "Add Engine"
             return (model.scopeTitle || stateInfoScope) + " Information"
         }
         if (activeScope === "SWITCH")
@@ -567,11 +567,17 @@ Rectangle {
                     Rectangle {
                         anchors.fill: parent
                         visible: window.stateInfoVisible && window.stateInfoScope === "ACC" && !window.stateInfoFromTab
-                        color: "#102858"
+                        color: accessoryInfo.addingAccessory ? "#8009183f" : "#102858"
                         ColumnLayout {
                             anchors.fill: parent
-                            anchors.margins: 8
+                            anchors.margins: accessoryInfo.addingAccessory ? 0 : 8
+                            Item {
+                                visible: accessoryInfo.addingAccessory
+                                Layout.fillHeight: true
+                                Layout.preferredHeight: 0
+                            }
                             RowLayout {
+                                visible: !accessoryInfo.addingAccessory
                                 Layout.fillWidth: true
                                 spacing: 8
                                 Item { Layout.preferredWidth: accessoryInfoStop.width }
@@ -603,7 +609,12 @@ Rectangle {
                             StateInfoView {
                                 id: accessoryInfo
                                 Layout.fillWidth: true
-                                Layout.fillHeight: true
+                                Layout.fillHeight: !addingAccessory
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.maximumWidth: addingAccessory ? Math.max(0, Math.min(620, parent.width - 40)) : Infinity
+                                Layout.preferredHeight: addingAccessory ? implicitHeight : -1
+                                Layout.maximumHeight: addingAccessory ? Math.min(implicitHeight, parent.height - 16) : Infinity
+                                Layout.minimumHeight: 0
                                 controller: stateInfoController
                                 onCloseRequested: window.requestEditorExit(window.closeStateInfo)
                                 Timer {
@@ -612,6 +623,11 @@ Rectangle {
                                     running: accessoryInfo.visible
                                     onTriggered: stateInfoController.refresh(accessoryInfo.editorOpen)
                                 }
+                            }
+                            Item {
+                                visible: accessoryInfo.addingAccessory
+                                Layout.fillHeight: true
+                                Layout.preferredHeight: 0
                             }
                         }
                     }

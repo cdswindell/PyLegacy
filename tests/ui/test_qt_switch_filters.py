@@ -23,7 +23,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlExpression
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
-from pytrain.db.comp_data import RouteData
+from pytrain.db.comp_data import RouteData, encode_tmcc_speed
 from pytrain.db.components import RouteComponent
 from pytrain.db.component_state_store import ComponentStateStore
 from pytrain.pdi.base_req import BaseReq
@@ -471,9 +471,16 @@ def app_factory(argv):
                 assert visible("rosterCabButton").property("beveled")
                 state = store.get_state(CommandScope[scope_name], 2)
 
-                def engine_row_color():
-                    return next(item.property("color").name() for item in descendants(visible("engineRoster"))
+                def engine_row():
+                    return next(item for item in descendants(visible("engineRoster"))
                                 if item.objectName() == "engineRosterRow" and evaluate("modelData.tmccId", item) == 2)
+
+                def engine_row_color():
+                    return engine_row().property("color").name()
+
+                def subtitle():
+                    return next(item for item in descendants(engine_row())
+                                if item.objectName() == "engineRosterSubtitle")
 
                 assert engine_row_color() == "#23303d"
                 state.update(CommandReq.build(
@@ -487,10 +494,32 @@ def app_factory(argv):
                 for speed, expected in ((20, "#264c40"), (0, "#23303d")):
                     # Completed PDI updates use this same public state-notification path.
                     with state.synchronizer:
-                        state.comp_data.speed = speed
+                        state.comp_data.speed = encode_tmcc_speed(speed, state.is_legacy)
                         state.synchronizer.notify_all()
                     QTest.qWait(120)
                     assert engine_row_color() == expected, "Readback state changes must refresh the roster color"
+                    if speed:
+                        original_row = engine_row()
+                        for direction, label in ((TMCC1EngineCommandEnum.FORWARD_DIRECTION, "Fwd"),
+                                                 (TMCC1EngineCommandEnum.REVERSE_DIRECTION, "Rev")):
+                            state.update(CommandReq.build(direction, 2, scope=CommandScope[scope_name]))
+                            # Model readback in the engine's native speed encoding after each direction update.
+                            with state.synchronizer:
+                                state.comp_data.speed = encode_tmcc_speed(20, state.is_legacy)
+                                state.synchronizer.notify_all()
+                            QTest.qWait(100)
+                            assert subtitle().property("text").startswith("Speed 20 · " + label + " · "), (
+                                scope_name, label, subtitle().property("text"), state.speed, state.direction_label)
+                            assert engine_row() is original_row, "Direction updates must preserve roster delegates"
+                        with state.synchronizer:
+                            state.comp_data.speed = encode_tmcc_speed(21, state.is_legacy)
+                            state.synchronizer.notify_all()
+                        QTest.qWait(120)
+                        assert subtitle().property("text").startswith("Speed 21 · Rev · ")
+                        assert engine_row() is original_row, "Speed updates must preserve in-progress roster taps"
+                        assert not subtitle().property("truncated")
+                    else:
+                        assert not subtitle().property("text").startswith("Speed ")
                 category_tabs = visible("engineFilterTabs")
                 keys = json.loads(evaluate("JSON.stringify(typeFilters.map(filter => filter.key))", catalog_view))
                 assert set(keys) == {"ALL", "DIESEL", "STEAM"}, (scope_name, keys)
