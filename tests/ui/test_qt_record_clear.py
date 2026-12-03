@@ -290,7 +290,7 @@ with patch.object(type(state), "clear", blocking_clear):
     progress = button.findChild(QQuickItem, "clearHoldProgressBar")
     assert progress is not None and progress.isVisible() and progress.width() > 0
     assert progress.mapToItem(button, QPointF(0, 0)).y() == 2, "Clear progress must stay at the top inside the border"
-    assert progress.height() == 5
+    assert progress.height() == 10
     actual_geometry = (button.property("width"), button.property("height"), caption.x(), caption.y(),
                        caption.width(), caption.height(),
                        button.property("topPadding"), button.property("bottomPadding"))

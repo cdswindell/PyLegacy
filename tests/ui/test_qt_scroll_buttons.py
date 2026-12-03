@@ -235,7 +235,7 @@ QTest.qWait(100)
 bar = button.findChild(QQuickItem, "functionHoldProgressBar")
 assert bar is not None and bar.isVisible() and bar.width() > 0
 assert bar.mapToItem(button, QPointF(0, 0)).y() == 0, "Hold progress must run across the top of the key"
-assert bar.height() == 5
+assert bar.height() == 10
 assert (button.width(), button.height(), content.x(), content.y(), content.width(), content.height(),
         button.property("topPadding"), button.property("bottomPadding")) == geometry, (
     "Showing hold progress must not change key or caption geometry")
