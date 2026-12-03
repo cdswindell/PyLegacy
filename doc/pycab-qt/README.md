@@ -79,7 +79,7 @@ The title menu blocks controls beneath it. Its Close button waits for you to rel
 - **ALL STOP** sends the layout-wide halt command. The **Emergency** stop on the Speed/Volume tab targets the selected engine.
 - **Reset** is the selected engine's reset control. Leave a dialog with **Close**, **Cancel**, or **Back**, as shown on that screen.
 - On a Mac, the device preview controls stay visible on every scope page and apply the selected size across rosters, operating panels, and management. A displayed percentage below 100% means the preview is scaled to fit.
-- Roster road names use regular weight. Roster widths and headers align with the operating panels so All Stop stays in place when switching scopes. Operating titles prefix road numbers with `#` and omit numeric leading zeros.
+- Roster road names use regular weight. Roster widths and headers align with the operating panels so All Stop stays in place when switching scopes. Operating titles prefix road numbers with `#` and omit numeric leading zeros. Wrapped titles keep the road number with the last name word whenever the pair fits.
 
 <img src="screens/navigation.png" width="300" alt="Title menu with Roster, Manage PyTrain, Route Builder, and LCS Device Manager">
 

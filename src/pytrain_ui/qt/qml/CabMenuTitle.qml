@@ -12,6 +12,15 @@ ColumnLayout {
     property bool rosterTitle: false
     property bool menuEnabled: true
     readonly property font titleFont: titleLabel.font
+    readonly property var numberedEnding: title.match(/(\S+)\s+(#\S+)$/)
+    readonly property string menuDecorator: menuEnabled ? "\u00a0\u00a0▾" : ""
+    readonly property string numberedTail: numberedEnding
+        ? numberedEnding[1] + "\u00a0" + numberedEnding[2] + menuDecorator : ""
+    readonly property string displayTitle: {
+        if (!numberedEnding || endingMetrics.advanceWidth(numberedTail) > width)
+            return title + (menuEnabled ? "  ▾" : "")
+        return title.slice(0, title.length - numberedEnding[0].length) + numberedTail
+    }
     signal activated()
 
     spacing: 2
@@ -27,11 +36,17 @@ ColumnLayout {
         onTapped: root.activated()
     }
 
+    FontMetrics {
+        id: endingMetrics
+        font: titleLabel.font
+    }
+
     Label {
         id: titleLabel
+        objectName: "cabMenuTitleLabel"
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        text: root.title + (root.menuEnabled ? "  ▾" : "")
+        text: root.displayTitle
         color: "#f4f6f8"
         horizontalAlignment: Text.AlignHCenter
         elide: Text.ElideRight
