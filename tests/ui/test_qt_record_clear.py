@@ -227,7 +227,7 @@ from unittest.mock import patch
 from PySide6.QtCore import QObject, QPointF, Qt, QTimer, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine
-from PySide6.QtQuick import QQuickWindow
+from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtTest import QTest
 from pytrain.db.component_state_store import ComponentStateStore
@@ -281,9 +281,20 @@ with patch.object(type(state), "clear", blocking_clear):
     button = next(item for item in panel.findChildren(QObject)
                   if item.property("text") == "Clear" and item.property("delay") == 3000)
     assert button.property("enabled")
+    caption = button.property("contentItem")
+    geometry = (button.property("width"), button.property("height"), caption.x(), caption.y(),
+                caption.width(), caption.height(), button.property("topPadding"), button.property("bottomPadding"))
     position = button.mapToScene(QPointF(button.width() / 2, button.height() / 2)).toPoint()
     QTest.mousePress(window, Qt.LeftButton, Qt.NoModifier, position)
     QTest.qWait(100)
+    progress = button.findChild(QQuickItem, "clearHoldProgressBar")
+    assert progress is not None and progress.isVisible() and progress.width() > 0
+    assert progress.mapToItem(button, QPointF(0, 0)).y() == 2, "Clear progress must stay at the top inside the border"
+    assert progress.height() == 10
+    actual_geometry = (button.property("width"), button.property("height"), caption.x(), caption.y(),
+                       caption.width(), caption.height(),
+                       button.property("topPadding"), button.property("bottomPadding"))
+    assert actual_geometry == geometry, "Showing hold progress must not change key or caption geometry"
     QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, position)
     assert not calls, "A short press must not clear the record"
     timer = QTimer()

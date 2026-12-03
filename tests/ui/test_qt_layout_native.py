@@ -18,16 +18,18 @@ from PySide6.QtGui import QGuiApplication, QWindow
 from PySide6.QtQml import QQmlEngine, QQmlExpression
 from PySide6.QtTest import QTest
 from pytrain.db.component_state_store import ComponentStateStore
-from pytrain.db.comp_data import RouteData
+from pytrain.db.comp_data import RouteData, SwitchData
 from pytrain.db.components import RouteComponent
 from pytrain.protocol.constants import CommandScope
 from pytrain.protocol.command_req import CommandReq
 from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1SwitchCommandEnum, TMCC1EngineCommandEnum
+from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1SyncCommandEnum as Sync
 from pytrain.pdi.pdi_req import PdiReq
 from pytrain.pdi.amc2_req import Amc2Req, Amc2Motor, Direction, OutputType, AccessType
 from pytrain.pdi.bpc2_req import Bpc2Req
 from pytrain.pdi.base_req import BaseReq
-from pytrain.pdi.constants import PdiCommand, Amc2Action, Bpc2Action
+from pytrain.pdi.irda_req import IrdaReq, IrdaSequence
+from pytrain.pdi.constants import PdiCommand, Amc2Action, Bpc2Action, IrdaAction
 from pytrain.gui.accessories.accessory_registry import AccessoryRegistry
 from pytrain.gui.accessories.configured_accessory import ConfiguredAccessory
 from pytrain.gui.accessories.accessory_gui_catalog import AccessoryGuiCatalog
@@ -52,17 +54,14 @@ config = Amc2Req(26, PdiCommand.AMC2_RX, Amc2Action.CONFIG)
 # Seed a real CONFIG reply through its serializer; no hardware is involved.
 config._access_type = AccessType.ACC
 config._motor1 = Amc2Motor(1, OutputType.AC, Direction.AC, True, True, 60)
-config._motor2 = Amc2Motor(2, OutputType.AC, Direction.AC, True, False, 0)
+config._motor2 = Amc2Motor(2, OutputType.AC, Direction.AC, True, False, 95)
 store.get_state(CommandScope.ACC, 26).update(Amc2Req(config.as_bytes))
 for address in range(1, 19):
     state = store.get_state(CommandScope.ACC, address)
     state.initialize(CommandScope.ACC, address)
     state.update(Bpc2Req(address, PdiCommand.BPC2_RX, Bpc2Action.CONTROL3, state=address % 2))
-    # Seed display metadata directly; this isolated UI test does not run Base cache synchronization.
-    # noinspection PyProtectedMember
-    state._road_name = "North Passenger Terminal to Yard" if address == 1 else f"Power district {address}"
-    # noinspection PyProtectedMember
-    state._road_number = "9999" if address == 1 else str(address)
+    state.comp_data.road_name = "North Passenger Terminal to Yard" if address == 1 else f"Power district {address}"
+    state.comp_data.road_number = "9999" if address == 1 else str(address)
 for address in (1, 2):
     state = store.get_state(CommandScope.SWITCH, address)
     state.initialize(CommandScope.SWITCH, address)
@@ -73,6 +72,13 @@ for address in (1, 2):
     route.components = [RouteComponent(address, 0)]
     request = BaseReq(address, PdiCommand.BASE_MEMORY, scope=CommandScope.ROUTE, data_bytes=route.as_bytes())
     store.get_state(CommandScope.ROUTE, address).update(BaseReq(request.as_bytes))
+sensor = store.get_state(CommandScope.ACC, 50)
+sensor.initialize(CommandScope.ACC, 50)
+sensor.comp_data.road_name = "Upper Main West"
+sensor.comp_data.road_number = "0050"
+sensor_state = store.get_state(CommandScope.IRDA, 50)
+sensor_state.update(IrdaReq(50, PdiCommand.IRDA_RX, IrdaAction.SEQUENCE,
+                            sequence=IrdaSequence.JOURNEY_BEGIN_JOURNEY_END))
 registry = AccessoryRegistry.get()
 registry.bootstrap()
 configured = ConfiguredAccessory(
@@ -131,6 +137,28 @@ def app_factory(argv):
                 QTest.mouseClick(window, Qt.LeftButton, pos=point)
                 QTest.qWait(wait)
 
+            def check_motor_controls():
+                boards = named("layoutMotorBoards", pane)
+                for control in descendants(boards):
+                    name = control.objectName()
+                    if not control.isVisible() or not name.startswith(
+                        ("layoutMotorSlider", "layoutMotorOn", "layoutMotorOff")
+                    ):
+                        continue
+                    top = control.mapToItem(boards, QPointF(0, 0))
+                    bottom = control.mapToItem(boards, QPointF(control.width(), control.height()))
+                    assert top.x() >= -1 and top.y() >= -1
+                    assert bottom.x() <= boards.width() + 1
+                    assert bottom.y() <= boards.height() + 1, "Motor and light controls must fit without scrolling"
+                    if name.startswith("layoutMotorSlider"):
+                        thumb = named("throttleThumb", control)
+                        assert control.height() - thumb.height() >= 50, "Sliders need usable travel beyond the thumb"
+                    else:
+                        assert bottom.y() - top.y() >= 48, "Power keys must remain large enough to tap"
+                        label = named("layoutMotorPowerLabel", control)
+                        assert evaluate("font.pixelSize", label) >= 22
+                        assert label.property("truncated") is False
+
             panes = [named("layoutPane" + str(index)) for index in range(int(sys.argv[1]))]
             pane = panes[0]
             controller = pane.property("controller")
@@ -174,6 +202,16 @@ def app_factory(argv):
             context.setContextProperty("layoutScaleBy", 1.0)
             QTest.qWait(30)
             assert grid.property("count") == 18
+            unnamed = store.get_state(CommandScope.ACC, 19)
+            unnamed.initialize(CommandScope.ACC, 19)
+            unnamed.update(Bpc2Req(19, PdiCommand.BPC2_RX, Bpc2Action.CONTROL3, state=0))
+            QTest.qWait(100)
+            assert not unnamed.is_user_defined
+            assert grid.property("count") == 18, "Generated power-district names must remain hidden"
+            click(show_unnamed)
+            assert grid.property("count") == 19
+            click(show_unnamed)
+            assert grid.property("count") == 18
             column_picker = named("layoutColumnPicker", pane)
 
             def choose_columns(count):
@@ -201,6 +239,17 @@ def app_factory(argv):
             for other_pane in panes:
                 assert other_pane.property("controller").tileView.preferredColumns == 1
             controller.selectPanel("routes")
+            QTest.qWait(60)
+            assert named("layoutFilterUnset", pane).property("text") == "Unset"
+            store.get_state(CommandScope.SWITCH, 2).update(CommandReq.build(TMCC1SwitchCommandEnum.OUT, 2))
+            for _attempt in range(50):
+                if named("layoutTileStatus:ROUTE:2", pane).property("text") == "Unset":
+                    break
+                QTest.qWait(20)
+            assert named("layoutTileStatus:ROUTE:2", pane).property("text") == "Unset", (
+                store.get_state(CommandScope.SWITCH, 2).is_out,
+                store.get_state(CommandScope.ROUTE, 2).is_aligned, controller.rows)
+            store.get_state(CommandScope.SWITCH, 2).update(CommandReq.build(TMCC1SwitchCommandEnum.THRU, 2))
             QTest.qWait(40)
             assert grid.property("columns") == 1
             controller.selectPanel("power")
@@ -245,6 +294,9 @@ def app_factory(argv):
             assert abs(title.mapToScene(QPointF(title.width() / 2, 0)).x() - pane_center) <= 1
             assert evaluate("font.pixelSize", title) == 32
             assert stop.height() >= header.height() + 25, "ALL STOP does not span both title rows"
+            assert stop.property("text") == "ALL\nSTOP"
+            assert stop.property("contentItem").property("lineCount") == 2
+            assert evaluate("fontInfo.pixelSize", stop.property("contentItem")) >= 28
             assert evaluate("border.width", pane) == 10
             for label, expected in [("On", 9), ("Off", 9), ("All", 18)]:
                 click(named("layoutFilter" + label, pane))
@@ -299,16 +351,80 @@ def app_factory(argv):
             controller.refresh()
             click(named("layoutFilterAll", pane))
             choose_columns(2)
+            controller.selectPanel("switches")
+            QTest.qWait(80)
+            switch_tile = named("layoutTile:SWITCH:1", pane)
+            rename = SwitchData(None, 1)
+            rename.road_name = "Renamed Gantry"
+            rename.road_number = "0001"
+            reply = BaseReq(1, PdiCommand.BASE_MEMORY, scope=CommandScope.SWITCH, data_bytes=rename.as_bytes())
+            store.get_state(CommandScope.SWITCH, 1).update(BaseReq(reply.as_bytes))
+            for _attempt in range(50):
+                if named("layoutRoadName:SWITCH:1", pane).property("text") == "Renamed Gantry #0001":
+                    break
+                QTest.qWait(20)
+            assert named("layoutTile:SWITCH:1", pane) is switch_tile
+            assert named("layoutRoadName:SWITCH:1", pane).property("text") == "Renamed Gantry #0001", controller.rows
+            controller.selectPanel("accessories")
+            for pane_width, pane_height, columns, factor in [
+                (720, 1280, 1, 1.0), (720, 1280, 2, 1.0),
+                (480, 800, 1, 1.25), (800, 480, 2, 1.25),
+            ]:
+                context.setContextProperty("layoutScaleBy", factor)
+                window.setWidth(pane_width * len(panes))
+                window.setHeight(pane_height)
+                QTest.qWait(60)
+                if column_picker.isVisible():
+                    choose_columns(columns)
+                else:
+                    assert columns == grid.property("columns") == 1
+                summary = named("layoutTileSummary:irda:50", pane)
+                sensor_tile = summary.parentItem().parentItem()
+                assert not named("layoutTileStatus:irda:50", pane).isVisible()
+                expected = next(row["stateSummary"] for row in controller.accessories.rows if row["key"] == "irda:50")
+                assert summary.property("text") == expected
+                assert summary.isVisible() and not summary.property("truncated")
+                assert summary.property("contentHeight") <= summary.height() + 1
+                bottom = summary.mapToItem(sensor_tile, QPointF(summary.width(), summary.height()))
+                assert bottom.x() <= sensor_tile.width() + 1 and bottom.y() <= sensor_tile.height() + 1, (
+                    pane_width, pane_height, columns, factor, bottom.x(), bottom.y(),
+                    sensor_tile.width(), sensor_tile.height(), summary.width(), summary.height())
+                assert evaluate("String(color)", sensor_tile) == "#27343f"
+                assert "Unknown" not in evaluate("Accessible.name", sensor_tile)
+            sensor_state.update(IrdaReq(50, PdiCommand.IRDA_RX, IrdaAction.SEQUENCE, sequence=IrdaSequence.NONE_BELL))
+            for _ in range(50):
+                QTest.qWait(20)
+                if summary.property("text") == "R → L: None · L → R: Bell":
+                    break
+            assert summary.property("text") == "R → L: None · L → R: Bell"
+            assert summary.parentItem().parentItem() is sensor_tile
+            context.setContextProperty("layoutScaleBy", 1.0)
+            window.setWidth(800 * len(panes))
             controller.selectPanel("motors")
+            window.setHeight(900)
             QTest.qWait(100)
             board_title = named("layoutMotorBoardTitle", pane)
             assert evaluate("font.pixelSize", board_title) == 30
             assert evaluate("font.bold", board_title) is True
-            motor_channels = named("layoutMotorChannels", pane)
             title_bottom = board_title.mapToScene(QPointF(0, board_title.height())).y()
-            assert motor_channels.mapToScene(QPointF(0, 0)).y() - title_bottom >= 18
+            tab_strip = named("layoutMotorTabs", pane)
+            assert title_bottom <= tab_strip.mapToScene(QPointF(0, 0)).y()
+            assert abs(board_title.mapToItem(pane, QPointF(board_title.width() / 2, 0)).x() - pane.width() / 2) <= 1
+            assert board_title.property("text").endswith("#0026")
             key = controller.rows[0]["key"]
             assert controller.motorView(key)["motors"][0] == {"level": 60, "on": True}
+            synchronize = named("layoutMotorSynchronize", pane)
+            assert synchronize.isVisible() and synchronize.isEnabled()
+            previous_commands = len(sent)
+            position = synchronize.mapToScene(synchronize.boundingRect().center()).toPoint()
+            QTest.mousePress(window, Qt.LeftButton, pos=position)
+            assert len(sent) == previous_commands
+            QTest.mouseRelease(window, Qt.LeftButton, pos=position)
+            QTest.qWait(80)
+            packets = [packet for packet in sent[previous_commands:] if isinstance(packet, Amc2Req)]
+            assert len(packets) == 1 and packets[0].motor == 2 and packets[0].speed == 60
+            assert controller.motorView(key)["motors"] == [{"level": 60, "on": True}] * 2
+            assert not synchronize.isEnabled()
             off = named("layoutMotorOff1", pane)
             assert off.height() >= 144
             power_icon = named("layoutMotorPowerIcon", off)
@@ -324,7 +440,17 @@ def app_factory(argv):
             assert power_icon.width() == 80
             assert evaluate("font.pixelSize", power_label) == 35
             context.setContextProperty("layoutScaleBy", 1.0)
-            QTest.qWait(30)
+            for pane_width, pane_height, factor in [
+                (800, 480, 1.0), (800, 480, 1.25), (480, 800, 1.0), (720, 1280, 1.0),
+            ]:
+                window.setWidth(pane_width * len(panes))
+                window.setHeight(pane_height)
+                context.setContextProperty("layoutScaleBy", factor)
+                QTest.qWait(60)
+                check_motor_controls()
+            window.setWidth(800 * len(panes))
+            window.setHeight(480)
+            QTest.qWait(60)
             click(off, 450)
             assert controller.motorView(key)["motors"][0] == {"level": 60, "on": False}
             # Two completed taps anywhere within the same control, within 400 ms.
@@ -342,12 +468,15 @@ def app_factory(argv):
             tabs = [item for item in descendants(pane) if item.property("text") == "Lights" and item.isVisible()]
             click(tabs[0])
             QTest.qWait(70)
+            assert not named("layoutMotorSynchronize", pane).isVisible()
             assert named("layoutMotorSlider4", pane).isVisible()
+            check_motor_controls()
             window.setWidth(480 * len(panes))
             QTest.qWait(100)
             first_lights = named("layoutLightsFirstTab", pane)
             second_lights = named("layoutLightsSecondTab", pane)
             assert first_lights.property("text") == "Lights 1–2"
+            assert not named("layoutMotorSynchronize", pane).isVisible()
             assert second_lights.isVisible()
             narrow_center = pane.mapToScene(QPointF(pane.width() / 2, 0)).x()
             assert abs(header.mapToScene(QPointF(header.width() / 2, 0)).x() - narrow_center) <= 1
@@ -368,6 +497,7 @@ def app_factory(argv):
             gap = boards.mapToScene(QPointF(0, 0)).y() - strip.mapToScene(QPointF(0, strip.height())).y()
             assert abs(gap - 4) <= 1, "Measure the content gap from the visible tab edge"
             click(second_lights)
+            assert not named("layoutMotorSynchronize", pane).isVisible()
             assert visible_outputs() == ["layoutMotorSlider3", "layoutMotorSlider4"]
             click(named("layoutMotorOn3", pane), 40, x=0.2)
             click(named("layoutMotorOn3", pane), 70, x=0.8)
@@ -420,6 +550,12 @@ def app_factory(argv):
             assert not evaluate("parent instanceof Flickable", fixed_controls)
             accessory_tabs = named("layoutAccessoryTabs", pane)
             accessory_header = named("layoutAccessoryHeader", pane)
+            back = named("layoutAccessoryBack", pane)
+            assert back.isVisible() and back.property("beveled")
+            assert back.mapToItem(pane, QPointF(0, 0)).y() < header.mapToItem(pane, QPointF(0, 0)).y()
+            accessory_title = named("layoutAccessoryTitle", pane)
+            assert abs(accessory_title.mapToItem(pane, QPointF(accessory_title.width() / 2, 0)).x()
+                       - pane.width() / 2) <= 1
             assert accessory_header.height() == 56
             assert accessory_tabs.height() == 46
             controls_tab = next(item for item in descendants(accessory_tabs) if item.property("text") == "Controls")
@@ -484,7 +620,7 @@ def app_factory(argv):
             assert key_face.property("sideBevelWidth") == 0
             assert surface.x() <= 2
             assert surface.width() >= coupler_key.width() - 4
-            assert coupler_caption.property("perspectiveTilt") == 16
+            assert coupler_caption.property("perspectiveTilt") == 30
             top_right = coupler_caption.mapToItem(coupler_key, QPointF(coupler_caption.width(), 0))
             top_left = coupler_caption.mapToItem(coupler_key, QPointF(0, 0))
             bottom_right = coupler_caption.mapToItem(
@@ -492,7 +628,11 @@ def app_factory(argv):
             )
             bottom_left = coupler_caption.mapToItem(coupler_key, QPointF(0, coupler_caption.height()))
             ratio = (bottom_right.x() - bottom_left.x()) / (top_right.x() - top_left.x())
-            assert 0.9 < ratio < 1, "Caption perspective must be subtle"
+            # A 30-degree tilt projects the bottom edge at half the caption height over a 220-pixel distance.
+            expected_ratio = 220 / (220 + coupler_caption.height() * 0.5)
+            assert abs(ratio - expected_ratio) < 0.001, "Captions must use the shared 30-degree projection"
+            assert abs(bottom_right.x() + bottom_left.x() - top_right.x() - top_left.x()) < 0.01, (
+                "Perspective must keep captions centered on their keys")
             assert any(
                 item.property("source") and str(item.property("source").toString()).endswith("front-coupler-relief.png")
                 for item in descendants(coupler_key)
@@ -536,51 +676,22 @@ def app_factory(argv):
             QTest.qWait(80)
             assert controller.info.model["tmccId"] == 29
             assert not any(item.isVisible() and item.property("text") == "Close" for item in descendants(pane))
-            # A draft survives Escape and Keep Editing, and is discarded only explicitly.
+            # PyControls displays identity information but delegates editing to PyCab.
             number_button = next(
-                item
-                for item in descendants(pane)
+                item for item in descendants(pane)
                 if str(item.property("text") or "").startswith("Road Number\n") and item.isVisible()
             )
-            assert number_button.property("background").property("beveled") is False
-            clear_buttons = [
-                item
-                for item in descendants(pane)
-                if item.property("text") == "Clear" and item.property("delay") == 3000
-            ]
-            assert clear_buttons
-            for clear in clear_buttons:
-                assert clear.property("background").property("beveled") is False
-                assert clear.property("contentItem").property("perspectiveTilt") == 0
+            assert not number_button.isEnabled()
+            before = len(sent)
             click(number_button)
-            name_field = named("stateInfoFieldEntry")
-            name_field.setProperty("text", "1234")
-            evaluate("navigate(() => controller.selectPanel('routes'))", pane)
-            QTest.qWait(40)
-            assert controller.panel == "operating"
-            QTest.keyClick(window, Qt.Key_Escape)
-            QTest.qWait(40)
-            assert name_field.property("text") == "1234"
-            evaluate("navigate(() => controller.selectPanel('routes'))", pane)
-            QTest.qWait(40)
-            keep = next(
-                item
-                for item in descendants(window.contentItem())
-                if item.property("text") == "Keep Editing" and item.isVisible()
-            )
-            click(keep)
-            assert controller.panel == "operating"
-            assert name_field.property("text") == "1234"
-            evaluate("navigate(() => controller.selectPanel('routes'))", pane)
-            QTest.qWait(40)
-            discard = next(
-                item
-                for item in descendants(window.contentItem())
-                if item.property("text") == "Discard" and item.isVisible()
-            )
-            click(discard)
-            assert controller.panel == "routes"
+            assert not any(item.isVisible() and item.objectName() == "stateInfoFieldEntry"
+                           for item in descendants(window.contentItem()))
+            assert not any(item.isVisible() and item.objectName() in
+                           {"stateInfoClearButton", "saveAccessoryIdentity"} for item in descendants(pane))
+            assert len(sent) == before, "Read-only information must not send identity edits or Clear"
+            click(named("layoutAccessoryBack", pane))
             assert not controller.detail
+            controller.selectPanel("routes")
             controller.selectPanel("launch")
             QTest.qWait(80)
             assert named("layoutLaunchCountdown", pane).property("text") == "-00:00"
@@ -677,35 +788,103 @@ def app_factory(argv):
                 if panel in ("operating", "admin"):
                     assert header.property("contentItem").property("truncated") is False
                 if panel == "admin":
-                    reload_button = next(
-                        item
-                        for item in descendants(pane)
-                        if item.property("text") == "Reload Base 3 State" and item.isVisible()
-                    )
-                    assert reload_button.height() == 128
-                    assert evaluate("font.pixelSize", named("layoutAdminVersion", pane)) == 32
+                    assert header.property("currentText") == "Manage PyTrain"
+                    reload_button = named("layoutAdminRESYNC", pane)
+                    assert reload_button.property("text") == "Reload Database"
+                    assert reload_button.property("holdThreshold") == 1000
                     quit_button = named("layoutAdminQUIT", pane)
                     assert quit_button.property("text") == "Quit"
                     assert quit_button.property("holdThreshold") == 3000
                     assert quit_button.property("deferForHold") is True
                     actions = named("layoutAdminActions", pane)
                     assert actions.property("columns") == 2
-                    restart = named("layoutAdminRESTART", pane)
-                    update = named("layoutAdminUPDATE", pane)
-                    assert abs(restart.y() - reload_button.y()) < 1
-                    assert update.y() >= reload_button.y() + reload_button.height()
-                    assert evaluate("font.pixelSize", reload_button) == 26
-                    assert named("buttonBevel", reload_button).property("sideBevelWidth") == 0
-                    assert named("buttonBevel", reload_button).property("beveled") is False
-                    assert named("functionButtonLabel", reload_button).property("perspectiveTilt") == 0
-                    checkbox = named("layoutAllNodes", pane)
-                    indicator = named("layoutAllNodesIndicator", pane)
-                    assert checkbox.height() >= 64
-                    assert indicator.width() == 44 and indicator.height() == 44
-                    assert evaluate("font.pixelSize", checkbox.property("contentItem")) == 26
-                    window.setHeight(900)
-                    QTest.qWait(60)
-                    assert reload_button.height() == 128, "Administration buttons must not stretch with the window"
+                    body = named("managePyTrainBody", pane)
+                    scroll = named("managePyTrainScroll", pane)
+                    local_scope = named("managePyTrainScopeLocal", pane)
+                    all_scope = named("managePyTrainScopeAll", pane)
+                    hold_hint = named("managePyTrainHoldHint", pane)
+                    database_status = named("managePyTrainDatabaseStatus", pane)
+                    database_card = named("managePyTrainDatabaseStatusCard", pane)
+                    assert database_status.property("text") == controller.admin.databaseStatus
+                    assert local_scope.property("selected") and not all_scope.property("selected")
+                    assert not any(item.objectName() == "layoutAllNodes" for item in descendants(pane))
+                    assert named("managePyTrainServerVersion", pane).property("text") == controller.admin.serverVersion
+                    captions = {item.property("text") for item in descendants(pane) if item.isVisible()}
+                    assert {"Reload Accessories", "Refresh Images", "Logging", "Debugging", "Maintenance Scope"} <= captions
+                    sync_state = store.get_state(CommandScope.SYNC, 99)
+                    for start_command in (Sync.SYNCHRONIZING, Sync.RESYNC):
+                        before = len(sent)
+                        sync_state.update(CommandReq.build(start_command))
+                        for _ in range(50):
+                            QTest.qWait(10)
+                            if database_card.property("flashing") and not reload_button.isEnabled():
+                                break
+                        assert database_status.property("text") == "Reloading…"
+                        assert database_card.property("flashing") and not reload_button.isEnabled()
+                        color = database_card.property("color")
+                        QTest.qWait(120)
+                        assert database_card.property("color") != color, "Reloading must visibly flash during sync"
+                        controller.admin.run("RESYNC", False)
+                        assert len(sent) == before, "A second reload must be blocked throughout sync"
+                        sync_state.update(CommandReq.build(Sync.SYNCHRONIZED))
+                        for _ in range(50):
+                            QTest.qWait(10)
+                            if not database_card.property("flashing") and reload_button.isEnabled():
+                                break
+                        assert database_status.property("text") == "Loaded"
+                        assert not database_card.property("flashing") and reload_button.isEnabled()
+                        assert evaluate("String(color)", database_card) == "#16376b"
+                    for pane_width, pane_height, factor in [
+                        (800, 480, 1.0), (480, 800, 1.0), (720, 1280, 1.0),
+                        (800, 480, 1.25), (480, 800, 1.25), (720, 1280, 1.25),
+                    ]:
+                        controller.admin.finished.emit("PyTrain administration request completed")
+                        context.setContextProperty("layoutScaleBy", factor)
+                        window.setWidth(pane_width * len(panes))
+                        window.setHeight(pane_height)
+                        QTest.qWait(60)
+                        flick = scroll.property("contentItem")
+                        if pane_height == 1280 and factor == 1:
+                            assert not evaluate("root.contentOverflows", scroll)
+                            assert not flick.property("interactive"), "Tall windows must keep administration fixed"
+                        elif pane_height == 480:
+                            assert evaluate("root.contentOverflows", scroll)
+                            assert flick.property("interactive"), "Short windows must allow scrolling to every action"
+                        assert evaluate("font.pixelSize", named("layoutAdminVersion", pane)) == 24 * factor
+                        assert abs(local_scope.width() - all_scope.width()) <= 1
+                        assert local_scope.height() == all_scope.height() >= 60 * factor
+                        assert evaluate("font.pixelSize", all_scope) == 20 * factor
+                        scope_bottom = all_scope.mapToItem(body, QPointF(0, all_scope.height())).y()
+                        assert hold_hint.mapToItem(body, QPointF(0, 0)).y() > scope_bottom
+                        for button, expected in ((all_scope, True), (local_scope, False)):
+                            y = button.mapToItem(body, QPointF(0, 0)).y()
+                            flick.setProperty("contentY", max(0, min(y, body.height() - flick.height())))
+                            QTest.qWait(20)
+                            click(button)
+                            assert evaluate("root.allNodes", button) is expected
+                            assert all_scope.property("selected") is expected
+                            assert local_scope.property("selected") is (not expected)
+                        admin_buttons = [item for item in descendants(actions)
+                                         if item.metaObject().indexOfSignal("held()") >= 0]
+                        assert len(admin_buttons) == 6
+                        for button in [reload_button, *admin_buttons]:
+                            label = named("functionButtonLabel", button)
+                            assert button.height() >= 60
+                            assert evaluate("font.pixelSize", label) >= 20
+                            assert label.property("truncated") is False
+                            y = button.mapToItem(body, QPointF(0, 0)).y()
+                            flick.setProperty("contentY", max(0, min(y, body.height() - flick.height())))
+                            QTest.qWait(20)
+                            top = button.mapToItem(scroll, QPointF(0, 0))
+                            bottom = button.mapToItem(scroll, QPointF(button.width(), button.height()))
+                            assert top.x() >= -1 and top.y() >= -1
+                            assert bottom.x() <= scroll.width() + 1
+                            assert bottom.y() <= scroll.height() + 1, "Every administration action must be reachable"
+                        stop = named("layoutAllStop", pane)
+                        assert stop.property("contentItem").property("truncated") is False
+                    controller.admin.finished.emit("")
+                    context.setContextProperty("layoutScaleBy", 1.0)
+                    window.setWidth(800 * len(panes))
                     window.setHeight(480)
                     QTest.qWait(60)
             for layout_name in ["Sprucewood Lines", "North Valley Railroad", "A Very Long Railroad Layout Name"]:
@@ -736,6 +915,10 @@ with (
         lambda: QSettings(settings_directory.name + "/tile-view.ini", QSettings.Format.IniFormat),
     ),
     patch("PySide6.QtGui.QGuiApplication", side_effect=app_factory),
+    patch("pytrain_ui.qt.admin_controller.PyTrain.current", return_value=SimpleNamespace(
+        is_server=False, server_version=None, admin_exit_requested=False,
+        is_synchronized=lambda: True, echo=False, debug=False,
+    )),
     patch("pytrain.comm.command_listener.CommandDispatcher.get", return_value=Mock()),
     patch("pytrain.pdi.pdi_listener.PdiDispatcher.is_built", return_value=False),
     patch(

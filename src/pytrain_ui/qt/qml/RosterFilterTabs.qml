@@ -26,9 +26,10 @@ RosterFilterList {
 
     delegate: CabPageTab {
         required property var modelData
-        width: Math.max(150, labelMetrics.advanceWidth + 24)
+        width: Math.max(150, labelMetrics.advanceWidth + 24, subLabelMetrics.advanceWidth + 24)
         height: root.tabHeight
         text: modelData.label
+        subLabel: modelData.subLabel || ""
         autoExclusive: true
         checked: root.selectedKey === modelData.key
         onClicked: root.selected(modelData.key)
@@ -45,6 +46,11 @@ RosterFilterList {
             text: modelData.label
             font.bold: true
             font.pixelSize: 18
+        }
+        TextMetrics {
+            id: subLabelMetrics
+            text: modelData.subLabel || ""
+            font.pixelSize: 14
         }
     }
 }

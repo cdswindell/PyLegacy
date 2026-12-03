@@ -58,11 +58,13 @@ Popup {
 
     component KeyButton: Button {
         id: keyControl
+        property bool beveled: false
+        implicitHeight: 62
         focusPolicy: Qt.NoFocus
         font.bold: true
         font.pixelSize: 28
-        topPadding: 8
-        bottomPadding: 8
+        topPadding: 8 + keyFace.topDepth
+        bottomPadding: 8 + keyFace.lowerDepth
 
         contentItem: Item {
             BevelCaption {
@@ -83,6 +85,8 @@ Popup {
             }
         }
         background: ButtonFace {
+            id: keyFace
+            beveled: keyControl.beveled
             depressed: keyControl.down
             selected: keyControl.highlighted
             focused: keyControl.activeFocus
@@ -139,6 +143,7 @@ Popup {
                 // Closing a popup on press lets the remaining gesture hit its catalog.
                 KeyButton {
                     required property string modelData
+                    beveled: true
                     Layout.fillWidth: true
                     Layout.preferredWidth: 0
                     Layout.preferredHeight: 93
@@ -174,7 +179,7 @@ Popup {
                 Layout.fillWidth: root.showSetAddress
                 Layout.preferredWidth: root.showSetAddress ? 0 : 150
                 objectName: "tmccKeypadCloseButton"
-                Layout.preferredHeight: 64
+                Layout.preferredHeight: metrics.footerActionHeight(font.pixelSize)
                 text: "Close"
                 font.pixelSize: 28
                 onClicked: root.close()
@@ -185,7 +190,7 @@ Popup {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 0
                 objectName: "tmccKeypadSetAddressButton"
-                Layout.preferredHeight: 64
+                Layout.preferredHeight: metrics.footerActionHeight(font.pixelSize)
                 text: "Set Address"
                 font.pixelSize: 28
                 highlighted: true

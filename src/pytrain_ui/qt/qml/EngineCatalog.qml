@@ -58,9 +58,16 @@ RosterPanel {
     property string engineTypeFilter: "ALL"
     property string trainTypeFilter: "ALL"
     readonly property var typeFilters: {
-        const availableTypes = new Set(targets.map(target => target.engineType))
-        return [{ key: "ALL", label: "All" }].concat(catalog
+        const availableTypes = new Set(eligibleTargets().map(target => target.engineType))
+        return availableTypes.size ? [{ key: "ALL", label: "All" }].concat(catalog
             ? catalog.typeFilters.filter(filter => availableTypes.has(filter.key)) : [])
+            : []
+    }
+    onTypeFiltersChanged: {
+        if (scope === "TRAIN" && !typeFilters.some(filter => filter.key === trainTypeFilter))
+            trainTypeFilter = "ALL"
+        else if (scope === "ENGINE" && !typeFilters.some(filter => filter.key === engineTypeFilter))
+            engineTypeFilter = "ALL"
     }
     readonly property string typeFilter: {
         const selected = scope === "TRAIN" ? trainTypeFilter : engineTypeFilter
@@ -78,7 +85,7 @@ RosterPanel {
         return a.toLowerCase().localeCompare(b.toLowerCase())
     }
 
-    function filteredTargets() {
+    function eligibleTargets() {
         var rows = []
         if (!catalog)
             return rows
@@ -87,14 +94,18 @@ RosterPanel {
             var engine = root.targets[i]
             if (directTmccId > 0 && engine.tmccId !== directTmccId)
                 continue
-            if (directTmccId === 0 && typeFilter !== "ALL" && engine.engineType !== typeFilter)
-                continue
             var searchable = (engine.roadName + " " + engine.roadNumber + " " + engine.tmccId + " " +
                               engine.engineType + " " + engine.engineTypeLabel).toLowerCase()
             if (directTmccId === 0 && needle.length && searchable.indexOf(needle) < 0)
                 continue
             rows.push(engine)
         }
+        return rows
+    }
+
+    function filteredTargets() {
+        var rows = eligibleTargets().filter(engine => directTmccId > 0 || typeFilter === "ALL"
+            || engine.engineType === typeFilter)
         rows.sort(function(a, b) {
             if (sortMode === "tmcc")
                 return a.tmccId - b.tmccId
@@ -112,12 +123,21 @@ RosterPanel {
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 12
+        anchors.leftMargin: root.contentEdgeInset
+        anchors.rightMargin: root.contentEdgeInset
+        anchors.topMargin: root.contentTopInset
         spacing: 10
 
         RowLayout {
             Layout.fillWidth: true
+            Layout.minimumHeight: root.headerHeight
+            Layout.fillHeight: false
+            Layout.preferredHeight: root.headerHeight > 0 ? root.headerHeight : -1
+            Layout.maximumHeight: root.headerHeight > 0 ? root.headerHeight : Infinity
             spacing: 10
             CabButton {
+                objectName: "rosterCabButton"
+                beveled: true
                 Layout.preferredWidth: pageAllStop.width
                 Layout.preferredHeight: pageAllStop.height
                 text: "Cab"
@@ -134,7 +154,7 @@ RosterPanel {
                 identity: root.filteredTargets().length + (root.scope === "TRAIN" ? " trains" : " engines")
                 onActivated: root.cabMenuRequested()
             }
-            AllStopButton { id: pageAllStop; compact: root.height < 850; onClicked: cab.halt() }
+            AllStopButton { id: pageAllStop; compact: root.compactHeader; onClicked: cab.halt() }
         }
 
         RowLayout {
@@ -182,6 +202,7 @@ RosterPanel {
 
         RosterFilterTabs {
             objectName: "engineFilterTabs"
+            visible: root.typeFilters.length > 0
             selectedKey: root.typeFilter
             model: root.typeFilters
             onSelected: key => {
@@ -195,7 +216,7 @@ RosterPanel {
         ListView {
             id: listView
             objectName: "engineRoster"
-            Layout.leftMargin: -6
+            Layout.leftMargin: -root.rowEdgeExpansion
             Layout.rightMargin: Layout.leftMargin
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -209,13 +230,18 @@ RosterPanel {
 
             delegate: Rectangle {
                 id: row
+                objectName: "engineRosterRow"
                 required property var modelData
+                readonly property bool activeEntry: modelData.isActive === true
+                readonly property var operatingState: root.catalog && root.catalog.operatingStates
+                    ? root.catalog.operatingStates[root.scope + ":" + modelData.tmccId] || ({}) : ({})
                 width: listView.width - rosterScrollBar.gutterWidth
                 height: 108
                 radius: 8
-                color: tapHandler.pressed ? "#354150" : "#23303d"
+                color: activeEntry ? (tapHandler.pressed ? "#356451" : "#264c40")
+                    : tapHandler.pressed ? "#354150" : "#23303d"
                 border.width: 1
-                border.color: "#4b5664"
+                border.color: activeEntry ? "#567d69" : "#4b5664"
 
                 RowLayout {
                     anchors.fill: parent
@@ -237,12 +263,15 @@ RosterPanel {
                             text: (row.modelData.roadName || (root.scope === "TRAIN" ? "Train" : "Engine")) + (row.modelData.roadNumber ? "  #" + row.modelData.roadNumber : "")
                             color: "#f3f5f7"
                             font.pixelSize: 28
-                            font.bold: true
+                            font.bold: false
                         }
                         Label {
+                            objectName: "engineRosterSubtitle"
                             Layout.fillWidth: true
-                            text: row.modelData.engineTypeLabel +
-                                  (row.modelData.controlTypeLabel ? " · " + row.modelData.controlTypeLabel : "")
+                            text: (row.operatingState.speed
+                                ? "Speed " + row.operatingState.speed + " · " + row.operatingState.direction + " · " : "")
+                                + row.modelData.engineTypeLabel
+                                + (row.modelData.controlTypeLabel ? " · " + row.modelData.controlTypeLabel : "")
                             color: "#a9b2bd"
                             font.pixelSize: 20
                             elide: Text.ElideRight

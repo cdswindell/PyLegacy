@@ -68,6 +68,7 @@ def test_create_stages_metadata_and_waits_for_base_readback(state_info, monkeypa
 
     controller.openFor("ENGINE", 8, True)
     assert controller.model["canCreate"]
+    assert controller.model["status"] == "Edit the engine details, then select Add Engine."
     assert controller.edit("name", "Test locomotive")
     assert controller.edit("number", "84")
     dispatch.assert_not_called()
@@ -518,13 +519,16 @@ QQuickStyle.setStyle("Basic")
 app = QGuiApplication([])
 engine = QQmlEngine()
 component = QQmlComponent(engine, QUrl.fromLocalFile(sys.argv[1]))
-for creating, can_clear, expected in (
-    (False, False, (True, False)),
-    (False, True, (True, True)),
-    (True, False, (False, False)),
+for creating, can_clear, read_only, expected in (
+    (False, False, False, (True, False)),
+    (False, True, False, (True, True)),
+    (True, False, False, (False, False)),
+    (False, True, True, (False, True)),
 ):
     panel = component.createWithInitialProperties({
-        "controller": {"model": {"creating": creating, "canClear": can_clear}}
+        "readOnly": read_only,
+        "controller": {"model": {"creating": creating, "canClear": can_clear,
+            "inlineIdentity": read_only, "editable": True}}
     })
     assert panel is not None, component.errorString()
     clear = next(
@@ -532,6 +536,10 @@ for creating, can_clear, expected in (
         if item.property("text") == "Clear" and item.property("delay") == 3000
     )
     assert (clear.property("visible"), clear.property("enabled")) == expected
+    if read_only:
+        assert panel.findChild(QObject, "accessoryRoadName").property("readOnly")
+        assert panel.findChild(QObject, "accessoryRoadNumber").property("readOnly")
+        assert not panel.findChild(QObject, "saveAccessoryIdentity").property("visible")
     panel.setProperty("visible", False)
     panel.deleteLater()
 """
@@ -639,6 +647,136 @@ def app_factory(argv):
                            if item.isVisible() and item.property("text") == label
                            and item.metaObject().indexOfSignal("clicked()") >= 0))
 
+            def check_clear_geometry(target_panel, scope_name, screen_width, screen_height):
+                clear_button = visible("stateInfoClearButton")
+                expected_clear_height = 66
+                assert clear_button.width() == 145, (scope_name, screen_width, screen_height, clear_button.width())
+                assert clear_button.height() == expected_clear_height, (
+                    scope_name, screen_width, screen_height, clear_button.height())
+                assert clear_button.property("delay") == 3000
+                clear_top = clear_button.mapToItem(target_panel, clear_button.boundingRect().topLeft())
+                clear_bottom = clear_button.mapToItem(target_panel, clear_button.boundingRect().bottomRight())
+                assert clear_top.x() >= 0 and clear_top.y() >= 0, (scope_name, screen_width, screen_height, clear_top)
+                assert clear_bottom.x() <= target_panel.width() and clear_bottom.y() <= target_panel.height(), (
+                    scope_name, screen_width, screen_height, clear_bottom, target_panel.width(), target_panel.height())
+                footer = visible("stateInfoFooter")
+                buttons = [item for item in footer.childItems()
+                           if item.isVisible() and item.metaObject().indexOfSignal("clicked()") >= 0]
+                assert buttons
+                for button in buttons:
+                    assert abs(button.width() - clear_button.width()) <= 1, "Footer actions must have equal widths"
+                    assert button.height() == clear_button.height(), "Footer actions must have equal heights"
+
+            # Use a press-activated control beneath the real menu to detect event leakage.
+            covered_control = evaluate('''Qt.createQmlObject('import QtQuick; import "."; CabButton {
+                anchors.fill: parent; z: 1000; property int activationCount: 0
+                onClicked: activationCount += 1
+            }', previewViewport, "menu_pointer_probe.qml")''')
+            touch_device = QTest.createTouchDevice()
+            for pointer_kind in ("mouse", "touch"):
+                evaluate("cabMenu.open()")
+                QTest.qWait(80)
+                close_button = visible("cabNavigationCloseButton")
+                position = close_button.mapToScene(close_button.boundingRect().center()).toPoint()
+                if pointer_kind == "mouse":
+                    QTest.mousePress(window, Qt.LeftButton, pos=position)
+                else:
+                    QTest.touchEvent(window, touch_device).press(0, position, window).commit()
+                QTest.qWait(100)
+                assert evaluate("cabMenu.visible"), "The menu must stay open until Close is released"
+                assert covered_control.property("activationCount") == 0, "Menu presses must not reach covered controls"
+                if pointer_kind == "mouse":
+                    QTest.mouseRelease(window, Qt.LeftButton, pos=position)
+                else:
+                    QTest.touchEvent(window, touch_device).release(0, position, window).commit()
+                QTest.qWait(100)
+                assert not evaluate("cabMenu.visible")
+                assert covered_control.property("activationCount") == 0, (
+                    "Closing the menu must not activate covered controls")
+            QTest.mouseClick(window, Qt.LeftButton, pos=position)
+            QTest.qWait(60)
+            assert covered_control.property("activationCount") == 1, (
+                "The covered control must respond after the menu closes")
+            evaluate("destroy()", covered_control)
+            QTest.qWait(20)
+
+            evaluate('window.changeScope("ACCESSORY", false); window.openStateInfo("ACC", 0, true)')
+            QTest.qWait(60)
+
+            def check_add_panel(action_name, title):
+                action = visible(action_name)
+                cancel = visible("closeStateInfoButton")
+                details = visible("stateInfoDetails")
+                panel = details.parentItem().parentItem()
+                heading = visible("stateInfoTitle")
+                assert heading.property("text") == title
+                assert window.property("title") == "PyTrain — " + title
+                assert panel.width() <= 620 and panel.height() <= panel.property("editorHeightBudget"), (
+                    title, panel.width(), panel.height())
+                center = panel.mapToItem(panel.parentItem(), QPointF(panel.width() / 2, 0)).x()
+                assert abs(center - panel.parentItem().width() / 2) <= 1
+                assert action.width() == cancel.width()
+                assert action.height() == cancel.height() == 66
+                assert abs(cancel.mapToItem(panel, QPointF(0, 0)).x() - 12) <= 1
+                right = action.mapToItem(panel, QPointF(action.width(), 0)).x()
+                assert abs(panel.width() - right - 12) <= 1, "The footer must span the form evenly"
+                bottom = cancel.mapToItem(panel, QPointF(0, cancel.height())).y()
+                assert abs(panel.height() - bottom - 12) <= 1, (
+                    title, window.width(), window.height(), panel.height(), bottom,
+                    panel.property("roomyEditor"), panel.property("editorHeightBudget"))
+                field_bottom = details.mapToScene(QPointF(0, details.height())).y()
+                footer_top = cancel.mapToScene(QPointF(0, 0)).y()
+                assert 60 <= footer_top - field_bottom <= 70, "Keep one button-height gap above the footer"
+                caption = action.property("contentItem")
+                assert caption.property("lineCount") == 1, title + " must remain on one line"
+                assert not caption.property("truncated")
+                if panel.property("roomyEditor"):
+                    assert details.childItems()[0].scale() == 1, "Larger fields must fit without shrinking their text"
+
+            for width, height in ((720, 1280), (639, 800), (480, 800)):
+                window.resize(width, height)
+                QTest.qWait(60)
+                check_add_panel("addAccessoryButton", "Add Accessory")
+                instructions = visible("addAccessoryInstructions")
+                heading = visible("stateInfoTitle")
+                gap = instructions.mapToScene(QPointF(0, 0)).y() - heading.mapToScene(
+                    QPointF(0, heading.height())).y()
+                assert 10 <= gap <= 14, "Instructions must follow the title without blank panel space"
+                panel = visible("stateInfoDetails").parentItem().parentItem()
+                if height == 1280:
+                    assert panel.property("roomyEditor"), "The Pi has room for larger accessory fields"
+                    assert visible("newAccessoryTmccId").height() == 75
+                    assert visible("accessoryRoadName").height() == 75
+                    assert visible("accessoryRoadNumber").height() == 75
+            click(visible("closeStateInfoButton"))
+
+            evaluate('window.changeScope("ENGINE", false); window.openStateInfo("ENGINE", 8, true)')
+            QTest.qWait(60)
+            for width, height in ((720, 1280), (639, 800), (480, 800), (1280, 650)):
+                window.resize(width, height)
+                QTest.qWait(60)
+                check_add_panel("addEngineButton", "Add Engine")
+                address_button = visible("setEngineAddressButton")
+                panel = visible("stateInfoDetails").parentItem().parentItem()
+                if height == 1280:
+                    assert panel.property("roomyEditor"), "The Pi has room for larger engine fields"
+                    fields = [visible("stateInfoIdentity-" + key) for key in ("name", "number", "control")]
+                    assert all(field.height() == 96 for field in fields)
+                    for previous, current in zip(fields, fields[1:]):
+                        gap = current.mapToScene(QPointF(0, 0)).y() - previous.mapToScene(
+                            QPointF(0, previous.height())).y()
+                        assert gap == 24, "Keep additional space between identity rows"
+                elif height == 650:
+                    assert not panel.property("roomyEditor"), "Short screens must preserve room for the footer"
+                    assert visible("stateInfoIdentity-name").height() == 64
+                top_right = address_button.mapToItem(panel, QPointF(address_button.width(), 0))
+                assert abs(top_right.x() - panel.width() + 12) <= 1
+                assert abs(top_right.y() - 12) <= 1, "Set Address must stay in the upper-right corner"
+                assert visible("addEngineButton").property("text") == "Add Engine"
+            click(visible("closeStateInfoButton"))
+            window.resize(720, 1280)
+            QTest.qWait(60)
+
             for scope in ("ENGINE", "TRAIN"):
                 evaluate('window.activeScope = "' + scope + '"; window.engineCatalogVisible = false')
                 assert evaluate('cabController.selectAddress("' + scope + '", 1)')
@@ -659,6 +797,11 @@ def app_factory(argv):
                     assert artwork_geometry() == expected_geometry, (
                         scope, "Info", artwork_geometry(), expected_geometry)
                     details = visible("stateInfoDetails")
+                    panel = details.parentItem().parentItem()
+                    check_clear_geometry(panel, scope, width, height)
+                    clear = visible("stateInfoClearButton")
+                    center = clear.mapToItem(panel, clear.boundingRect().center()).x()
+                    assert abs(center - panel.width() / 2) <= 1, (scope, width, height, center, panel.width())
                     membership = visible("consistDetails")
                     bottom = membership.mapToItem(details, membership.boundingRect().bottomLeft()).y()
                     assert bottom <= details.height() + 1, (scope, width, height, bottom, details.height())
@@ -737,6 +880,26 @@ def app_factory(argv):
                 artwork = visible("accessoryArtwork") if evaluate("accessoryOperatingView.hasArtwork") else None
                 artwork_height = artwork.height() if artwork is not None else 0
                 control_index = 1 if kind == "AMC2" else 0
+                if kind == "AMC2":
+                    slider_heights = []
+                    for width, height in ((720, 1280), (1280, 800)):
+                        window.resize(width, height)
+                        QTest.qWait(80)
+                        synchronize = visible("amc2SynchronizeMotors")
+                        controls = synchronize.parentItem()
+                        scope_key = next(item for item in descendants(window.contentItem())
+                                         if item.isVisible() and item.property("modelData") == "ENGINE")
+                        scope_top = scope_key.mapToScene(QPointF(0, 0)).y()
+                        bottom = controls.mapToScene(QPointF(0, controls.height())).y()
+                        assert 0 <= scope_top - bottom <= 24, (
+                            "AMC2 controls must use the space above scope navigation",
+                            width, height, scope_top - bottom)
+                        slider_heights.append(visible("amc2Slider1").height())
+                        assert slider_heights[-1] >= 76
+                        assert synchronize.mapToScene(QPointF(0, synchronize.height())).y() <= scope_top
+                    assert slider_heights[0] > slider_heights[1] + 200, "Tall displays must expand both motor sliders"
+                    window.resize(720, 1280)
+                    QTest.qWait(80)
                 if kind == "ASC2":
                     click(visible("accessoryDeviceControlTab1"))
                     QTest.qWait(50)
@@ -805,6 +968,8 @@ def app_factory(argv):
                         window.resize(width, height)
                         QTest.qWait(100)
                         panel = visible("accessoryDeviceStateInfo")
+                        check_clear_geometry(panel, kind, width, height)
+                        assert visible("accessoryBackButton").property("beveled")
                         assert not panel.property("scrollable")
                         assert not any(item.isVisible() for item in descendants(panel)
                                        if item.objectName() == "stateInfoScrollingDetails")
@@ -876,6 +1041,14 @@ def app_factory(argv):
             evaluate('window.navigateFromMenu("Route Builder")')
             QTest.qWait(60)
             assert window.property("title") == "PyTrain — Route Builder"
+            assert visible("routeBuilderAddButton").property("beveled") is False
+            route_footer = visible("routeBuilderFooter")
+            route_buttons = [item for item in route_footer.childItems()
+                             if item.isVisible() and item.metaObject().indexOfSignal("clicked()") >= 0]
+            assert len(route_buttons) == 3
+            route_widths = [button.width() for button in route_buttons]
+            assert max(route_widths) - min(route_widths) <= 1
+            assert len({button.height() for button in route_buttons}) == 1
             evaluate('window.navigateFromMenu("LCS Device Manager")')
             QTest.qWait(60)
             assert window.property("title") == "PyTrain — LCS Device Manager"

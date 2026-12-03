@@ -11,6 +11,13 @@ RosterPanel {
     readonly property real editorTop: pageLayout.y + pageAllStop.parent.y + pageAllStop.y + pageAllStop.height + 8
 
     required property var controller
+    readonly property var rowPreferences: typeof rowHeightPreferences === "undefined" ? null : rowHeightPreferences
+    readonly property string rowSize: rowPreferences ? rowPreferences.preferredSize : "small"
+    readonly property int rowSizeIndex: rowSize === "large" ? 2 : rowSize === "medium" ? 1 : 0
+    readonly property int rosterRowHeight: rowPreferences ? rowPreferences.rowHeight : 76
+    readonly property bool narrowRows: width < 600
+    readonly property int rowActionWidth: rowSizeIndex && narrowRows ? 72 : 88 + 4 * rowSizeIndex
+    readonly property int rowActionHeight: rosterRowHeight - 16
     property var lcsController: null
     property bool editorNavigationPending: false
     readonly property string activePanelTitle: lcsConfig.visible ? "LCS Device Manager"
@@ -154,6 +161,7 @@ RosterPanel {
     }
 
     readonly property var rosterRows: visibleRows()
+    readonly property bool optionsOpen: rosterOptions.optionsOpen
     onRosterRowsChanged: {
         if (rosterModel)
             syncRoster()
@@ -385,6 +393,7 @@ RosterPanel {
     }
 
     function cancelTransientPanels() {
+        rosterOptions.closeOptions()
         tmccKeypad.close()
         searchField.closeTouchKeyboard()
         discardRouteBuilder()
@@ -430,6 +439,7 @@ RosterPanel {
         property bool rightHand: false
         property int iconSpacing: 8
         property int turnoutIconWidth: 23
+        property int turnoutIconHeight: 34
         readonly property bool turnout: symbol === "thru" || symbol === "out"
         selectedAccent: symbol === "thru" ? "#23694c" : symbol === "out" ? "#4b3920" : "transparent"
 
@@ -452,7 +462,7 @@ RosterPanel {
                     diverging: actionButton.symbol === "out"
                     opacity: actionButton.enabled ? 1 : 0.55
                     Layout.preferredWidth: actionButton.turnoutIconWidth
-                    Layout.preferredHeight: 34
+                    Layout.preferredHeight: actionButton.turnoutIconHeight
                 }
 
                 Canvas {
@@ -497,6 +507,7 @@ RosterPanel {
                 }
 
                 BevelCaption {
+                    objectName: "operationsActionLabel"
                     depressed: actionButton.visualPressed
                     Layout.minimumWidth: 0
                     Layout.fillWidth: true
@@ -512,35 +523,53 @@ RosterPanel {
     }
 
     component RosterActionButton: CabButton {
+        objectName: "operationsRosterAction"
         activateOnRelease: true
-        Layout.preferredWidth: 88
-        Layout.minimumHeight: 60
-        Layout.maximumHeight: 60
-        font.pixelSize: 22
+        Layout.preferredWidth: root.rowActionWidth
+        Layout.minimumHeight: root.rowActionHeight
+        Layout.maximumHeight: root.rowActionHeight
+        leftPadding: root.rowSizeIndex && root.narrowRows ? 6 : 8
+        rightPadding: leftPadding
+        font.pixelSize: 22 + 2 * root.rowSizeIndex
     }
 
     component RosterTurnoutButton: IconActionButton {
+        id: turnoutButton
+        objectName: "operationsRosterAction"
         activateOnRelease: true
         Layout.fillWidth: false
-        Layout.preferredWidth: 88
-        Layout.minimumHeight: 60
-        Layout.maximumHeight: 60
+        Layout.minimumWidth: Math.ceil(Math.max(thruCaptionMetrics.advanceWidth, thruCaptionMetrics.boundingRect.width,
+            outCaptionMetrics.advanceWidth, outCaptionMetrics.boundingRect.width))
+            + leftPadding + rightPadding + turnoutIconWidth + iconSpacing + 2
+        Layout.preferredWidth: Math.max(root.rowActionWidth, Layout.minimumWidth)
+        Layout.minimumHeight: root.rowActionHeight
+        Layout.maximumHeight: root.rowActionHeight
         leftPadding: 4
         rightPadding: 4
-        iconSpacing: 4
-        turnoutIconWidth: 20
-        font.pixelSize: 20
+        iconSpacing: root.rowSizeIndex && root.narrowRows ? 2 : 4
+        turnoutIconWidth: root.rowSizeIndex && root.narrowRows ? 16 : 20 + 3 * root.rowSizeIndex
+        turnoutIconHeight: 34 + 6 * root.rowSizeIndex
+        font.pixelSize: root.narrowRows ? 20 : 20 + 2 * root.rowSizeIndex
+        TextMetrics { id: thruCaptionMetrics; font: turnoutButton.font; text: "Thru" }
+        TextMetrics { id: outCaptionMetrics; font: turnoutButton.font; text: "Out" }
     }
 
     ColumnLayout {
         id: pageLayout
         anchors.fill: parent
         anchors.margins: 12
+        anchors.leftMargin: root.contentEdgeInset
+        anchors.rightMargin: root.contentEdgeInset
+        anchors.topMargin: root.contentTopInset
         spacing: 10
 
         RowLayout {
             id: rosterHeader
             Layout.fillWidth: true
+            Layout.minimumHeight: root.headerHeight
+            Layout.fillHeight: false
+            Layout.preferredHeight: root.headerHeight > 0 ? root.headerHeight : -1
+            Layout.maximumHeight: root.headerHeight > 0 ? root.headerHeight : Infinity
             spacing: 10
             RosterHeaderActions {
                 id: headerActions
@@ -550,9 +579,14 @@ RosterPanel {
                 titleFont: rosterTitle.titleFont
                 paired: switchLcsButton.visible
                 TouchButton {
+                    objectName: "rosterAddButton"
                     text: "Add…"
                     beveled: true
-                    font.pixelSize: controller && controller.scope === "ROUTE" ? 24 : pageAllStop.font.pixelSize
+                    Layout.fillWidth: false
+                    Layout.preferredWidth: headerActions.buttonWidth
+                    Layout.maximumWidth: headerActions.buttonWidth
+                    Layout.alignment: Qt.AlignLeft
+                    font.pixelSize: pageAllStop.font.pixelSize
                     enabled: !!controller && !(lcsConfig.visible || routeBuilder.visible || routePicker.visible)
                     onClicked: {
                         if (controller.scope === "SWITCH")
@@ -563,6 +597,8 @@ RosterPanel {
                 }
                 TouchButton {
                     id: switchLcsButton
+                    objectName: "switchLcsButton"
+                    beveled: true
                     visible: !!controller && controller.scope === "SWITCH" && !!root.lcsController
                     text: "LCS…"
                     enabled: !(lcsConfig.visible || routeBuilder.visible || routePicker.visible)
@@ -575,11 +611,11 @@ RosterPanel {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.rightMargin: headerActions.titleRightMargin
-                compact: root.height < 850
+                compact: root.compactHeader
                 title: controller && controller.scope === "SWITCH" ? "Switches" : "Routes"
                 onActivated: root.cabMenuRequested()
             }
-            AllStopButton { id: pageAllStop; compact: root.height < 850; onClicked: controller.halt() }
+            AllStopButton { id: pageAllStop; compact: root.compactHeader; onClicked: controller.halt() }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -618,37 +654,49 @@ RosterPanel {
             selectedKey: root.sortKey
             onSelected: key => root.sortKey = key
         }
-        CheckBox {
-            visible: controller && controller.scope === "SWITCH"
-            Layout.preferredHeight: 54
-            Layout.minimumHeight: 54
-            text: "Show Unnamed"
-            font.pixelSize: 22
-            checked: root.showInactiveSwitches
-            onToggled: root.showInactiveSwitches = checked
-        }
-        RosterFilterTabs {
-            objectName: controller && controller.scope === "SWITCH" ? "switchFilterTabs" : "routeFilterTabs"
-            visible: !!controller
-            roster: roster
-            selectedKey: controller && controller.scope === "SWITCH" ? root.switchStateFilter : root.routeStateFilter
-            model: controller && controller.scope === "SWITCH"
-                ? [{ key: "ALL", label: "All" }, { key: "THRU", label: "Thru" }, { key: "OUT", label: "Out" }]
-                : [{ key: "ALL", label: "All" }, { key: "Aligned", label: "Aligned" }, { key: "Unset", label: "Unset" }]
-            onSelected: key => {
-                if (controller.scope === "SWITCH")
-                    root.switchStateFilter = key
-                else
-                    root.routeStateFilter = key
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            RosterFilterTabs {
+                objectName: controller && controller.scope === "SWITCH" ? "switchFilterTabs" : "routeFilterTabs"
+                visible: !!controller
+                roster: roster
+                selectedKey: controller && controller.scope === "SWITCH" ? root.switchStateFilter : root.routeStateFilter
+                model: controller && controller.scope === "SWITCH"
+                    ? [{ key: "ALL", label: "All" }, { key: "THRU", label: "Thru" }, { key: "OUT", label: "Out" }]
+                    : [{ key: "ALL", label: "All" }, { key: "Aligned", label: "Aligned" }, { key: "Unset", label: "Unset" }]
+                onSelected: key => {
+                    if (controller.scope === "SWITCH")
+                        root.switchStateFilter = key
+                    else
+                        root.routeStateFilter = key
+                }
+            }
+            RosterOptionsTab {
+                id: rosterOptions
+                roster: roster
+                objectPrefix: "operations"
+                preferences: root.rowPreferences
+                showUnnamedVisible: !!root.controller && root.controller.scope === "SWITCH"
+                showUnnamed: root.showInactiveSwitches
+                onShowUnnamedToggled: checked => root.showInactiveSwitches = checked
             }
         }
         ListView {
             id: roster
             objectName: "operationsRoster"
+            Label {
+                objectName: "operationsNoneFound"
+                anchors.centerIn: parent
+                visible: roster.count === 0
+                text: "None found"
+                color: "#b0c5db"
+                font.pixelSize: 24
+            }
             enabled: !(routeBuilder.visible || routePicker.visible || switchEditor.visible ||
-                       addSwitchPopup.visible || overwriteSwitchPopup.visible || lcsConfig.visible)
+                       addSwitchPopup.visible || overwriteSwitchPopup.visible || lcsConfig.visible || rosterOptions.optionsOpen)
             opacity: enabled ? 1 : 0.42
-            Layout.leftMargin: -6
+            Layout.leftMargin: -root.rowEdgeExpansion
             Layout.rightMargin: Layout.leftMargin
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -660,14 +708,17 @@ RosterPanel {
 
             delegate: Rectangle {
                 id: row
+                objectName: "operationsRosterRow"
                 required property var rowData
                 readonly property bool isRoute: root.controller.scope === "ROUTE"
+                readonly property bool aligned: rowData.stateText === "THRU" || rowData.stateText === "Aligned"
+                readonly property bool unaligned: rowData.stateText === "OUT" || rowData.stateText === "Unset"
                 width: roster.width - rosterScrollBar.gutterWidth
-                height: 76
+                height: root.rosterRowHeight
                 radius: 8
-                color: "#23303d"
+                color: aligned ? "#264c40" : unaligned ? "#51442f" : "#27343f"
                 border.width: 1
-                border.color: "#444c57"
+                border.color: aligned ? "#567d69" : unaligned ? "#8b7652" : "#5b6c7d"
                 ControlTapHandler {
                     enabled: roster.enabled && !roster.moving
                     acceptsTap: position => !rowActions.contains(rowActions.mapFromItem(row, position))
@@ -685,15 +736,13 @@ RosterPanel {
 
                     RosterIdBadge {
                         objectName: "operationsIdBadge"
-                        readonly property bool aligned: rowData.stateText === "THRU" || rowData.stateText === "Aligned"
-                        readonly property bool unaligned: rowData.stateText === "OUT" || rowData.stateText === "Unset"
-                        color: aligned ? "#23694c" : unaligned ? "#4b3920" : "#18232e"
-                        border.color: aligned ? "#6abb86" : unaligned ? "#bd914b" : "#596574"
-                        Layout.preferredWidth: 56
+                        color: row.aligned ? "#23694c" : row.unaligned ? "#4b3920" : "#18232e"
+                        border.color: row.aligned ? "#6abb86" : row.unaligned ? "#bd914b" : "#596574"
+                        Layout.preferredWidth: 56 + (root.narrowRows ? 6 : 12) * root.rowSizeIndex
                         Layout.fillHeight: true
                         abbreviation: row.isRoute ? "RTE" : "SW"
                         tmccId: rowData.tmccId
-                        numberSize: 26
+                        numberSize: 26 + 6 * root.rowSizeIndex
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
@@ -701,15 +750,29 @@ RosterPanel {
                         spacing: 2
 
                         MarqueeLabel {
+                            visible: root.rowSizeIndex === 0
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             text: rowData.roadName || (row.isRoute ? "Route" : "Switch")
                             color: "#f4f6f8"
                             font.pixelSize: 22
-                            font.bold: true
+                            font.bold: false
                         }
                         Label {
-                            visible: !row.isRoute && !!rowData.lcsAssociations
+                            objectName: "operationsRoadName"
+                            visible: root.rowSizeIndex > 0
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            text: rowData.roadName || (row.isRoute ? "Route" : "Switch")
+                            color: "#f4f6f8"
+                            font.pixelSize: 22 + (root.narrowRows ? 4 : 6) * root.rowSizeIndex
+                            font.bold: false
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                        }
+                        Label {
+                            visible: root.rowSizeIndex === 0 && !row.isRoute && !!rowData.lcsAssociations
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             text: rowData.lcsAssociations
@@ -717,10 +780,20 @@ RosterPanel {
                             font.pixelSize: 14
                             elide: Text.ElideRight
                         }
+                        Label {
+                            visible: root.rowSizeIndex > 0 && text.length > 0
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            text: [rowData.roadNumber ? "#" + rowData.roadNumber : "",
+                                !row.isRoute ? rowData.lcsAssociations || "" : ""].filter(value => value.length > 0).join(" · ")
+                            color: "#aeb5bf"
+                            font.pixelSize: 17
+                            elide: Text.ElideRight
+                        }
                     }
                     Label {
                         id: roadNumberLabel
-                        visible: row.isRoute || !!rowData.roadNumber
+                        visible: root.rowSizeIndex === 0 && (row.isRoute || !!rowData.roadNumber)
                         Layout.preferredWidth: row.isRoute ? Math.ceil(roadNumberMetrics.advanceWidth) : implicitWidth
                         text: rowData.roadNumber ? "#" + rowData.roadNumber : ""
                         color: "#aeb5bf"
@@ -821,8 +894,8 @@ RosterPanel {
         onClosed: root.clearingRouteId = 0
         readonly property bool compact: height < 920
         readonly property int minimumButtonHeight: compact ? 40 : 58
-        readonly property int footerHeight: compact ? 52 : 72
-        readonly property int fieldHeight: compact ? 42 : 58
+        readonly property int footerHeight: metrics.footerActionHeight(metrics.editorButtonFontSize)
+        readonly property int fieldHeight: compact ? 42 : 87
 
         function toggleOutHandedness() {
             const index = controller.routeComponentIndex
@@ -870,7 +943,7 @@ RosterPanel {
                 Layout.fillWidth: true
                 columns: routeBuilder.compact ? 3 : 1
                 columnSpacing: 12
-                rowSpacing: routeBuilder.compact ? 6 : 9
+                rowSpacing: routeBuilder.compact ? 6 : 24
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
@@ -1110,7 +1183,7 @@ RosterPanel {
                     Layout.minimumHeight: routeBuilder.minimumButtonHeight
                     symbol: "add"
                     text: "Add…"
-                    beveled: true
+                    objectName: "routeBuilderAddButton"
                     enabled: controller && controller.routeComponents.length < 16
                     onClicked: root.openRoutePicker()
                 }
@@ -1146,6 +1219,7 @@ RosterPanel {
                 Layout.fillWidth: true
                 Layout.topMargin: metrics.footerOffset(implicitHeight, parent.spacing)
                 spacing: 14
+                objectName: "routeBuilderFooter"
                 ClearRecordButton {
                     Layout.preferredHeight: routeBuilder.footerHeight
                     Layout.minimumHeight: routeBuilder.minimumButtonHeight
@@ -1389,8 +1463,10 @@ RosterPanel {
 
     Popup {
         id: addSwitchPopup
+        readonly property bool roomyEditor: Overlay.overlay.height >= 900
+        objectName: "addSwitchDialog"
         x: Math.max(0, (Overlay.overlay.width - width) / 2)
-        y: Math.max(76, (Overlay.overlay.height - height) / 2)
+        y: Math.max(0, Math.min(Math.max(76, (root.height - height) / 2), root.height - height - 8))
         width: Math.min(root.width - 40, 620)
         modal: false
         focus: true
@@ -1408,9 +1484,10 @@ RosterPanel {
 
             Label {
                 Layout.fillWidth: true
+                objectName: "addSwitchTitle"
                 text: "Add Switch"
                 color: "#f4f6f8"
-                font.pixelSize: 24
+                font.pixelSize: 26
                 font.bold: true
             }
             RowLayout {
@@ -1428,7 +1505,7 @@ RosterPanel {
                     Layout.fillWidth: true
                     text: "Lionel Command Control Switch"
                     color: "#f4f6f8"
-                    font.pixelSize: 16
+                    font.pixelSize: 20
                     font.bold: true
 
                     opacity: commandControlSwitch.enabled ? 1 : 0.5
@@ -1443,26 +1520,30 @@ RosterPanel {
                 visible: commandControlSwitch.checked
                 text: "Put the Command Control switch into PROGRAM mode before pressing Add Switch."
                 color: "#f0c36a"
-                font.pixelSize: 14
+                font.pixelSize: 18
                 wrapMode: Text.WordWrap
             }
             Label {
                 text: "TMCC ID (1-98)"
+                font.pixelSize: 16
                 color: "#aeb5bf"
             }
             IdentityNumberField {
                 id: addSwitchId
+                objectName: "addSwitchAddress"
                 keypadTitle: "Switch TMCC ID"
                 address: true
                 validator: IntValidator { bottom: 1; top: 98 }
                 Layout.fillWidth: true
-                Layout.preferredHeight: 50
-                font.pixelSize: 18
+                Layout.preferredHeight: addSwitchPopup.roomyEditor ? 75 : 50
+                font.pixelSize: 22
                 onEditingFinished: if (Qt.platform.os !== "linux") root.completeExistingSwitchIdentity()
                 onKeypadAccepted: root.completeExistingSwitchIdentity()
             }
             Label {
                 text: "Road Name"
+                Layout.topMargin: addSwitchPopup.roomyEditor ? 12 : 0
+                font.pixelSize: 16
                 color: "#aeb5bf"
             }
             RowLayout {
@@ -1470,38 +1551,43 @@ RosterPanel {
                 spacing: 8
                 TouchSearchField {
                     id: addRoadName
+                    objectName: "addSwitchRoadName"
                     titleCaseEnabled: true
                     Layout.minimumWidth: 0
                     keyboardTitle: "Road Name"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 50
+                    Layout.preferredHeight: addSwitchPopup.roomyEditor ? 75 : 50
                     maximumLength: 31
-                    font.pixelSize: 18
+                    font.pixelSize: 22
                 }
                 TitleCaseButton {
                     field: addRoadName
+                    font.pixelSize: 24
                     Layout.preferredHeight: addRoadName.Layout.preferredHeight
                 }
             }
             Label {
                 text: "Road Number"
+                Layout.topMargin: addSwitchPopup.roomyEditor ? 12 : 0
+                font.pixelSize: 16
                 color: "#aeb5bf"
             }
             IdentityNumberField {
                 id: addRoadNumber
+                objectName: "addSwitchRoadNumber"
                 keypadTitle: "Road Number"
                 onTextEdited: root.populatedSwitchNumber = ""
                 onKeypadAccepted: root.populatedSwitchNumber = ""
                 Layout.fillWidth: true
-                Layout.preferredHeight: 50
-                font.pixelSize: 18
+                Layout.preferredHeight: addSwitchPopup.roomyEditor ? 75 : 50
+                font.pixelSize: 22
             }
             Label {
                 id: addError
                 Layout.fillWidth: true
                 visible: text.length > 0
                 color: "#ff7777"
-                font.pixelSize: 13
+                font.pixelSize: 16
                 wrapMode: Text.WordWrap
             }
             RowLayout {
@@ -1511,17 +1597,17 @@ RosterPanel {
                 CabButton {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 0
-                    Layout.preferredHeight: 50
+                    Layout.preferredHeight: metrics.footerActionHeight(22)
                     text: "Cancel"
-                    font.pixelSize: metrics.editorButtonFontSize
+                    font.pixelSize: 22
                     onClicked: addSwitchPopup.close()
                 }
                 CabButton {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 0
-                    Layout.preferredHeight: 50
+                    Layout.preferredHeight: metrics.footerActionHeight(22)
                     text: root.addingAsc2Switch ? "Save" : "Add Switch"
-                    font.pixelSize: metrics.editorButtonFontSize
+                    font.pixelSize: 22
                     font.bold: true
                     activateOnRelease: true
                     enabled: addSwitchId.acceptableInput && (root.addingAsc2Switch
@@ -1539,7 +1625,7 @@ RosterPanel {
     Popup {
         id: overwriteSwitchPopup
         x: Math.max(0, (Overlay.overlay.width - width) / 2)
-        y: Math.max(76, (Overlay.overlay.height - height) / 2)
+        y: Math.max(0, Math.min(Math.max(76, (root.height - height) / 2), root.height - height - 8))
         width: Math.min(root.width - 70, 560)
         modal: false
         focus: true
@@ -1576,7 +1662,7 @@ RosterPanel {
                 CabButton {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 0
-                    Layout.preferredHeight: 50
+                    Layout.preferredHeight: metrics.footerActionHeight(metrics.editorButtonFontSize)
                     text: "Cancel"
                     font.pixelSize: metrics.editorButtonFontSize
                     onClicked: overwriteSwitchPopup.close()
@@ -1584,7 +1670,7 @@ RosterPanel {
                 CabButton {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 0
-                    Layout.preferredHeight: 50
+                    Layout.preferredHeight: metrics.footerActionHeight(metrics.editorButtonFontSize)
                     text: "Replace Switch"
                     font.bold: true
                     onClicked: root.submitAddSwitch(true)
@@ -1595,10 +1681,11 @@ RosterPanel {
 
     Popup {
         id: switchEditor
+        readonly property bool roomyEditor: Overlay.overlay.height >= 900
         objectName: "switchEditor"
         onClosed: root.clearingSwitchId = 0
         x: Math.max(0, (Overlay.overlay.width - width) / 2)
-        y: Math.max(76, (Overlay.overlay.height - height) / 2)
+        y: Math.max(0, Math.min(Math.max(76, (root.height - height) / 2), root.height - height - 8))
         width: Math.min(root.width - 16, 540)
         modal: false
         focus: true
@@ -1637,7 +1724,7 @@ RosterPanel {
                     Layout.minimumWidth: 0
                     keyboardTitle: "Road Name"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 52
+                    Layout.preferredHeight: switchEditor.roomyEditor ? 78 : 52
                     font.pixelSize: 22
                     maximumLength: 31
                     selectByMouse: true
@@ -1650,6 +1737,7 @@ RosterPanel {
 
             Label {
                 text: "Road Number"
+                Layout.topMargin: switchEditor.roomyEditor ? 12 : 0
                 color: "#aeb5bf"
                 font.pixelSize: 17
             }
@@ -1657,7 +1745,7 @@ RosterPanel {
                 id: roadNumberField
                 keypadTitle: "Road Number"
                 Layout.fillWidth: true
-                Layout.preferredHeight: 52
+                Layout.preferredHeight: switchEditor.roomyEditor ? 78 : 52
                 font.pixelSize: 22
                 selectByMouse: true
             }
@@ -1684,9 +1772,10 @@ RosterPanel {
                 Layout.fillWidth: true
                 Layout.topMargin: metrics.footerOffset(implicitHeight, parent.spacing)
                 spacing: 14
+                objectName: "switchEditorFooter"
 
                 ClearRecordButton {
-                    Layout.preferredHeight: 63
+                    Layout.preferredHeight: metrics.footerActionHeight(metrics.editorButtonFontSize)
                     enabled: {
                         root.rosterRows
                         return controller.canClearRecord(root.editingSwitchId)
@@ -1702,7 +1791,7 @@ RosterPanel {
                 CabButton {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 0
-                    Layout.preferredHeight: 63
+                    Layout.preferredHeight: metrics.footerActionHeight(metrics.editorButtonFontSize)
                     text: "Cancel"
                     font.pixelSize: metrics.editorButtonFontSize
                     onClicked: switchEditor.close()
@@ -1710,7 +1799,7 @@ RosterPanel {
                 CabButton {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 0
-                    Layout.preferredHeight: 63
+                    Layout.preferredHeight: metrics.footerActionHeight(metrics.editorButtonFontSize)
                     activateOnRelease: true
                     text: "Save"
                     font.pixelSize: metrics.editorButtonFontSize

@@ -400,7 +400,7 @@ class StateInfoController(QObject):
                     return
                 if monotonic() >= self._waiting_until:
                     self._pending = None
-                    self._error = "Base 3 has not confirmed the record. Check the connection or retry Create."
+                    self._error = "Base 3 has not confirmed the record. Check the connection or retry Add Engine."
             elif draft.discovery_complete and not editor_open:
                 self.recordReady.emit(self._scope.name, self._id)
                 return
@@ -409,7 +409,7 @@ class StateInfoController(QObject):
             elif not draft.can_create:
                 status = "Waiting for a Base 3 record for this four-digit address. Use Set Address to start discovery."
             else:
-                status = "Edit the engine details, then select Create."
+                status = "Edit the engine details, then select Add Engine."
         elif state is None:
             status = "This address is not in the roster."
 

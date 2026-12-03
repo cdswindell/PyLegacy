@@ -44,7 +44,7 @@ or repeat `-panels` to configure more panes:
 ```sh
 pycontrols -server SERVER_IP -windowed -width 1600 -height 480 \
   -panels 'Power Districts,Switches,Routes' \
-  -panels 'Motor Control,Accessories,Operating Accessories,PyTrain Administration,Launch Pad'
+  -panels 'Motor Control,Accessories,Operating Accessories,Manage PyTrain,Launch Pad'
 ```
 
 Each pane retains its own selection, filter, and device controls. The panes share
@@ -74,27 +74,38 @@ Accessories always shows the Columns selector. ID badges use larger numbers and
 widen to fit four-digit IDs. Launch Pad status messages use a 60-pixel base font
 and wrap within a reserved status area.
 
-The roster retains larger touch targets and separated sort and filter rows. Its `scale_by` default is `1.0`, matching the component panels in
-`make_gui.py`. Increase control sizing with `-scale-by 1.25` or
-`QtControlsGui(scale_by=1.25)`. This setting scales roster, motor/light, Admin, and Launch Pad controls and shared headings;
-It also enlarges the accessory Back/title row and ACC keypad content; the keypad
-uses 2.5 times the original icon and label sizes at scale 1. Short windows can
-scroll the enlarged keypad while its throttle stays alongside. It does not change
-the device resolution.
-Admin actions use two columns with 128-pixel-tall buttons at the default scale,
-larger network readings, and separated functional blocks. Hold Quit for three
-seconds to exit locally; All nodes broadcasts Quit through the PyTrain runtime.
+The roster retains larger touch targets and separated sort and filter rows. Its
+`scale_by` default is `1.0`, matching the component panels in `make_gui.py`.
+Increase control sizing with `-scale-by 1.25` or `QtControlsGui(scale_by=1.25)`.
+This setting scales roster, motor/light, Admin, and Launch Pad controls and shared
+headings. It also enlarges the accessory Back/title row and ACC keypad content.
+The keypad adapts its icons and labels to the available key height and remains in
+a fixed layout with its throttle alongside. The setting does not change the
+device resolution.
+
+Manage PyTrain shares PyCab's versions, network card, database status, reload
+controls, logging/debugging controls, and maintenance actions. The layout name
+appears only in the main header. Maintenance Scope uses Local/All buttons, with
+Local selected by default. The Reloading status flashes while a sync is in
+progress, including reloads started on another node. Reload Database stays
+disabled until synchronization completes.
+The contents stay fixed when they fit; shorter windows enable scrolling instead
+of shrinking the touch targets. Reload Database uses the same one-second hold as
+PyCab; maintenance actions retain their three-second holds.
+
 Tabs are about 15% taller, and AMC2 board headings use larger bold text with
-additional separation before the controls. Show Unnamed appears below sorting
-with a larger caption and spacing above and below. Launch and
-Abort artwork uses 185-pixel squares at scale 1. Lower Launch Pad controls fit in
-one row and adapt to the available width, retaining approximately 106-pixel
-buttons on the portrait Pi display. Short windows scroll vertically when needed.
+additional separation before the controls. The selected AMC2 title is centered
+below the panel selector and above the tabs. Show Unnamed appears below sorting
+with a larger caption and spacing above and below. Launch and Abort artwork uses
+up to 185-pixel squares at scale 1. Lower Launch Pad controls fit in one row and
+adapt to the available width, retaining approximately 106-pixel buttons on the
+portrait Pi display. The Launch Pad form scales down to fit short windows without
+scrolling.
 
 ## Panel conventions
 
 The synchronized Base 3 layout name appears above a centered panel selector,
-which is capped at 320 pixels wide. A
+which is capped at 420 pixels wide at the default scale. A
 24-pixel gap separates the selector from ALL STOP, which spans both header rows.
 The shared navy background has a 10-pixel panel identity border:
 
@@ -106,15 +117,19 @@ The shared navy background has a 10-pixel panel identity border:
 | Accessories | Amber |
 | Motor Control | Maroon |
 | Operating Accessories | Ochre |
-| PyTrain Administration | Azure |
+| Manage PyTrain | Azure |
 | Launch Pad | Lavender |
 
-Roster tiles adapt between one, two, and three columns according to the pane
-width. They retain visible state labels and scrolling single-line road names.
-Accessory tiles reuse PyCab's accessory thumbnail artwork.
-Road numbers follow road names as `#123`, with leading zeros suppressed.
-Green indicates On, Thru, or Aligned; amber indicates Off, Out, or Unaligned;
+Roster tiles support one to four columns, with narrower panes capped at two and
+the available width limiting the count further. They retain visible state labels.
+Road names wrap to at most two lines and are truncated with an ellipsis when
+necessary. Accessory tiles reuse PyCab's accessory thumbnail artwork.
+Road numbers follow road names with at least four digits, such as `#0001` or `#0025`.
+Green indicates On, Thru, or Aligned; amber indicates Off, Out, or Unset;
 unknown states use a neutral background. The badge uses the same state color.
+When Show Unnamed is unchecked, unnamed objects stay hidden even if they have a
+generated fallback label. Switch and route names update when new identity
+information arrives, without reopening the panel.
 
 - Power Districts includes ACC and Train-addressed districts, with All/On/Off
   filters and commands sent in the district's actual scope.
@@ -123,10 +138,17 @@ unknown states use a neutral background. The badge uses the same state color.
 - Accessories reuse the catalog and ASC2/BPC2 command adapters. Holding an ASC2
   tile activates it until release or cancellation. Device-specific and operating
   accessories open their controls, with ACC and fixed-layout Info pages.
+  Sensor Track tiles show the same directional action summary as PyCab, without
+  an Unknown power label. Summaries wrap to fit the available tile width.
 - Motor Control separates Motors and Lights, using vertical sliders and labeled
   green On/red Off icons. Single On/Off preserves the remembered level. Double
   Off turns off and sets zero; double On turns on and sets 100. Tap pairs are
   grouped by the same control within 400 ms, using the existing PyCab gesture code.
+  Synchronize appears below the two motors only and raises the slower running
+  motor to the faster speed while retaining its direction. Off motors count as
+  zero; matching speeds disable Synchronize.
+  An off motor starts at the running motor's speed, even if its saved speed was
+  higher. Two off motors leave Synchronize disabled.
   Narrow panes split Lights into Lights 1–2 and Lights 3–4; wider panes show all
   four outputs together. Tab scrollbars reserve space only when the strip overflows.
 - Operating accessories use configured button artwork, labels, command bindings,
@@ -146,9 +168,15 @@ acts immediately on release. Settled holds retain their repeats and paired relea
 commands, including cancellation or navigation away. Buttons outside scrolling
 panels retain their immediate press behavior.
 
-Unsaved Info or relay edits use Discard Changes when changing tabs or panels.
-Keep Editing and Escape retain the current view. StateInfo never uses a scrolling
-panel. Device configuration opens the existing LCS Device Manager.
+Accessory names and road numbers in PyControls Info pages are read-only, with no
+Clear or Save actions. Edit identity information in PyCab. Back sits at the upper
+left of the main header, and the accessory title is centered below the selector.
+
+Unsaved relay edits use Discard Changes when changing tabs or panels.
+Keep Editing and Escape retain the current view. StateInfo never scrolls. All
+fields, configuration, board information, and the footer remain visible in a fixed
+layout, with compact spacing and content sizing for short panes. Device
+configuration opens the existing LCS Device Manager.
 
 ## Launch from buttons.py
 
@@ -159,7 +187,7 @@ layout = QtControlsGui(
     first_screen="Routes",
     screen_components=[
         ["Power Districts", "Switches", "Routes"],
-        ["Motor Control", "Operating Accessories", "PyTrain Administration"],
+        ["Motor Control", "Operating Accessories", "Manage PyTrain"],
     ],
     width=1600,
     height=480,

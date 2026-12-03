@@ -111,6 +111,8 @@ class QtCabCommand(CommandBase):
                     scale_by=options.scale_by,
                     columns=options.columns,
                 )
+            row_height = getattr(options, "row_height", None)
+            row_options = {"row_height": row_height} if isinstance(row_height, str) else {}
             if getattr(options, "deck", False) is True:
                 from .app import run_deck
 
@@ -121,8 +123,9 @@ class QtCabCommand(CommandBase):
                     width=options.width,
                     height=options.height,
                     controller_profile=options.controller_profile,
+                    **row_options,
                 )
-            return run_cab(self._cli.scope, self._cli.tmcc_id, [])
+            return run_cab(self._cli.scope, self._cli.tmcc_id, [], **row_options)
         finally:
             if self.pytrain is not None:
                 watcher = getattr(self, "_sync_watcher", None)
@@ -183,6 +186,12 @@ class QtCabCli(CliBase):
         )
         parser.add_argument(
             "-first-screen", "--first-screen", type=_first_screen, help="Initial panel in the first layout pane"
+        )
+        parser.add_argument(
+            "-row-height",
+            "--row-height",
+            choices=("small", "medium", "large"),
+            help="Acc, Switch, Route, and LCS module row height (default: saved local choice)",
         )
         parser.add_argument(
             "-windowed", "--windowed", action="store_true", help="Keep the layout window out of fullscreen"

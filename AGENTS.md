@@ -15,5 +15,12 @@
 - In PyCab Qt, reserve space for a tab scrollbar only when the tab strip overflows. Measure the content gap from the visible bottom edge of the tabs.
 - In PyCab Qt, route title-menu selections through the shared panel-exit flow. For unsaved edits, keep the current panel and its draft until the user chooses Discard. Keep Editing or Escape cancels navigation. Close the current panel and its child overlays before opening the destination.
 - In PyCab Qt, use the shared cab action label size in PanelMetrics.qml for Engine, Train, and Accessory control keys. Use the same base size for comparable labels, fit long captions within their key, and preserve the shared emphasis for text-only Aux and Set keys.
+- In PyCab Qt rosters, place display settings in a pinned Options tab. Center its panel over the top of the roster, with Show Unnamed above Row Height on separate left-aligned rows. Apply changes immediately to the visible preview while keeping roster actions disabled and visibly dimmed. Leave extra space before Close.
+- In My LCS Modules, place Row Height directly beside the title, flush right, using the shared saved row-size preference. Keep the sort row free of a Sort label.
+- Hide Engine/Train and Accessory type tabs that have no matching entries under the current search and Show Unnamed setting. If a selected type becomes empty, return to All. Keep Switch and Route state tabs visible, showing "None found" when their selected state has no rows.
+- Order Accessory type tabs All, Operating, Track/BPC2, Accessory/ASC2, Motors/AMC2, Sensor/IRDA, then TMCC when populated. Show the device code as a second line on the four hardware-type tabs. Do not show the combined LCS tab.
+- Keep visible buttons within each panel footer the same width and height, about three times their label size. Keep Add Accessory on one line, widening both footer buttons equally as needed.
+- Draw hold-progress bars at the top of the key without changing its size, padding, caption, icon, or other geometry.
+- Bevel the roster Cab and LCS header buttons and the accessory panel Back button. Keep the Route Builder's inline Add action flat so it matches Remove and Clear All. Keep roster header Add buttons the same width across scopes.
 
 - In PyCab Qt, never use scrolling panels for StateInfo, whether embedded in an Info tab or opened separately, in any scope. Keep all fields, configuration, board information, and footer visible in a fixed layout. Reclaim section-header whitespace and use compact layouts on small screens; do not reserve scrollbar space.

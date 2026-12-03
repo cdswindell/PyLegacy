@@ -25,9 +25,23 @@ GridLayout {
 
     Item {
         Layout.row: 0; Layout.column: 0; Layout.rowSpan: 2
+        Layout.fillHeight: true
         Layout.minimumWidth: root.stopWidth
         Layout.preferredWidth: root.stopWidth
         Layout.maximumWidth: root.stopWidth
+        CabButton {
+            objectName: "layoutAccessoryBack"
+            anchors.left: parent.left
+            anchors.top: parent.top
+            width: parent.width
+            height: root.selectorHeight
+            visible: !!root.controller.detail.key
+            text: "Back"
+            beveled: true
+            font.pixelSize: (root.stopWidth < 76 ? 18 : 22) * root.controlScale
+            activateOnRelease: true
+            onClicked: root.navigate(() => root.controller.back())
+        }
     }
     Label {
         id: titleLabel
@@ -126,8 +140,9 @@ GridLayout {
         Layout.preferredWidth: root.stopWidth
         Layout.fillHeight: true
         Layout.minimumHeight: 86
-        text: "ALL STOP"
-        font.pixelSize: root.stopWidth < 76 ? 12 : root.stopWidth < 100 ? 14 : 18
+        text: "ALL\nSTOP"
+        Accessible.name: "ALL STOP"
+        font.pixelSize: (root.stopWidth < 76 ? 22 : 28) * root.controlScale
         normalColor: "#9d2020"
         pressedColor: "#c62d2d"
         activateOnRelease: true

@@ -207,7 +207,7 @@ Popup {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.preferredWidth: 0
-                Layout.preferredHeight: 54
+                Layout.preferredHeight: metrics.footerActionHeight(font.pixelSize)
                 text: "Clear"
                 font.pixelSize: metrics.editorButtonFontSize
                 enabled: root.hasExistingLimit
@@ -220,7 +220,7 @@ Popup {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.preferredWidth: 0
-                Layout.preferredHeight: 54
+                Layout.preferredHeight: metrics.footerActionHeight(font.pixelSize)
                 text: "Close"
                 font.pixelSize: metrics.editorButtonFontSize
                 onClicked: root.close()

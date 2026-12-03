@@ -64,6 +64,7 @@ def power_state(scope, address, on, *, deleted=False):
         road_number="",
         is_deleted=deleted,
         is_power_district=True,
+        is_user_defined=True,
         is_aux_on=on,
         aux1_state=on,
         aux2_state=None,
@@ -77,6 +78,8 @@ def power_state(scope, address, on, *, deleted=False):
         ("Power Districts,Switches,Routes", ("power", "switches", "routes")),
         ("Motors,Accessories", ("motors", "accessories")),
         ("admin,admin", ("admin",)),
+        ("Manage PyTrain", ("admin",)),
+        ("PyTrain Administration", ("admin",)),
     ],
 )
 def test_panel_configuration_accepts_existing_names_and_preserves_order(value, expected):
@@ -91,7 +94,8 @@ def test_invalid_panel_configuration_is_rejected(value):
 
 def test_base_name_is_read_from_synced_state_and_accents_match_panel(layout):
     controller, _, states = layout
-    assert controller.layoutName == "PyTrain"
+    initial_name = controller.layoutName
+    assert initial_name == "PyTrain"
     states[CommandScope.BASE, 0] = SimpleNamespace(base_name="My Layout")
     controller.applyStateChanges({StateChange(CommandScope.BASE, 0)})
     assert controller.layoutName == "My Layout"
@@ -139,6 +143,79 @@ def test_new_deleted_and_unknown_power_states_refresh_without_per_record_watcher
     state.is_deleted = True
     controller.applyStateChanges({StateChange(CommandScope.ACC, 3)})
     assert controller.rows == []
+
+
+@pytest.mark.parametrize("user_defined", [False, True])
+def test_power_tiles_use_the_existing_user_defined_flag_instead_of_generated_names(layout, user_defined):
+    controller, _, states = layout
+    state = power_state(CommandScope.ACC, 3, False)
+    state.is_user_defined = user_defined
+    state.road_name = "Power District"
+    states[CommandScope.ACC, 3] = state
+    controller.refresh()
+    assert controller.rows[0]["inactive"] is (not user_defined)
+
+
+@pytest.mark.parametrize("user_defined", [False, True])
+def test_accessory_tiles_preserve_the_catalog_user_defined_flag(layout, user_defined):
+    controller, bundle, _ = layout
+    bundle["accessoryCatalogController"].rows = [
+        dict(key="acc:8", kind="ASC2", primaryTmccId=8, roadName="ASC2", roadNumber="8", userDefined=user_defined)
+    ]
+    controller.selectPanel("accessories")
+    assert controller.rows[0]["inactive"] is (not user_defined)
+
+
+def test_sensor_tiles_reuse_the_catalog_summary_without_a_power_status(layout):
+    controller, bundle, states = layout
+    summary = "R → L: Crossing Gate · L → R: None"
+    bundle["accessoryCatalogController"].rows = [
+        dict(
+            key="irda:50",
+            kind="SENSOR",
+            primaryTmccId=50,
+            roadName="Upper Main West",
+            roadNumber="0050",
+            userDefined=True,
+            stateSummary=summary,
+        )
+    ]
+    states[CommandScope.ACC, 50] = power_state(CommandScope.ACC, 50, True)
+    controller.selectPanel("accessories")
+    row = controller.rows[0]
+    assert row["stateSummary"] == summary
+    assert row["showState"] is False
+    assert row["state"] == -1
+
+
+@pytest.mark.parametrize(
+    "panel,scope,controller_name",
+    [
+        ("switches", CommandScope.SWITCH, "switchOpsController"),
+        ("routes", CommandScope.ROUTE, "routeOpsController"),
+    ],
+)
+def test_metadata_readbacks_refresh_operation_rows_before_updating_tiles(layout, panel, scope, controller_name):
+    controller, bundle, _ = layout
+    ops = bundle[controller_name]
+    ops.rows = [{"tmccId": 1, "roadName": "Original name", "roadNumber": "0001", "stateText": "UNKNOWN"}]
+    controller.selectPanel(panel)
+    ops.applyStateChanges.side_effect = lambda _changes: ops.rows[0].update(roadName="Renamed Gantry")
+    updates = {StateChange(scope, 1)}
+    controller.applyStateChanges(updates)
+    ops.applyStateChanges.assert_called_once_with(updates)
+    assert controller.rows[0]["name"] == "Renamed Gantry"
+
+
+@pytest.mark.parametrize(
+    "scope,address,expected",
+    [(CommandScope.SYNC, 99, True), (CommandScope.SYNC, 98, False), (CommandScope.BASE, 0, False)],
+)
+def test_sync_notifications_refresh_administration_only_for_the_sync_record(layout, scope, address, expected):
+    controller, bundle, _ = layout
+    admin = bundle["managePyTrainController"]
+    controller.applyStateChanges({StateChange(scope, address)})
+    assert admin.refresh.call_count == int(expected)
 
 
 @pytest.mark.parametrize(
@@ -325,15 +402,16 @@ def test_invalid_first_screen_is_rejected_before_creating_qt(first_screen, monke
 @pytest.mark.parametrize(
     "number,expected",
     [
-        ("0015", "Yard #15"),
-        ("0000", "Yard #0"),
+        ("0015", "Yard #0015"),
+        ("0000", "Yard #0000"),
+        ("1", "Yard #0001"),
         ("12345", "Yard #12345"),
         ("", "Yard"),
-        (" 0024 ", "Yard #24"),
+        (" 0024 ", "Yard #0024"),
         ("NW12", "Yard #NW12"),
     ],
 )
-def test_object_labels_append_unpadded_road_numbers_without_changing_identity(layout, number, expected):
+def test_object_labels_append_zero_filled_road_numbers_without_changing_identity(layout, number, expected):
     controller, _, _ = layout
     assert controller.objectLabel("Yard", number) == expected
 

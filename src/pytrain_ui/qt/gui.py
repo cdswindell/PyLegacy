@@ -42,6 +42,7 @@ class QtCabGui:
         full_screen: bool | None = None,
         deck: bool | None = None,
         controller_profile: str | None = None,
+        row_height: str | None = None,
     ) -> None:
         if scope not in {CommandScope.ENGINE, CommandScope.TRAIN}:
             raise ValueError("Initial cab scope must be ENGINE or TRAIN")
@@ -49,6 +50,8 @@ class QtCabGui:
             raise ValueError("TMCC ID must be between 1 and 9999")
         if any(value is not None and value <= 0 for value in (width, height)):
             raise ValueError("Window dimensions must be positive")
+        if row_height is not None and row_height not in ("small", "medium", "large"):
+            raise ValueError("The row height must be small, medium, or large")
         self._initial_id = tmcc_id
         self._initial_scope = scope
         self._width = width
@@ -56,6 +59,7 @@ class QtCabGui:
         self._full_screen = full_screen
         self._deck = deck
         self._controller_profile = controller_profile
+        self._row_height = row_height
         self._condition = Condition()
         self._selection = CabSelection()
         self._subscribers: dict[object, Callable[[CabSelection], None]] = {}
@@ -158,15 +162,17 @@ class QtCabGui:
             deck = is_steam_deck() if self._deck is None else self._deck
             if self._close_requested.is_set():
                 return 0
-            layout_options = {}
+            launch_options = {}
             if getattr(self, "_layout_panels", None):
-                layout_options = dict(
+                launch_options = dict(
                     layout_panels=self._layout_panels,
                     launch_id=self._layout_launch_id,
                     track_id=self._layout_track_id,
                     layout_scale_by=self._layout_scale_by,
                     layout_columns=self._layout_columns,
                 )
+            elif self._row_height is not None:
+                launch_options["row_height"] = self._row_height
             return _run(
                 self._initial_scope,
                 self._initial_id or 1,
@@ -178,7 +184,7 @@ class QtCabGui:
                 full_screen=self._full_screen,
                 explicit_target=self._initial_id is not None,
                 interface=self,
-                **layout_options,
+                **launch_options,
             )
         finally:
             with self._condition:

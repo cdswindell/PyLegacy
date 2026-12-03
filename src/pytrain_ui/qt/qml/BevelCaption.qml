@@ -4,7 +4,7 @@ Text {
     id: root
     property bool depressed: false
     property bool onBevel: false
-    readonly property real perspectiveTilt: onBevel ? 16 : 0
+    readonly property real perspectiveTilt: onBevel ? 30 : 0
     readonly property real perspectiveDistance: 220
     readonly property real perspectiveSlope: Math.sin(perspectiveTilt * Math.PI / 180) / perspectiveDistance
     horizontalAlignment: Text.AlignHCenter

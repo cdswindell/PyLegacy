@@ -8,13 +8,16 @@ Rectangle {
     PanelMetrics { id: metrics }
     required property var admin
     required property var cab
+    property bool layoutMode: false
+    property real controlScale: 1
     property bool allNodes: false
     property int revision: 0
-    readonly property bool compact: height < 850
+    readonly property bool compact: height < 850 * controlScale
     readonly property int buttonGap: compact ? 16 : 22
     readonly property int buttonColumnGap: buttonGap + 8
-    readonly property int buttonHeight: compact ? 66 : 70
+    readonly property int buttonHeight: Math.round((compact ? 66 : 70) * controlScale)
     property string refreshStatus: ""
+    readonly property bool contentOverflows: adminBody.implicitHeight > scroll.availableHeight + 0.5
     readonly property int sectionGap: compact ? 7 : 11
     signal closeRequested()
     signal accessoriesRequested()
@@ -60,7 +63,7 @@ Rectangle {
     component SectionLabel: Label {
         color: "#bad4ea"
         font.bold: true
-        font.pixelSize: 17
+        font.pixelSize: 17 * root.controlScale
     }
 
     component PanelButton: FunctionButton {
@@ -68,7 +71,7 @@ Rectangle {
         Layout.preferredWidth: 0
         Layout.preferredHeight: root.buttonHeight
         steelFace: true
-        font.pixelSize: 20
+        font.pixelSize: 20 * root.controlScale
         font.bold: true
         fitLabelWidth: true
     }
@@ -126,7 +129,7 @@ Rectangle {
 
     component AdminButton: PanelButton {
         required property string command
-        objectName: "adminCommand-" + command
+        objectName: (root.layoutMode ? "layoutAdmin" : "adminCommand-") + command
         enabled: {
             root.revision
             return root.admin.canRun(command, root.allNodes)
@@ -144,16 +147,17 @@ Rectangle {
 
         Item {
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.max(adminStop.height, adminTitle.implicitHeight)
+            Layout.preferredHeight: Math.max(adminStop.visible ? adminStop.height : 0, adminTitle.implicitHeight)
 
             ColumnLayout {
                 id: adminTitle
                 anchors.left: parent.left
-                anchors.right: adminStop.left
-                anchors.rightMargin: 8
+                anchors.right: root.layoutMode ? parent.right : adminStop.left
+                anchors.rightMargin: root.layoutMode ? 0 : 8
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 3
                 Label {
+                    visible: !root.layoutMode
                     Layout.fillWidth: true
                     text: "Manage PyTrain"
                     color: "#f4f6f8"
@@ -162,29 +166,32 @@ Rectangle {
                     elide: Text.ElideRight
                 }
                 SectionLabel {
-                    visible: text.length > 0
+                    visible: !root.layoutMode && text.length > 0
                     Layout.fillWidth: true
                     text: root.admin.layoutName
                     elide: Text.ElideRight
                 }
                 Label {
+                    objectName: root.layoutMode ? "layoutAdminVersion" : "managePyTrainVersion"
                     Layout.fillWidth: true
                     text: root.admin.version
                     color: "#bad4ea"
-                    font.pixelSize: 16
+                    font.pixelSize: (root.layoutMode ? 24 : 16) * root.controlScale
                     elide: Text.ElideRight
                 }
                 Label {
+                    objectName: "managePyTrainServerVersion"
                     visible: text.length > 0
                     Layout.fillWidth: true
                     text: root.admin.serverVersion
                     color: "#bad4ea"
-                    font.pixelSize: 16
+                    font.pixelSize: (root.layoutMode ? 24 : 16) * root.controlScale
                     elide: Text.ElideRight
                 }
             }
             AllStopButton {
                 id: adminStop
+                visible: !root.layoutMode
                 anchors.right: parent.right
                 anchors.top: parent.top
                 width: Layout.preferredWidth
@@ -196,6 +203,7 @@ Rectangle {
 
         ScrollView {
             id: scroll
+            objectName: "managePyTrainScroll"
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
@@ -205,9 +213,21 @@ Rectangle {
             contentHeight: adminBody.implicitHeight
             clip: true
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ScrollBar.vertical.policy: ScrollBar.AsNeeded
+            Binding {
+                target: scroll.contentItem
+                property: "interactive"
+                value: root.contentOverflows
+            }
+            Binding {
+                target: scroll.contentItem
+                property: "boundsBehavior"
+                value: Flickable.StopAtBounds
+            }
 
             ColumnLayout {
                 id: adminBody
+                objectName: "managePyTrainBody"
                 x: Math.min(18, scroll.availableWidth * 0.03)
                 width: scroll.availableWidth - 2 * x
                 spacing: root.compact ? 8 : 10
@@ -221,6 +241,9 @@ Rectangle {
                     Layout.fillWidth: true
                     spacing: root.buttonColumnGap
                     Rectangle {
+                        id: databaseStatusCard
+                        objectName: "managePyTrainDatabaseStatusCard"
+                        readonly property bool flashing: root.visible && root.admin.databaseLoading
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         Layout.preferredWidth: 0
@@ -228,19 +251,19 @@ Rectangle {
                         radius: 8
                         color: "#16376b"
                         border.color: "#5275a4"
+                        SequentialAnimation on color {
+                            running: databaseStatusCard.flashing
+                            loops: Animation.Infinite
+                            ColorAnimation { from: "#16376b"; to: "#2c6c9a"; duration: 350 }
+                            ColorAnimation { from: "#2c6c9a"; to: "#16376b"; duration: 350 }
+                            onStopped: databaseStatusCard.color = "#16376b"
+                        }
                         Label {
                             id: databaseStatus
+                            objectName: "managePyTrainDatabaseStatus"
                             anchors.fill: parent
                             anchors.margins: 6
                             text: root.admin.databaseStatus
-
-                            SequentialAnimation on opacity {
-                                running: databaseStatus.visible && root.admin.databaseLoading
-                                loops: Animation.Infinite
-                                NumberAnimation { from: 1; to: 0.35; duration: 350 }
-                                NumberAnimation { from: 0.35; to: 1; duration: 350 }
-                                onStopped: databaseStatus.opacity = 1
-                            }
 
                             color: "#e2edf9"
                             horizontalAlignment: Text.AlignHCenter
@@ -250,7 +273,7 @@ Rectangle {
                         }
                     }
                     AdminButton {
-                        objectName: "reloadDatabaseButton"
+                        objectName: root.layoutMode ? "layoutAdminRESYNC" : "reloadDatabaseButton"
                         holdThreshold: 1000
                         holdWarningFraction: 1
                         Layout.minimumWidth: 0
@@ -309,11 +332,18 @@ Rectangle {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: root.buttonColumnGap
-                    SelectionButton { text: "Local"; radio: true; selected: !root.allNodes; onClicked: root.allNodes = false }
-                    SelectionButton { text: "All"; radio: true; selected: root.allNodes; onClicked: root.allNodes = true }
+                    SelectionButton { objectName: "managePyTrainScopeLocal"; text: "Local"; radio: true; selected: !root.allNodes; onClicked: root.allNodes = false }
+                    SelectionButton { objectName: "managePyTrainScopeAll"; text: "All"; radio: true; selected: root.allNodes; onClicked: root.allNodes = true }
                 }
-                SectionLabel { text: "Hold for 3 Seconds"; Layout.topMargin: root.sectionGap }
+                SectionLabel {
+                    objectName: "managePyTrainHoldHint"
+                    Layout.fillWidth: true
+                    Layout.topMargin: root.sectionGap
+                    text: "Hold for 3 Seconds"
+                    wrapMode: Text.WordWrap
+                }
                 GridLayout {
+                    objectName: root.layoutMode ? "layoutAdminActions" : "managePyTrainActions"
                     Layout.fillWidth: true
                     columns: 2
                     rowSpacing: root.compact ? 10 : 12
@@ -326,6 +356,7 @@ Rectangle {
                     AdminButton { text: "Shutdown"; command: "SHUTDOWN" }
                 }
                 Label {
+                    objectName: root.layoutMode ? "layoutAdminStatus" : "managePyTrainStatus"
                     visible: text.length > 0
                     Layout.fillWidth: true
                     text: root.admin.status
@@ -335,7 +366,9 @@ Rectangle {
             }
         }
         PanelButton {
+            visible: !root.layoutMode
             Layout.topMargin: metrics.footerOffset(root.buttonHeight, parent.spacing)
+            Layout.preferredHeight: metrics.footerActionHeight(font.pixelSize)
             Layout.fillWidth: false
             Layout.alignment: Qt.AlignHCenter
             Layout.preferredWidth: 180

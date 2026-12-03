@@ -104,6 +104,8 @@ Rectangle {
             spacing: 8
 
             CabButton {
+                objectName: "accessoryBackButton"
+                beveled: true
                 Layout.preferredWidth: root.compact ? 106 : 132
                 Layout.preferredHeight: root.compact ? 72 : 88
                 text: "Back"
@@ -208,7 +210,7 @@ Rectangle {
             id: deviceControls
             Layout.topMargin: root.kind === "AMC2" || root.kind === "SENSOR" || root.accessory.uncoupler
                 ? metrics.sectionGap : 0
-            Layout.bottomMargin: !root.infoSelected && (root.kind === "TMCC" || root.kind === "AMC2")
+            Layout.bottomMargin: !root.infoSelected && root.kind === "TMCC"
                 ? Math.max(0, root.controlBottomInset - pageLayout.anchors.bottomMargin) : 0
             enabled: !root.configurationVisible
             Layout.fillWidth: true

@@ -9,14 +9,60 @@ Rectangle {
     required property var controller
     signal closeRequested()
     property bool showCloseButton: true
+    property bool readOnly: false
     readonly property bool scrollable: false
-    readonly property bool fixedCompact: !scrollable && !addingAccessory && height < 620
+    readonly property bool fixedCompact: !scrollable && !addingRecord && height < 620
     readonly property bool useTouchKeyboard: Qt.platform.os === "linux"
     readonly property bool editorOpen: fieldEditor.visible || roadNameKeyboard.visible ||
         accessoryName.keyboardOpen || accessoryNumberPad.visible || accessoryIdPad.visible || overwriteAccessory.visible
     readonly property bool inlineIdentity: !!record.inlineIdentity
     readonly property bool amc2Info: record.lcsDeviceType === "AMC2"
     readonly property bool addingAccessory: !!record.addingAccessory
+    readonly property bool addingRecord: addingAccessory || !!record.creating
+    property real editorHeightBudget: height
+    readonly property int baseInputHeight: addingAccessory ? 50 : fixedCompact ? 38 : 52
+    readonly property bool roomyEditor: editorHeightBudget >= expandedEditorHeight
+    readonly property int identityControlHeight: roomyEditor ? 96 : 64
+    readonly property int identityInputHeight: roomyEditor ? Math.round(baseInputHeight * 1.5) : baseInputHeight
+    readonly property real expandedEditorHeight: {
+        const gap = 24
+        let identityHeight = 0
+        if (inlineIdentity) {
+            const inputHeight = Math.round(baseInputHeight * 1.5)
+            const nameHeight = accessoryRoadNameLabel.implicitHeight + accessoryFields.spacing + inputHeight
+            const numberHeight = accessoryRoadNumberLabel.implicitHeight + accessoryFields.spacing + inputHeight
+            if (fixedCompact) {
+                identityHeight = Math.max(nameHeight, numberHeight)
+            } else {
+                identityHeight = nameHeight + numberHeight + gap
+                if (addingAccessory) {
+                    identityHeight += accessoryInstructions.implicitHeight + accessoryIdLabel.implicitHeight
+                        + inputHeight + 3 * gap
+                    if (accessoryAddressWarning.visible)
+                        identityHeight += accessoryAddressWarning.implicitHeight + gap
+                }
+            }
+        } else {
+            const fields = record.identity || []
+            const rows = (fields.some(field => field.key === "name") ? 1 : 0)
+                + Math.ceil(fields.filter(field => field.key !== "name").length / 2)
+            identityHeight = rows * 96 + Math.max(0, rows - 1) * gap
+        }
+        // Measure the remaining sections independently of the growing identity controls.
+        const sections = detailsContent.children.filter(item => item.visible
+            && item !== accessoryFields && item !== identityFields)
+        const detailsHeight = identityHeight + sections.reduce((sum, item) =>
+            sum + item.implicitHeight + item.Layout.topMargin + item.Layout.bottomMargin, 0)
+            + Math.max(0, sections.length + (identityHeight > 0 ? 1 : 0) - 1) * detailsContent.spacing
+        const headingHeight = panelHeading.visible ? panelHeading.implicitHeight : 0
+        const statusHeight = panelStatus.visible ? panelStatus.implicitHeight : 0
+        const blocks = 1 + (recordFooter.visible ? 1 : 0)
+            + (panelHeading.visible ? 1 : 0) + (panelStatus.visible ? 1 : 0)
+        return 2 * panelLayout.anchors.margins + headingHeight + statusHeight + detailsHeight
+            + (recordFooter.visible ? recordFooter.implicitHeight + recordFooter.Layout.topMargin : 0)
+            + detailsSlot.Layout.topMargin
+            + (blocks - 1) * panelLayout.spacing + 16
+    }
     readonly property bool compactAccessoryIdentity: inlineIdentity && !addingAccessory
         && ["", "ASC2", "BPC2"].includes(record.lcsDeviceType || "")
     readonly property string newAccessoryAddressStatus: {
@@ -33,7 +79,7 @@ Rectangle {
     readonly property bool hasUnsavedChanges: !!record.unsaved || fieldEditor.hasUnsavedChanges || roadNameKeyboard.hasUnsavedChanges || accessoryIdentityDirty || (addingAccessory && accessoryId.text.length > 0)
     readonly property color fieldLabelColor: "#b5c9e5"
     readonly property var record: controller ? controller.model : ({})
-    implicitHeight: panelLayout.implicitHeight + 20
+    implicitHeight: panelLayout.implicitHeight + (addingRecord ? 24 : 20)
     color: "#102858"
     radius: 10
     border.color: "#496b9d"
@@ -105,6 +151,7 @@ Rectangle {
     component InfoButton: Button {
         id: button
         property bool selected: false
+        property bool singleLine: false
         font.bold: true
         contentItem: BevelCaption {
             depressed: button.down
@@ -113,8 +160,10 @@ Rectangle {
             color: button.enabled ? "#ffffff" : "#9bacbf"
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            wrapMode: Text.WordWrap
-            maximumLineCount: 2
+            wrapMode: button.singleLine ? Text.NoWrap : Text.WordWrap
+            maximumLineCount: button.singleLine ? 1 : 2
+            fontSizeMode: button.singleLine ? Text.HorizontalFit : Text.FixedSize
+            minimumPixelSize: Math.floor(button.font.pixelSize * 0.85)
             elide: Text.ElideRight
         }
         background: ButtonFace {
@@ -129,29 +178,42 @@ Rectangle {
         Layout.fillWidth: true
         Layout.preferredWidth: 0
         Layout.minimumWidth: 0
-        Layout.preferredHeight: 56
+        Layout.preferredHeight: metrics.footerActionHeight(font.pixelSize)
         font.pixelSize: 22
+    }
+
+    component RecordFooterButton: FooterButton {
+        singleLine: true
+        Layout.fillWidth: false
+        Layout.minimumWidth: recordFooter.actionWidth
+        Layout.preferredWidth: recordFooter.actionWidth
+        Layout.maximumWidth: recordFooter.actionWidth
+        Layout.minimumHeight: recordFooter.actionHeight
+        Layout.preferredHeight: recordFooter.actionHeight
+        Layout.maximumHeight: recordFooter.actionHeight
     }
 
     ColumnLayout {
         id: panelLayout
         anchors.fill: parent
-        anchors.margins: root.scrollable ? 10 : 8
-        spacing: root.scrollable ? 10 : 6
+        anchors.margins: root.addingRecord ? 12 : root.scrollable ? 10 : 8
+        spacing: root.addingRecord ? 12 : root.scrollable ? 10 : 6
 
         RowLayout {
+            id: panelHeading
             visible: !root.fixedCompact
             Layout.fillWidth: true
             Label {
+                objectName: "stateInfoTitle"
                 text: root.addingAccessory ? "Add Accessory" :
-                    root.record.creating ? "Create Engine" : (root.record.scopeTitle || "Engine") + " Information"
+                    root.record.creating ? "Add Engine" : (root.record.scopeTitle || "Engine") + " Information"
                 color: "white"
                 font.pixelSize: 26
                 font.bold: true
             }
             Label {
                 Layout.fillWidth: true
-                visible: !root.inlineIdentity && !root.record.creating && !!root.record.editable
+                visible: !root.readOnly && !root.inlineIdentity && !root.record.creating && !!root.record.editable
                 text: root.useTouchKeyboard ? "Tap to edit" : "Click to edit"
                 color: "#b5c9e5"
                 font.pixelSize: 18
@@ -159,6 +221,7 @@ Rectangle {
             }
             Item { Layout.fillWidth: true; visible: root.inlineIdentity || root.record.creating || !root.record.editable }
             FooterButton {
+                objectName: "setEngineAddressButton"
                 visible: !!root.record.creating
                 Layout.fillWidth: false
                 Layout.preferredWidth: 145
@@ -169,12 +232,13 @@ Rectangle {
         }
 
         Label {
+            id: panelStatus
             Layout.fillWidth: true
             visible: text.length > 0
             text: root.record.status || ""
             color: "#d0def2"
             wrapMode: Text.WordWrap
-            font.pixelSize: 19
+            font.pixelSize: root.addingRecord ? 18 : 19
         }
 
         Item {
@@ -196,37 +260,40 @@ Rectangle {
                 scale: Math.min(1, detailsSlot.height / Math.max(1, implicitHeight))
                 transformOrigin: Item.TopLeft
                 x: (detailsSlot.width - width * scale) / 2
-                spacing: root.scrollable ? 8 : 4
+                spacing: root.addingRecord ? 12 : root.scrollable ? 8 : 4
 
                 GridLayout {
                     id: accessoryFields
                     visible: root.inlineIdentity
                     Layout.fillWidth: true
                     columns: root.fixedCompact ? 2 : 1
-                    property int spacing: root.scrollable ? 8 : 4
-                    rowSpacing: spacing
+                    property int spacing: root.addingAccessory ? 12 : root.scrollable ? 8 : 4
+                    rowSpacing: root.roomyEditor ? 24 : spacing
                     columnSpacing: 8
 
                     Label {
+                        id: accessoryInstructions
+                        objectName: "addAccessoryInstructions"
                         Layout.fillWidth: true
                         visible: root.addingAccessory
                         text: "Put the Lionel Command Control accessory into PROGRAM mode before pressing Add Accessory."
                         color: "#f0c36a"
-                        font.pixelSize: 16
+                        font.pixelSize: 18
                         wrapMode: Text.WordWrap
                     }
                     Label {
+                        id: accessoryIdLabel
                         visible: root.addingAccessory
                         text: "TMCC ID (1–98)"
                         color: root.fieldLabelColor
-                        font.pixelSize: 17
+                        font.pixelSize: root.addingAccessory ? 16 : 17
                     }
                     TextField {
                         id: accessoryId
                         objectName: "newAccessoryTmccId"
                         visible: root.addingAccessory
                         Layout.fillWidth: true
-                        Layout.preferredHeight: root.fixedCompact ? 38 : 52
+                        Layout.preferredHeight: root.identityInputHeight
                         maximumLength: 2
                         validator: IntValidator { bottom: 1; top: 98 }
                         font.pixelSize: 22
@@ -240,6 +307,7 @@ Rectangle {
                         }
                     }
                     Label {
+                        id: accessoryAddressWarning
                         visible: root.addingAccessory && root.newAccessoryAddressStatus === "lcs"
                         Layout.fillWidth: true
                         text: "This address belongs to an LCS device. Edit its identity from the roster."
@@ -255,7 +323,7 @@ Rectangle {
                             id: accessoryRoadNameLabel
                             text: "Road Name"
                             color: root.fieldLabelColor
-                            font.pixelSize: 17
+                            font.pixelSize: root.addingAccessory ? 16 : 17
                         }
                         RowLayout {
                             Layout.fillWidth: true
@@ -267,11 +335,11 @@ Rectangle {
                                 objectName: "accessoryRoadName"
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
-                                Layout.preferredHeight: root.fixedCompact ? 38 : 52
+                                Layout.preferredHeight: root.identityInputHeight
                                 maximumLength: 31
                                 titleCaseEnabled: true
                                 keyboardTitle: "Road Name"
-                                readOnly: !root.record.editable
+                                readOnly: root.readOnly || !root.record.editable
                                 touchKeyboardEnabled: root.useTouchKeyboard && !readOnly
                                 font.pixelSize: 22
                                 selectByMouse: true
@@ -280,7 +348,7 @@ Rectangle {
                             TitleCaseButton {
                                 field: accessoryName
                                 Layout.preferredHeight: accessoryName.Layout.preferredHeight
-                                visible: !!root.record.editable
+                                visible: !root.readOnly && !!root.record.editable
                             }
                         }
 
@@ -291,9 +359,10 @@ Rectangle {
                         Layout.preferredWidth: root.fixedCompact ? 100 : -1
                         spacing: accessoryFields.spacing
                         Label {
+                            id: accessoryRoadNumberLabel
                             text: "Road Number"
                             color: root.fieldLabelColor
-                            font.pixelSize: 17
+                            font.pixelSize: root.addingAccessory ? 16 : 17
                         }
                         TextField {
                             id: accessoryNumber
@@ -301,10 +370,10 @@ Rectangle {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             Layout.preferredWidth: root.fixedCompact ? 100 : -1
-                            Layout.preferredHeight: root.fixedCompact ? 38 : 52
+                            Layout.preferredHeight: root.identityInputHeight
                             maximumLength: 4
                             validator: RegularExpressionValidator { regularExpression: /[0-9]{0,4}/ }
-                            readOnly: !root.record.editable
+                            readOnly: root.readOnly || !root.record.editable
                             font.pixelSize: 22
                             selectByMouse: true
                             inputMethodHints: Qt.ImhDigitsOnly
@@ -319,24 +388,26 @@ Rectangle {
                 }
 
                 GridLayout {
+                    id: identityFields
                     Layout.fillWidth: true
                     visible: !root.inlineIdentity
                     columns: 2
                     columnSpacing: 8
-                    rowSpacing: 8
+                    rowSpacing: root.roomyEditor ? 24 : root.addingRecord ? 12 : 8
                     Repeater {
                         model: root.record.identity || []
                         delegate: InfoButton {
                             id: identityButton
+                            objectName: "stateInfoIdentity-" + modelData.key
                             required property var modelData
                             Layout.fillWidth: true
                             Layout.preferredWidth: 0
                             Layout.minimumWidth: 0
                             Layout.columnSpan: modelData.key === "name" ? 2 : 1
-                            Layout.preferredHeight: 64
+                            Layout.preferredHeight: root.identityControlHeight
                             text: modelData.label + "\n" + modelData.display
                             font.pixelSize: 20
-                            enabled: !!root.record.editable
+                            enabled: !root.readOnly && !!root.record.editable
                             contentItem: Item {
                                 ColumnLayout {
                                     width: parent.width
@@ -485,31 +556,46 @@ Rectangle {
         }
 
         RowLayout {
-            Layout.fillWidth: true
-            Layout.topMargin: root.fixedCompact ? 0 : metrics.footerOffset(root.compactAccessoryIdentity ? buttonHeight : implicitHeight, parent.spacing)
-            spacing: 18
-            readonly property int buttonHeight: root.fixedCompact ? 44 : root.scrollable ? 70 : 52
+            Layout.fillWidth: root.addingRecord
+            visible: !root.readOnly || root.showCloseButton
+            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: root.fixedCompact ? 0 : metrics.footerOffset(buttonHeight, parent.spacing)
+            spacing: root.addingRecord ? 10 : 18
+            readonly property int buttonHeight: root.addingRecord ? actionHeight
+                : root.fixedCompact ? 44 : root.scrollable ? 70 : 52
+            readonly property int actionCount: root.record.creating || root.addingAccessory ? 2
+                : 1 + (root.showCloseButton ? 1 : 0) + (root.inlineIdentity ? 1 : 0)
+            readonly property real actionWidth: Math.max(0, Math.min(
+                root.addingRecord ? Infinity : metrics.footerActionWidth,
+                (panelLayout.width - spacing * (actionCount - 1)) / actionCount))
+            readonly property int actionHeight: metrics.footerActionHeight(22)
             objectName: "stateInfoFooter"
             id: recordFooter
 
             ClearRecordButton {
-                visible: !root.record.creating && !root.addingAccessory
+                objectName: "stateInfoClearButton"
+                visible: !root.readOnly && !root.record.creating && !root.addingAccessory
                 enabled: !!root.record.canClear
-                Layout.preferredHeight: recordFooter.buttonHeight
+                Layout.fillWidth: false
+                Layout.minimumWidth: recordFooter.actionWidth
+                Layout.preferredWidth: recordFooter.actionWidth
+                Layout.maximumWidth: recordFooter.actionWidth
+                Layout.minimumHeight: recordFooter.actionHeight
+                Layout.preferredHeight: recordFooter.actionHeight
+                Layout.maximumHeight: recordFooter.actionHeight
+                Layout.alignment: Qt.AlignHCenter
                 font.pixelSize: 22
                 onActivated: root.controller.clear()
             }
-            FooterButton {
+            RecordFooterButton {
                 objectName: "closeStateInfoButton"
                 visible: root.showCloseButton || root.addingAccessory || !!root.record.creating
-                Layout.preferredHeight: recordFooter.buttonHeight
                 text: root.addingAccessory || (root.record.creating && !root.record.busy) ? "Cancel" : "Close"
                 onClicked: root.closeRequested()
             }
-            FooterButton {
+            RecordFooterButton {
                 objectName: "saveAccessoryIdentity"
-                visible: root.inlineIdentity && !root.addingAccessory
-                Layout.preferredHeight: recordFooter.buttonHeight
+                visible: !root.readOnly && root.inlineIdentity && !root.addingAccessory
                 text: "Save"
                 selected: true
                 enabled: !!root.record.editable && root.accessoryIdentityDirty && accessoryNumber.acceptableInput
@@ -525,9 +611,8 @@ Rectangle {
                     }
                 }
             }
-            FooterButton {
+            RecordFooterButton {
                 objectName: "addAccessoryButton"
-                Layout.preferredHeight: recordFooter.buttonHeight
                 visible: root.addingAccessory
                 text: "Add Accessory"
                 selected: true
@@ -541,10 +626,10 @@ Rectangle {
                         root.controller.addAccessory(Number(accessoryId.text), accessoryName.text, accessoryNumber.text, false)
                 }
             }
-            FooterButton {
-                Layout.preferredHeight: recordFooter.buttonHeight
+            RecordFooterButton {
+                objectName: "addEngineButton"
                 visible: !!root.record.creating
-                text: "Create"
+                text: "Add Engine"
                 enabled: !!root.record.canCreate
                 selected: true
                 onClicked: root.controller.create()
@@ -639,8 +724,9 @@ Rectangle {
         readonly property bool choice: !!field.options && field.options.length > 0
         readonly property bool engineTypeList: choice && field.key === "type"
         readonly property real editorScale: choice ? 1.25 : 1
-        readonly property int choiceHeight: Math.round(50 * editorScale)
-        readonly property int choiceGap: Math.round(10 * editorScale)
+        readonly property bool roomyEditor: Overlay.overlay.height >= 900
+        readonly property int choiceHeight: Math.round(50 * editorScale * (roomyEditor ? 1.5 : 1))
+        readonly property int choiceGap: roomyEditor ? 24 : Math.round(10 * editorScale)
         readonly property real choiceBodyHeight: Math.max(choiceHeight, parent.height - 200)
         readonly property bool shortList: choice && !engineTypeList && field.options.length <= 6
             && field.options.length * (choiceHeight + choiceGap) - choiceGap <= choiceBodyHeight
@@ -718,7 +804,7 @@ Rectangle {
                 id: picker
                 visible: fieldEditor.choice && !fieldEditor.shortList && !fieldEditor.scrollChoices
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.round(54 * fieldEditor.editorScale)
+                Layout.preferredHeight: Math.round(54 * fieldEditor.editorScale * (fieldEditor.roomyEditor ? 1.5 : 1))
                 textRole: "label"
                 valueRole: "value"
                 model: fieldEditor.field.options || []
@@ -759,7 +845,8 @@ Rectangle {
                     id: entry
                     objectName: "stateInfoFieldEntry"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: fieldEditor.numeric ? 68 : 52
+                    Layout.preferredHeight: Math.round((fieldEditor.numeric ? 68 : 52)
+                        * (fieldEditor.roomyEditor ? 1.5 : 1))
                     maximumLength: fieldEditor.numeric ? 4 : 31
                     inputMethodHints: fieldEditor.numeric ? Qt.ImhDigitsOnly : Qt.ImhNone
                     selectByMouse: true
@@ -769,13 +856,13 @@ Rectangle {
                 TitleCaseButton {
                     visible: fieldEditor.roadName
                     field: entry
-                    Layout.preferredHeight: root.fixedCompact ? 38 : 52
+                    Layout.preferredHeight: entry.Layout.preferredHeight
                 }
                 RosterBackspaceButton {
                     visible: fieldEditor.field.key === "name"
                     field: entry
                     Accessible.name: "Backspace road name"
-                    Layout.preferredHeight: root.fixedCompact ? 38 : 52
+                    Layout.preferredHeight: entry.Layout.preferredHeight
                 }
             }
             GridLayout {

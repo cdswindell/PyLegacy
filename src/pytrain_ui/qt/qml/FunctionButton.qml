@@ -502,10 +502,11 @@ Control {
         }
 
         Rectangle {
+            objectName: "functionHoldProgressBar"
             visible: root.deferForHold && root.pressed && !root.holdTriggered
             anchors.left: parent.left
-            anchors.bottom: parent.bottom
-            height: 5
+            anchors.top: parent.top
+            height: 10
             readonly property real fraction: Math.min(1, holdProgress.elapsed / Math.max(1, root.holdThreshold))
             width: parent.width * fraction
             color: root.holdWarningFraction < 1 && fraction >= root.holdWarningFraction ? "#ffc15a" : "#78c9ff"

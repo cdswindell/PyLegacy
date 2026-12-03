@@ -9,29 +9,31 @@ RosterPanel {
     readonly property real editorTop: pageLayout.y + pageAllStop.parent.y + pageAllStop.y + pageAllStop.height + 8
 
     property var controller
+    readonly property var rowPreferences: typeof rowHeightPreferences === "undefined" ? null : rowHeightPreferences
+    readonly property string rowSize: rowPreferences ? rowPreferences.preferredSize : "small"
+    readonly property int rowSizeIndex: rowSize === "large" ? 2 : rowSize === "medium" ? 1 : 0
+    readonly property real rowScale: 1 + 0.25 * rowSizeIndex
     property var lcsConfig: null
     property string searchText: ""
     property int directTmccId: 0
     property string sortMode: "TMCC"
     property string typeFilter: "ALL"
-    readonly property var lcsFilterKinds: ["SENSOR", "BPC2", "ASC2", "AMC2"]
     readonly property string detectedFilterKinds: {
-        const kinds = new Set(controller ? controller.rows.map(row => row.kind) : [])
-        return lcsFilterKinds.concat("OPERATING").filter(kind => kinds.has(kind)).join(",")
+        const kinds = new Set(eligibleRows().map(row => row.kind))
+        return ["OPERATING", "BPC2", "ASC2", "AMC2", "SENSOR", "TMCC"].filter(kind => kinds.has(kind)).join(",")
     }
     readonly property var typeFilters: {
         const kinds = new Set(detectedFilterKinds.split(","))
         return [
             {key: "ALL", label: "All"},
             {key: "OPERATING", label: "Operating"},
-            {key: "LCS", label: "LCS"},
-            {key: "TMCC", label: "TMCC"},
-            {key: "SENSOR", label: "Sensor"},
-            {key: "BPC2", label: "BPC2"},
-            {key: "ASC2", label: "ASC2"},
-            {key: "AMC2", label: "AMC2"}
-        ].filter(filter => filter.key === "ALL" || filter.key === "TMCC" ||
-            (filter.key === "LCS" ? lcsFilterKinds.some(kind => kinds.has(kind)) : kinds.has(filter.key)))
+            {key: "BPC2", label: "Track", subLabel: "BPC2"},
+            {key: "ASC2", label: "Accessory", subLabel: "ASC2"},
+            {key: "AMC2", label: "Motors", subLabel: "AMC2"},
+            {key: "SENSOR", label: "Sensor", subLabel: "IRDA"},
+            {key: "TMCC", label: "TMCC"}
+        ].filter(filter => filter.key === "ALL" ? detectedFilterKinds.length > 0 :
+            kinds.has(filter.key))
     }
     onTypeFiltersChanged: {
         if (!typeFilters.some(filter => filter.key === typeFilter))
@@ -41,6 +43,7 @@ RosterPanel {
     readonly property bool compact: height < 850
     property int activeQuickActions: 0
     readonly property var rosterRows: visibleRows()
+    readonly property bool optionsOpen: rosterOptions.optionsOpen
     onRosterRowsChanged: {
         if (listView && activeQuickActions === 0)
             listView.refreshRows()
@@ -101,7 +104,8 @@ RosterPanel {
     }
 
     function rosterRowHeight(row) {
-        return !row.uncoupler && (row.kind === "ASC2" || row.kind === "BPC2") ? 146 : 112
+        const baseHeight = !row.uncoupler && (row.kind === "ASC2" || row.kind === "BPC2") ? 146 : 112
+        return Math.ceil(baseHeight * rowScale)
     }
 
     function restoreRosterPosition(key) {
@@ -142,6 +146,7 @@ RosterPanel {
     }
 
     function cancelTransientPanels() {
+        rosterOptions.closeOptions()
         tmccKeypad.close()
         searchField.closeTouchKeyboard()
         if (lcsConfig) lcsConfig.close()
@@ -159,19 +164,13 @@ RosterPanel {
         return a.toLowerCase().localeCompare(b.toLowerCase())
     }
 
-    function visibleRows() {
+    function eligibleRows() {
         if (!controller)
             return []
         var needle = searchText.trim().toLowerCase()
-        var rows = controller.rows.filter(function(row) {
+        return controller.rows.filter(function(row) {
             if (root.directTmccId > 0)
                 return row.tmccIds.indexOf(root.directTmccId) >= 0
-            if (root.typeFilter === "LCS") {
-                if (!root.lcsFilterKinds.includes(row.kind))
-                    return false
-            } else if (root.typeFilter !== "ALL" && root.typeFilter !== row.kind) {
-                return false
-            }
             if (!root.showUnnamedAccessories && !row.userDefined)
                 return false
             if (!needle)
@@ -182,6 +181,10 @@ RosterPanel {
                    row.lcsAssociations.toLowerCase().indexOf(needle) >= 0 ||
                    (row.componentNames || "").toLowerCase().indexOf(needle) >= 0
         })
+    }
+
+    function visibleRows() {
+        var rows = eligibleRows().filter(row => typeFilter === "ALL" || typeFilter === row.kind)
         rows.sort(function(a, b) {
             if (root.typeFilter === "ALL") {
                 const aOperating = a.kind === "OPERATING"
@@ -222,10 +225,17 @@ RosterPanel {
         id: pageLayout
         anchors.fill: parent
         anchors.margins: 12
+        anchors.leftMargin: root.contentEdgeInset
+        anchors.rightMargin: root.contentEdgeInset
+        anchors.topMargin: root.contentTopInset
         spacing: 10
         RowLayout {
             id: rosterHeader
             Layout.fillWidth: true
+            Layout.minimumHeight: root.headerHeight
+            Layout.fillHeight: false
+            Layout.preferredHeight: root.headerHeight > 0 ? root.headerHeight : -1
+            Layout.maximumHeight: root.headerHeight > 0 ? root.headerHeight : Infinity
             spacing: 10
             RosterHeaderActions {
                 id: headerActions
@@ -240,7 +250,9 @@ RosterPanel {
                     onClicked: root.addRequested()
                 }
                 ChoiceButton {
+                    objectName: "accessoryLcsButton"
                     text: "LCS…"
+                    beveled: true
                     enabled: !lcsConfig || !lcsConfig.visible
                     onClicked: root.lcsRequested()
                 }
@@ -251,11 +263,11 @@ RosterPanel {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.rightMargin: headerActions.titleRightMargin
-                compact: root.compact
+                compact: root.compactHeader
                 title: "Accessories"
                 onActivated: root.cabMenuRequested()
             }
-            AllStopButton { id: pageAllStop; compact: root.compact; onClicked: root.controller.halt() }
+            AllStopButton { id: pageAllStop; compact: root.compactHeader; onClicked: root.controller.halt() }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -295,27 +307,34 @@ RosterPanel {
             selectedKey: root.sortMode
             onSelected: key => root.sortMode = key
         }
-        CheckBox {
-            Layout.preferredHeight: 54
-            Layout.minimumHeight: 54
-            text: "Show Unnamed"
-            font.pixelSize: 22
-            checked: root.showUnnamedAccessories
-            onToggled: root.showUnnamedAccessories = checked
-        }
-        RosterFilterTabs {
-            objectName: "accessoryFilterTabs"
-            selectedKey: root.typeFilter
-            model: root.typeFilters
-            onSelected: key => root.typeFilter = key
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            RosterFilterTabs {
+                objectName: "accessoryFilterTabs"
+                visible: root.typeFilters.length > 0
+                selectedKey: root.typeFilter
+                model: root.typeFilters
+                onSelected: key => root.typeFilter = key
+            }
+            Item { Layout.fillWidth: true; visible: root.typeFilters.length === 0 }
+            RosterOptionsTab {
+                id: rosterOptions
+                roster: listView
+                objectPrefix: "accessory"
+                preferences: root.rowPreferences
+                showUnnamed: root.showUnnamedAccessories
+                onShowUnnamedToggled: checked => root.showUnnamedAccessories = checked
+            }
         }
         ListView {
             id: listView
-            enabled: !lcsConfig || !lcsConfig.visible
+            enabled: (!lcsConfig || !lcsConfig.visible) && !rosterOptions.optionsOpen
+            opacity: enabled ? 1 : 0.42
             objectName: "accessoryRoster"
             property real returnSpace: 0
             footer: Item { height: listView.returnSpace }
-            Layout.leftMargin: -6
+            Layout.leftMargin: -root.rowEdgeExpansion
             Layout.rightMargin: Layout.leftMargin
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -358,11 +377,16 @@ RosterPanel {
                 required property var modelData
                 objectName: "accessoryRosterRow-" + modelData.key
                 width: listView.width - rosterScrollBar.gutterWidth
-                height: root.rosterRowHeight(modelData)
+                height: Math.max(root.rosterRowHeight(modelData),
+                    modelData.kind === "SENSOR" ? rowContent.implicitHeight + 24 : 0)
                 radius: 8
-                color: tapHandler.pressed || quickActionTap.pressed ? "#354150" : "#23303d"
+                readonly property bool statefulAccessory: modelData.kind === "BPC2" || modelData.kind === "ASC2"
+                readonly property bool stateOn: statefulAccessory && modelData.quickActions.some(action => action.key === "ON" && action.selected)
+                readonly property bool stateOff: statefulAccessory && modelData.quickActions.some(action => action.key === "OFF" && action.selected)
+                color: statefulAccessory ? (stateOn ? "#264c40" : stateOff ? "#51442f" : "#27343f")
+                    : tapHandler.pressed || quickActionTap.pressed ? "#354150" : "#23303d"
                 border.width: 1
-                border.color: "#4b5664"
+                border.color: statefulAccessory ? (stateOn ? "#567d69" : stateOff ? "#8b7652" : "#5b6c7d") : "#4b5664"
                 property int heldAddress: 0
                 readonly property bool canHold: modelData.kind === "ASC2" &&
                     modelData.quickActions.some(action => action.key === "HOLD" && action.enabled !== false)
@@ -390,6 +414,7 @@ RosterPanel {
                 Component.onDestruction: releaseHold()
 
                 ColumnLayout {
+                    id: rowContent
                     anchors.fill: parent
                     anchors.margins: 12
                     spacing: 8
@@ -398,20 +423,20 @@ RosterPanel {
                         spacing: 10
                         RosterIdBadge {
                             readonly property string kind: row.modelData.kind
-                            Layout.preferredWidth: 70
-                            Layout.preferredHeight: 54
+                            Layout.preferredWidth: 70 + 8 * root.rowSizeIndex
+                            Layout.preferredHeight: 54 * root.rowScale
                             abbreviation: kind === "OPERATING" ? "" : kind === "TMCC" ? "ACC" :
                                           kind === "SENSOR" ? "IRDA" : kind
                             tmccId: row.modelData.primaryTmccId
                             displayValue: kind === "OPERATING" ? "OP" : String(tmccId)
                             imageSource: kind === "OPERATING" ? row.modelData.imageSource : ""
-                            numberSize: 26
+                            numberSize: 26 + 4 * root.rowSizeIndex
                         }
                         Image {
                             visible: row.modelData.kind !== "OPERATING" && row.modelData.imageSource.length > 0
                             source: visible ? row.modelData.imageSource : ""
-                            Layout.preferredWidth: visible ? 68 : 0
-                            Layout.preferredHeight: 54
+                            Layout.preferredWidth: visible ? 68 + 8 * root.rowSizeIndex : 0
+                            Layout.preferredHeight: 54 * root.rowScale
                             fillMode: Image.PreserveAspectFit
                             asynchronous: true
                         }
@@ -423,18 +448,19 @@ RosterPanel {
                                 Layout.fillWidth: true
                                 spacing: 8
                                 MarqueeLabel {
+                                    objectName: "accessoryRoadNameLabel"
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
                                     text: row.modelData.roadName
                                     color: "#f4f6f8"
-                                    font.pixelSize: 28
-                                    font.bold: true
+                                    font.pixelSize: 28 + 4 * root.rowSizeIndex
+                                    font.bold: false
                                 }
                                 Label {
                                     visible: !!row.modelData.roadNumber
                                     text: "#" + row.modelData.roadNumber
                                     color: "#b8c0ca"
-                                    font.pixelSize: 20
+                                    font.pixelSize: 20 + 2 * root.rowSizeIndex
                                 }
                             }
                             Label {
@@ -442,7 +468,7 @@ RosterPanel {
                                 visible: !!row.modelData.lcsAssociations
                                 text: row.modelData.lcsAssociations
                                 color: "#b8c0ca"
-                                font.pixelSize: 20
+                                font.pixelSize: 20 + 2 * root.rowSizeIndex
                                 elide: Text.ElideRight
                             }
                         }
@@ -470,10 +496,10 @@ RosterPanel {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 Layout.preferredWidth: 102
-                                Layout.preferredHeight: 57
+                                Layout.preferredHeight: 57 * root.rowScale
                                 text: modelData.label
                                 Accessible.name: modelData.label
-                                font.pixelSize: 23
+                                font.pixelSize: 23 + 2 * root.rowSizeIndex
                                 font.bold: true
                                 selected: modelData.selected || heldAddress !== 0
                                 enabled: modelData.enabled === undefined || modelData.enabled
@@ -482,18 +508,22 @@ RosterPanel {
                         CabButton {
                             Layout.fillWidth: true
                             Layout.preferredWidth: 102
-                            Layout.preferredHeight: 57
+                            Layout.preferredHeight: 57 * root.rowScale
+                            font.pixelSize: 20 + 2 * root.rowSizeIndex
                             text: "Edit"
                             activateOnRelease: true
                             onClicked: root.editRequested(row.modelData.primaryTmccId, row.modelData.kind)
                         }
                     }
                     Label {
+                        objectName: "accessoryStateSummary"
                         Layout.fillWidth: true
                         visible: !quickActions.visible && !!row.modelData.stateSummary
                         text: row.modelData.stateSummary
                         color: "#8fc9ef"
-                        font.pixelSize: 22
+                        font.pixelSize: 22 + 2 * root.rowSizeIndex
+                        wrapMode: row.modelData.kind === "SENSOR" ? Text.WordWrap : Text.NoWrap
+                        maximumLineCount: row.modelData.kind === "SENSOR" ? 2 : 1
                         elide: Text.ElideRight
                     }
                 }

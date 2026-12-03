@@ -129,21 +129,22 @@ def test_reply_in_other_switch_mode_reports_mode_mismatch(lcs_readback) -> None:
 LIVE_ADDRESS_CHILD = r"""
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
-from PySide6.QtCore import QMetaObject, QObject, Qt, QUrl
+from PySide6.QtCore import QMetaObject, QObject, QPointF, QSettings, Qt, QUrl
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlExpression
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtQuickControls2 import QQuickStyle
+from PySide6.QtTest import QTest
 
 from pytrain.db.component_state_store import ComponentStateStore
-from pytrain.gui.controller.lcs_device_registry import ASC2
-from pytrain.gui.controller.lcs_id_map import LcsOccupant
 from pytrain.protocol.constants import CommandScope
 from pytrain.gui.controller.lcs_device_registry import ASC2, BPC2
 from pytrain.gui.controller.lcs_id_map import LcsOccupant
 from pytrain_ui.qt import lcs_controller as module
+from pytrain_ui.qt.row_height_preferences import RowHeightPreferences
 
 QQuickStyle.setStyle("Basic")
 app = QGuiApplication([])
@@ -160,14 +161,20 @@ def overlaps(address, count, scope):
             if item.base_id <= address + count - 1 and address <= item.last_id and item.effective_scope == scope]
 
 with (
+    TemporaryDirectory(prefix="pycab-lcs-rows-") as settings_directory,
+    patch.object(module, "occupants", return_value=devices),
     patch.object(module, "occupants_of", occupants),
     patch.object(module, "overlaps", overlaps),
     patch.object(ComponentStateStore, "get_state", Mock(return_value=None)),
     patch.object(module.PdiDispatcher, "is_built", return_value=False),
+    patch("pytrain.protocol.command_req.CommandReq.send") as command_send,
+    patch("pytrain.pdi.pdi_req.PdiReq.send") as pdi_send,
 ):
     controller = module.LcsConfigController()
     engine = QQmlEngine()
     engine.rootContext().setContextProperty("lcsController", controller)
+    preferences = RowHeightPreferences(QSettings(str(Path(settings_directory) / "rows.ini"), QSettings.IniFormat))
+    engine.rootContext().setContextProperty("rowHeightPreferences", preferences)
     component = QQmlComponent(engine)
     component.setData(b'''
 import QtQuick
@@ -211,6 +218,115 @@ ApplicationWindow {
     panel.setProperty("baseIdText", "40")
     assert controller.baseId == 40
     assert controller.assignments == [] and controller.conflicts == []
+
+    def evaluate(source, target):
+        expression = QQmlExpression(QQmlEngine.contextForObject(target), target, source)
+        result = expression.evaluate()
+        assert not expression.hasError(), expression.error().toString()
+        return result[0] if isinstance(result, tuple) else result
+
+    def descendants(item):
+        for child in item.childItems():
+            yield child
+            yield from descendants(child)
+
+    def click(item):
+        QTest.mouseClick(window, Qt.LeftButton, pos=item.mapToScene(item.boundingRect().center()).toPoint())
+        QTest.qWait(40)
+
+    panel.setProperty("page", 0)
+    panel.setProperty("showingModules", True)
+    QTest.qWait(60)
+    inventory = window.findChild(QQuickItem, "lcsModuleRoster")
+    picker = window.findChild(QQuickItem, "lcsModulesRowHeightPicker")
+    header = window.findChild(QQuickItem, "lcsModulesHeader")
+    title = window.findChild(QQuickItem, "lcsModulesTitle")
+    sort_row = window.findChild(QQuickItem, "lcsModuleSortControls")
+    assert inventory is not None and inventory.property("count") == 2
+    assert not any(item.property("text") == "Sort:" for item in descendants(sort_row))
+    for width, height in ((720, 1280), (639, 800), (480, 800)):
+        window.resize(width, height)
+        QTest.qWait(60)
+        for size, row_height in (("Small", 76), ("Medium", 104), ("Large", 132)):
+            click(picker)
+            choice = next(item for item in descendants(window.contentItem())
+                          if item.objectName() == "lcsModulesRowHeightOption" + size and item.isVisible())
+            click(choice)
+            assert preferences.preferredSize == size.lower()
+            assert panel.property("showingModules"), "Changing row height must keep My LCS Modules open"
+            right = picker.mapToItem(header, QPointF(picker.width(), 0)).x()
+            assert abs(right - header.width()) <= 1, "Row Height must align with the right edge of the heading row"
+            center = picker.mapToItem(header, picker.boundingRect().center()).y()
+            assert abs(center - title.mapToItem(header, title.boundingRect().center()).y()) <= 1
+            assert not title.property("truncated")
+            rows = [item for item in descendants(inventory) if item.objectName() == "lcsModuleRow"]
+            assert len(rows) == 2
+            for row in rows:
+                assert row.height() == row_height
+                for label in descendants(row):
+                    if label.metaObject().indexOfProperty("text") < 0:
+                        continue
+                    bottom = label.mapToItem(row, QPointF(label.width(), label.height()))
+                    assert bottom.x() <= row.width() + 1 and bottom.y() <= row.height() + 1
+                    assert label.property("contentHeight") <= label.height() + 1
+            buttons = [item for item in sort_row.childItems()
+                       if item.isVisible() and item.metaObject().indexOfSignal("clicked()") >= 0]
+            assert len(buttons) == 3
+            assert max(button.width() for button in buttons) - min(button.width() for button in buttons) <= 1
+    assert not command_send.called and not pdi_send.called, "Display settings must not send hardware commands"
+    preferences.setPreferredSize("small")
+    panel.setProperty("showingModules", False)
+
+    for device, address in (("bpc2", 1), ("asc2", 20)):
+        controller.selectConfiguredModule(device, address, "ACC")
+        panel.setProperty("page", 1)
+        for width, height in ((720, 1280), (639, 800)):
+            window.resize(width, height)
+            QTest.qWait(60)
+            content = panel.property("contentItem")
+            heading = window.findChild(QQuickItem, "lcsCurrentConfigurationHeading")
+            assert evaluate("font.pixelSize", heading) == 18
+            assert evaluate("font.pixelSize", window.findChild(QQuickItem, "lcsInlineOptionsHeading")) == 20
+            assigned = window.findChild(QQuickItem, "lcsAssignedHeading")
+            assert evaluate("font.pixelSize", assigned) == 18
+            for item in descendants(content):
+                if item.isVisible() and item.objectName() in ("lcsCurrentConfigurationLine", "lcsAssignedLine"):
+                    assert evaluate("font.pixelSize", item) == 16
+                    assert not item.property("truncated")
+            details = window.findChild(QQuickItem, "lcsDeviceDetailsScroll")
+            if height == 1280:
+                assert details.property("contentHeight") <= details.height() + 1, (
+                    "The larger configuration text must fit on the portrait Pi screen", device)
+
+    for device in ("amc2", "asc2", "bpc2"):
+        controller.selectDevice(device)
+        panel.setProperty("page", 3)
+        # Seed hardware feedback without sending a configuration to a real module.
+        # noinspection PyProtectedMember
+        controller._set_configure_status("success", "Success - the module reported the requested configuration.")
+        for width, height, body_size, button_height in ((720, 1280, 24, 72), (639, 800, 20, 72)):
+            window.resize(width, height)
+            QTest.qWait(60)
+            content = panel.property("contentItem")
+            footer = window.findChild(QQuickItem, "lcsConfigurationFooter")
+            assert footer is not None
+            footer_top = footer.mapToItem(content, QPointF(0, 0)).y()
+            footer_bottom = footer.mapToItem(content, QPointF(0, footer.height())).y()
+            assert footer_bottom <= content.height() + 1, "Configuration actions must stay inside the panel"
+            steps = [item for item in descendants(content) if item.objectName() == "lcsManualStep"]
+            assert len(steps) == len(controller.review) and steps
+            for step in steps:
+                assert evaluate("font.pixelSize", step) == body_size
+                assert not step.property("truncated")
+                bottom = step.mapToItem(content, QPointF(0, step.height())).y()
+                assert bottom < footer_top, "Every manual step must remain above the actions"
+            status = window.findChild(QQuickItem, "lcsConfigureStatus")
+            assert evaluate("font.pixelSize", status) >= 18
+            assert status.mapToItem(content, QPointF(0, status.height())).y() < footer_top
+            buttons = [child for child in footer.childItems()
+                       if child.isVisible() and child.metaObject().indexOfSignal("clicked()") >= 0]
+            assert len(buttons) == 3
+            assert all(button.height() >= button_height for button in buttons)
     assert QMetaObject.invokeMethod(panel, "close", Qt.DirectConnection)
     controller.clearConfigureStatus()
     window.close()

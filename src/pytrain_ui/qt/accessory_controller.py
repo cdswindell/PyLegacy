@@ -52,6 +52,18 @@ log = logging.getLogger(__name__)
 # https://control.lionel.com/lcs/products/asc2/
 UNCOUPLER_PULSE_SECONDS = 1.0
 
+_SENSOR_DIRECTION_ACTIONS = {
+    IrdaSequence.NONE: ("None", "None"),
+    IrdaSequence.CROSSING_GATE_NONE: ("Crossing Gate", "None"),
+    IrdaSequence.NONE_CROSSING_GATE: ("None", "Crossing Gate"),
+    IrdaSequence.BELL_NONE: ("Bell", "None"),
+    IrdaSequence.NONE_BELL: ("None", "Bell"),
+    IrdaSequence.JOURNEY_BEGIN_JOURNEY_END: ("Journey Begin", "Journey End"),
+    IrdaSequence.JOURNEY_END_JOURNEY_BEGIN: ("Journey End", "Journey Begin"),
+    IrdaSequence.SLOW_SPEED_NORMAL_SPEED: ("Slow Speed", "Normal Speed"),
+    IrdaSequence.NORMAL_SPEED_SLOW_SPEED: ("Normal Speed", "Slow Speed"),
+}
+
 
 @dataclass
 class Asc2RelayFeedback:
@@ -485,7 +497,10 @@ class AccessoryCatalogController(QObject):
     @staticmethod
     def _sensor_summary(state: IrdaState) -> str:
         parts: list[str] = []
-        if state.sequence_str and state.sequence_str != "NA":
+        actions = _SENSOR_DIRECTION_ACTIONS.get(state.sequence)
+        if actions is not None:
+            parts.append(f"R → L: {actions[0]} · L → R: {actions[1]}")
+        elif state.sequence_str and state.sequence_str != "NA":
             parts.append(state.sequence_str.replace("_", " "))
         if state.is_train:
             parts.append(f"Train {state.last_train_id}")
@@ -988,6 +1003,20 @@ class AccessoryCatalogController(QObject):
         self._send_amc2_level(address, motor, output, level)
         self.operated.emit(key, False)
         self._remember_amc2_output(key, motor, output, level, level > 0)
+
+    @Slot(str)
+    def synchronizeAmc2Motors(self, key: str) -> None:
+        """Match the highest running speed, starting an off motor at that speed."""
+        descriptor = self._amc2_descriptor(key, True, 1)
+        if descriptor is None:
+            return
+        state = self._state(descriptor.primary_tmcc_id)
+        readings = [self._amc2_reading(key, state, True, output) for output in (1, 2)]
+        speeds = [reading["level"] if reading["on"] else 0 for reading in readings]
+        target = max(speeds)
+        for output, speed in enumerate(speeds, 1):
+            if speed < target:
+                self.setAmc2Output(key, True, output, target)
 
     def _send_amc2_level(self, address: int, motor: bool, output: int, level: int) -> None:
         if motor:

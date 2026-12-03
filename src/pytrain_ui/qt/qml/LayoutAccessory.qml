@@ -14,6 +14,7 @@ ColumnLayout {
     signal configureRequested(int address)
     onAccessoryChanged: if (!accessory.key) page = 0
     function discardChanges() { deviceControls.discardRelayChanges() }
+    FontMetrics { id: accessoryTitleMetrics; font: accessoryTitle.font }
     spacing: 4
     Timer {
         running: root.visible && (root.device ? deviceControls.infoSelected : root.page === 2)
@@ -28,12 +29,27 @@ ColumnLayout {
         Layout.minimumHeight: 56 * root.controlScale
         Layout.preferredHeight: 56 * root.controlScale
         Layout.maximumHeight: 56 * root.controlScale
-        CabButton { text: "Back"; Layout.preferredHeight: 56 * root.controlScale; Layout.preferredWidth: 96 * root.controlScale; font.pixelSize: 22 * root.controlScale; activateOnRelease: true; onClicked: root.navigate(() => root.controller.back()) }
-        MarqueeLabel { Layout.fillWidth: true; Layout.preferredHeight: 40 * root.controlScale; text: root.controller.objectLabel(root.accessory.title || "Accessory", String(root.accessory.roadNumber || "")); color: "white"; font.pixelSize: 28 * root.controlScale }
-        CabButton { visible: root.accessory.kind === "AMC2" || root.accessory.uncoupler === true; text: "Configure"; Layout.preferredHeight: 56 * root.controlScale; Layout.preferredWidth: 132 * root.controlScale; font.pixelSize: 22 * root.controlScale; activateOnRelease: true; onClicked: root.navigate(() => root.configureRequested(root.accessory.tmccId)) }
+        Item { visible: configureButton.visible; Layout.preferredWidth: configureButton.Layout.preferredWidth }
+        Item {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredHeight: 40 * root.controlScale
+            MarqueeLabel {
+                id: accessoryTitle
+                objectName: "layoutAccessoryTitle"
+                anchors.centerIn: parent
+                width: Math.min(parent.width, accessoryTitleMetrics.advanceWidth(text))
+                height: parent.height
+                text: root.controller.objectLabel(root.accessory.title || "Accessory", String(root.accessory.roadNumber || ""))
+                color: "white"
+                font.pixelSize: 28 * root.controlScale
+            }
+        }
+        CabButton { id: configureButton; visible: root.accessory.kind === "AMC2" || root.accessory.uncoupler === true; text: "Configure"; Layout.preferredHeight: 56 * root.controlScale; Layout.preferredWidth: 132 * root.controlScale; font.pixelSize: 22 * root.controlScale; activateOnRelease: true; onClicked: root.navigate(() => root.configureRequested(root.accessory.tmccId)) }
     }
     AccessoryDeviceControls {
         id: deviceControls
+        infoReadOnly: true
         visible: root.device
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -122,6 +138,7 @@ ColumnLayout {
     }
     StateInfoView {
         id: information
+        readOnly: true
         visible: !root.device && root.page === 2
         Layout.fillWidth: true
         Layout.fillHeight: true
