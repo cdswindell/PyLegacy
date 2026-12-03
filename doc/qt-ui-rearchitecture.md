@@ -61,6 +61,12 @@ def selection_changed(target):
 unsubscribe = cab.subscribe(selection_changed)
 ```
 
+Use canonical package imports in buttons files: `pytrain` and `pytrain_ui`,
+without a `src.` prefix. The checkout's `cli/pytrain.py` launcher adds the source
+package directory before importing PyTrain so it cannot shadow the `pytrain`
+package with its own filename. Generated service launchers use this entry point,
+and the Qt cab registers against that same runtime.
+
 Use `cab.selection` to read an atomic `CabSelection(scope, tmcc_id, revision)`.
 `cab.scope` and `cab.tmcc_id` expose individual values. `cab.active_state` returns
 an existing selected record; `cab.active_engine_state` returns it only for Engine
