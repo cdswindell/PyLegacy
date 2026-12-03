@@ -219,12 +219,17 @@ def factory(argv):
                     for height, expected_font in ((800, 18), (1280, 22)):
                         window.setHeight(height)
                         QTest.qWait(80)
-                        header_buttons = [item for item in descendants(workspace)
-                                          if item.isVisible() and item.property("text") in ("Add…", "LCS…")
-                                          and item.metaObject().indexOfSignal("clicked()") >= 0]
+                        header_buttons = [
+                            item
+                            for item in descendants(workspace)
+                            if item.isVisible()
+                            and item.property("text") in ("Add…", "LCS…")
+                            and item.metaObject().indexOfSignal("clicked()") >= 0
+                        ]
                         assert len(header_buttons) == 2
                         assert all(item.property("font").pixelSize() == expected_font for item in header_buttons), (
-                            "Enlarging All Stop must not enlarge Add or LCS labels")
+                            "Enlarging All Stop must not enlarge Add or LCS labels"
+                        )
                 for item in descendants(workspace):
                     if item.property("text") in ("Thru", "Out") and item.metaObject().indexOfProperty("beveled") >= 0:
                         assert item.property("beveled") is False
@@ -242,27 +247,47 @@ def factory(argv):
                     operating_stop = named("allStopButton", operating_view)
                     expected_position = operating_stop.mapToScene(QPointF(0, 0))
                     expected_size = (operating_stop.width(), operating_stop.height())
-                    expected_left = operating_view.mapToScene(QPointF(operating_view.property("operatingEdgeInset"), 0)).x()
+                    expected_left = operating_view.mapToScene(
+                        QPointF(operating_view.property("operatingEdgeInset"), 0)
+                    ).x()
                     expected_right = expected_position.x() + operating_stop.width()
                     for scope_name in ("SWITCH", "ROUTE", "ACCESSORY", "ENGINE", "TRAIN"):
                         workspace.setProperty("activeScope", scope_name)
                         workspace.setProperty("engineCatalogVisible", scope_name in ("ENGINE", "TRAIN"))
                         QTest.qWait(60)
-                        stops = [item for item in descendants(workspace)
-                                 if item.isVisible() and item.objectName() == "allStopButton"]
+                        stops = [
+                            item
+                            for item in descendants(workspace)
+                            if item.isVisible() and item.objectName() == "allStopButton"
+                        ]
                         assert len(stops) == 1
                         stop = stops[0]
                         position = stop.mapToScene(QPointF(0, 0))
                         assert abs(position.x() - expected_position.x()) <= 1, (
-                            width, height, scope_name, position, expected_position,
-                            stop.width(), operating_stop.width(), workspace.width())
+                            width,
+                            height,
+                            scope_name,
+                            position,
+                            expected_position,
+                            stop.width(),
+                            operating_stop.width(),
+                            workspace.width(),
+                        )
                         assert abs(position.y() - expected_position.y()) <= 1, (
                             "All Stop must keep its position when switching between operation and rosters",
-                            width, height, scope_name, position, expected_position)
+                            width,
+                            height,
+                            scope_name,
+                            position,
+                            expected_position,
+                        )
                         assert (stop.width(), stop.height()) == expected_size
-                        rosters = [item for item in descendants(workspace)
-                                   if item.isVisible() and item.objectName() in
-                                   ("operationsRoster", "accessoryRoster", "engineRoster")]
+                        rosters = [
+                            item
+                            for item in descendants(workspace)
+                            if item.isVisible()
+                            and item.objectName() in ("operationsRoster", "accessoryRoster", "engineRoster")
+                        ]
                         assert len(rosters) == 1
                         roster = rosters[0]
                         assert abs(roster.mapToScene(QPointF(0, 0)).x() - expected_left) <= 1
@@ -291,34 +316,50 @@ def factory(argv):
                             assert workspace.property("devicePreviewActive")
                             assert (viewport.width(), viewport.height()) == dimensions
                             assert preview_bar.mapToScene(QPointF(0, preview_bar.height())).y() <= window.height()
-                            stop = next(item for item in descendants(workspace)
-                                        if item.isVisible() and item.objectName() == "allStopButton")
+                            stop = next(
+                                item
+                                for item in descendants(workspace)
+                                if item.isVisible() and item.objectName() == "allStopButton"
+                            )
                             position = stop.mapToScene(QPointF(0, 0))
                             actual = (position.x(), position.y(), stop.width(), stop.height())
                             if key not in preview_positions:
                                 preview_positions[key] = actual
                             assert all(abs(a - b) <= 1 for a, b in zip(actual, preview_positions[key])), (
-                                "Preview profiles must preserve header alignment across scopes", scope_name, key)
+                                "Preview profiles must preserve header alignment across scopes",
+                                scope_name,
+                                key,
+                            )
                     workspace.setProperty("manageVisible", True)
                     QTest.qWait(60)
                     button = named("previewProfile-pi", preview_bar)
-                    QTest.mouseClick(window, Qt.LeftButton, pos=button.mapToScene(button.boundingRect().center()).toPoint())
+                    QTest.mouseClick(
+                        window, Qt.LeftButton, pos=button.mapToScene(button.boundingRect().center()).toPoint()
+                    )
                     QTest.qWait(80)
                     assert preview_bar.isVisible() and workspace.property("previewProfile") == "pi"
                     assert (viewport.width(), viewport.height()) == (720, 1280)
                     workspace.setProperty("manageVisible", False)
                     workspace.setProperty("activeScope", "SWITCH")
                     QTest.qWait(60)
-                    options = next(item for item in descendants(workspace)
-                                   if item.isVisible() and item.objectName() == "operationsOptionsTab")
-                    QTest.mouseClick(window, Qt.LeftButton, pos=options.mapToScene(options.boundingRect().center()).toPoint())
+                    options = next(
+                        item
+                        for item in descendants(workspace)
+                        if item.isVisible() and item.objectName() == "operationsOptionsTab"
+                    )
+                    QTest.mouseClick(
+                        window, Qt.LeftButton, pos=options.mapToScene(options.boundingRect().center()).toPoint()
+                    )
                     QTest.qWait(60)
                     assert options.property("optionsOpen")
                     button = named("previewProfile-pycab", preview_bar)
-                    QTest.mouseClick(window, Qt.LeftButton, pos=button.mapToScene(button.boundingRect().center()).toPoint())
+                    QTest.mouseClick(
+                        window, Qt.LeftButton, pos=button.mapToScene(button.boundingRect().center()).toPoint()
+                    )
                     QTest.qWait(80)
                     assert preview_bar.isVisible() and workspace.property("previewProfile") == "pycab", (
-                        "Preview controls must remain usable while a modal panel is open")
+                        "Preview controls must remain usable while a modal panel is open"
+                    )
             assert seen, "The startup handle must notify subscribers"
         except Exception:
             failures.append(traceback.format_exc())

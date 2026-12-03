@@ -77,8 +77,9 @@ sensor.initialize(CommandScope.ACC, 50)
 sensor.comp_data.road_name = "Upper Main West"
 sensor.comp_data.road_number = "0050"
 sensor_state = store.get_state(CommandScope.IRDA, 50)
-sensor_state.update(IrdaReq(50, PdiCommand.IRDA_RX, IrdaAction.SEQUENCE,
-                            sequence=IrdaSequence.JOURNEY_BEGIN_JOURNEY_END))
+sensor_state.update(
+    IrdaReq(50, PdiCommand.IRDA_RX, IrdaAction.SEQUENCE, sequence=IrdaSequence.JOURNEY_BEGIN_JOURNEY_END)
+)
 registry = AccessoryRegistry.get()
 registry.bootstrap()
 configured = ConfiguredAccessory(
@@ -248,7 +249,9 @@ def app_factory(argv):
                 QTest.qWait(20)
             assert named("layoutTileStatus:ROUTE:2", pane).property("text") == "Unset", (
                 store.get_state(CommandScope.SWITCH, 2).is_out,
-                store.get_state(CommandScope.ROUTE, 2).is_aligned, controller.rows)
+                store.get_state(CommandScope.ROUTE, 2).is_aligned,
+                controller.rows,
+            )
             store.get_state(CommandScope.SWITCH, 2).update(CommandReq.build(TMCC1SwitchCommandEnum.THRU, 2))
             QTest.qWait(40)
             assert grid.property("columns") == 1
@@ -367,8 +370,10 @@ def app_factory(argv):
             assert named("layoutRoadName:SWITCH:1", pane).property("text") == "Renamed Gantry #0001", controller.rows
             controller.selectPanel("accessories")
             for pane_width, pane_height, columns, factor in [
-                (720, 1280, 1, 1.0), (720, 1280, 2, 1.0),
-                (480, 800, 1, 1.25), (800, 480, 2, 1.25),
+                (720, 1280, 1, 1.0),
+                (720, 1280, 2, 1.0),
+                (480, 800, 1, 1.25),
+                (800, 480, 2, 1.25),
             ]:
                 context.setContextProperty("layoutScaleBy", factor)
                 window.setWidth(pane_width * len(panes))
@@ -387,8 +392,17 @@ def app_factory(argv):
                 assert summary.property("contentHeight") <= summary.height() + 1
                 bottom = summary.mapToItem(sensor_tile, QPointF(summary.width(), summary.height()))
                 assert bottom.x() <= sensor_tile.width() + 1 and bottom.y() <= sensor_tile.height() + 1, (
-                    pane_width, pane_height, columns, factor, bottom.x(), bottom.y(),
-                    sensor_tile.width(), sensor_tile.height(), summary.width(), summary.height())
+                    pane_width,
+                    pane_height,
+                    columns,
+                    factor,
+                    bottom.x(),
+                    bottom.y(),
+                    sensor_tile.width(),
+                    sensor_tile.height(),
+                    summary.width(),
+                    summary.height(),
+                )
                 assert evaluate("String(color)", sensor_tile) == "#27343f"
                 assert "Unknown" not in evaluate("Accessible.name", sensor_tile)
             sensor_state.update(IrdaReq(50, PdiCommand.IRDA_RX, IrdaAction.SEQUENCE, sequence=IrdaSequence.NONE_BELL))
@@ -441,7 +455,10 @@ def app_factory(argv):
             assert evaluate("font.pixelSize", power_label) == 35
             context.setContextProperty("layoutScaleBy", 1.0)
             for pane_width, pane_height, factor in [
-                (800, 480, 1.0), (800, 480, 1.25), (480, 800, 1.0), (720, 1280, 1.0),
+                (800, 480, 1.0),
+                (800, 480, 1.25),
+                (480, 800, 1.0),
+                (720, 1280, 1.0),
             ]:
                 window.setWidth(pane_width * len(panes))
                 window.setHeight(pane_height)
@@ -554,8 +571,10 @@ def app_factory(argv):
             assert back.isVisible() and back.property("beveled")
             assert back.mapToItem(pane, QPointF(0, 0)).y() < header.mapToItem(pane, QPointF(0, 0)).y()
             accessory_title = named("layoutAccessoryTitle", pane)
-            assert abs(accessory_title.mapToItem(pane, QPointF(accessory_title.width() / 2, 0)).x()
-                       - pane.width() / 2) <= 1
+            assert (
+                abs(accessory_title.mapToItem(pane, QPointF(accessory_title.width() / 2, 0)).x() - pane.width() / 2)
+                <= 1
+            )
             assert accessory_header.height() == 56
             assert accessory_tabs.height() == 46
             controls_tab = next(item for item in descendants(accessory_tabs) if item.property("text") == "Controls")
@@ -632,7 +651,8 @@ def app_factory(argv):
             expected_ratio = 220 / (220 + coupler_caption.height() * 0.5)
             assert abs(ratio - expected_ratio) < 0.001, "Captions must use the shared 30-degree projection"
             assert abs(bottom_right.x() + bottom_left.x() - top_right.x() - top_left.x()) < 0.01, (
-                "Perspective must keep captions centered on their keys")
+                "Perspective must keep captions centered on their keys"
+            )
             assert any(
                 item.property("source") and str(item.property("source").toString()).endswith("front-coupler-relief.png")
                 for item in descendants(coupler_key)
@@ -678,16 +698,21 @@ def app_factory(argv):
             assert not any(item.isVisible() and item.property("text") == "Close" for item in descendants(pane))
             # PyControls displays identity information but delegates editing to PyCab.
             number_button = next(
-                item for item in descendants(pane)
+                item
+                for item in descendants(pane)
                 if str(item.property("text") or "").startswith("Road Number\n") and item.isVisible()
             )
             assert not number_button.isEnabled()
             before = len(sent)
             click(number_button)
-            assert not any(item.isVisible() and item.objectName() == "stateInfoFieldEntry"
-                           for item in descendants(window.contentItem()))
-            assert not any(item.isVisible() and item.objectName() in
-                           {"stateInfoClearButton", "saveAccessoryIdentity"} for item in descendants(pane))
+            assert not any(
+                item.isVisible() and item.objectName() == "stateInfoFieldEntry"
+                for item in descendants(window.contentItem())
+            )
+            assert not any(
+                item.isVisible() and item.objectName() in {"stateInfoClearButton", "saveAccessoryIdentity"}
+                for item in descendants(pane)
+            )
             assert len(sent) == before, "Read-only information must not send identity edits or Clear"
             click(named("layoutAccessoryBack", pane))
             assert not controller.detail
@@ -810,7 +835,13 @@ def app_factory(argv):
                     assert not any(item.objectName() == "layoutAllNodes" for item in descendants(pane))
                     assert named("managePyTrainServerVersion", pane).property("text") == controller.admin.serverVersion
                     captions = {item.property("text") for item in descendants(pane) if item.isVisible()}
-                    assert {"Reload Accessories", "Refresh Images", "Logging", "Debugging", "Maintenance Scope"} <= captions
+                    assert {
+                        "Reload Accessories",
+                        "Refresh Images",
+                        "Logging",
+                        "Debugging",
+                        "Maintenance Scope",
+                    } <= captions
                     sync_state = store.get_state(CommandScope.SYNC, 99)
                     for start_command in (Sync.SYNCHRONIZING, Sync.RESYNC):
                         before = len(sent)
@@ -835,8 +866,12 @@ def app_factory(argv):
                         assert not database_card.property("flashing") and reload_button.isEnabled()
                         assert evaluate("String(color)", database_card) == "#16376b"
                     for pane_width, pane_height, factor in [
-                        (800, 480, 1.0), (480, 800, 1.0), (720, 1280, 1.0),
-                        (800, 480, 1.25), (480, 800, 1.25), (720, 1280, 1.25),
+                        (800, 480, 1.0),
+                        (480, 800, 1.0),
+                        (720, 1280, 1.0),
+                        (800, 480, 1.25),
+                        (480, 800, 1.25),
+                        (720, 1280, 1.25),
                     ]:
                         controller.admin.finished.emit("PyTrain administration request completed")
                         context.setContextProperty("layoutScaleBy", factor)
@@ -864,8 +899,9 @@ def app_factory(argv):
                             assert evaluate("root.allNodes", button) is expected
                             assert all_scope.property("selected") is expected
                             assert local_scope.property("selected") is (not expected)
-                        admin_buttons = [item for item in descendants(actions)
-                                         if item.metaObject().indexOfSignal("held()") >= 0]
+                        admin_buttons = [
+                            item for item in descendants(actions) if item.metaObject().indexOfSignal("held()") >= 0
+                        ]
                         assert len(admin_buttons) == 6
                         for button in [reload_button, *admin_buttons]:
                             label = named("functionButtonLabel", button)
@@ -915,10 +951,17 @@ with (
         lambda: QSettings(settings_directory.name + "/tile-view.ini", QSettings.Format.IniFormat),
     ),
     patch("PySide6.QtGui.QGuiApplication", side_effect=app_factory),
-    patch("pytrain_ui.qt.admin_controller.PyTrain.current", return_value=SimpleNamespace(
-        is_server=False, server_version=None, admin_exit_requested=False,
-        is_synchronized=lambda: True, echo=False, debug=False,
-    )),
+    patch(
+        "pytrain_ui.qt.admin_controller.PyTrain.current",
+        return_value=SimpleNamespace(
+            is_server=False,
+            server_version=None,
+            admin_exit_requested=False,
+            is_synchronized=lambda: True,
+            echo=False,
+            debug=False,
+        ),
+    ),
     patch("pytrain.comm.command_listener.CommandDispatcher.get", return_value=Mock()),
     patch("pytrain.pdi.pdi_listener.PdiDispatcher.is_built", return_value=False),
     patch(
