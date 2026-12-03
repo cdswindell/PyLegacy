@@ -1,4 +1,4 @@
-"""Exercise switch filters, row sizes, and live tile feedback in the real cab."""
+"""Exercise roster filters, row sizes, and live feedback in the real cab."""
 
 import os
 import subprocess
@@ -46,6 +46,13 @@ for roster_scope in (CommandScope.ENGINE, CommandScope.TRAIN):
         roster_state.comp_data.road_name = road_name
         roster_state.comp_data.control_type = 1
         roster_state.comp_data.engine_type = type_number
+    for address in range(4, 43):
+        roster_state = store.get_state(roster_scope, address)
+        roster_state.initialize(roster_scope, address)
+        roster_state.comp_data.road_name = f"Roster diesel {address}"
+        roster_state.comp_data.road_number = f"{address:04d}"
+        roster_state.comp_data.control_type = 1
+        roster_state.comp_data.engine_type = 0
 accessory = store.get_state(CommandScope.ACC, 8)
 accessory.initialize(CommandScope.ACC, 8)
 accessory.comp_data.road_name = "Test accessory"
@@ -66,6 +73,12 @@ for address, source in ((1, 1), (2, 2), (3, 40)):
     store.get_state(CommandScope.ROUTE, address).update(BaseReq(request.as_bytes))
 failures = []
 settings_directory = TemporaryDirectory(prefix="pycab-row-height-")
+
+
+def publish_roster_identity(state):
+    request = BaseReq(state.tmcc_id, PdiCommand.BASE_MEMORY, scope=state.scope,
+                      data_bytes=state.comp_data.as_bytes())
+    state.update(BaseReq(request.as_bytes))
 
 
 def app_factory(argv):
@@ -474,7 +487,7 @@ def app_factory(argv):
 
                 def engine_row():
                     return next(item for item in descendants(visible("engineRoster"))
-                                if item.objectName() == "engineRosterRow" and evaluate("modelData.tmccId", item) == 2)
+                                if item.objectName() == "engineRosterRow" and evaluate("rowData.tmccId", item) == 2)
 
                 def engine_row_color():
                     return engine_row().property("color").name()
@@ -539,6 +552,71 @@ def app_factory(argv):
                 evaluate('searchText = ""', catalog_view)
                 QTest.qWait(40)
                 assert category_tabs.isVisible()
+                roster = visible("engineRoster")
+                evaluate("positionViewAtIndex(19, ListView.Beginning); contentY += 19; forceLayout()", roster)
+                QTest.qWait(40)
+                anchor = evaluate("itemAtIndex(indexAt(width / 2, contentY))", roster)
+                anchor_id = evaluate("rowData.tmccId", anchor)
+                anchor_position = anchor.mapToItem(roster, QPointF(0, 0)).y()
+                scroll_position = roster.property("contentY")
+                state = store.get_state(CommandScope[scope_name], anchor_id)
+                for command in (TMCC1EngineCommandEnum.START_UP_IMMEDIATE,
+                                TMCC1EngineCommandEnum.SHUTDOWN_IMMEDIATE):
+                    state.update(CommandReq.build(command, anchor_id, scope=CommandScope[scope_name]))
+                    QTest.qWait(120)
+                    assert abs(roster.property("contentY") - scroll_position) <= 1, (
+                        "Live startup and shutdown updates must preserve roster scrolling", scope_name)
+                    current = evaluate("itemAtIndex(indexAt(width / 2, contentY))", roster)
+                    assert current is anchor, "Live state feedback must retain the visible roster delegate"
+                    assert abs(current.mapToItem(roster, QPointF(0, 0)).y() - anchor_position) <= 1
+                    expected = "#264c40" if command == TMCC1EngineCommandEnum.START_UP_IMMEDIATE else "#23303d"
+                    assert current.property("color").name() == expected
+                for speed in (20, 21, 0):
+                    with state.synchronizer:
+                        state.comp_data.speed = encode_tmcc_speed(speed, state.is_legacy)
+                        state.synchronizer.notify_all()
+                    QTest.qWait(120)
+                    assert abs(roster.property("contentY") - scroll_position) <= 1, (
+                        "Starting, changing speed, and stopping must preserve roster scrolling", scope_name, speed)
+                    current = evaluate("itemAtIndex(indexAt(width / 2, contentY))", roster)
+                    assert current is anchor
+                renamed = f"Renamed {scope_name.title()} {anchor_id}"
+                state.comp_data.road_name = renamed
+                publish_roster_identity(state)
+                QTest.qWait(120)
+                assert evaluate("rowData.roadName", anchor) == renamed, "Renames must update the existing row"
+                assert abs(anchor.mapToItem(roster, QPointF(0, 0)).y() - anchor_position) <= 1
+                count_before = roster.property("count")
+                created = store.get_state(CommandScope[scope_name], 43)
+                created.initialize(CommandScope[scope_name], 43)
+                created.comp_data.road_name = "New Roster Diesel"
+                created.comp_data.control_type = 1
+                created.comp_data.engine_type = 0
+                publish_roster_identity(created)
+                QTest.qWait(120)
+                assert roster.property("count") == count_before + 1, "New records must appear without reopening"
+                assert abs(anchor.mapToItem(roster, QPointF(0, 0)).y() - anchor_position) <= 1
+                for query, expected_id in ((renamed, anchor_id), ("New Roster Diesel", 43)):
+                    evaluate("searchText = " + json.dumps(query), catalog_view)
+                    QTest.qWait(40)
+                    assert roster.property("count") == 1
+                    assert evaluate("rosterRows[0].tmccId", catalog_view) == expected_id
+                evaluate('searchText = "Roster diesel"; sortMode = "name"; ' + selected_property + ' = "DIESEL"', catalog_view)
+                QTest.qWait(40)
+                count_before = roster.property("count")
+                filtered_created = store.get_state(CommandScope[scope_name], 44)
+                filtered_created.initialize(CommandScope[scope_name], 44)
+                filtered_created.comp_data.road_name = "Roster Diesel New Arrival"
+                filtered_created.comp_data.control_type = 1
+                filtered_created.comp_data.engine_type = 0
+                publish_roster_identity(filtered_created)
+                QTest.qWait(120)
+                assert roster.property("count") == count_before + 1
+                assert evaluate("rosterRows.some(row => row.tmccId === 44)", catalog_view)
+                assert evaluate("sortMode", catalog_view) == "name"
+                assert evaluate(selected_property, catalog_view) == "DIESEL"
+                evaluate('searchText = ""; sortMode = "tmcc"; ' + selected_property + ' = "ALL"', catalog_view)
+                QTest.qWait(40)
             from threading import enumerate as threads
             assert len([thread for thread in threads() if thread.name == "PyCab state changes"]) == 1
             assert not any("State Watcher Switch" in thread.name or "State Watcher Route" in thread.name
@@ -623,14 +701,18 @@ def test_scope_invalidations_handle_replacement_creation_deleted_flags_and_close
     controller.applyStateChanges(
         frozenset({module.StateChange(scope, 1), module.StateChange(scope, 2), module.StateChange(scope, 3)})
     )
+    # These Qt role names must retain their public API spelling.
+    # noinspection SpellCheckingInspection
     assert [row["tmccId"] for row in controller.rows] == [1, 3]
     assert controller.rows[0]["roadName"] == "Replacement"
     # Keep the deleted object in the fake store to exercise is_deleted itself.
     assert states[1].clear()
     controller.applyStateChanges(frozenset({module.StateChange(scope, 3)}))
+    # noinspection SpellCheckingInspection
     assert [row["tmccId"] for row in controller.rows] == [1]
     controller.close()
     states.append(switch(4, "Late"))
     controller.applyStateChanges(frozenset({module.StateChange(scope, 4)}))
     controller.reload()
+    # noinspection SpellCheckingInspection
     assert [row["tmccId"] for row in controller.rows] == [1]

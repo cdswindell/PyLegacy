@@ -428,6 +428,8 @@ Control {
 
     BevelCaption {
         onBevel: true
+        readonly property real pointsPerPixel: 72 / (Screen.logicalPixelDensity > 0
+            ? Screen.logicalPixelDensity * 25.4 : 96)
         objectName: root.auxFace ? "functionButtonSubtitle" : root.captionOnBevel ? "functionButtonLabel" : ""
         visible: root.captionOnBevel && (!root.auxFace || root.subtitle.length > 0)
         anchors.left: parent.left
@@ -439,13 +441,15 @@ Control {
         height: Math.max(0,root.lowerBevelHeight - 10)
         text: root.auxFace ? root.subtitle : root.labelChevron < 0 ? "‹ " + root.displayLabel
             : root.labelChevron > 0 ? root.displayLabel + " ›" : root.displayLabel
-        font: root.auxFace ? Qt.font({family:root.font.family, pixelSize:Math.max(11,root.font.pixelSize - 2)}) : root.font
+        font.family: root.font.family
+        font.bold: !root.auxFace && root.font.bold
+        font.pointSize: (root.auxFace ? Math.max(11, root.font.pixelSize - 2) : root.font.pixelSize) * pointsPerPixel + 1
         color: root.enabled ? root.textColor : "#858c96"
         depressed: root.visualPressed
         wrapMode: root.wrapLabel ? Text.WordWrap : Text.NoWrap
         maximumLineCount: 2
         fontSizeMode: Text.Fit
-        minimumPixelSize: root.minimumLabelPixelSize
+        minimumPointSize: Math.floor(root.minimumLabelPixelSize * pointsPerPixel)
         elide: Text.ElideRight
     }
 

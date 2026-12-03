@@ -54,7 +54,15 @@ RosterPanel {
     property int directTmccId: 0
     property string scope: "ENGINE"
     readonly property var targets: catalog ? (scope === "TRAIN" ? catalog.trains : catalog.engines) : []
-    onScopeChanged: { searchText = ""; directTmccId = 0; tmccKeypad.close() }
+    onScopeChanged: {
+        searchText = ""
+        directTmccId = 0
+        tmccKeypad.close()
+        if (rosterModel) {
+            rosterModel.clear()
+            syncRoster()
+        }
+    }
     property string engineTypeFilter: "ALL"
     property string trainTypeFilter: "ALL"
     readonly property var typeFilters: {
@@ -118,6 +126,31 @@ RosterPanel {
             return result !== 0 ? result : a.tmccId - b.tmccId
         })
         return rows
+    }
+
+    readonly property var rosterRows: filteredTargets()
+    onRosterRowsChanged: if (rosterModel) syncRoster()
+    Component.onCompleted: syncRoster()
+    ListModel { id: rosterModel; dynamicRoles: true }
+
+    function syncRoster() {
+        // Update feedback in place so rows retain their viewport position and active gestures.
+        for (let index = 0; index < rosterRows.length; ++index) {
+            const nextRow = rosterRows[index]
+            const key = nextRow.scope + ":" + nextRow.tmccId
+            let existing = index
+            while (existing < rosterModel.count && rosterModel.get(existing).targetKey !== key)
+                ++existing
+            if (existing === rosterModel.count)
+                rosterModel.insert(index, {targetKey: key, rowData: nextRow})
+            else {
+                if (existing !== index)
+                    rosterModel.move(existing, index, 1)
+                rosterModel.setProperty(index, "rowData", nextRow)
+            }
+        }
+        if (rosterModel.count > rosterRows.length)
+            rosterModel.remove(rosterRows.length, rosterModel.count - rosterRows.length)
     }
 
     ColumnLayout {
@@ -224,17 +257,17 @@ RosterPanel {
             spacing: 6
             boundsBehavior: Flickable.StopAtBounds
             flickDeceleration: 1800
-            model: root.filteredTargets()
+            model: rosterModel
 
             ScrollBar.vertical: ListScrollBar { id: rosterScrollBar }
 
             delegate: Rectangle {
                 id: row
                 objectName: "engineRosterRow"
-                required property var modelData
-                readonly property bool activeEntry: modelData.isActive === true
+                required property var rowData
+                readonly property bool activeEntry: rowData.isActive === true
                 readonly property var operatingState: root.catalog && root.catalog.operatingStates
-                    ? root.catalog.operatingStates[root.scope + ":" + modelData.tmccId] || ({}) : ({})
+                    ? root.catalog.operatingStates[root.scope + ":" + rowData.tmccId] || ({}) : ({})
                 width: listView.width - rosterScrollBar.gutterWidth
                 height: 108
                 radius: 8
@@ -252,7 +285,7 @@ RosterPanel {
                         Layout.preferredWidth: 132
                         Layout.preferredHeight: 92
                         abbreviation: root.scope === "TRAIN" ? "TRN" : "ENG"
-                        tmccId: row.modelData.tmccId
+                        tmccId: row.rowData.tmccId
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
@@ -260,7 +293,7 @@ RosterPanel {
                         MarqueeLabel {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            text: (row.modelData.roadName || (root.scope === "TRAIN" ? "Train" : "Engine")) + (row.modelData.roadNumber ? "  #" + row.modelData.roadNumber : "")
+                            text: (row.rowData.roadName || (root.scope === "TRAIN" ? "Train" : "Engine")) + (row.rowData.roadNumber ? "  #" + row.rowData.roadNumber : "")
                             color: "#f3f5f7"
                             font.pixelSize: 28
                             font.bold: false
@@ -270,8 +303,8 @@ RosterPanel {
                             Layout.fillWidth: true
                             text: (row.operatingState.speed
                                 ? "Speed " + row.operatingState.speed + " · " + row.operatingState.direction + " · " : "")
-                                + row.modelData.engineTypeLabel
-                                + (row.modelData.controlTypeLabel ? " · " + row.modelData.controlTypeLabel : "")
+                                + row.rowData.engineTypeLabel
+                                + (row.rowData.controlTypeLabel ? " · " + row.rowData.controlTypeLabel : "")
                             color: "#a9b2bd"
                             font.pixelSize: 20
                             elide: Text.ElideRight
@@ -283,7 +316,7 @@ RosterPanel {
                 TapHandler {
                     id: tapHandler
                     gesturePolicy: TapHandler.DragThreshold
-                    onTapped: root.engineRequested(row.modelData.tmccId)
+                    onTapped: root.engineRequested(row.rowData.tmccId)
                 }
             }
         }

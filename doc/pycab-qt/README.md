@@ -68,7 +68,7 @@ State Info uses fixed, non-scrolling layouts in every scope, both in Info tabs a
 
 Panel footer actions use matching widths and heights, about three times their label size. Add Accessory stays on one line, with both footer buttons widened equally. Header Cab, LCS, and accessory Back buttons use beveled faces. The Route Builder's inline Add, Remove, and Clear All actions keep the same flat appearance.
 
-Captions on the lower key bevel use a 30° perspective tilt in PyCab and PyControls. Main-face labels and action decorators remain flat, with button geometry unchanged.
+Captions on the lower key bevel use a 30° perspective tilt in PyCab and PyControls. Their target font size is one point larger than the base caption size, fitting longer captions within the existing key. Main-face labels and action decorators remain flat, with button geometry unchanged.
 
 The title menu blocks controls beneath it. Its Close button waits for you to release the mouse button or lift your finger before dismissing the menu. The TMCC keypad grid uses the control-key top and bottom bevels; its Close action keeps a flat face.
 
@@ -89,7 +89,7 @@ Search by name, road number, TMCC ID, or engine type. All rosters use equal-size
 
 Engine and Train type tabs appear only when they have entries matching the current search. If a selected type becomes empty, the roster returns to All.
 
-Engine and Train rows have a muted green background when the engine or train is started up or has a nonzero reported speed. The color follows the existing state, including synchronized readbacks; it does not track recent activity. Moving rows show **Speed** and **Fwd/Rev** below the road name, followed by engine type and control type. The speed and direction readout disappears at zero speed. Updates preserve the roster rows and scroll position.
+Engine and Train rows have a muted green background when the engine or train is started up or has a nonzero reported speed. The color follows the existing state, including synchronized readbacks; it does not track recent activity. Moving rows show **Speed** and **Fwd/Rev** below the road name, followed by engine type and control type. The speed and direction readout disappears at zero speed. Startup, shutdown, speed, and direction updates change existing rows in place, preserving scroll position.
 
 Tap a sort button to change order. Double-tap or hold a sort button to apply that order and return to the first row. The same behavior applies across scopes. Train and Route rosters leave the **Set** position blank so the search field, delete key, and keypad key remain aligned with the other scopes.
 

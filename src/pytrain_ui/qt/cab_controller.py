@@ -256,9 +256,9 @@ class CabController(QObject):
                 label = {"boost": "Up", "brake": "Down"}.get(action.key, label)
             if action.command_kind == "smoke":
                 if action.command == "SMOKE_ON":
-                    label = "Smoke >" if profile.is_legacy else "Smoke On"
+                    label = "Smoke +" if profile.is_legacy else "Smoke On"
                 else:
-                    label = "< Smoke" if profile.is_legacy else "Smoke Off"
+                    label = "- Smoke" if profile.is_legacy else "Smoke Off"
             icon = "whistle.jpg" if whistle else action.icon
             icon_path = find_file(icon) if icon else None
             hold_enabled = action.hold and not (action.hold_legacy_only and not profile.is_legacy)

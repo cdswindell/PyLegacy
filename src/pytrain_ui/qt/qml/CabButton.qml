@@ -22,6 +22,7 @@ Control {
     property color pressedColor: "#5c9fc6"
     property bool interactionCanceled: false
     property bool commandPressed: false
+    property bool destroying: false
     function finishPress() {
         if (commandPressed) {
             commandPressed = false
@@ -34,7 +35,8 @@ Control {
         onActivated: {
             root.commandPressed = true
             root.clicked()
-            if (!root.isPointerPressed())
+            // A click handler may synchronously replace this button's delegate.
+            if (!root.destroying && !root.isPointerPressed())
                 root.finishPress()
         }
     }
@@ -59,6 +61,10 @@ Control {
     onClicked: pressFlash.restart()
     onEnabledChanged: if (!enabled) cancelInteraction()
     onVisibleChanged: if (!visible) cancelInteraction()
+    Component.onDestruction: {
+        destroying = true
+        cancelInteraction()
+    }
 
     DoubleTapWindow {
         id: doubleTapTimer

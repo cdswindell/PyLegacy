@@ -29,6 +29,7 @@ ApplicationWindow {
     id: win
     width: 400; height: 380; visible: true
     property string calls: ""
+    property int replacementCount: 0
     QtObject {
         id: backend
         function holdQuickAction(address, active) { win.calls += address + (active ? "+;" : "-;") }
@@ -108,6 +109,19 @@ ApplicationWindow {
             onReleased: win.calls += "release;"
             onPressCanceled: win.calls += "release;"
         }
+        Repeater {
+            model: win.replacementCount
+            CabButton {
+                objectName: "replaceOnClick"
+                y: 980; width: 330; height: 70
+                onClicked: {
+                    win.calls += "replace;"
+                    win.replacementCount = 0
+                }
+                onReleased: win.calls += "release;"
+                onPressCanceled: win.calls += "release;"
+            }
+        }
     }
 }
 """,
@@ -146,7 +160,7 @@ def release(point):
 def reset(name):
     scroll.setProperty("interactive", False)
     scroll.setProperty("interactive", True)
-    button = window.findChild(QQuickItem, name)
+    button = next(child for child in scroll.property("contentItem").childItems() if child.objectName() == name)
     scroll.setProperty("contentY", max(0, button.y() - 40))
     window.setProperty("calls", "")
     QTest.qWait(30)
@@ -259,6 +273,19 @@ window.setProperty("calls", "")
 press(point)
 assert window.property("calls") == "outside;", "Controls outside scroll areas must remain immediate"
 release(point)
+for scrolling, settled_hold in ((False, False), (True, False), (True, True)):
+    window.setProperty("replacementCount", 1)
+    QTest.qWait(30)
+    button, point = reset("replaceOnClick")
+    scroll.setProperty("interactive", scrolling)
+    press(point)
+    if settled_hold:
+        QTest.qWait(220)
+    release(point)
+    QTest.qWait(30)
+    assert window.property("replacementCount") == 0
+    assert window.property("calls") == "replace;release;", (
+        "Replacing a button during activation must finish its press exactly once")
 print("SCROLL_BUTTONS_OK")
 '''
 
@@ -276,4 +303,6 @@ def test_scroll_gestures_do_not_send_commands_and_preserve_button_lifecycle(devi
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+    assert "invalid context" not in result.stderr, result.stderr
+    assert "TypeError:" not in result.stderr, result.stderr
     assert "SCROLL_BUTTONS_OK" in result.stdout
