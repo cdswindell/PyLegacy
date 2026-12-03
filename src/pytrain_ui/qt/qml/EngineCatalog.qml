@@ -58,9 +58,16 @@ RosterPanel {
     property string engineTypeFilter: "ALL"
     property string trainTypeFilter: "ALL"
     readonly property var typeFilters: {
-        const availableTypes = new Set(targets.map(target => target.engineType))
-        return [{ key: "ALL", label: "All" }].concat(catalog
+        const availableTypes = new Set(eligibleTargets().map(target => target.engineType))
+        return availableTypes.size ? [{ key: "ALL", label: "All" }].concat(catalog
             ? catalog.typeFilters.filter(filter => availableTypes.has(filter.key)) : [])
+            : []
+    }
+    onTypeFiltersChanged: {
+        if (scope === "TRAIN" && !typeFilters.some(filter => filter.key === trainTypeFilter))
+            trainTypeFilter = "ALL"
+        else if (scope === "ENGINE" && !typeFilters.some(filter => filter.key === engineTypeFilter))
+            engineTypeFilter = "ALL"
     }
     readonly property string typeFilter: {
         const selected = scope === "TRAIN" ? trainTypeFilter : engineTypeFilter
@@ -78,7 +85,7 @@ RosterPanel {
         return a.toLowerCase().localeCompare(b.toLowerCase())
     }
 
-    function filteredTargets() {
+    function eligibleTargets() {
         var rows = []
         if (!catalog)
             return rows
@@ -87,14 +94,18 @@ RosterPanel {
             var engine = root.targets[i]
             if (directTmccId > 0 && engine.tmccId !== directTmccId)
                 continue
-            if (directTmccId === 0 && typeFilter !== "ALL" && engine.engineType !== typeFilter)
-                continue
             var searchable = (engine.roadName + " " + engine.roadNumber + " " + engine.tmccId + " " +
                               engine.engineType + " " + engine.engineTypeLabel).toLowerCase()
             if (directTmccId === 0 && needle.length && searchable.indexOf(needle) < 0)
                 continue
             rows.push(engine)
         }
+        return rows
+    }
+
+    function filteredTargets() {
+        var rows = eligibleTargets().filter(engine => directTmccId > 0 || typeFilter === "ALL"
+            || engine.engineType === typeFilter)
         rows.sort(function(a, b) {
             if (sortMode === "tmcc")
                 return a.tmccId - b.tmccId
@@ -118,6 +129,8 @@ RosterPanel {
             Layout.fillWidth: true
             spacing: 10
             CabButton {
+                objectName: "rosterCabButton"
+                beveled: true
                 Layout.preferredWidth: pageAllStop.width
                 Layout.preferredHeight: pageAllStop.height
                 text: "Cab"
@@ -182,6 +195,7 @@ RosterPanel {
 
         RosterFilterTabs {
             objectName: "engineFilterTabs"
+            visible: root.typeFilters.length > 0
             selectedKey: root.typeFilter
             model: root.typeFilters
             onSelected: key => {

@@ -95,6 +95,12 @@ def click(item):
     QTest.qWait(30)
 
 
+for label in ("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "↵"):
+    face = key(label).property("background")
+    assert face.property("beveled"), "All keypad grid keys must use the control-key bevel"
+    assert face.property("topDepth") > 0 and face.property("lowerDepth") > 0
+
+
 if sys.argv[2] == "submit":
     for digit in "123":
         click(key(digit))

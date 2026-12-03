@@ -110,6 +110,7 @@ Rectangle {
     readonly property var controllerInputState: ({
         scope: activeScope, catalog: controllerCatalogVisible, manage: manageVisible,
         blocked: manageVisible || stateInfoVisible || cabMenu.visible || discardChanges.visible || operatingCabView.editorOpen ||
+            (controllerRoster && controllerRoster.optionsOpen === true) ||
             switchOpsView.activePanelTitle !== "Switches" || routeOpsView.activePanelTitle !== "Routes",
         accessory: accessoryOperatingVisible ? activeAccessory : controllerRow,
         row: controllerRow
@@ -709,7 +710,8 @@ Rectangle {
         y: 110
         width: Math.min(420, parent.width - 24)
         padding: 16
-        modal: false
+        modal: true
+        dim: false
         focus: true
         background: Rectangle {
             color: "#102858"
@@ -734,12 +736,15 @@ Rectangle {
                 }
             }
             CabButton {
+                objectName: "cabNavigationCloseButton"
                 Layout.alignment: Qt.AlignHCenter
                 Layout.preferredWidth: 180
                 Layout.preferredHeight: 70
                 Layout.topMargin: panelMetrics.footerOffset(Layout.preferredHeight, parent.spacing)
                 font.pixelSize: 22
                 text: "Close"
+                Layout.minimumHeight: panelMetrics.footerActionHeight(font.pixelSize)
+                activateOnRelease: true
                 onClicked: cabMenu.close()
             }
         }

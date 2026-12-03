@@ -47,7 +47,7 @@ PyCab starts fullscreen on a detected Raspberry Pi or an installation configured
 | `-port PORT` | Sets the serial device. The default is `/dev/ttyUSB0`. |
 | `-baudrate RATE` | Sets serial baud rate. Supported values are 9600, 19200, 38400, 57600, and 115200. The default is 9600. |
 | `-echo` | Prints received TMCC and PDI commands in the terminal. |
-| `-row-height SIZE` | Sets the initial Switch and Route roster row height to `small`, `medium`, or `large`. Omit it to use the saved local preference. |
+| `-row-height SIZE` | Sets the initial Acc, Switch, and Route roster row size to `small`, `medium`, or `large`. Omit it to use the saved local preference. |
 | `-deck` | Opens the two-pane Qt Steam Deck host explicitly. `PYTRAIN_PLATFORM=steamdeck` also selects this host. |
 | `-width`, `-height` | Set the Deck host dimensions; defaults are 1280 × 800. |
 | `-controller-profile` | Loads a Steam Deck controller profile JSON file. |
@@ -66,6 +66,10 @@ If the shell reports that `pycab` was not found, activate the same environment y
 
 State Info uses fixed, non-scrolling layouts in every scope, both in Info tabs and standalone panels. Compact screens use tighter section spacing to keep identity fields, configuration, board details, and action buttons visible together.
 
+Panel footer actions use matching widths and heights, about three times their label size. Add Accessory stays on one line, with both footer buttons widened equally. Header Cab, LCS, and accessory Back buttons use beveled faces. The Route Builder's inline Add, Remove, and Clear All actions keep the same flat appearance.
+
+The title menu blocks controls beneath it. Its Close button waits for you to release the mouse button or lift your finger before dismissing the menu. The TMCC keypad grid uses the control-key top and bottom bevels; its Close action keeps a flat face.
+
 - Tap a scope button along the bottom to change scope. **Engine**, **Train**, and **Acc** return to the current selected cab or accessory, when available. Tapping the active scope again toggles between its controls and roster. A previously operated roster-based accessory returns to its roster entry.
 - Hold or quickly double-tap a scope button to open its TMCC ID keypad. A double-tap consists of two taps within 400 ms anywhere on that same button. Dragging is not a double-tap.
 - **Cab** returns from the Engine or Train roster to its current selection; it is disabled when no selection exists.
@@ -79,6 +83,8 @@ State Info uses fixed, non-scrolling layouts in every scope, both in Info tabs a
 ## Engine Roster and Keypads
 
 Search by name, road number, TMCC ID, or engine type. All rosters use equal-size sort buttons in the order **TMCC ID / Name / Road #**, with **TMCC ID** selected initially. Swipe the type-filter tabs horizontally for more choices; the selected tab stays visible when the roster opens. The horizontal scrollbar appears only when the tabs overflow. Swipe the roster vertically to see more rows. Long names scroll within their row. Address badges show **ENG** or **TRN** above the ID, and road numbers retain their leading zeros.
+
+Engine and Train type tabs appear only when they have entries matching the current search. If a selected type becomes empty, the roster returns to All.
 
 Tap a sort button to change order. Double-tap or hold a sort button to apply that order and return to the first row. The same behavior applies across scopes. Train and Route rosters leave the **Set** position blank so the search field, delete key, and keypad key remain aligned with the other scopes.
 
@@ -225,7 +231,11 @@ Tap **Train** to browse the roster or return to the last train you operated. Sel
 
 Tap **Acc** for **Accessories**. Search by name, road number, or TMCC ID, or use its numeric keypad. The filter tabs are **All**, **Operating**, **LCS**, **TMCC**, **Sensor**, **BPC2**, **ASC2**, and **AMC2**. Only module types reported in the layout appear; **Operating** is omitted when no configured operating accessories exist. **LCS** includes BPC2, ASC2, AMC2, and IR Sensor Track. ASC2 devices operating as switches appear in Switch scope instead.
 
+Filters with no entries under the current search and Show Unnamed choice are hidden. If the selected filter becomes empty, the roster returns to All. TMCC contains generic accessories without an LCS device type or a configured operating panel; configured operating accessories appear under Operating and All.
+
 **Show Unnamed** follows the same user-defined-record rule as Switches; an LCS association does not make an unnamed record named. Entering an exact TMCC ID can still reach a hidden device. For AMC2, Sensor Track, and TMCC/Command Control accessories, submitting an ID opens its controls directly.
+
+**Row Height** shares the saved **Small**, **Medium**, or **Large** choice with Switches and Routes. Small preserves the existing accessory row sizes; Medium and Large enlarge the rows, labels, badges, and action buttons. Open the pinned **Options** tab to change these settings. Its panel is centered over the top of the roster, with Show Unnamed above Row Height in separate left-aligned rows. Changes update the roster immediately behind the panel; its tiles stay disabled and dimmed until Options closes.
 
 Operating accessories appear first, alphabetically, under **All**. Each configured instance appears once, with its image as a badge and no road number. Other rows use a rounded address badge with an LCS type or **ACC** prefix. A long name scrolls within its row. TMCC rows omit raw AUX state dumps.
 
@@ -312,7 +322,9 @@ The **Action** tab contains the available track actions in a scrolling list, wit
 
 Search the switch roster by name, road number, or TMCC ID. Sort with **TMCC ID / Name / Road #**, initially TMCC ID. The **All / Thru / Out** tabs filter by reported position and update as switch feedback arrives. Enable **Show Unnamed** to include records that are not user-defined. Where known, LCS module information appears under the road name.
 
-Use **Row Height** to choose **Small**, **Medium**, or **Large**. Row text and buttons resize together. The choice is shared by the Switch and Route rosters and saved locally across restarts. Use `-row-height small`, `-row-height medium`, or `-row-height large` to select an initial size at startup.
+Switch and Route state tabs remain visible when empty and show **None found** in the roster. Empty Engine/Train and Accessory type tabs are hidden instead.
+
+Use **Row Height** to choose **Small**, **Medium**, or **Large**. Row text and buttons resize together. The choice is shared by the Acc, Switch, and Route rosters and saved locally across restarts. Open the pinned **Options** tab for Row Height and Show Unnamed, where available. The panel overlays the roster so you can preview changes immediately while the tiles remain disabled and dimmed. Use `-row-height small`, `-row-height medium`, or `-row-height large` to select an initial size at startup.
 
 - Tap **Thru** for the straight path or **Out** for the diverging path. The selected action and rounded **SW** badge use green for Thru and amber for Out. Unknown state uses a neutral badge and highlights neither action. Unselected buttons retain their standard background.
 - Double-tap the body of a tile to toggle the switch. An unknown switch goes to **Thru**. Swipe to scroll.
@@ -329,7 +341,7 @@ Use **Row Height** to choose **Small**, **Medium**, or **Large**. Row text and b
 
 The roster shows **Aligned** or **Unset** when alignment is known. Rounded **RTE** badges use green for Aligned and amber for Unset; unknown alignment has a neutral badge and blank status. Sort with **TMCC ID / Name / Road #**, initially TMCC ID. **All / Aligned / Unset** tabs filter the roster rather than changing its sort order. Tap **Fire** or double-tap the body of a tile to fire the route. Swipe to scroll the roster. **Add…** sits to the left of the title. The unused Set-key position remains blank to align search controls across scopes.
 
-The **Row Height** selector uses the same saved **Small**, **Medium**, or **Large** setting as Switches and resizes row text and buttons together.
+The **Options** tab opens Row Height above the roster tiles. The selector uses the same saved **Small**, **Medium**, or **Large** setting as Switches and resizes row text and buttons together.
 
 1. Tap **Edit…** on a route, **Add…** on the roster, or **Route Builder** in the title menu.
 2. Enter the route TMCC ID (1–98), name, and route number. Tap a field on the Pi for its keyboard or keypad.
@@ -359,6 +371,8 @@ Open **Manage PyTrain** from the title menu. The panel shows the layout name, lo
 Open **LCS Device Manager** from the title menu or **LCS…** in Switches or Accessories. **My Modules** shows modules that have reported themselves. Sort by TMCC ID, module type, or scope.
 
 To configure a module, select its type and tap **Next**. Choose its base TMCC ID and mode, then review the assigned addresses, any overlaps, and the options for that device. Changing the address recalculates the current assignment and overlap information. Follow the programming instructions on **Review and Configure** before tapping **Configure**. Use **Back** to revise a choice or **Cancel** to leave.
+
+Review and Configure uses larger manual-step text, status feedback, and action buttons, with additional spacing on tall screens.
 
 <img src="screens/lcs.png" width="280" alt="LCS module type selection"> <img src="screens/lcs-modules.png" width="280" alt="My LCS Modules inventory">
 

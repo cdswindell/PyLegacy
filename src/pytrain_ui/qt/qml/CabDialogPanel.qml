@@ -336,7 +336,7 @@ Rectangle {
             id: footer
             Layout.topMargin: metrics.footerOffset(implicitHeight, parent.spacing)
             readonly property bool lightsPanel: root.panelKey === "lights"
-            readonly property int buttonHeight: lightsPanel ? 60 : 52
+            readonly property int buttonHeight: metrics.footerActionHeight(24)
             Layout.alignment: Qt.AlignHCenter
             Layout.fillWidth: lightsPanel
             Layout.preferredWidth: lightsPanel ? -1 : 160

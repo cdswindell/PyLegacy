@@ -23,6 +23,8 @@ Popup {
     property bool showingModules: false
     property string moduleSortKey: "module"
     property int page: 0
+    readonly property bool roomyReview: width >= 600 && height >= 900
+    readonly property int reviewFooterHeight: metrics.footerActionHeight(24)
     property string configureError: ""
     property var initialModule: null
     property string originalConfiguration: ""
@@ -75,7 +77,7 @@ Popup {
                   ? root.controller.deviceLabel + " Configuration"
                   : "LCS Module Configuration"
             color: "#f4f6f8"
-            font.pixelSize: 26
+            font.pixelSize: root.page === 3 && root.roomyReview ? 32 : 26
             font.bold: true
         }
 
@@ -432,16 +434,18 @@ Popup {
         ColumnLayout {
             Layout.fillWidth: true
             visible: !root.showingModules && root.page === 3
-            spacing: 10
+            spacing: root.roomyReview ? 16 : 10
 
             Label {
+                objectName: "lcsReviewTitle"
                 text: "Review and Configure"
                 color: "#f4f6f8"
-                font.pixelSize: 20
+                font.pixelSize: root.roomyReview ? 28 : 24
                 font.bold: true
             }
 
             Label {
+                objectName: "lcsProgramInstruction"
                 Layout.fillWidth: true
                 Layout.topMargin: 8
                 Layout.bottomMargin: 10
@@ -450,7 +454,7 @@ Popup {
                       ? root.controller.programInstruction + " then press CONFIGURE below"
                       : ""
                 color: "#f0c36a"
-                font.pixelSize: 19
+                font.pixelSize: root.roomyReview ? 26 : 22
                 font.bold: true
                 lineHeight: 1.15
                 wrapMode: Text.WordWrap
@@ -458,7 +462,7 @@ Popup {
 
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: manualSteps.implicitHeight + 38
+                implicitHeight: manualSteps.implicitHeight + (root.roomyReview ? 52 : 42)
                 color: "transparent"
                 radius: 8
                 border.width: 1
@@ -466,13 +470,13 @@ Popup {
 
                 Label {
                     anchors.left: parent.left
-                    anchors.leftMargin: 14
+                    anchors.leftMargin: root.roomyReview ? 20 : 14
                     anchors.top: parent.top
-                    anchors.topMargin: -11
+                    anchors.topMargin: -implicitHeight / 2
                     Layout.topMargin: metrics.sectionGap
                     text: "Manual Configuration"
                     color: "#f4f6f8"
-                    font.pixelSize: 16
+                    font.pixelSize: root.roomyReview ? 24 : 20
                     font.bold: true
 
                     background: Rectangle {
@@ -485,26 +489,28 @@ Popup {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
-                    anchors.margins: 14
-                    anchors.topMargin: 22
-                    spacing: 8
+                    anchors.margins: root.roomyReview ? 20 : 14
+                    anchors.topMargin: root.roomyReview ? 32 : 28
+                    spacing: root.roomyReview ? 12 : 8
 
                     Label {
+                        objectName: "lcsManualIntroduction"
                         Layout.fillWidth: true
                         text: "These are the Cab-remote steps you would perform manually. Configure sends them automatically."
                         color: "#aeb5bf"
-                        font.pixelSize: 14
+                        font.pixelSize: root.roomyReview ? 22 : 18
                         wrapMode: Text.WordWrap
                     }
 
                     Repeater {
                         model: root.controller ? root.controller.review : []
                         delegate: Label {
+                            objectName: "lcsManualStep"
                             required property var modelData
                             Layout.fillWidth: true
                             text: modelData
                             color: "#f4f6f8"
-                            font.pixelSize: 15
+                            font.pixelSize: root.roomyReview ? 24 : 20
                             wrapMode: Text.WordWrap
                         }
                     }
@@ -535,7 +541,7 @@ Popup {
                     color: root.controller && root.controller.configureState === "success"
                            ? "#62d98b"
                            : (root.controller && root.controller.configureState === "error" ? "#ff9b78" : "#f0c36a")
-                    font.pixelSize: 15
+                    font.pixelSize: root.roomyReview ? 22 : 18
                     font.bold: root.controller && root.controller.configureState !== "polling"
                     wrapMode: Text.Wrap
                     horizontalAlignment: Text.AlignHCenter
@@ -548,7 +554,7 @@ Popup {
                 visible: root.configureError.length > 0
                 text: root.configureError
                 color: "#ff9b78"
-                font.pixelSize: 14
+                font.pixelSize: root.roomyReview ? 22 : 18
                 wrapMode: Text.WordWrap
             }
 
@@ -691,11 +697,14 @@ Popup {
         }
 
         RowLayout {
-            Layout.topMargin: metrics.footerOffset(implicitHeight, parent.spacing)
+            objectName: "lcsConfigurationFooter"
+            Layout.topMargin: root.page === 3 ? (root.roomyReview ? 20 : 8)
+                : metrics.footerOffset(implicitHeight, parent.spacing)
             CabButton {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 0
-                Layout.preferredHeight: 52
+                Layout.preferredHeight: metrics.footerActionHeight(font.pixelSize)
+                font.pixelSize: root.page === 3 ? 24 : 20
                 text: !root.showingModules && root.page === 3 ? "Close" : "Cancel"
                 onClicked: root.close()
             }
@@ -704,7 +713,8 @@ Popup {
                 visible: !root.showingModules && root.page > 0
                 Layout.fillWidth: true
                 Layout.preferredWidth: 0
-                Layout.preferredHeight: 52
+                Layout.preferredHeight: metrics.footerActionHeight(font.pixelSize)
+                font.pixelSize: root.page === 3 ? 24 : 20
                 text: "Back"
                 onClicked: {
                     if (root.page === 3 && root.controller && root.controller.options.length <= 2)
@@ -720,7 +730,8 @@ Popup {
             CabButton {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 0
-                Layout.preferredHeight: 52
+                Layout.preferredHeight: metrics.footerActionHeight(font.pixelSize)
+                font.pixelSize: root.page === 3 ? 24 : 20
                 visible: root.showingModules || root.page === 0
                 text: root.showingModules ? "Back" : "My Modules"
                 onClicked: {
@@ -736,7 +747,8 @@ Popup {
             CabButton {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 0
-                Layout.preferredHeight: 52
+                Layout.preferredHeight: metrics.footerActionHeight(font.pixelSize)
+                font.pixelSize: root.page === 3 ? 24 : 20
                 activateOnRelease: true
                 text: root.showingModules ? "Close" : (root.page === 3 ? "Configure" : "Next")
                 font.bold: true

@@ -105,6 +105,7 @@ Rectangle {
     component InfoButton: Button {
         id: button
         property bool selected: false
+        property bool singleLine: false
         font.bold: true
         contentItem: BevelCaption {
             depressed: button.down
@@ -113,8 +114,10 @@ Rectangle {
             color: button.enabled ? "#ffffff" : "#9bacbf"
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            wrapMode: Text.WordWrap
-            maximumLineCount: 2
+            wrapMode: button.singleLine ? Text.NoWrap : Text.WordWrap
+            maximumLineCount: button.singleLine ? 1 : 2
+            fontSizeMode: button.singleLine ? Text.HorizontalFit : Text.FixedSize
+            minimumPixelSize: Math.floor(button.font.pixelSize * 0.85)
             elide: Text.ElideRight
         }
         background: ButtonFace {
@@ -129,8 +132,19 @@ Rectangle {
         Layout.fillWidth: true
         Layout.preferredWidth: 0
         Layout.minimumWidth: 0
-        Layout.preferredHeight: 56
+        Layout.preferredHeight: metrics.footerActionHeight(font.pixelSize)
         font.pixelSize: 22
+    }
+
+    component RecordFooterButton: FooterButton {
+        singleLine: true
+        Layout.fillWidth: false
+        Layout.minimumWidth: recordFooter.actionWidth
+        Layout.preferredWidth: recordFooter.actionWidth
+        Layout.maximumWidth: recordFooter.actionWidth
+        Layout.minimumHeight: recordFooter.actionHeight
+        Layout.preferredHeight: recordFooter.actionHeight
+        Layout.maximumHeight: recordFooter.actionHeight
     }
 
     ColumnLayout {
@@ -485,41 +499,51 @@ Rectangle {
         }
 
         RowLayout {
-            Layout.fillWidth: !clearOnly
+            Layout.fillWidth: false
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: root.fixedCompact ? 0 : metrics.footerOffset(buttonHeight, parent.spacing)
             spacing: 18
             readonly property int buttonHeight: root.fixedCompact ? 44 : root.scrollable ? 70 : 52
-            readonly property bool clearOnly: !root.showCloseButton && !root.inlineIdentity && !root.record.creating && !root.addingAccessory
+            readonly property int actionCount: root.record.creating || root.addingAccessory ? 2
+                : 1 + (root.showCloseButton ? 1 : 0) + (root.inlineIdentity ? 1 : 0)
+            readonly property real actionWidth: Math.min(root.addingAccessory
+                ? Math.max(metrics.footerActionWidth, Math.ceil(addCaptionMetrics.advanceWidth) + 40) : metrics.footerActionWidth,
+                Math.max(0, (panelLayout.width - spacing * (actionCount - 1)) / actionCount))
+            readonly property int actionHeight: metrics.footerActionHeight(22)
             objectName: "stateInfoFooter"
             id: recordFooter
+
+            TextMetrics {
+                id: addCaptionMetrics
+                text: "Add Accessory"
+                font.pixelSize: 22
+                font.bold: true
+            }
 
             ClearRecordButton {
                 objectName: "stateInfoClearButton"
                 visible: !root.record.creating && !root.addingAccessory
                 enabled: !!root.record.canClear
                 Layout.fillWidth: false
-                Layout.minimumWidth: 145
-                Layout.preferredWidth: 145
-                Layout.maximumWidth: 145
-                Layout.minimumHeight: 2 * recordFooter.buttonHeight
-                Layout.preferredHeight: 2 * recordFooter.buttonHeight
-                Layout.maximumHeight: 2 * recordFooter.buttonHeight
+                Layout.minimumWidth: recordFooter.actionWidth
+                Layout.preferredWidth: recordFooter.actionWidth
+                Layout.maximumWidth: recordFooter.actionWidth
+                Layout.minimumHeight: recordFooter.actionHeight
+                Layout.preferredHeight: recordFooter.actionHeight
+                Layout.maximumHeight: recordFooter.actionHeight
                 Layout.alignment: Qt.AlignHCenter
                 font.pixelSize: 22
                 onActivated: root.controller.clear()
             }
-            FooterButton {
+            RecordFooterButton {
                 objectName: "closeStateInfoButton"
                 visible: root.showCloseButton || root.addingAccessory || !!root.record.creating
-                Layout.preferredHeight: recordFooter.buttonHeight
                 text: root.addingAccessory || (root.record.creating && !root.record.busy) ? "Cancel" : "Close"
                 onClicked: root.closeRequested()
             }
-            FooterButton {
+            RecordFooterButton {
                 objectName: "saveAccessoryIdentity"
                 visible: root.inlineIdentity && !root.addingAccessory
-                Layout.preferredHeight: recordFooter.buttonHeight
                 text: "Save"
                 selected: true
                 enabled: !!root.record.editable && root.accessoryIdentityDirty && accessoryNumber.acceptableInput
@@ -535,9 +559,8 @@ Rectangle {
                     }
                 }
             }
-            FooterButton {
+            RecordFooterButton {
                 objectName: "addAccessoryButton"
-                Layout.preferredHeight: recordFooter.buttonHeight
                 visible: root.addingAccessory
                 text: "Add Accessory"
                 selected: true
@@ -551,8 +574,7 @@ Rectangle {
                         root.controller.addAccessory(Number(accessoryId.text), accessoryName.text, accessoryNumber.text, false)
                 }
             }
-            FooterButton {
-                Layout.preferredHeight: recordFooter.buttonHeight
+            RecordFooterButton {
                 visible: !!root.record.creating
                 text: "Create"
                 enabled: !!root.record.canCreate

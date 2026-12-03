@@ -123,7 +123,7 @@ Popup {
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: metrics.footerOffset(buttonHeight, parent.spacing)
             faceWidth: root.buttonWidth + 16
-            buttonHeight: 56
+            buttonHeight: metrics.footerActionHeight(font.pixelSize)
             text: "Close"
             onClicked: root.close()
         }

@@ -182,10 +182,12 @@ Popup {
             spacing: 8
             KeyboardKey {
                 text: "Clear"
+                Layout.preferredHeight: panelMetrics.footerActionHeight(font.pixelSize)
                 onClicked: root.clearEntry()
             }
             KeyboardKey {
                 text: "Cancel"
+                Layout.preferredHeight: panelMetrics.footerActionHeight(font.pixelSize)
                 onClicked: {
                     if (root.targetField) {
                         entry.text = root.originalText
@@ -196,6 +198,7 @@ Popup {
             }
             KeyboardKey {
                 text: root.saveEntry ? "Save" : "Done"
+                Layout.preferredHeight: panelMetrics.footerActionHeight(font.pixelSize)
                 highlighted: true
                 onClicked: root.finish()
             }

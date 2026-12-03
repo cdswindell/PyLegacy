@@ -104,6 +104,8 @@ Rectangle {
             spacing: 8
 
             CabButton {
+                objectName: "accessoryBackButton"
+                beveled: true
                 Layout.preferredWidth: root.compact ? 106 : 132
                 Layout.preferredHeight: root.compact ? 72 : 88
                 text: "Back"

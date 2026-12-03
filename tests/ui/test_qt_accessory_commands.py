@@ -570,17 +570,22 @@ def test_switch_mode_is_excluded_from_accessory_rows_and_mixed_ports_are_discove
 ROSTER_CHILD = r"""
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 
-from PySide6.QtCore import QPoint, QPointF, Qt, QUrl
+from PySide6.QtCore import QPoint, QPointF, QSettings, Qt, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlExpression
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtTest import QTest
+from pytrain_ui.qt.row_height_preferences import RowHeightPreferences
 
 QQuickStyle.setStyle("Basic")
 app = QGuiApplication([])
 engine = QQmlEngine()
+settings_directory = TemporaryDirectory(prefix="pycab-accessory-row-height-")
+preferences = RowHeightPreferences(QSettings(settings_directory.name + "/rows.ini", QSettings.Format.IniFormat))
+engine.rootContext().setContextProperty("rowHeightPreferences", preferences)
 component = QQmlComponent(engine)
 component.setData(b'''
 import QtQuick
@@ -763,6 +768,12 @@ def row_colors(item):
     border_color = value[0] if isinstance(value, tuple) else value
     return item.property("color").name(), border_color
 
+def evaluate(source, target=window):
+    expression = QQmlExpression(QQmlEngine.contextForObject(target), target, source)
+    value = expression.evaluate()
+    assert not expression.hasError(), expression.error().toString()
+    return value[0] if isinstance(value, tuple) else value
+
 window.setProperty("relayFilter", "BPC2")
 QTest.qWait(80)
 viewport = window.findChild(QQuickItem, "accessoryRoster")
@@ -787,6 +798,64 @@ for kind in ("ASC2", "TMCC", "AMC2", "SENSOR", "OPERATING"):
     QTest.qWait(40)
     row = next(item for item in descendants(viewport) if item.objectName() == "accessoryRosterRow-" + kind)
     assert row_colors(row) == ("#23303d", "#4b5664"), kind + " must retain its existing tile colors"
+
+window.setProperty("relayFilter", "ALL")
+QTest.qWait(40)
+options_tab = window.findChild(QQuickItem, "accessoryOptionsTab")
+QTest.mouseClick(window, Qt.LeftButton, pos=options_tab.mapToScene(options_tab.boundingRect().center()).toPoint())
+QTest.qWait(40)
+assert options_tab.property("optionsOpen")
+assert not viewport.isEnabled(), "Options must disable accessory commands during the live preview"
+assert viewport.opacity() < 1, "The preview must look disabled"
+picker = window.findChild(QQuickItem, "accessoryRowHeightPicker")
+display_controls = window.findChild(QQuickItem, "accessoryDisplayControls")
+checkbox = window.findChild(QQuickItem, "accessoryShowUnnamed")
+assert picker is not None and display_controls is not None and checkbox is not None
+for label, regular_height, relay_height in (("Small", 112, 146), ("Medium", 140, 183), ("Large", 168, 219)):
+    window.setProperty("calls", "")
+    QTest.mouseClick(window, Qt.LeftButton, pos=picker.mapToScene(picker.boundingRect().center()).toPoint())
+    QTest.qWait(40)
+    option = next((item for item in descendants(window.contentItem())
+                   if item.objectName() == "accessoryRowHeightOption" + label), None)
+    assert option is not None
+    QTest.mouseClick(window, Qt.LeftButton, pos=option.mapToScene(option.boundingRect().center()).toPoint())
+    QTest.qWait(40)
+    assert preferences.preferredSize == label.lower()
+    assert options_tab.property("optionsOpen"), "Changing row height must preserve the live preview"
+    assert window.property("calls") == "", "Changing accessory row height must not send commands"
+    for width in (480, 639, 720):
+        window.resize(width, 800)
+        QTest.qWait(40)
+        group = window.findChild(QQuickItem, "accessoryRowHeightControls")
+        assert abs(group.mapToItem(display_controls, QPointF(0, 0)).x()) <= 1
+        assert picker.mapToItem(display_controls, QPointF(picker.width(), 0)).x() <= display_controls.width()
+        group_top = group.mapToItem(display_controls, QPointF(0, 0)).y()
+        checkbox_bottom = checkbox.mapToItem(display_controls, QPointF(0, checkbox.height())).y()
+        assert group_top >= checkbox_bottom, "Row Height belongs below Show Unnamed"
+        indicator = checkbox.property("indicator")
+        assert abs(indicator.mapToItem(display_controls, QPointF(0, 0)).x()) <= 1
+        for row in descendants(viewport):
+            if not row.objectName().startswith("accessoryRosterRow-"):
+                continue
+            relay = row.objectName().endswith(("ASC2", "BPC2"))
+            assert row.height() == (relay_height if relay else regular_height)
+            for action_button in descendants(row):
+                if action_button.metaObject().indexOfSignal("clicked()") < 0:
+                    continue
+                top = action_button.mapToItem(row, QPointF(0, 0))
+                bottom = action_button.mapToItem(row, QPointF(action_button.width(), action_button.height()))
+                assert top.x() >= 0 and top.y() >= 0
+                assert bottom.x() <= row.width() + 1 and bottom.y() <= row.height() + 1
+                for caption in descendants(action_button):
+                    if caption.property("text") == action_button.property("text"):
+                        assert not caption.property("truncated"), "Accessory action captions must remain complete"
+preferences.setPreferredSize("small")
+window.resize(639, 800)
+QTest.qWait(40)
+close_options = window.findChild(QQuickItem, "accessoryOptionsCloseButton")
+QTest.mouseClick(window, Qt.LeftButton, pos=close_options.mapToScene(close_options.boundingRect().center()).toPoint())
+QTest.qWait(40)
+assert viewport.isEnabled() and not options_tab.property("optionsOpen")
 
 for kind, address in (("ASC2", 12), ("BPC2", 11)):
     window.setProperty("relayFilter", kind)
@@ -880,6 +949,42 @@ assert window.property("filterKeys") == "ALL,OPERATING,TMCC"
 window.setProperty("missingKinds", ["BPC2", "ASC2", "AMC2", "SENSOR", "OPERATING"])
 QTest.qWait(35)
 assert window.property("filterKeys") == "ALL,TMCC"
+
+window.setProperty("missingKinds", ["TMCC"])
+QTest.qWait(40)
+assert "TMCC" not in window.property("filterKeys").split(","), "An absent device type must not leave an empty tab"
+window.setProperty("missingKinds", [])
+window.setProperty("unnamedKinds", ["TMCC"])
+QTest.qWait(40)
+assert "TMCC" not in window.property("filterKeys").split(",")
+QTest.mouseClick(window, Qt.LeftButton, pos=options_tab.mapToScene(options_tab.boundingRect().center()).toPoint())
+QTest.qWait(40)
+QTest.mouseClick(window, Qt.LeftButton, pos=checkbox.mapToScene(checkbox.boundingRect().center()).toPoint())
+QTest.qWait(40)
+assert "TMCC" in window.property("filterKeys").split(","), "Show Unnamed must restore a populated tab"
+assert options_tab.property("optionsOpen"), "Show Unnamed must update tiles without closing Options"
+QTest.mouseClick(window, Qt.LeftButton, pos=close_options.mapToScene(close_options.boundingRect().center()).toPoint())
+QTest.qWait(40)
+window.setProperty("relayFilter", "TMCC")
+QTest.qWait(40)
+QTest.mouseClick(window, Qt.LeftButton, pos=options_tab.mapToScene(options_tab.boundingRect().center()).toPoint())
+QTest.qWait(40)
+QTest.mouseClick(window, Qt.LeftButton, pos=checkbox.mapToScene(checkbox.boundingRect().center()).toPoint())
+QTest.qWait(40)
+assert window.property("selectedFilter") == "ALL", "An emptied selected tab must return to All"
+QTest.mouseClick(window, Qt.LeftButton, pos=close_options.mapToScene(close_options.boundingRect().center()).toPoint())
+QTest.qWait(40)
+window.setProperty("unnamedKinds", [])
+evaluate('roster.searchText = "AMC2"')
+QTest.qWait(40)
+assert window.property("filterKeys") == "ALL,LCS,AMC2"
+evaluate('roster.searchText = "No matching accessory"')
+QTest.qWait(40)
+assert window.property("filterKeys") == ""
+assert not window.findChild(QQuickItem, "accessoryFilterTabs").isVisible()
+evaluate('roster.searchText = ""')
+QTest.qWait(40)
+assert window.findChild(QQuickItem, "accessoryFilterTabs").isVisible()
 
 window.setProperty("missingKinds", [])
 window.setProperty("relayFilter", "ASC2")

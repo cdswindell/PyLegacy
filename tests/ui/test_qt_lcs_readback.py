@@ -131,11 +131,12 @@ from pathlib import Path
 import sys
 from unittest.mock import Mock, patch
 
-from PySide6.QtCore import QMetaObject, QObject, Qt, QUrl
+from PySide6.QtCore import QMetaObject, QObject, QPointF, Qt, QUrl
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlExpression
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtQuickControls2 import QQuickStyle
+from PySide6.QtTest import QTest
 
 from pytrain.db.component_state_store import ComponentStateStore
 from pytrain.gui.controller.lcs_device_registry import ASC2
@@ -211,6 +212,47 @@ ApplicationWindow {
     panel.setProperty("baseIdText", "40")
     assert controller.baseId == 40
     assert controller.assignments == [] and controller.conflicts == []
+
+    def evaluate(source, target):
+        expression = QQmlExpression(QQmlEngine.contextForObject(target), target, source)
+        result = expression.evaluate()
+        assert not expression.hasError(), expression.error().toString()
+        return result[0] if isinstance(result, tuple) else result
+
+    def descendants(item):
+        for child in item.childItems():
+            yield child
+            yield from descendants(child)
+
+    for device in ("amc2", "asc2", "bpc2"):
+        controller.selectDevice(device)
+        panel.setProperty("page", 3)
+        # Seed hardware feedback without sending a configuration to a real module.
+        # noinspection PyProtectedMember
+        controller._set_configure_status("success", "Success - the module reported the requested configuration.")
+        for width, height, body_size, button_height in ((720, 1280, 24, 72), (639, 800, 20, 72)):
+            window.resize(width, height)
+            QTest.qWait(60)
+            content = panel.property("contentItem")
+            footer = window.findChild(QQuickItem, "lcsConfigurationFooter")
+            assert footer is not None
+            footer_top = footer.mapToItem(content, QPointF(0, 0)).y()
+            footer_bottom = footer.mapToItem(content, QPointF(0, footer.height())).y()
+            assert footer_bottom <= content.height() + 1, "Configuration actions must stay inside the panel"
+            steps = [item for item in descendants(content) if item.objectName() == "lcsManualStep"]
+            assert len(steps) == len(controller.review) and steps
+            for step in steps:
+                assert evaluate("font.pixelSize", step) == body_size
+                assert not step.property("truncated")
+                bottom = step.mapToItem(content, QPointF(0, step.height())).y()
+                assert bottom < footer_top, "Every manual step must remain above the actions"
+            status = window.findChild(QQuickItem, "lcsConfigureStatus")
+            assert evaluate("font.pixelSize", status) >= 18
+            assert status.mapToItem(content, QPointF(0, status.height())).y() < footer_top
+            buttons = [child for child in footer.childItems()
+                       if child.isVisible() and child.metaObject().indexOfSignal("clicked()") >= 0]
+            assert len(buttons) == 3
+            assert all(button.height() >= button_height for button in buttons)
     assert QMetaObject.invokeMethod(panel, "close", Qt.DirectConnection)
     controller.clearConfigureStatus()
     window.close()

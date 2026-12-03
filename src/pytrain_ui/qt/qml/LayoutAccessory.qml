@@ -28,7 +28,7 @@ ColumnLayout {
         Layout.minimumHeight: 56 * root.controlScale
         Layout.preferredHeight: 56 * root.controlScale
         Layout.maximumHeight: 56 * root.controlScale
-        CabButton { text: "Back"; Layout.preferredHeight: 56 * root.controlScale; Layout.preferredWidth: 96 * root.controlScale; font.pixelSize: 22 * root.controlScale; activateOnRelease: true; onClicked: root.navigate(() => root.controller.back()) }
+        CabButton { text: "Back"; beveled: true; Layout.preferredHeight: 56 * root.controlScale; Layout.preferredWidth: 96 * root.controlScale; font.pixelSize: 22 * root.controlScale; activateOnRelease: true; onClicked: root.navigate(() => root.controller.back()) }
         MarqueeLabel { Layout.fillWidth: true; Layout.preferredHeight: 40 * root.controlScale; text: root.controller.objectLabel(root.accessory.title || "Accessory", String(root.accessory.roadNumber || "")); color: "white"; font.pixelSize: 28 * root.controlScale }
         CabButton { visible: root.accessory.kind === "AMC2" || root.accessory.uncoupler === true; text: "Configure"; Layout.preferredHeight: 56 * root.controlScale; Layout.preferredWidth: 132 * root.controlScale; font.pixelSize: 22 * root.controlScale; activateOnRelease: true; onClicked: root.navigate(() => root.configureRequested(root.accessory.tmccId)) }
     }

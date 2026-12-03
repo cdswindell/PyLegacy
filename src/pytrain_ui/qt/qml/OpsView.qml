@@ -161,6 +161,7 @@ RosterPanel {
     }
 
     readonly property var rosterRows: visibleRows()
+    readonly property bool optionsOpen: rosterOptions.optionsOpen
     onRosterRowsChanged: {
         if (rosterModel)
             syncRoster()
@@ -392,6 +393,7 @@ RosterPanel {
     }
 
     function cancelTransientPanels() {
+        rosterOptions.closeOptions()
         tmccKeypad.close()
         searchField.closeTouchKeyboard()
         discardRouteBuilder()
@@ -505,6 +507,7 @@ RosterPanel {
                 }
 
                 BevelCaption {
+                    objectName: "operationsActionLabel"
                     depressed: actionButton.visualPressed
                     Layout.minimumWidth: 0
                     Layout.fillWidth: true
@@ -531,10 +534,14 @@ RosterPanel {
     }
 
     component RosterTurnoutButton: IconActionButton {
+        id: turnoutButton
         objectName: "operationsRosterAction"
         activateOnRelease: true
         Layout.fillWidth: false
-        Layout.preferredWidth: root.rowActionWidth
+        Layout.minimumWidth: Math.ceil(Math.max(thruCaptionMetrics.advanceWidth, thruCaptionMetrics.boundingRect.width,
+            outCaptionMetrics.advanceWidth, outCaptionMetrics.boundingRect.width))
+            + leftPadding + rightPadding + turnoutIconWidth + iconSpacing + 2
+        Layout.preferredWidth: Math.max(root.rowActionWidth, Layout.minimumWidth)
         Layout.minimumHeight: root.rowActionHeight
         Layout.maximumHeight: root.rowActionHeight
         leftPadding: 4
@@ -543,6 +550,8 @@ RosterPanel {
         turnoutIconWidth: root.rowSizeIndex && root.narrowRows ? 16 : 20 + 3 * root.rowSizeIndex
         turnoutIconHeight: 34 + 6 * root.rowSizeIndex
         font.pixelSize: root.narrowRows ? 20 : 20 + 2 * root.rowSizeIndex
+        TextMetrics { id: thruCaptionMetrics; font: turnoutButton.font; text: "Thru" }
+        TextMetrics { id: outCaptionMetrics; font: turnoutButton.font; text: "Out" }
     }
 
     ColumnLayout {
@@ -563,9 +572,14 @@ RosterPanel {
                 titleFont: rosterTitle.titleFont
                 paired: switchLcsButton.visible
                 TouchButton {
+                    objectName: "rosterAddButton"
                     text: "Add…"
                     beveled: true
-                    font.pixelSize: controller && controller.scope === "ROUTE" ? 24 : pageAllStop.font.pixelSize
+                    Layout.fillWidth: false
+                    Layout.preferredWidth: headerActions.buttonWidth
+                    Layout.maximumWidth: headerActions.buttonWidth
+                    Layout.alignment: Qt.AlignLeft
+                    font.pixelSize: pageAllStop.font.pixelSize
                     enabled: !!controller && !(lcsConfig.visible || routeBuilder.visible || routePicker.visible)
                     onClicked: {
                         if (controller.scope === "SWITCH")
@@ -576,6 +590,8 @@ RosterPanel {
                 }
                 TouchButton {
                     id: switchLcsButton
+                    objectName: "switchLcsButton"
+                    beveled: true
                     visible: !!controller && controller.scope === "SWITCH" && !!root.lcsController
                     text: "LCS…"
                     enabled: !(lcsConfig.visible || routeBuilder.visible || routePicker.visible)
@@ -631,73 +647,47 @@ RosterPanel {
             selectedKey: root.sortKey
             onSelected: key => root.sortKey = key
         }
-        Flow {
+        RowLayout {
             Layout.fillWidth: true
-            Layout.minimumHeight: implicitHeight
-            Layout.preferredHeight: implicitHeight
             spacing: 8
-            CheckBox {
-                visible: root.controller && root.controller.scope === "SWITCH"
-                height: 54
-                text: "Show Unnamed"
-                font.pixelSize: root.width < 520 ? 18 : 22
-                checked: root.showInactiveSwitches
-                onToggled: root.showInactiveSwitches = checked
-            }
-            RowLayout {
-                height: 54
-                spacing: 8
-                Label {
-                    text: "Row Height"
-                    color: "white"
-                    font.pixelSize: root.width < 520 ? 18 : 20
-                }
-                ComboBox {
-                    id: rowHeightPicker
-                    objectName: "operationsRowHeightPicker"
-                    Layout.preferredWidth: root.width < 520 ? 112 : 132
-                    Layout.preferredHeight: 48
-                    model: ["Small", "Medium", "Large"]
-                    font.pixelSize: 20
-                    currentIndex: root.rowSizeIndex
-                    enabled: !!root.rowPreferences
-                    Accessible.name: "Roster row height"
-                    delegate: ItemDelegate {
-                        required property string modelData
-                        objectName: "operationsRowHeightOption" + modelData
-                        width: rowHeightPicker.popup.width
-                        height: 48
-                        text: modelData
-                        font.pixelSize: 20
-                    }
-                    onActivated: index => {
-                        if (root.rowPreferences)
-                            root.rowPreferences.setPreferredSize(model[index].toLowerCase())
-                        currentIndex = Qt.binding(() => root.rowSizeIndex)
-                    }
+            RosterFilterTabs {
+                objectName: controller && controller.scope === "SWITCH" ? "switchFilterTabs" : "routeFilterTabs"
+                visible: !!controller
+                roster: roster
+                selectedKey: controller && controller.scope === "SWITCH" ? root.switchStateFilter : root.routeStateFilter
+                model: controller && controller.scope === "SWITCH"
+                    ? [{ key: "ALL", label: "All" }, { key: "THRU", label: "Thru" }, { key: "OUT", label: "Out" }]
+                    : [{ key: "ALL", label: "All" }, { key: "Aligned", label: "Aligned" }, { key: "Unset", label: "Unset" }]
+                onSelected: key => {
+                    if (controller.scope === "SWITCH")
+                        root.switchStateFilter = key
+                    else
+                        root.routeStateFilter = key
                 }
             }
-        }
-        RosterFilterTabs {
-            objectName: controller && controller.scope === "SWITCH" ? "switchFilterTabs" : "routeFilterTabs"
-            visible: !!controller
-            roster: roster
-            selectedKey: controller && controller.scope === "SWITCH" ? root.switchStateFilter : root.routeStateFilter
-            model: controller && controller.scope === "SWITCH"
-                ? [{ key: "ALL", label: "All" }, { key: "THRU", label: "Thru" }, { key: "OUT", label: "Out" }]
-                : [{ key: "ALL", label: "All" }, { key: "Aligned", label: "Aligned" }, { key: "Unset", label: "Unset" }]
-            onSelected: key => {
-                if (controller.scope === "SWITCH")
-                    root.switchStateFilter = key
-                else
-                    root.routeStateFilter = key
+            RosterOptionsTab {
+                id: rosterOptions
+                roster: roster
+                objectPrefix: "operations"
+                preferences: root.rowPreferences
+                showUnnamedVisible: !!root.controller && root.controller.scope === "SWITCH"
+                showUnnamed: root.showInactiveSwitches
+                onShowUnnamedToggled: checked => root.showInactiveSwitches = checked
             }
         }
         ListView {
             id: roster
             objectName: "operationsRoster"
+            Label {
+                objectName: "operationsNoneFound"
+                anchors.centerIn: parent
+                visible: roster.count === 0
+                text: "None found"
+                color: "#b0c5db"
+                font.pixelSize: 24
+            }
             enabled: !(routeBuilder.visible || routePicker.visible || switchEditor.visible ||
-                       addSwitchPopup.visible || overwriteSwitchPopup.visible || lcsConfig.visible)
+                       addSwitchPopup.visible || overwriteSwitchPopup.visible || lcsConfig.visible || rosterOptions.optionsOpen)
             opacity: enabled ? 1 : 0.42
             Layout.leftMargin: -6
             Layout.rightMargin: Layout.leftMargin
@@ -897,7 +887,7 @@ RosterPanel {
         onClosed: root.clearingRouteId = 0
         readonly property bool compact: height < 920
         readonly property int minimumButtonHeight: compact ? 40 : 58
-        readonly property int footerHeight: compact ? 52 : 72
+        readonly property int footerHeight: metrics.footerActionHeight(metrics.editorButtonFontSize)
         readonly property int fieldHeight: compact ? 42 : 58
 
         function toggleOutHandedness() {
@@ -1186,7 +1176,7 @@ RosterPanel {
                     Layout.minimumHeight: routeBuilder.minimumButtonHeight
                     symbol: "add"
                     text: "Add…"
-                    beveled: true
+                    objectName: "routeBuilderAddButton"
                     enabled: controller && controller.routeComponents.length < 16
                     onClicked: root.openRoutePicker()
                 }
@@ -1222,6 +1212,7 @@ RosterPanel {
                 Layout.fillWidth: true
                 Layout.topMargin: metrics.footerOffset(implicitHeight, parent.spacing)
                 spacing: 14
+                objectName: "routeBuilderFooter"
                 ClearRecordButton {
                     Layout.preferredHeight: routeBuilder.footerHeight
                     Layout.minimumHeight: routeBuilder.minimumButtonHeight
@@ -1587,7 +1578,7 @@ RosterPanel {
                 CabButton {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 0
-                    Layout.preferredHeight: 50
+                    Layout.preferredHeight: metrics.footerActionHeight(metrics.editorButtonFontSize)
                     text: "Cancel"
                     font.pixelSize: metrics.editorButtonFontSize
                     onClicked: addSwitchPopup.close()
@@ -1595,7 +1586,7 @@ RosterPanel {
                 CabButton {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 0
-                    Layout.preferredHeight: 50
+                    Layout.preferredHeight: metrics.footerActionHeight(metrics.editorButtonFontSize)
                     text: root.addingAsc2Switch ? "Save" : "Add Switch"
                     font.pixelSize: metrics.editorButtonFontSize
                     font.bold: true
@@ -1652,7 +1643,7 @@ RosterPanel {
                 CabButton {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 0
-                    Layout.preferredHeight: 50
+                    Layout.preferredHeight: metrics.footerActionHeight(metrics.editorButtonFontSize)
                     text: "Cancel"
                     font.pixelSize: metrics.editorButtonFontSize
                     onClicked: overwriteSwitchPopup.close()
@@ -1660,7 +1651,7 @@ RosterPanel {
                 CabButton {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 0
-                    Layout.preferredHeight: 50
+                    Layout.preferredHeight: metrics.footerActionHeight(metrics.editorButtonFontSize)
                     text: "Replace Switch"
                     font.bold: true
                     onClicked: root.submitAddSwitch(true)
@@ -1760,9 +1751,10 @@ RosterPanel {
                 Layout.fillWidth: true
                 Layout.topMargin: metrics.footerOffset(implicitHeight, parent.spacing)
                 spacing: 14
+                objectName: "switchEditorFooter"
 
                 ClearRecordButton {
-                    Layout.preferredHeight: 63
+                    Layout.preferredHeight: metrics.footerActionHeight(metrics.editorButtonFontSize)
                     enabled: {
                         root.rosterRows
                         return controller.canClearRecord(root.editingSwitchId)
@@ -1778,7 +1770,7 @@ RosterPanel {
                 CabButton {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 0
-                    Layout.preferredHeight: 63
+                    Layout.preferredHeight: metrics.footerActionHeight(metrics.editorButtonFontSize)
                     text: "Cancel"
                     font.pixelSize: metrics.editorButtonFontSize
                     onClicked: switchEditor.close()
@@ -1786,7 +1778,7 @@ RosterPanel {
                 CabButton {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 0
-                    Layout.preferredHeight: 63
+                    Layout.preferredHeight: metrics.footerActionHeight(metrics.editorButtonFontSize)
                     activateOnRelease: true
                     text: "Save"
                     font.pixelSize: metrics.editorButtonFontSize

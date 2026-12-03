@@ -641,7 +641,7 @@ def app_factory(argv):
 
             def check_clear_geometry(target_panel, scope_name, screen_width, screen_height):
                 clear_button = visible("stateInfoClearButton")
-                expected_clear_height = 88 if target_panel.property("fixedCompact") else 104
+                expected_clear_height = 66
                 assert clear_button.width() == 145, (scope_name, screen_width, screen_height, clear_button.width())
                 assert clear_button.height() == expected_clear_height, (
                     scope_name, screen_width, screen_height, clear_button.height())
@@ -651,6 +651,62 @@ def app_factory(argv):
                 assert clear_top.x() >= 0 and clear_top.y() >= 0, (scope_name, screen_width, screen_height, clear_top)
                 assert clear_bottom.x() <= target_panel.width() and clear_bottom.y() <= target_panel.height(), (
                     scope_name, screen_width, screen_height, clear_bottom, target_panel.width(), target_panel.height())
+                footer = visible("stateInfoFooter")
+                buttons = [item for item in footer.childItems()
+                           if item.isVisible() and item.metaObject().indexOfSignal("clicked()") >= 0]
+                assert buttons
+                for button in buttons:
+                    assert abs(button.width() - clear_button.width()) <= 1, "Footer actions must have equal widths"
+                    assert button.height() == clear_button.height(), "Footer actions must have equal heights"
+
+            # Use a press-activated control beneath the real menu to detect event leakage.
+            covered_control = evaluate('''Qt.createQmlObject('import QtQuick; import "."; CabButton {
+                anchors.fill: parent; z: 1000; property int activationCount: 0
+                onClicked: activationCount += 1
+            }', previewViewport, "menu_pointer_probe.qml")''')
+            touch_device = QTest.createTouchDevice()
+            for pointer_kind in ("mouse", "touch"):
+                evaluate("cabMenu.open()")
+                QTest.qWait(80)
+                close_button = visible("cabNavigationCloseButton")
+                position = close_button.mapToScene(close_button.boundingRect().center()).toPoint()
+                if pointer_kind == "mouse":
+                    QTest.mousePress(window, Qt.LeftButton, pos=position)
+                else:
+                    QTest.touchEvent(window, touch_device).press(0, position, window).commit()
+                QTest.qWait(100)
+                assert evaluate("cabMenu.visible"), "The menu must stay open until Close is released"
+                assert covered_control.property("activationCount") == 0, "Menu presses must not reach covered controls"
+                if pointer_kind == "mouse":
+                    QTest.mouseRelease(window, Qt.LeftButton, pos=position)
+                else:
+                    QTest.touchEvent(window, touch_device).release(0, position, window).commit()
+                QTest.qWait(100)
+                assert not evaluate("cabMenu.visible")
+                assert covered_control.property("activationCount") == 0, (
+                    "Closing the menu must not activate covered controls")
+            QTest.mouseClick(window, Qt.LeftButton, pos=position)
+            QTest.qWait(60)
+            assert covered_control.property("activationCount") == 1, (
+                "The covered control must respond after the menu closes")
+            evaluate("destroy()", covered_control)
+            QTest.qWait(20)
+
+            evaluate('window.changeScope("ACCESSORY", false); window.openStateInfo("ACC", 0, true)')
+            QTest.qWait(60)
+            for width, height in ((720, 1280), (480, 800)):
+                window.resize(width, height)
+                QTest.qWait(60)
+                add_button = visible("addAccessoryButton")
+                cancel_button = visible("closeStateInfoButton")
+                assert add_button.width() == cancel_button.width()
+                assert add_button.height() == cancel_button.height() == 66
+                caption = add_button.property("contentItem")
+                assert caption.property("lineCount") == 1, "Add Accessory must remain on one line"
+                assert not caption.property("truncated")
+            click(visible("closeStateInfoButton"))
+            window.resize(720, 1280)
+            QTest.qWait(60)
 
             for scope in ("ENGINE", "TRAIN"):
                 evaluate('window.activeScope = "' + scope + '"; window.engineCatalogVisible = false')
@@ -824,6 +880,7 @@ def app_factory(argv):
                         QTest.qWait(100)
                         panel = visible("accessoryDeviceStateInfo")
                         check_clear_geometry(panel, kind, width, height)
+                        assert visible("accessoryBackButton").property("beveled")
                         assert not panel.property("scrollable")
                         assert not any(item.isVisible() for item in descendants(panel)
                                        if item.objectName() == "stateInfoScrollingDetails")
@@ -895,6 +952,14 @@ def app_factory(argv):
             evaluate('window.navigateFromMenu("Route Builder")')
             QTest.qWait(60)
             assert window.property("title") == "PyTrain — Route Builder"
+            assert visible("routeBuilderAddButton").property("beveled") is False
+            route_footer = visible("routeBuilderFooter")
+            route_buttons = [item for item in route_footer.childItems()
+                             if item.isVisible() and item.metaObject().indexOfSignal("clicked()") >= 0]
+            assert len(route_buttons) == 3
+            route_widths = [button.width() for button in route_buttons]
+            assert max(route_widths) - min(route_widths) <= 1
+            assert len({button.height() for button in route_buttons}) == 1
             evaluate('window.navigateFromMenu("LCS Device Manager")')
             QTest.qWait(60)
             assert window.property("title") == "PyTrain — LCS Device Manager"

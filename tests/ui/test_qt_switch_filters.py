@@ -14,12 +14,14 @@ FILTER_CHILD = r"""
 import json
 import sys
 import traceback
+from importlib.resources import files
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
-from PySide6.QtCore import QPointF, QSettings, QTimer, Qt
+from PySide6.QtCore import QObject, QPointF, QSettings, QTimer, Qt, QUrl
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtQml import QQmlEngine, QQmlExpression
+from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlExpression
+from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 from pytrain.db.comp_data import RouteData
 from pytrain.db.components import RouteComponent
@@ -37,6 +39,16 @@ engine.initialize(CommandScope.ENGINE, 1)
 engine.comp_data.road_name = "Test engine"
 engine.comp_data.control_type = 1
 engine.comp_data.engine_type = 0
+for roster_scope in (CommandScope.ENGINE, CommandScope.TRAIN):
+    for address, type_number, road_name in ((2, 1, "Test steam"), (3, 0, "Test diesel")):
+        roster_state = store.get_state(roster_scope, address)
+        roster_state.initialize(roster_scope, address)
+        roster_state.comp_data.road_name = road_name
+        roster_state.comp_data.control_type = 1
+        roster_state.comp_data.engine_type = type_number
+accessory = store.get_state(CommandScope.ACC, 8)
+accessory.initialize(CommandScope.ACC, 8)
+accessory.comp_data.road_name = "Test accessory"
 for address in range(1, 42):
     state = store.get_state(CommandScope.SWITCH, address)
     state.initialize(CommandScope.SWITCH, address)
@@ -108,9 +120,52 @@ def app_factory(argv):
                         for item in descendants(window.contentItem())
                         if item.isVisible() and item.objectName() == "operationsRosterRow"}
 
+            def open_options(prefix="operations"):
+                tab = visible(prefix + "OptionsTab")
+                viewport = visible("accessoryRoster" if prefix == "accessory" else "operationsRoster")
+                original_geometry = (viewport.x(), viewport.y(), viewport.width(), viewport.height())
+                if not tab.property("optionsOpen"):
+                    click(tab)
+                assert tab.property("optionsOpen")
+                assert not viewport.isEnabled() and viewport.opacity() < 1, "The preview must look disabled"
+                assert (viewport.x(), viewport.y(), viewport.width(), viewport.height()) == original_geometry
+                panel = next(obj for obj in window.findChildren(QObject)
+                             if obj.objectName() == prefix + "OptionsPanel" and obj.property("visible"))
+                panel_parent = panel.property("parent")
+                assert abs(panel.property("x") + panel.property("width") / 2 - panel_parent.width() / 2) <= 1
+                assert abs(panel.property("y") - viewport.y()) <= 1, "Options must align with the top of the tiles"
+
+            def close_options(prefix="operations"):
+                click(visible(prefix + "OptionsCloseButton"))
+                assert not visible(prefix + "OptionsTab").property("optionsOpen")
+
             def choose_row_size(label):
+                open_options()
                 click(visible("operationsRowHeightPicker"))
                 click(visible("operationsRowHeightOption" + label))
+                assert not visible("operationsRoster").isEnabled(), "Options must disable roster actions"
+                close_options()
+
+            def check_display_controls(prefix, has_unnamed):
+                if prefix != "narrow":
+                    open_options(prefix)
+                controls = visible(prefix + "DisplayControls")
+                picker = visible(prefix + "RowHeightPicker")
+                group = visible(prefix + "RowHeightControls")
+                assert abs(group.mapToItem(controls, QPointF(0, 0)).x()) <= 1, "Row Height must remain flush left"
+                assert picker.mapToItem(controls, QPointF(picker.width(), 0)).x() <= controls.width()
+                checkbox = next(item for item in descendants(controls)
+                                if item.objectName() == prefix + "ShowUnnamed")
+                assert checkbox.isVisible() == has_unnamed
+                if has_unnamed:
+                    indicator = checkbox.property("indicator")
+                    left = indicator.mapToItem(controls, QPointF(0, 0)).x()
+                    assert abs(left) <= 1, "Show Unnamed must remain flush left"
+                    group_top = group.mapToItem(controls, QPointF(0, 0))
+                    checkbox_bottom = checkbox.mapToItem(controls, QPointF(checkbox.width(), checkbox.height()))
+                    assert group_top.y() >= checkbox_bottom.y(), "Row Height belongs below Show Unnamed"
+                if prefix != "narrow":
+                    close_options(prefix)
 
             def check_row_size(height):
                 rows = [item for item in descendants(window.contentItem())
@@ -125,27 +180,118 @@ def app_factory(argv):
                             assert top.x() >= 0 and top.y() >= 0
                             assert bottom.x() <= row.width() + 1 and bottom.y() <= row.height() + 1
                             assert action.height() == height - 16
+                            if action.property("symbol") in ("thru", "out"):
+                                caption = next(item for item in descendants(action)
+                                               if item.objectName() == "operationsActionLabel")
+                                assert caption.property("text") in ("Thru", "Out")
+                                assert not caption.property("truncated"), (
+                                    "Keep the full turnout action visible", caption.property("text"),
+                                    caption.width(), caption.property("implicitWidth"), action.width(),
+                                    evaluate("font.pixelSize", caption), evaluate("font.letterSpacing", caption))
+
+            def check_turnout_font_width(height):
+                actions = [item for item in descendants(window.contentItem())
+                           if item.isVisible() and item.objectName() == "operationsRosterAction"
+                           and item.property("symbol") in ("thru", "out")]
+                for action in actions:
+                    evaluate("font.letterSpacing = 2", action)
+                QTest.qWait(40)
+                check_row_size(height)
+                for action in actions:
+                    evaluate("font.letterSpacing = 0", action)
+                QTest.qWait(40)
 
             evaluate('window.changeScope("SWITCH", false)')
             QTest.qWait(120)
             assert ids() == list(range(1, 41))
+            switch_add_width = visible("rosterAddButton").width()
+            header_font_size = evaluate("font.pixelSize", visible("rosterAddButton"))
+            assert visible("switchLcsButton").property("beveled")
+            check_display_controls("operations", True)
+            open_options()
+            assert not visible("operationsRoster").isEnabled()
+            click(visible("operationsShowUnnamed"))
+            assert 41 in ids(), "Show Unnamed must update the preview while Options remains open"
+            assert visible("operationsOptionsTab").property("optionsOpen")
+            click(visible("operationsShowUnnamed"))
+            assert 41 not in ids()
+            close_options()
+            assert visible("operationsRoster").isEnabled()
             check_row_size(76)
+            check_turnout_font_width(76)
             sent_before_resize = command_sender.call_count
             choose_row_size("Medium")
             check_row_size(104)
+            check_turnout_font_width(104)
             choose_row_size("Large")
             check_row_size(132)
             name = visible("operationsRoadName")
             assert name.property("text") == "North Passenger Terminal to Yard"
             assert name.property("lineCount") == 2
             assert command_sender.call_count == sent_before_resize, "Changing row height must not send train commands"
+            check_turnout_font_width(132)
             window.resize(480, 800)
             QTest.qWait(80)
+            check_display_controls("operations", True)
             check_row_size(132)
+            check_turnout_font_width(132)
+            # Exercise wrapping independently of the cab window's 480-pixel minimum.
+            qml_engine = QQmlEngine.contextForObject(window).engine()
+            control_source = files("pytrain_ui.qt.qml").joinpath("RosterDisplayControls.qml")
+            control_component = QQmlComponent(qml_engine, QUrl.fromLocalFile(str(control_source)))
+            narrow_host = QQuickItem(window.contentItem())
+            narrow_host.setWidth(280)
+            narrow_host.setHeight(180)
+            narrow_controls = control_component.createWithInitialProperties({
+                "objectPrefix": "narrow",
+                "preferences": qml_engine.rootContext().contextProperty("rowHeightPreferences"),
+            })
+            assert narrow_controls is not None, control_component.errorString()
+            narrow_controls.setParentItem(narrow_host)
+            narrow_controls.setWidth(280)
+            narrow_controls.setHeight(narrow_controls.implicitHeight())
+            QTest.qWait(60)
+            check_display_controls("narrow", True)
+            narrow_host.setVisible(False)
+            narrow_controls.deleteLater()
+            narrow_host.deleteLater()
             window.resize(720, 1280)
+            evaluate('window.changeScope("ACCESSORY", false)')
+            QTest.qWait(100)
+            check_display_controls("accessory", True)
+            assert visible("accessoryLcsButton").property("beveled")
+            accessory_add = next(item for item in descendants(window.contentItem())
+                                 if item.isVisible() and item.property("text") == "Add…"
+                                 and item.metaObject().indexOfSignal("clicked()") >= 0)
+            assert accessory_add.width() == switch_add_width
+            assert evaluate("font.pixelSize", accessory_add) == header_font_size
+            open_options("accessory")
+            assert visible("accessoryRowHeightPicker").property("currentText") == "Large"
+            accessory_row = next(item for item in descendants(window.contentItem())
+                                 if item.isVisible() and item.objectName().startswith("accessoryRosterRow-"))
+            assert accessory_row.height() == 168
+            click(visible("accessoryRowHeightPicker"))
+            click(visible("accessoryRowHeightOptionMedium"))
+            assert accessory_row.height() == 140
+            click(visible("accessoryRowHeightPicker"))
+            click(visible("accessoryRowHeightOptionLarge"))
+            assert accessory_row.height() == 168
+            assert command_sender.call_count == sent_before_resize, "Accessory row sizing must not send train commands"
+            assert not visible("accessoryRoster").isEnabled()
+            close_options("accessory")
             evaluate('window.changeScope("ROUTE", false)')
             QTest.qWait(100)
+            open_options()
             assert visible("operationsRowHeightPicker").property("currentText") == "Large"
+            close_options()
+            assert visible("rosterAddButton").width() == switch_add_width
+            assert evaluate("font.pixelSize", visible("rosterAddButton")) == header_font_size
+            check_display_controls("operations", False)
+            window.resize(480, 800)
+            QTest.qWait(80)
+            check_display_controls("operations", False)
+            window.resize(720, 1280)
+            QTest.qWait(80)
             check_row_size(132)
             resized_source = store.get_state(CommandScope.SWITCH, 2)
             resized_source.update(CommandReq.build(TMCC1SwitchCommandEnum.THRU, 2))
@@ -156,7 +302,9 @@ def app_factory(argv):
             choose_row_size("Medium")
             evaluate('window.changeScope("SWITCH", false)')
             QTest.qWait(100)
+            open_options()
             assert visible("operationsRowHeightPicker").property("currentText") == "Medium"
+            close_options()
             check_row_size(104)
             choose_row_size("Small")
             check_row_size(76)
@@ -257,6 +405,49 @@ def app_factory(argv):
             assert created.clear()
             QTest.qWait(120)
             assert 42 not in ids(), "Deleted states must leave the roster without a DELETE broadcast"
+
+            for scope_name, filter_name, labels in (
+                ("SWITCH", "switchFilterTabs", ("All", "Thru", "Out")),
+                ("ROUTE", "routeFilterTabs", ("All", "Aligned", "Unset")),
+            ):
+                evaluate('window.changeScope("' + scope_name + '", false)')
+                QTest.qWait(60)
+                empty_roster = visible("operationsRoster")
+                evaluate('searchField.text = "No matching record"', empty_roster)
+                QTest.qWait(40)
+                state_tabs = visible(filter_name)
+                for label_text in labels:
+                    state_tab = next(item for item in descendants(state_tabs)
+                                     if item.isVisible() and item.property("text") == label_text
+                                     and item.metaObject().indexOfSignal("clicked()") >= 0)
+                    click(state_tab)
+                    assert empty_roster.property("count") == 0
+                    assert visible("operationsNoneFound").property("text") == "None found"
+                evaluate('searchField.text = ""', empty_roster)
+
+            for scope_name in ("ENGINE", "TRAIN"):
+                evaluate('window.changeScope("' + scope_name + '", false); window.engineCatalogVisible = true')
+                QTest.qWait(80)
+                catalog_view = visible("engineRoster").parentItem().parentItem()
+                assert visible("rosterCabButton").property("beveled")
+                category_tabs = visible("engineFilterTabs")
+                keys = json.loads(evaluate("JSON.stringify(typeFilters.map(filter => filter.key))", catalog_view))
+                assert set(keys) == {"ALL", "DIESEL", "STEAM"}, (scope_name, keys)
+                selected_property = "trainTypeFilter" if scope_name == "TRAIN" else "engineTypeFilter"
+                evaluate(selected_property + ' = "STEAM"; searchText = "DIESEL"', catalog_view)
+                QTest.qWait(40)
+                keys = json.loads(evaluate("JSON.stringify(typeFilters.map(filter => filter.key))", catalog_view))
+                assert keys == ["ALL", "DIESEL"], (
+                    "Empty engine and train type tabs must be hidden", scope_name, keys,
+                    evaluate("searchText", catalog_view),
+                    evaluate("JSON.stringify(eligibleTargets())", catalog_view))
+                assert evaluate(selected_property, catalog_view) == "ALL"
+                evaluate('searchText = "No matching record"', catalog_view)
+                QTest.qWait(40)
+                assert not category_tabs.isVisible()
+                evaluate('searchText = ""', catalog_view)
+                QTest.qWait(40)
+                assert category_tabs.isVisible()
             from threading import enumerate as threads
             assert len([thread for thread in threads() if thread.name == "PyCab state changes"]) == 1
             assert not any("State Watcher Switch" in thread.name or "State Watcher Route" in thread.name

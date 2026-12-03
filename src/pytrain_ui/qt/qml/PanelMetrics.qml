@@ -13,6 +13,10 @@ QtObject {
     function footerOffset(rowHeight, layoutSpacing) {
         return Math.max(0, rowHeight - layoutSpacing)
     }
+    readonly property int footerActionWidth: 145
+    function footerActionHeight(labelSize) {
+        return Math.ceil(3 * labelSize)
+    }
     function cabActionTileHeight(compact) {
         return compact ? 72 : 112
     }

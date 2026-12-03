@@ -203,6 +203,7 @@ Popup {
         CabButton {
             Layout.alignment: Qt.AlignHCenter
             Layout.preferredWidth: 160
+            Layout.preferredHeight: metrics.footerActionHeight(font.pixelSize)
             Layout.topMargin: metrics.footerOffset(implicitHeight, parent.spacing)
             Layout.bottomMargin: 12
             text: "Close"

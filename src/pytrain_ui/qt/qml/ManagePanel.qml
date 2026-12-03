@@ -336,6 +336,7 @@ Rectangle {
         }
         PanelButton {
             Layout.topMargin: metrics.footerOffset(root.buttonHeight, parent.spacing)
+            Layout.preferredHeight: metrics.footerActionHeight(font.pixelSize)
             Layout.fillWidth: false
             Layout.alignment: Qt.AlignHCenter
             Layout.preferredWidth: 180
