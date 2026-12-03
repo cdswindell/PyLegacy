@@ -126,8 +126,9 @@ GridLayout {
         Layout.preferredWidth: root.stopWidth
         Layout.fillHeight: true
         Layout.minimumHeight: 86
-        text: "ALL STOP"
-        font.pixelSize: root.stopWidth < 76 ? 12 : root.stopWidth < 100 ? 14 : 18
+        text: root.stopWidth < 76 ? "ALL\nSTOP" : "ALL STOP"
+        Accessible.name: "ALL STOP"
+        font.pixelSize: root.stopWidth < 76 ? 16 : root.stopWidth < 100 ? 14 : 18
         normalColor: "#9d2020"
         pressedColor: "#c62d2d"
         activateOnRelease: true

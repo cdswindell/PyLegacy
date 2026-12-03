@@ -11,6 +11,13 @@ RosterPanel {
     readonly property real editorTop: pageLayout.y + pageAllStop.parent.y + pageAllStop.y + pageAllStop.height + 8
 
     required property var controller
+    readonly property var rowPreferences: typeof rowHeightPreferences === "undefined" ? null : rowHeightPreferences
+    readonly property string rowSize: rowPreferences ? rowPreferences.preferredSize : "small"
+    readonly property int rowSizeIndex: rowSize === "large" ? 2 : rowSize === "medium" ? 1 : 0
+    readonly property int rosterRowHeight: rowPreferences ? rowPreferences.rowHeight : 76
+    readonly property bool narrowRows: width < 600
+    readonly property int rowActionWidth: rowSizeIndex && narrowRows ? 72 : 88 + 4 * rowSizeIndex
+    readonly property int rowActionHeight: rosterRowHeight - 16
     property var lcsController: null
     property bool editorNavigationPending: false
     readonly property string activePanelTitle: lcsConfig.visible ? "LCS Device Manager"
@@ -430,6 +437,7 @@ RosterPanel {
         property bool rightHand: false
         property int iconSpacing: 8
         property int turnoutIconWidth: 23
+        property int turnoutIconHeight: 34
         readonly property bool turnout: symbol === "thru" || symbol === "out"
         selectedAccent: symbol === "thru" ? "#23694c" : symbol === "out" ? "#4b3920" : "transparent"
 
@@ -452,7 +460,7 @@ RosterPanel {
                     diverging: actionButton.symbol === "out"
                     opacity: actionButton.enabled ? 1 : 0.55
                     Layout.preferredWidth: actionButton.turnoutIconWidth
-                    Layout.preferredHeight: 34
+                    Layout.preferredHeight: actionButton.turnoutIconHeight
                 }
 
                 Canvas {
@@ -512,24 +520,29 @@ RosterPanel {
     }
 
     component RosterActionButton: CabButton {
+        objectName: "operationsRosterAction"
         activateOnRelease: true
-        Layout.preferredWidth: 88
-        Layout.minimumHeight: 60
-        Layout.maximumHeight: 60
-        font.pixelSize: 22
+        Layout.preferredWidth: root.rowActionWidth
+        Layout.minimumHeight: root.rowActionHeight
+        Layout.maximumHeight: root.rowActionHeight
+        leftPadding: root.rowSizeIndex && root.narrowRows ? 6 : 8
+        rightPadding: leftPadding
+        font.pixelSize: 22 + 2 * root.rowSizeIndex
     }
 
     component RosterTurnoutButton: IconActionButton {
+        objectName: "operationsRosterAction"
         activateOnRelease: true
         Layout.fillWidth: false
-        Layout.preferredWidth: 88
-        Layout.minimumHeight: 60
-        Layout.maximumHeight: 60
+        Layout.preferredWidth: root.rowActionWidth
+        Layout.minimumHeight: root.rowActionHeight
+        Layout.maximumHeight: root.rowActionHeight
         leftPadding: 4
         rightPadding: 4
-        iconSpacing: 4
-        turnoutIconWidth: 20
-        font.pixelSize: 20
+        iconSpacing: root.rowSizeIndex && root.narrowRows ? 2 : 4
+        turnoutIconWidth: root.rowSizeIndex && root.narrowRows ? 16 : 20 + 3 * root.rowSizeIndex
+        turnoutIconHeight: 34 + 6 * root.rowSizeIndex
+        font.pixelSize: root.narrowRows ? 20 : 20 + 2 * root.rowSizeIndex
     }
 
     ColumnLayout {
@@ -618,14 +631,52 @@ RosterPanel {
             selectedKey: root.sortKey
             onSelected: key => root.sortKey = key
         }
-        CheckBox {
-            visible: controller && controller.scope === "SWITCH"
-            Layout.preferredHeight: 54
-            Layout.minimumHeight: 54
-            text: "Show Unnamed"
-            font.pixelSize: 22
-            checked: root.showInactiveSwitches
-            onToggled: root.showInactiveSwitches = checked
+        Flow {
+            Layout.fillWidth: true
+            Layout.minimumHeight: implicitHeight
+            Layout.preferredHeight: implicitHeight
+            spacing: 8
+            CheckBox {
+                visible: root.controller && root.controller.scope === "SWITCH"
+                height: 54
+                text: "Show Unnamed"
+                font.pixelSize: root.width < 520 ? 18 : 22
+                checked: root.showInactiveSwitches
+                onToggled: root.showInactiveSwitches = checked
+            }
+            RowLayout {
+                height: 54
+                spacing: 8
+                Label {
+                    text: "Row Height"
+                    color: "white"
+                    font.pixelSize: root.width < 520 ? 18 : 20
+                }
+                ComboBox {
+                    id: rowHeightPicker
+                    objectName: "operationsRowHeightPicker"
+                    Layout.preferredWidth: root.width < 520 ? 112 : 132
+                    Layout.preferredHeight: 48
+                    model: ["Small", "Medium", "Large"]
+                    font.pixelSize: 20
+                    currentIndex: root.rowSizeIndex
+                    enabled: !!root.rowPreferences
+                    Accessible.name: "Roster row height"
+                    delegate: ItemDelegate {
+                        required property string modelData
+                        objectName: "operationsRowHeightOption" + modelData
+                        width: rowHeightPicker.popup.width
+                        height: 48
+                        text: modelData
+                        font.pixelSize: 20
+                    }
+                    onActivated: index => {
+                        if (root.rowPreferences)
+                            root.rowPreferences.setPreferredSize(model[index].toLowerCase())
+                        currentIndex = Qt.binding(() => root.rowSizeIndex)
+                    }
+                }
+            }
         }
         RosterFilterTabs {
             objectName: controller && controller.scope === "SWITCH" ? "switchFilterTabs" : "routeFilterTabs"
@@ -660,14 +711,17 @@ RosterPanel {
 
             delegate: Rectangle {
                 id: row
+                objectName: "operationsRosterRow"
                 required property var rowData
                 readonly property bool isRoute: root.controller.scope === "ROUTE"
+                readonly property bool aligned: rowData.stateText === "THRU" || rowData.stateText === "Aligned"
+                readonly property bool unaligned: rowData.stateText === "OUT" || rowData.stateText === "Unset"
                 width: roster.width - rosterScrollBar.gutterWidth
-                height: 76
+                height: root.rosterRowHeight
                 radius: 8
-                color: "#23303d"
+                color: aligned ? "#264c40" : unaligned ? "#51442f" : "#27343f"
                 border.width: 1
-                border.color: "#444c57"
+                border.color: aligned ? "#567d69" : unaligned ? "#8b7652" : "#5b6c7d"
                 ControlTapHandler {
                     enabled: roster.enabled && !roster.moving
                     acceptsTap: position => !rowActions.contains(rowActions.mapFromItem(row, position))
@@ -685,15 +739,13 @@ RosterPanel {
 
                     RosterIdBadge {
                         objectName: "operationsIdBadge"
-                        readonly property bool aligned: rowData.stateText === "THRU" || rowData.stateText === "Aligned"
-                        readonly property bool unaligned: rowData.stateText === "OUT" || rowData.stateText === "Unset"
-                        color: aligned ? "#23694c" : unaligned ? "#4b3920" : "#18232e"
-                        border.color: aligned ? "#6abb86" : unaligned ? "#bd914b" : "#596574"
-                        Layout.preferredWidth: 56
+                        color: row.aligned ? "#23694c" : row.unaligned ? "#4b3920" : "#18232e"
+                        border.color: row.aligned ? "#6abb86" : row.unaligned ? "#bd914b" : "#596574"
+                        Layout.preferredWidth: 56 + (root.narrowRows ? 6 : 12) * root.rowSizeIndex
                         Layout.fillHeight: true
                         abbreviation: row.isRoute ? "RTE" : "SW"
                         tmccId: rowData.tmccId
-                        numberSize: 26
+                        numberSize: 26 + 6 * root.rowSizeIndex
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
@@ -701,6 +753,7 @@ RosterPanel {
                         spacing: 2
 
                         MarqueeLabel {
+                            visible: root.rowSizeIndex === 0
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             text: rowData.roadName || (row.isRoute ? "Route" : "Switch")
@@ -709,7 +762,20 @@ RosterPanel {
                             font.bold: true
                         }
                         Label {
-                            visible: !row.isRoute && !!rowData.lcsAssociations
+                            objectName: "operationsRoadName"
+                            visible: root.rowSizeIndex > 0
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            text: rowData.roadName || (row.isRoute ? "Route" : "Switch")
+                            color: "#f4f6f8"
+                            font.pixelSize: 22 + (root.narrowRows ? 4 : 6) * root.rowSizeIndex
+                            font.bold: true
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                        }
+                        Label {
+                            visible: root.rowSizeIndex === 0 && !row.isRoute && !!rowData.lcsAssociations
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             text: rowData.lcsAssociations
@@ -717,10 +783,20 @@ RosterPanel {
                             font.pixelSize: 14
                             elide: Text.ElideRight
                         }
+                        Label {
+                            visible: root.rowSizeIndex > 0 && text.length > 0
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            text: [rowData.roadNumber ? "#" + rowData.roadNumber : "",
+                                !row.isRoute ? rowData.lcsAssociations || "" : ""].filter(value => value.length > 0).join(" · ")
+                            color: "#aeb5bf"
+                            font.pixelSize: 17
+                            elide: Text.ElideRight
+                        }
                     }
                     Label {
                         id: roadNumberLabel
-                        visible: row.isRoute || !!rowData.roadNumber
+                        visible: root.rowSizeIndex === 0 && (row.isRoute || !!rowData.roadNumber)
                         Layout.preferredWidth: row.isRoute ? Math.ceil(roadNumberMetrics.advanceWidth) : implicitWidth
                         text: rowData.roadNumber ? "#" + rowData.roadNumber : ""
                         color: "#aeb5bf"

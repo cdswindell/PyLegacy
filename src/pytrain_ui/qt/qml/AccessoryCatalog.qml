@@ -360,9 +360,13 @@ RosterPanel {
                 width: listView.width - rosterScrollBar.gutterWidth
                 height: root.rosterRowHeight(modelData)
                 radius: 8
-                color: tapHandler.pressed || quickActionTap.pressed ? "#354150" : "#23303d"
+                readonly property bool powerDistrict: modelData.kind === "BPC2"
+                readonly property bool powerOn: powerDistrict && modelData.quickActions.some(action => action.key === "ON" && action.selected)
+                readonly property bool powerOff: powerDistrict && modelData.quickActions.some(action => action.key === "OFF" && action.selected)
+                color: powerDistrict ? (powerOn ? "#264c40" : powerOff ? "#51442f" : "#27343f")
+                    : tapHandler.pressed || quickActionTap.pressed ? "#354150" : "#23303d"
                 border.width: 1
-                border.color: "#4b5664"
+                border.color: powerDistrict ? (powerOn ? "#567d69" : powerOff ? "#8b7652" : "#5b6c7d") : "#4b5664"
                 property int heldAddress: 0
                 readonly property bool canHold: modelData.kind === "ASC2" &&
                     modelData.quickActions.some(action => action.key === "HOLD" && action.enabled !== false)

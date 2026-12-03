@@ -47,6 +47,7 @@ PyCab starts fullscreen on a detected Raspberry Pi or an installation configured
 | `-port PORT` | Sets the serial device. The default is `/dev/ttyUSB0`. |
 | `-baudrate RATE` | Sets serial baud rate. Supported values are 9600, 19200, 38400, 57600, and 115200. The default is 9600. |
 | `-echo` | Prints received TMCC and PDI commands in the terminal. |
+| `-row-height SIZE` | Sets the initial Switch and Route roster row height to `small`, `medium`, or `large`. Omit it to use the saved local preference. |
 | `-deck` | Opens the two-pane Qt Steam Deck host explicitly. `PYTRAIN_PLATFORM=steamdeck` also selects this host. |
 | `-width`, `-height` | Set the Deck host dimensions; defaults are 1280 × 800. |
 | `-controller-profile` | Loads a Steam Deck controller profile JSON file. |
@@ -55,6 +56,7 @@ PyCab starts fullscreen on a detected Raspberry Pi or an installation configured
 pycab -qt -client -server 192.168.1.20 -echo
 pycab -qt -base
 pycab -qt -base 192.168.1.30
+pycab -qt -client -row-height large
 pycab -qt -h
 ```
 
@@ -310,6 +312,8 @@ The **Action** tab contains the available track actions in a scrolling list, wit
 
 Search the switch roster by name, road number, or TMCC ID. Sort with **TMCC ID / Name / Road #**, initially TMCC ID. The **All / Thru / Out** tabs filter by reported position and update as switch feedback arrives. Enable **Show Unnamed** to include records that are not user-defined. Where known, LCS module information appears under the road name.
 
+Use **Row Height** to choose **Small**, **Medium**, or **Large**. Row text and buttons resize together. The choice is shared by the Switch and Route rosters and saved locally across restarts. Use `-row-height small`, `-row-height medium`, or `-row-height large` to select an initial size at startup.
+
 - Tap **Thru** for the straight path or **Out** for the diverging path. The selected action and rounded **SW** badge use green for Thru and amber for Out. Unknown state uses a neutral badge and highlights neither action. Unselected buttons retain their standard background.
 - Double-tap the body of a tile to toggle the switch. An unknown switch goes to **Thru**. Swipe to scroll.
 - Tap **Edit…** to change the road name or number, then **Save**. On the Pi, tap **Road Name** for the on-screen keyboard or **Road Number** for the four-digit keypad. **Add Switch** also opens a numeric keypad for its TMCC ID. Hold **Clear** for three seconds to clear the record.
@@ -324,6 +328,8 @@ Search the switch roster by name, road number, or TMCC ID. Sort with **TMCC ID /
 ## Route Operations and Route Builder
 
 The roster shows **Aligned** or **Unset** when alignment is known. Rounded **RTE** badges use green for Aligned and amber for Unset; unknown alignment has a neutral badge and blank status. Sort with **TMCC ID / Name / Road #**, initially TMCC ID. **All / Aligned / Unset** tabs filter the roster rather than changing its sort order. Tap **Fire** or double-tap the body of a tile to fire the route. Swipe to scroll the roster. **Add…** sits to the left of the title. The unused Set-key position remains blank to align search controls across scopes.
+
+The **Row Height** selector uses the same saved **Small**, **Medium**, or **Large** setting as Switches and resizes row text and buttons together.
 
 1. Tap **Edit…** on a route, **Add…** on the roster, or **Route Builder** in the title menu.
 2. Enter the route TMCC ID (1–98), name, and route number. Tap a field on the Pi for its keyboard or keypad.

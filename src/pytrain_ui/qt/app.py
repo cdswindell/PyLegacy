@@ -12,13 +12,14 @@ from importlib.resources import as_file, files
 log = logging.getLogger(__name__)
 
 
-def run_cab(scope, tmcc_id: int, args: list[str] | None = None) -> int:
+def run_cab(scope, tmcc_id: int, args: list[str] | None = None, *, row_height: str | None = None) -> int:
     """Run the Qt cab for an already-initialized PyTrain runtime."""
     from pytrain.utils.host_info import is_steam_deck
 
+    options = {} if row_height is None else {"row_height": row_height}
     if is_steam_deck():
-        return run_deck(scope, tmcc_id, args)
-    return _run(scope, tmcc_id, args)
+        return run_deck(scope, tmcc_id, args, **options)
+    return _run(scope, tmcc_id, args, **options)
 
 
 def run_deck(
@@ -30,10 +31,12 @@ def run_deck(
     height: int = 800,
     controller_profile: str | None = None,
     full_screen: bool = True,
+    row_height: str | None = None,
 ) -> int:
     """Run two independent cabs in one Steam Deck window and one Qt event loop."""
     if width <= 0 or height <= 0:
         raise ValueError("Steam Deck dimensions must be positive")
+    options = {} if row_height is None else {"row_height": row_height}
     return _run(
         scope,
         tmcc_id,
@@ -43,6 +46,7 @@ def run_deck(
         height=height,
         controller_profile=controller_profile,
         full_screen=full_screen,
+        **options,
     )
 
 
@@ -110,7 +114,10 @@ def _run(
     layout_columns=None,
     launch_id=39,
     track_id=None,
+    row_height=None,
 ) -> int:
+    if row_height is not None and row_height not in ("small", "medium", "large"):
+        raise ValueError("The row height must be small, medium, or large")
     try:
         from PySide6.QtCore import QTimer, QUrl
         from PySide6.QtGui import QGuiApplication, QIcon, QPixmap
@@ -193,6 +200,13 @@ def _run(
         tile_view = TileViewPreferences(parent=app)
         if layout_columns is not None:
             tile_view.setPreferredColumns(layout_columns)
+    else:
+        from .row_height_preferences import RowHeightPreferences
+
+        row_preferences = RowHeightPreferences(parent=app)
+        if row_height is not None:
+            row_preferences.setPreferredSize(row_height)
+        engine.rootContext().setContextProperty("rowHeightPreferences", row_preferences)
     for pane_index, side in enumerate(sides):
         cab = CabController(scope, tmcc_id, remember_initial=not show_catalog)
         accessories = AccessoryCatalogController()

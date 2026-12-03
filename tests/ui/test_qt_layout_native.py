@@ -131,6 +131,28 @@ def app_factory(argv):
                 QTest.mouseClick(window, Qt.LeftButton, pos=point)
                 QTest.qWait(wait)
 
+            def check_motor_controls():
+                boards = named("layoutMotorBoards", pane)
+                for control in descendants(boards):
+                    name = control.objectName()
+                    if not control.isVisible() or not name.startswith(
+                        ("layoutMotorSlider", "layoutMotorOn", "layoutMotorOff")
+                    ):
+                        continue
+                    top = control.mapToItem(boards, QPointF(0, 0))
+                    bottom = control.mapToItem(boards, QPointF(control.width(), control.height()))
+                    assert top.x() >= -1 and top.y() >= -1
+                    assert bottom.x() <= boards.width() + 1
+                    assert bottom.y() <= boards.height() + 1, "Motor and light controls must fit without scrolling"
+                    if name.startswith("layoutMotorSlider"):
+                        thumb = named("throttleThumb", control)
+                        assert control.height() - thumb.height() >= 50, "Sliders need usable travel beyond the thumb"
+                    else:
+                        assert bottom.y() - top.y() >= 48, "Power keys must remain large enough to tap"
+                        label = named("layoutMotorPowerLabel", control)
+                        assert evaluate("font.pixelSize", label) >= 22
+                        assert label.property("truncated") is False
+
             panes = [named("layoutPane" + str(index)) for index in range(int(sys.argv[1]))]
             pane = panes[0]
             controller = pane.property("controller")
@@ -300,6 +322,7 @@ def app_factory(argv):
             click(named("layoutFilterAll", pane))
             choose_columns(2)
             controller.selectPanel("motors")
+            window.setHeight(900)
             QTest.qWait(100)
             board_title = named("layoutMotorBoardTitle", pane)
             assert evaluate("font.pixelSize", board_title) == 30
@@ -324,7 +347,17 @@ def app_factory(argv):
             assert power_icon.width() == 80
             assert evaluate("font.pixelSize", power_label) == 35
             context.setContextProperty("layoutScaleBy", 1.0)
-            QTest.qWait(30)
+            for pane_width, pane_height, factor in [
+                (800, 480, 1.0), (800, 480, 1.25), (480, 800, 1.0), (720, 1280, 1.0),
+            ]:
+                window.setWidth(pane_width * len(panes))
+                window.setHeight(pane_height)
+                context.setContextProperty("layoutScaleBy", factor)
+                QTest.qWait(60)
+                check_motor_controls()
+            window.setWidth(800 * len(panes))
+            window.setHeight(480)
+            QTest.qWait(60)
             click(off, 450)
             assert controller.motorView(key)["motors"][0] == {"level": 60, "on": False}
             # Two completed taps anywhere within the same control, within 400 ms.
@@ -343,6 +376,7 @@ def app_factory(argv):
             click(tabs[0])
             QTest.qWait(70)
             assert named("layoutMotorSlider4", pane).isVisible()
+            check_motor_controls()
             window.setWidth(480 * len(panes))
             QTest.qWait(100)
             first_lights = named("layoutLightsFirstTab", pane)
@@ -682,8 +716,8 @@ def app_factory(argv):
                         for item in descendants(pane)
                         if item.property("text") == "Reload Base 3 State" and item.isVisible()
                     )
-                    assert reload_button.height() == 128
-                    assert evaluate("font.pixelSize", named("layoutAdminVersion", pane)) == 32
+                    assert reload_button.height() == 64
+                    assert evaluate("font.pixelSize", named("layoutAdminVersion", pane)) == 24
                     quit_button = named("layoutAdminQUIT", pane)
                     assert quit_button.property("text") == "Quit"
                     assert quit_button.property("holdThreshold") == 3000
@@ -694,18 +728,62 @@ def app_factory(argv):
                     update = named("layoutAdminUPDATE", pane)
                     assert abs(restart.y() - reload_button.y()) < 1
                     assert update.y() >= reload_button.y() + reload_button.height()
-                    assert evaluate("font.pixelSize", reload_button) == 26
+                    assert evaluate("font.pixelSize", reload_button) == 24
                     assert named("buttonBevel", reload_button).property("sideBevelWidth") == 0
                     assert named("buttonBevel", reload_button).property("beveled") is False
                     assert named("functionButtonLabel", reload_button).property("perspectiveTilt") == 0
                     checkbox = named("layoutAllNodes", pane)
                     indicator = named("layoutAllNodesIndicator", pane)
-                    assert checkbox.height() >= 64
+                    assert checkbox.height() >= 56
                     assert indicator.width() == 44 and indicator.height() == 44
-                    assert evaluate("font.pixelSize", checkbox.property("contentItem")) == 26
-                    window.setHeight(900)
-                    QTest.qWait(60)
-                    assert reload_button.height() == 128, "Administration buttons must not stretch with the window"
+                    assert evaluate("font.pixelSize", checkbox.property("contentItem")) == 24
+                    for pane_width, pane_height, factor in [
+                        (800, 480, 1.0), (480, 800, 1.0), (720, 1280, 1.0),
+                        (800, 480, 1.25), (480, 800, 1.25), (720, 1280, 1.25),
+                    ]:
+                        controller.admin.finished.emit(
+                            "PyTrain administration request completed" if factor == 1 else ""
+                        )
+                        context.setContextProperty("layoutScaleBy", factor)
+                        window.setWidth(pane_width * len(panes))
+                        window.setHeight(pane_height)
+                        QTest.qWait(60)
+                        admin_view = actions.parentItem().parentItem()
+                        admin_buttons = [
+                            item for item in descendants(actions) if item.metaObject().indexOfSignal("held()") >= 0
+                        ]
+                        assert len(admin_buttons) == 7
+                        for button in admin_buttons:
+                            label = named("functionButtonLabel", button)
+                            top = button.mapToScene(QPointF(0, 0))
+                            bottom = button.mapToScene(QPointF(button.width(), button.height()))
+                            display_scale = (bottom.y() - top.y()) / button.height()
+                            assert bottom.y() - top.y() >= 60, "Admin touch targets must remain usable after fitting"
+                            assert evaluate("font.pixelSize", label) * display_scale >= 20
+                            assert label.property("truncated") is False
+                            local_top = button.mapToItem(admin_view, QPointF(0, 0))
+                            local_bottom = button.mapToItem(admin_view, QPointF(button.width(), button.height()))
+                            assert local_top.x() >= -1 and local_top.y() >= -1
+                            assert local_bottom.x() <= admin_view.width() + 1
+                            assert local_bottom.y() <= admin_view.height() + 1
+                        indicator_top = indicator.mapToScene(QPointF(0, 0)).y()
+                        indicator_bottom = indicator.mapToScene(QPointF(0, indicator.height())).y()
+                        assert indicator_bottom - indicator_top >= 40
+                        status = named("layoutAdminStatus", pane)
+                        if status.isVisible():
+                            status_bottom = status.mapToItem(admin_view, QPointF(0, status.height())).y()
+                            assert status_bottom <= admin_view.height() + 1
+                        stop = named("layoutAllStop", pane)
+                        stop_label = stop.property("contentItem")
+                        assert stop_label.property("text").replace("\n", " ") == "ALL STOP"
+                        assert stop_label.property("truncated") is False, "Keep the complete stop caption visible"
+                        if pane_height == 1280 and factor == 1:
+                            assert reload_button.height() == 128
+                            assert evaluate("font.pixelSize", reload_button) == 26
+                            assert evaluate("font.pixelSize", named("layoutAdminVersion", pane)) == 32
+                    controller.admin.finished.emit("")
+                    context.setContextProperty("layoutScaleBy", 1.0)
+                    window.setWidth(800 * len(panes))
                     window.setHeight(480)
                     QTest.qWait(60)
             for layout_name in ["Sprucewood Lines", "North Valley Railroad", "A Very Long Railroad Layout Name"]:

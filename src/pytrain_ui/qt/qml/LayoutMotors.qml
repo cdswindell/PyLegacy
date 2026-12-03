@@ -6,11 +6,13 @@ ColumnLayout {
     id: root
     required property var controller
     readonly property real controlScale: typeof layoutScaleBy === "undefined" ? 1 : layoutScaleBy
+    readonly property bool compactPanel: height < 520 * controlScale
     readonly property real tabWidth: Math.max(120 * controlScale, Math.min(150 * controlScale, (width-12)/3))
     property bool motors: true
     property int lightPage: 0
     // Four columns need room for two touch buttons, the scale, and their insets.
     readonly property bool splitLights: width < 700 * controlScale
+    readonly property bool sideBySideControls: compactPanel && (motors || splitLights)
     PanelMetrics { id: metrics }
     spacing: metrics.accessoryTabContentGap
     Flickable {
@@ -83,13 +85,13 @@ ColumnLayout {
                     required property var modelData
                     width: boardColumn.width
                     height: boards.height
-                    padding: 8
+                    padding: root.compactPanel ? 4 : 8
                     readonly property var reading: { root.controller.detailsRevision; return root.controller.motorView(modelData.key) }
                     background: Rectangle { color: "transparent"; border.color: "#7297b0"; radius: 8 }
                     ColumnLayout {
                         anchors.fill: parent
-                        spacing: 6
-                        Label { objectName: "layoutMotorBoardTitle"; font.bold: true; Layout.bottomMargin: 12 * root.controlScale; text: "AMC2 " + board.modelData.tmccId + " · " + root.controller.objectLabel(board.modelData.name, String(board.modelData.roadNumber || "")); color: "#b0c5db"; font.pixelSize: 30 * root.controlScale; Layout.fillWidth: true; elide: Text.ElideRight }
+                        spacing: root.compactPanel ? 2 : 6
+                        Label { objectName: "layoutMotorBoardTitle"; font.bold: true; Layout.bottomMargin: root.compactPanel ? 0 : 12 * root.controlScale; text: "AMC2 " + board.modelData.tmccId + " · " + root.controller.objectLabel(board.modelData.name, String(board.modelData.roadNumber || "")); color: "#b0c5db"; font.pixelSize: root.compactPanel ? 20 * root.controlScale : 30 * root.controlScale; Layout.fillWidth: true; elide: Text.ElideRight }
                         RowLayout {
                             objectName: "layoutMotorChannels"
                             Layout.fillWidth: true
@@ -113,14 +115,21 @@ ColumnLayout {
                                     border.color: reading.on ? "#567d69" : "#8b7652"
                                     function setPower(on) { root.controller.accessories.setAmc2Power(board.modelData.key, channel.motor, channel.outputNumber, on) }
                                     function setLevel(value) { root.controller.accessories.setAmc2Output(board.modelData.key, channel.motor, channel.outputNumber, value) }
-                                    ColumnLayout {
+                                    GridLayout {
+                                        id: channelLayout
                                         anchors.fill: parent
-                                        anchors.margins: 6
-                                        spacing: 5
-                                        Label { text: (channel.motor ? "Motor " : "Light ") + channel.outputNumber; color: "white"; font.pixelSize: 24 * root.controlScale; Layout.alignment: Qt.AlignHCenter }
-                                        RowLayout {
+                                        anchors.margins: root.compactPanel ? 4 : 6
+                                        columns: root.sideBySideControls ? 2 : 1
+                                        rowSpacing: root.compactPanel ? 4 : 5
+                                        columnSpacing: 8
+                                        Label { text: (channel.motor ? "Motor " : "Light ") + channel.outputNumber; color: "white"; font.pixelSize: root.compactPanel ? 18 * root.controlScale : 24 * root.controlScale; Layout.alignment: Qt.AlignHCenter; Layout.columnSpan: channelLayout.columns }
+                                        GridLayout {
+                                            Layout.row: 1
+                                            Layout.column: 0
                                             Layout.fillWidth: true
-                                            spacing: 5
+                                            columns: root.sideBySideControls ? 1 : 2
+                                            rowSpacing: 4
+                                            columnSpacing: 5
                                             Repeater {
                                                 model: [true,false]
                                                 CabButton {
@@ -129,16 +138,20 @@ ColumnLayout {
                                                     Layout.fillWidth: true
                                                     Layout.minimumWidth: 0
                                                     Layout.preferredWidth: 1
-                                                    Layout.minimumHeight: 144 * root.controlScale
-                                                    Layout.preferredHeight: 144 * root.controlScale
-                                                    padding: 12 * root.controlScale
+                                                    Layout.minimumHeight: root.compactPanel ? 50 * root.controlScale : 144 * root.controlScale
+                                                    Layout.preferredHeight: Layout.minimumHeight
+                                                    padding: root.compactPanel ? 6 * root.controlScale : 12 * root.controlScale
+                                                    leftPadding: root.compactPanel ? padding : padding + 8
+                                                    rightPadding: leftPadding
                                                     selected: channel.reading.on === modelData
                                                     selectedAccent: modelData ? "#137d59" : "#82571c"
                                                     distinguishDoubleClick: true
-                                                    contentItem: ColumnLayout {
-                                                        spacing: 8 * root.controlScale
-                                                        PowerIcon { objectName: "layoutMotorPowerIcon"; Layout.preferredWidth: 64 * root.controlScale; Layout.preferredHeight: 64 * root.controlScale; Layout.alignment: Qt.AlignHCenter; powerOn: modelData }
-                                                        Label { text: modelData ? "On" : "Off"; color: "white"; objectName: "layoutMotorPowerLabel"; font.pixelSize: 28 * root.controlScale; Layout.alignment: Qt.AlignHCenter }
+                                                    contentItem: GridLayout {
+                                                        columns: root.compactPanel ? 2 : 1
+                                                        rowSpacing: root.compactPanel ? 0 : 8 * root.controlScale
+                                                        columnSpacing: 4 * root.controlScale
+                                                        PowerIcon { objectName: "layoutMotorPowerIcon"; Layout.preferredWidth: root.compactPanel ? 32 * root.controlScale : 64 * root.controlScale; Layout.preferredHeight: Layout.preferredWidth; Layout.alignment: Qt.AlignCenter; powerOn: modelData }
+                                                        Label { text: modelData ? "On" : "Off"; color: "white"; objectName: "layoutMotorPowerLabel"; font.pixelSize: root.compactPanel ? 22 * root.controlScale : 28 * root.controlScale; Layout.alignment: Qt.AlignCenter }
                                                     }
                                                     onClicked: channel.setPower(modelData)
                                                     onDoubleClicked: channel.setLevel(modelData ? 100 : 0)
@@ -147,14 +160,16 @@ ColumnLayout {
                                         }
                                         VerticalThrottle {
                                             objectName: "layoutMotorSlider" + channel.outputNumber
+                                            Layout.row: root.sideBySideControls ? 1 : 2
+                                            Layout.column: root.sideBySideControls ? 1 : 0
                                             Layout.fillHeight: true
-                                            Layout.minimumHeight: 70
-                                            Layout.preferredWidth: Math.min(180 * root.controlScale,channel.width-12)
+                                            Layout.minimumHeight: root.compactPanel ? 100 * root.controlScale : 70
+                                            Layout.preferredWidth: Math.min(180 * root.controlScale, root.sideBySideControls ? (channel.width-20)/2 : channel.width-12)
                                             Layout.alignment: Qt.AlignHCenter
                                             largeTouch: true
                                             thumbScale: root.controlScale
                                             scaleLabelSize: 20 * root.controlScale
-                                            minimumValue: 0; maximumValue: 100; scaleStep: 25
+                                            minimumValue: 0; maximumValue: 100; scaleStep: root.compactPanel ? 50 : 25
                                             value: channel.reading.level
                                             handleCaption: ""
                                             valueSuffix: "%"

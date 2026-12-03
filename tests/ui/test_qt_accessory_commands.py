@@ -573,7 +573,7 @@ import sys
 
 from PySide6.QtCore import QPoint, QPointF, Qt, QUrl
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlExpression
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtTest import QTest
@@ -596,6 +596,7 @@ ApplicationWindow {
     property string relayFilter: ""
     property string recalledRow: ""
     property int feedbackRevision: 0
+    property int powerDistrictState: -1
     property var missingKinds: []
     property var unnamedKinds: []
     property string openedAccessory: ""
@@ -608,8 +609,9 @@ ApplicationWindow {
             roadName: kind, roadNumber: "0001", lcsAssociations: "Port 1", stateSummary: "",
             userDefined: !win.unnamedKinds.includes(kind), availableViews: [], imageSource: "",
             quickActions: kind === "BPC2" || kind === "ASC2" ? [
-                {key: "ON", label: "On", selected: win.feedbackRevision > 0},
-                {key: "OFF", label: "Off", selected: false}
+                {key: "ON", label: "On", selected: kind === "BPC2"
+                    ? win.powerDistrictState === 1 : win.feedbackRevision > 0},
+                {key: "OFF", label: "Off", selected: kind === "BPC2" && win.powerDistrictState === 0}
             ].concat(kind === "ASC2" ? [{key: "HOLD", label: "Hold", selected: false}] : []) : []
         })).filter(row => !win.missingKinds.includes(row.kind))
         function holdQuickAction(address, pressed) { win.calls += address + (pressed ? "+" : "-") }
@@ -754,6 +756,38 @@ def descendants(parent):
         yield child
         yield from descendants(child)
 
+def row_colors(item):
+    expression = QQmlExpression(QQmlEngine.contextForObject(item), item, "border.color.toString()")
+    value = expression.evaluate()
+    assert not expression.hasError(), expression.error().toString()
+    border_color = value[0] if isinstance(value, tuple) else value
+    return item.property("color").name(), border_color
+
+window.setProperty("relayFilter", "BPC2")
+QTest.qWait(80)
+viewport = window.findChild(QQuickItem, "accessoryRoster")
+assert viewport is not None
+for state, expected_fill, expected_border in (
+    (-1, "#27343f", "#5b6c7d"),
+    (1, "#264c40", "#567d69"),
+    (0, "#51442f", "#8b7652"),
+    (1, "#264c40", "#567d69"),
+    (-1, "#27343f", "#5b6c7d"),
+):
+    window.setProperty("powerDistrictState", state)
+    QTest.qWait(40)
+    row = next(item for item in descendants(viewport) if item.objectName() == "accessoryRosterRow-BPC2")
+    assert row_colors(row) == (expected_fill, expected_border), f"BPC2 tile colors must follow live power state {state}"
+    for action, selected in (("ON", state == 1), ("OFF", state == 0)):
+        action_button = next(item for item in descendants(row) if item.property("action") == action)
+        assert bool(action_button.property("selected")) == selected, "Tile colors must match power action feedback"
+
+for kind in ("ASC2", "TMCC", "AMC2", "SENSOR", "OPERATING"):
+    window.setProperty("relayFilter", kind)
+    QTest.qWait(40)
+    row = next(item for item in descendants(viewport) if item.objectName() == "accessoryRosterRow-" + kind)
+    assert row_colors(row) == ("#23303d", "#4b5664"), kind + " must retain its existing tile colors"
+
 for kind, address in (("ASC2", 12), ("BPC2", 11)):
     window.setProperty("relayFilter", kind)
     QTest.qWait(80)
@@ -878,7 +912,7 @@ def assert_qml_scenario(source: str) -> None:
 
 
 @pytest.mark.qt_gui
-def test_roster_filters_and_momentary_pointer_behavior() -> None:
+def test_roster_filters_power_state_colors_and_momentary_pointer_behavior() -> None:
     assert_qml_scenario(ROSTER_CHILD)
 
 

@@ -1,4 +1,4 @@
-"""Exercise switch state filters and switch/route badge feedback in the real cab."""
+"""Exercise switch filters, row sizes, and live tile feedback in the real cab."""
 
 import os
 import subprocess
@@ -14,9 +14,10 @@ FILTER_CHILD = r"""
 import json
 import sys
 import traceback
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
-from PySide6.QtCore import QPointF, QTimer, Qt
+from PySide6.QtCore import QPointF, QSettings, QTimer, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine, QQmlExpression
 from PySide6.QtTest import QTest
@@ -40,7 +41,7 @@ for address in range(1, 42):
     state = store.get_state(CommandScope.SWITCH, address)
     state.initialize(CommandScope.SWITCH, address)
     if address != 41:
-        state.comp_data.road_name = f"Switch {42 - address:02d}"
+        state.comp_data.road_name = "North Passenger Terminal to Yard" if address == 1 else f"Switch {42 - address:02d}"
         state.comp_data.road_number = f"{address:04d}"
     if address != 40:
         command = TMCC1SwitchCommandEnum.THRU if address % 2 else TMCC1SwitchCommandEnum.OUT
@@ -52,6 +53,7 @@ for address, source in ((1, 1), (2, 2), (3, 40)):
     request = BaseReq(address, PdiCommand.BASE_MEMORY, scope=CommandScope.ROUTE, data_bytes=data.as_bytes())
     store.get_state(CommandScope.ROUTE, address).update(BaseReq(request.as_bytes))
 failures = []
+settings_directory = TemporaryDirectory(prefix="pycab-row-height-")
 
 
 def app_factory(argv):
@@ -100,19 +102,77 @@ def app_factory(argv):
                         for item in descendants(window.contentItem())
                         if item.isVisible() and item.objectName() == "operationsIdBadge"}
 
+            def row_colors():
+                return {evaluate("rowData.tmccId", item):
+                        (item.property("color").name(), evaluate("String(border.color)", item))
+                        for item in descendants(window.contentItem())
+                        if item.isVisible() and item.objectName() == "operationsRosterRow"}
+
+            def choose_row_size(label):
+                click(visible("operationsRowHeightPicker"))
+                click(visible("operationsRowHeightOption" + label))
+
+            def check_row_size(height):
+                rows = [item for item in descendants(window.contentItem())
+                        if item.isVisible() and item.objectName() == "operationsRosterRow"]
+                assert rows
+                for row in rows:
+                    assert row.height() == height
+                    for action in descendants(row):
+                        if action.isVisible() and action.objectName() == "operationsRosterAction":
+                            top = action.mapToItem(row, QPointF(0, 0))
+                            bottom = action.mapToItem(row, QPointF(action.width(), action.height()))
+                            assert top.x() >= 0 and top.y() >= 0
+                            assert bottom.x() <= row.width() + 1 and bottom.y() <= row.height() + 1
+                            assert action.height() == height - 16
+
             evaluate('window.changeScope("SWITCH", false)')
             QTest.qWait(120)
             assert ids() == list(range(1, 41))
+            check_row_size(76)
+            sent_before_resize = command_sender.call_count
+            choose_row_size("Medium")
+            check_row_size(104)
+            choose_row_size("Large")
+            check_row_size(132)
+            name = visible("operationsRoadName")
+            assert name.property("text") == "North Passenger Terminal to Yard"
+            assert name.property("lineCount") == 2
+            assert command_sender.call_count == sent_before_resize, "Changing row height must not send train commands"
+            window.resize(480, 800)
+            QTest.qWait(80)
+            check_row_size(132)
+            window.resize(720, 1280)
+            evaluate('window.changeScope("ROUTE", false)')
+            QTest.qWait(100)
+            assert visible("operationsRowHeightPicker").property("currentText") == "Large"
+            check_row_size(132)
+            resized_source = store.get_state(CommandScope.SWITCH, 2)
+            resized_source.update(CommandReq.build(TMCC1SwitchCommandEnum.THRU, 2))
+            QTest.qWait(120)
+            assert row_colors()[2] == ("#264c40", "#567d69")
+            check_row_size(132)
+            resized_source.update(CommandReq.build(TMCC1SwitchCommandEnum.OUT, 2))
+            choose_row_size("Medium")
+            evaluate('window.changeScope("SWITCH", false)')
+            QTest.qWait(100)
+            assert visible("operationsRowHeightPicker").property("currentText") == "Medium"
+            check_row_size(104)
+            choose_row_size("Small")
+            check_row_size(76)
             evaluate('switchOpsView.sortKey = "roadName"')
             QTest.qWait(60)
             colors = badge_colors()
             assert colors[40] == "#18232e"
+            assert row_colors()[40] == ("#27343f", "#5b6c7d")
             click(tab("Thru"))
             assert set(ids()) == set(range(1, 40, 2))
             assert set(badge_colors().values()) == {"#23694c"}
+            assert set(row_colors().values()) == {("#264c40", "#567d69")}
             click(tab("Out"))
             assert set(ids()) == set(range(2, 40, 2))
             assert set(badge_colors().values()) == {"#4b3920"}
+            assert set(row_colors().values()) == {("#51442f", "#8b7652")}
             evaluate('switchOpsView.sortKey = "tmccId"')
             assert ids() == list(range(2, 40, 2))
             evaluate('searchField.text = "Switch 40"', visible("operationsRoster"))
@@ -131,11 +191,15 @@ def app_factory(argv):
             evaluate('switchOpsController.commandReceived(2, "SWITCH")')
             QTest.qWait(60)
             assert 2 in ids()
+            assert row_colors()[2] == ("#51442f", "#8b7652")
             state = store.get_state(CommandScope.SWITCH, 2)
             state.update(CommandReq.build(TMCC1SwitchCommandEnum.THRU, 2))
             # Base state feedback need not produce a TMCC dispatcher notification.
             QTest.qWait(120)
             assert 2 not in ids(), "Authoritative state changes must update filter membership"
+            click(tab("All"))
+            assert row_colors()[2] == ("#264c40", "#567d69")
+            click(tab("Out"))
 
             roster = visible("operationsRoster")
             for gesture in ("double", "hold"):
@@ -168,10 +232,19 @@ def app_factory(argv):
             evaluate('window.changeScope("ROUTE", false)')
             QTest.qWait(100)
             assert badge_colors() == {1: "#23694c", 2: "#4b3920", 3: "#18232e"}, badge_colors()
+            assert row_colors() == {
+                1: ("#264c40", "#567d69"),
+                2: ("#51442f", "#8b7652"),
+                3: ("#27343f", "#5b6c7d"),
+            }, row_colors()
             source = store.get_state(CommandScope.SWITCH, 2)
             source.update(CommandReq.build(TMCC1SwitchCommandEnum.THRU, 2))
             QTest.qWait(120)
             assert badge_colors()[2] == "#23694c"
+            assert row_colors()[2] == ("#264c40", "#567d69")
+            source.update(CommandReq.build(TMCC1SwitchCommandEnum.OUT, 2))
+            QTest.qWait(120)
+            assert row_colors()[2] == ("#51442f", "#8b7652")
             evaluate('window.changeScope("SWITCH", false)')
             click(tab("All"))
             created = store.get_state(CommandScope.SWITCH, 42)
@@ -204,7 +277,11 @@ with (
     patch("pytrain.comm.command_listener.CommandDispatcher.get", return_value=Mock()),
     patch("pytrain_ui.qt.session.restore_engine", return_value=None),
     patch("pytrain_ui.qt.session.save_engine"),
-    patch("pytrain.protocol.command_req.CommandReq.send"),
+    patch("pytrain.protocol.command_req.CommandReq.send") as command_sender,
+    patch(
+        "pytrain_ui.qt.row_height_preferences.QSettings",
+        lambda: QSettings(settings_directory.name + "/row-height.ini", QSettings.Format.IniFormat),
+    ),
     patch("pytrain.comm.comm_buffer.CommBuffer.build", return_value=Mock()),
     patch("pytrain.pdi.base_req.BaseReq.process_sync_reqs"),
 ):
@@ -216,7 +293,7 @@ sys.exit(result)
 # Isolate this QML scenario in its own process and retain per-test diagnostics.
 # noinspection DuplicatedCode
 @pytest.mark.qt_gui
-def test_switch_filters_preserve_search_and_gestures_and_color_live_state() -> None:
+def test_switch_filters_preserve_search_gestures_row_sizes_and_live_state_colors() -> None:
     pytest.importorskip("PySide6")
     result = subprocess.run(
         [sys.executable, "-c", FILTER_CHILD],

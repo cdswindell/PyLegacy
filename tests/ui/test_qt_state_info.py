@@ -639,6 +639,19 @@ def app_factory(argv):
                            if item.isVisible() and item.property("text") == label
                            and item.metaObject().indexOfSignal("clicked()") >= 0))
 
+            def check_clear_geometry(target_panel, scope_name, screen_width, screen_height):
+                clear_button = visible("stateInfoClearButton")
+                expected_clear_height = 88 if target_panel.property("fixedCompact") else 104
+                assert clear_button.width() == 145, (scope_name, screen_width, screen_height, clear_button.width())
+                assert clear_button.height() == expected_clear_height, (
+                    scope_name, screen_width, screen_height, clear_button.height())
+                assert clear_button.property("delay") == 3000
+                clear_top = clear_button.mapToItem(target_panel, clear_button.boundingRect().topLeft())
+                clear_bottom = clear_button.mapToItem(target_panel, clear_button.boundingRect().bottomRight())
+                assert clear_top.x() >= 0 and clear_top.y() >= 0, (scope_name, screen_width, screen_height, clear_top)
+                assert clear_bottom.x() <= target_panel.width() and clear_bottom.y() <= target_panel.height(), (
+                    scope_name, screen_width, screen_height, clear_bottom, target_panel.width(), target_panel.height())
+
             for scope in ("ENGINE", "TRAIN"):
                 evaluate('window.activeScope = "' + scope + '"; window.engineCatalogVisible = false')
                 assert evaluate('cabController.selectAddress("' + scope + '", 1)')
@@ -659,6 +672,11 @@ def app_factory(argv):
                     assert artwork_geometry() == expected_geometry, (
                         scope, "Info", artwork_geometry(), expected_geometry)
                     details = visible("stateInfoDetails")
+                    panel = details.parentItem().parentItem()
+                    check_clear_geometry(panel, scope, width, height)
+                    clear = visible("stateInfoClearButton")
+                    center = clear.mapToItem(panel, clear.boundingRect().center()).x()
+                    assert abs(center - panel.width() / 2) <= 1, (scope, width, height, center, panel.width())
                     membership = visible("consistDetails")
                     bottom = membership.mapToItem(details, membership.boundingRect().bottomLeft()).y()
                     assert bottom <= details.height() + 1, (scope, width, height, bottom, details.height())
@@ -805,6 +823,7 @@ def app_factory(argv):
                         window.resize(width, height)
                         QTest.qWait(100)
                         panel = visible("accessoryDeviceStateInfo")
+                        check_clear_geometry(panel, kind, width, height)
                         assert not panel.property("scrollable")
                         assert not any(item.isVisible() for item in descendants(panel)
                                        if item.objectName() == "stateInfoScrollingDetails")

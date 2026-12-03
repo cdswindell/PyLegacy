@@ -74,27 +74,33 @@ Accessories always shows the Columns selector. ID badges use larger numbers and
 widen to fit four-digit IDs. Launch Pad status messages use a 60-pixel base font
 and wrap within a reserved status area.
 
-The roster retains larger touch targets and separated sort and filter rows. Its `scale_by` default is `1.0`, matching the component panels in
-`make_gui.py`. Increase control sizing with `-scale-by 1.25` or
-`QtControlsGui(scale_by=1.25)`. This setting scales roster, motor/light, Admin, and Launch Pad controls and shared headings;
-It also enlarges the accessory Back/title row and ACC keypad content; the keypad
-uses 2.5 times the original icon and label sizes at scale 1. Short windows can
-scroll the enlarged keypad while its throttle stays alongside. It does not change
-the device resolution.
-Admin actions use two columns with 128-pixel-tall buttons at the default scale,
-larger network readings, and separated functional blocks. Hold Quit for three
-seconds to exit locally; All nodes broadcasts Quit through the PyTrain runtime.
+The roster retains larger touch targets and separated sort and filter rows. Its
+`scale_by` default is `1.0`, matching the component panels in `make_gui.py`.
+Increase control sizing with `-scale-by 1.25` or `QtControlsGui(scale_by=1.25)`.
+This setting scales roster, motor/light, Admin, and Launch Pad controls and shared
+headings. It also enlarges the accessory Back/title row and ACC keypad content.
+The keypad adapts its icons and labels to the available key height and remains in
+a fixed layout with its throttle alongside. The setting does not change the
+device resolution.
+
+Admin keeps its full two-column action grid visible. On small screens, it uses
+compact action heights. Compact landscape layouts place network information and All nodes
+beside the actions; portrait layouts place them above. Taller layouts retain the
+base button height of 128 pixels at the default scale. Hold Quit for three seconds
+to exit locally; All nodes broadcasts Quit through the PyTrain runtime.
+
 Tabs are about 15% taller, and AMC2 board headings use larger bold text with
 additional separation before the controls. Show Unnamed appears below sorting
-with a larger caption and spacing above and below. Launch and
-Abort artwork uses 185-pixel squares at scale 1. Lower Launch Pad controls fit in
-one row and adapt to the available width, retaining approximately 106-pixel
-buttons on the portrait Pi display. Short windows scroll vertically when needed.
+with a larger caption and spacing above and below. Launch and Abort artwork uses
+up to 185-pixel squares at scale 1. Lower Launch Pad controls fit in one row and
+adapt to the available width, retaining approximately 106-pixel buttons on the
+portrait Pi display. The Launch Pad form scales down to fit short windows without
+scrolling.
 
 ## Panel conventions
 
 The synchronized Base 3 layout name appears above a centered panel selector,
-which is capped at 320 pixels wide. A
+which is capped at 420 pixels wide at the default scale. A
 24-pixel gap separates the selector from ALL STOP, which spans both header rows.
 The shared navy background has a 10-pixel panel identity border:
 
@@ -109,9 +115,10 @@ The shared navy background has a 10-pixel panel identity border:
 | PyTrain Administration | Azure |
 | Launch Pad | Lavender |
 
-Roster tiles adapt between one, two, and three columns according to the pane
-width. They retain visible state labels and scrolling single-line road names.
-Accessory tiles reuse PyCab's accessory thumbnail artwork.
+Roster tiles support one to four columns, with narrower panes capped at two and
+the available width limiting the count further. They retain visible state labels.
+Road names wrap to at most two lines and are truncated with an ellipsis when
+necessary. Accessory tiles reuse PyCab's accessory thumbnail artwork.
 Road numbers follow road names as `#123`, with leading zeros suppressed.
 Green indicates On, Thru, or Aligned; amber indicates Off, Out, or Unaligned;
 unknown states use a neutral background. The badge uses the same state color.
@@ -147,8 +154,10 @@ commands, including cancellation or navigation away. Buttons outside scrolling
 panels retain their immediate press behavior.
 
 Unsaved Info or relay edits use Discard Changes when changing tabs or panels.
-Keep Editing and Escape retain the current view. StateInfo never uses a scrolling
-panel. Device configuration opens the existing LCS Device Manager.
+Keep Editing and Escape retain the current view. StateInfo never scrolls. All
+fields, configuration, board information, and the footer remain visible in a fixed
+layout, with compact spacing and content sizing for short panes. Device
+configuration opens the existing LCS Device Manager.
 
 ## Launch from buttons.py
 

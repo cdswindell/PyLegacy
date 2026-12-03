@@ -485,17 +485,27 @@ Rectangle {
         }
 
         RowLayout {
-            Layout.fillWidth: true
-            Layout.topMargin: root.fixedCompact ? 0 : metrics.footerOffset(root.compactAccessoryIdentity ? buttonHeight : implicitHeight, parent.spacing)
+            Layout.fillWidth: !clearOnly
+            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: root.fixedCompact ? 0 : metrics.footerOffset(buttonHeight, parent.spacing)
             spacing: 18
             readonly property int buttonHeight: root.fixedCompact ? 44 : root.scrollable ? 70 : 52
+            readonly property bool clearOnly: !root.showCloseButton && !root.inlineIdentity && !root.record.creating && !root.addingAccessory
             objectName: "stateInfoFooter"
             id: recordFooter
 
             ClearRecordButton {
+                objectName: "stateInfoClearButton"
                 visible: !root.record.creating && !root.addingAccessory
                 enabled: !!root.record.canClear
-                Layout.preferredHeight: recordFooter.buttonHeight
+                Layout.fillWidth: false
+                Layout.minimumWidth: 145
+                Layout.preferredWidth: 145
+                Layout.maximumWidth: 145
+                Layout.minimumHeight: 2 * recordFooter.buttonHeight
+                Layout.preferredHeight: 2 * recordFooter.buttonHeight
+                Layout.maximumHeight: 2 * recordFooter.buttonHeight
+                Layout.alignment: Qt.AlignHCenter
                 font.pixelSize: 22
                 onActivated: root.controller.clear()
             }

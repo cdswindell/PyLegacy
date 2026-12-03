@@ -35,6 +35,8 @@ def test_buttons_registration_reuses_current_runtime_without_starting_qt(runtime
         {"width": 0},
         {"height": -1},
         {"scope": CommandScope.SWITCH},
+        {"row_height": "unknown"},
+        {"row_height": 104},
     ],
 )
 def test_invalid_configuration_does_not_register_a_gui(runtime, options):
@@ -106,7 +108,15 @@ def test_selected_state_lookup_never_creates_records_and_handles_deletion(monkey
 def test_run_forwards_configuration_and_close_wakes_waiters(monkeypatch):
     from pytrain_ui.qt import app
 
-    gui = QtCabGui(tmcc_id=502, scope=CommandScope.TRAIN, width=900, height=1200, full_screen=False, deck=False)
+    gui = QtCabGui(
+        tmcc_id=502,
+        scope=CommandScope.TRAIN,
+        width=900,
+        height=1200,
+        full_screen=False,
+        deck=False,
+        row_height="medium",
+    )
     seen = []
     gui.subscribe(seen.append)
 
@@ -121,6 +131,7 @@ def test_run_forwards_configuration_and_close_wakes_waiters(monkeypatch):
             full_screen=False,
             explicit_target=True,
             interface=gui,
+            row_height="medium",
         )
         gui.report_selection("TRAIN", 502)
         return 0

@@ -49,8 +49,11 @@ def test_deck_parser_rejects_invalid_dimensions(flag: str, value: str) -> None:
 
 @pytest.mark.skipif(importlib.util.find_spec("PySide6") is None, reason="Requires the optional Qt presentation")
 @pytest.mark.parametrize("deck", [False, True])
-def test_launch_command_forwards_deck_options_and_shuts_down(deck: bool) -> None:
-    options = SimpleNamespace(deck=deck, width=1440, height=900, controller_profile="/profiles/My Deck.json")
+@pytest.mark.parametrize("row_height", [None, "large"])
+def test_launch_command_forwards_deck_options_and_shuts_down(deck: bool, row_height: str | None) -> None:
+    options = SimpleNamespace(
+        deck=deck, width=1440, height=900, controller_profile="/profiles/My Deck.json", row_height=row_height
+    )
     command = Mock(spec=QtCabCommand, pytrain=Mock(admin_exit_requested=False))
     # Supply constructor-owned CLI state without starting networking.
     # noinspection PyProtectedMember
@@ -62,14 +65,49 @@ def test_launch_command_forwards_deck_options_and_shuts_down(deck: bool) -> None
         assert QtCabCommand.send(command) == 23
     command.wait_for_sync.assert_called_once_with()
     command.pytrain.shutdown.assert_called_once_with()
+    row_options = {} if row_height is None else {"row_height": row_height}
     if deck:
         run_deck.assert_called_once_with(
-            CommandScope.TRAIN, 7, [], width=1440, height=900, controller_profile="/profiles/My Deck.json"
+            CommandScope.TRAIN,
+            7,
+            [],
+            width=1440,
+            height=900,
+            controller_profile="/profiles/My Deck.json",
+            **row_options,
         )
         run_cab.assert_not_called()
     else:
-        run_cab.assert_called_once_with(CommandScope.TRAIN, 7, [])
+        run_cab.assert_called_once_with(CommandScope.TRAIN, 7, [], **row_options)
         run_deck.assert_not_called()
+
+
+@pytest.mark.parametrize("flag", ["-row-height", "--row-height"])
+@pytest.mark.parametrize("row_height", ["small", "medium", "large"])
+def test_parser_accepts_simple_row_height_choices(flag: str, row_height: str) -> None:
+    options = QtCabCli.command_parser().parse_args([flag, row_height])
+    assert options.row_height == row_height
+    assert QtCabCli.command_parser().parse_args([]).row_height is None
+
+
+@pytest.mark.parametrize("row_height", ["extra-large", "104", ""])
+def test_parser_rejects_unknown_row_heights(row_height: str) -> None:
+    with pytest.raises(SystemExit):
+        QtCabCli.command_parser().parse_args(["-row-height", row_height])
+
+
+def test_layout_launch_ignores_the_cab_row_height_choice() -> None:
+    options = QtCabCli.command_parser().parse_args(["-layout", "-row-height", "large"])
+    command = Mock(spec=QtCabCommand, pytrain=Mock(admin_exit_requested=False))
+    # Supply constructor-owned CLI state without starting networking.
+    # noinspection PyProtectedMember
+    command._cli = SimpleNamespace(scope=CommandScope.ENGINE, tmcc_id=1, args=options)
+    with patch("pytrain_ui.qt.app.run_layout", return_value=0) as run_layout:
+        assert QtCabCommand.send(command) == 0
+    assert "row_height" not in run_layout.call_args.kwargs
+    assert run_layout.call_args.kwargs["scale_by"] == 1.0
+    assert run_layout.call_args.kwargs["columns"] is None
+    command.pytrain.shutdown.assert_called_once_with()
 
 
 # These fields normally come from the interactive constructor; isolate generation from installation.
