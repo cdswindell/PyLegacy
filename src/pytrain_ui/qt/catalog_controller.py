@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Property, QObject, Signal, Slot
+from PySide6.QtCore import Property, QObject, Qt, Signal, Slot
 
 from pytrain.comm.command_listener import CommandDispatcher
 from pytrain.db.component_state_store import ComponentStateStore
+from pytrain.db.state_changes import StateChange
 from pytrain.protocol.constants import CommandScope
 
 from .presentation import format_road_number, is_pseudo_train
@@ -33,12 +34,15 @@ class EngineCatalogController(QObject):
     """Expose an engine roster without watching every engine's operating state."""
 
     catalogChanged = Signal()
+    commandReceived = Signal()
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
+        self._closed = False
         self._engines: list[dict] = []
         self._trains: list[dict] = []
         self._type_filters: list[dict] = []
+        self.commandReceived.connect(self.reload, Qt.ConnectionType.QueuedConnection)
         self._dispatcher = CommandDispatcher.get() if CommandDispatcher.is_built() else None
         if self._dispatcher is not None:
             self._dispatcher.subscribe(self._engine_command, CommandScope.ENGINE)
@@ -46,6 +50,7 @@ class EngineCatalogController(QObject):
         self.reload()
 
     def close(self) -> None:
+        self._closed = True
         if self._dispatcher is not None:
             self._dispatcher.unsubscribe(self._engine_command, CommandScope.ENGINE)
             self._dispatcher.unsubscribe(self._engine_command, CommandScope.TRAIN)
@@ -70,10 +75,18 @@ class EngineCatalogController(QObject):
     def _engine_command(self, _command) -> None:
         # Command traffic can introduce a state that was not present when the Qt
         # catalog was created, so re-read the roster without watching every state.
-        self.reload()
+        self.commandReceived.emit()
+
+    @Slot(object)
+    def applyStateChanges(self, changes: frozenset[StateChange]) -> None:
+        """Refresh completed engine and train updates, including PDI readbacks."""
+        if any(change.scope in {CommandScope.ENGINE, CommandScope.TRAIN} for change in changes):
+            self.reload()
 
     @Slot()
     def reload(self) -> None:
+        if self._closed:
+            return
         rows: list[dict] = []
         type_labels: dict[str, str] = {}
         store = ComponentStateStore.get()
@@ -97,14 +110,19 @@ class EngineCatalogController(QObject):
                     "engineType": type_key,
                     "engineTypeLabel": type_label,
                     "controlTypeLabel": control_type if control_type and control_type != "NA" else "",
+                    "isActive": bool(
+                        getattr(state, "is_started", False) or getattr(state, "speed", None) not in (None, 0)
+                    ),
                 }
             )
-        self._engines = [row for row in rows if row["scope"] == CommandScope.ENGINE.name]
-        self._trains = [row for row in rows if row["scope"] == CommandScope.TRAIN.name]
-        self._type_filters = [
+        engines = [row for row in rows if row["scope"] == CommandScope.ENGINE.name]
+        trains = [row for row in rows if row["scope"] == CommandScope.TRAIN.name]
+        type_filters = [
             {"key": key, "label": label} for key, label in sorted(type_labels.items(), key=self._type_sort_key)
         ]
-        self.catalogChanged.emit()
+        if (engines, trains, type_filters) != (self._engines, self._trains, self._type_filters):
+            self._engines, self._trains, self._type_filters = engines, trains, type_filters
+            self.catalogChanged.emit()
 
     @Property(list, notify=catalogChanged)
     def engines(self) -> list[dict]:

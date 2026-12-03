@@ -4,11 +4,18 @@ import QtQuick.Layouts
 
 Item {
     id: root
+    PanelMetrics { id: metrics }
 
     required property var controller
     required property var accessory
     readonly property string accessoryKey: accessory.key || ""
     property bool motorsSelected: true
+    readonly property var motorSpeeds: [0, 1].map(index => {
+        const reading = (accessory.motors || [])[index]
+        return reading && reading.on ? reading.level : 0
+    })
+    readonly property bool canSynchronize: (accessory.motors || []).length === 2
+        && motorSpeeds[0] !== motorSpeeds[1]
 
     Rectangle {
         anchors.fill: parent
@@ -25,7 +32,7 @@ Item {
         anchors.fill: parent
         anchors.leftMargin: spacing
         anchors.rightMargin: spacing
-        anchors.bottomMargin: defaultGap
+        anchors.bottomMargin: root.motorsSelected ? synchronizeButton.height + 24 : defaultGap
         spacing: root.motorsSelected ? motorGap : defaultGap
 
         Repeater {
@@ -35,6 +42,7 @@ Item {
                 id: channel
                 required property int index
                 readonly property int output: index + 1
+                objectName: "amc2Channel" + output
                 readonly property var readings: (root.motorsSelected ? root.accessory.motors : root.accessory.lights) || []
                 readonly property var observed: readings[index] || ({level: 0, on: false})
                 readonly property string label: (root.motorsSelected ? "Motor " : "Light ") + output
@@ -117,5 +125,21 @@ Item {
                 }
             }
         }
+    }
+
+    CabButton {
+        id: synchronizeButton
+        objectName: "amc2SynchronizeMotors"
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 8
+        width: Math.min(240, parent.width - 16)
+        height: metrics.footerActionHeight(font.pixelSize)
+        visible: root.motorsSelected
+        enabled: root.canSynchronize
+        text: "Synchronize"
+        font.pixelSize: 22
+        activateOnRelease: true
+        onClicked: root.controller.synchronizeAmc2Motors(root.accessoryKey)
     }
 }

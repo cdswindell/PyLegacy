@@ -223,13 +223,16 @@ RosterPanel {
 
             delegate: Rectangle {
                 id: row
+                objectName: "engineRosterRow"
                 required property var modelData
+                readonly property bool activeEntry: modelData.isActive === true
                 width: listView.width - rosterScrollBar.gutterWidth
                 height: 108
                 radius: 8
-                color: tapHandler.pressed ? "#354150" : "#23303d"
+                color: activeEntry ? (tapHandler.pressed ? "#356451" : "#264c40")
+                    : tapHandler.pressed ? "#354150" : "#23303d"
                 border.width: 1
-                border.color: "#4b5664"
+                border.color: activeEntry ? "#567d69" : "#4b5664"
 
                 RowLayout {
                     anchors.fill: parent

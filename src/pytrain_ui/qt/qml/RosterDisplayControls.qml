@@ -30,5 +30,6 @@ ColumnLayout {
         preferences: root.preferences
         labelPixelSize: 26
         pickerPixelSize: 24
+        pickerWidth: 176
     }
 }

@@ -1004,6 +1004,20 @@ class AccessoryCatalogController(QObject):
         self.operated.emit(key, False)
         self._remember_amc2_output(key, motor, output, level, level > 0)
 
+    @Slot(str)
+    def synchronizeAmc2Motors(self, key: str) -> None:
+        """Raise the slower running motor to the faster motor's current speed."""
+        descriptor = self._amc2_descriptor(key, True, 1)
+        if descriptor is None:
+            return
+        state = self._state(descriptor.primary_tmcc_id)
+        readings = [self._amc2_reading(key, state, True, output) for output in (1, 2)]
+        speeds = [reading["level"] if reading["on"] else 0 for reading in readings]
+        target = max(speeds)
+        for output, speed in enumerate(speeds, 1):
+            if speed < target:
+                self.setAmc2Output(key, True, output, target)
+
     def _send_amc2_level(self, address: int, motor: bool, output: int, level: int) -> None:
         if motor:
             state = self._state(address)

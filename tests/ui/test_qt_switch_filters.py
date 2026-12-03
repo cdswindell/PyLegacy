@@ -30,7 +30,7 @@ from pytrain.pdi.base_req import BaseReq
 from pytrain.pdi.constants import PdiCommand
 from pytrain.protocol.command_req import CommandReq
 from pytrain.protocol.constants import CommandScope
-from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1SwitchCommandEnum
+from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1EngineCommandEnum, TMCC1SwitchCommandEnum
 from pytrain_ui.qt.app import run_cab
 
 store = ComponentStateStore.build()
@@ -152,6 +152,11 @@ def app_factory(argv):
                 open_options()
                 click(visible("operationsRowHeightPicker"))
                 click(visible("operationsRowHeightOption" + label))
+                picker = visible("operationsRowHeightPicker")
+                content_width = evaluate("contentItem.contentWidth", picker)
+                available_width = evaluate(
+                    "contentItem.width - (contentItem.leftPadding || 0) - (contentItem.rightPadding || 0)", picker)
+                assert content_width <= available_width + 1, "Row Height values must remain fully visible"
                 assert not visible("operationsRoster").isEnabled(), "Options must disable roster actions"
                 close_options()
 
@@ -269,12 +274,12 @@ def app_factory(argv):
             check_display_controls("operations", True)
             check_row_size(132)
             check_turnout_font_width(132)
-            # Exercise wrapping independently of the cab window's 480-pixel minimum.
+            # Exercise the controls within the Options panel's narrow content width.
             qml_engine = QQmlEngine.contextForObject(window).engine()
             control_source = files("pytrain_ui.qt.qml").joinpath("RosterDisplayControls.qml")
             control_component = QQmlComponent(qml_engine, QUrl.fromLocalFile(str(control_source)))
             narrow_host = QQuickItem(window.contentItem())
-            narrow_host.setWidth(280)
+            narrow_host.setWidth(360)
             narrow_host.setHeight(180)
             narrow_controls = control_component.createWithInitialProperties({
                 "objectPrefix": "narrow",
@@ -282,7 +287,7 @@ def app_factory(argv):
             })
             assert narrow_controls is not None, control_component.errorString()
             narrow_controls.setParentItem(narrow_host)
-            narrow_controls.setWidth(280)
+            narrow_controls.setWidth(360)
             narrow_controls.setHeight(narrow_controls.implicitHeight())
             QTest.qWait(60)
             check_display_controls("narrow", True)
@@ -464,6 +469,28 @@ def app_factory(argv):
                 QTest.qWait(80)
                 catalog_view = visible("engineRoster").parentItem().parentItem()
                 assert visible("rosterCabButton").property("beveled")
+                state = store.get_state(CommandScope[scope_name], 2)
+
+                def engine_row_color():
+                    return next(item.property("color").name() for item in descendants(visible("engineRoster"))
+                                if item.objectName() == "engineRosterRow" and evaluate("modelData.tmccId", item) == 2)
+
+                assert engine_row_color() == "#23303d"
+                state.update(CommandReq.build(
+                    TMCC1EngineCommandEnum.START_UP_IMMEDIATE, 2, scope=CommandScope[scope_name]))
+                QTest.qWait(120)
+                assert engine_row_color() == "#264c40", "Startup must highlight the roster without reopening it"
+                state.update(CommandReq.build(
+                    TMCC1EngineCommandEnum.SHUTDOWN_IMMEDIATE, 2, scope=CommandScope[scope_name]))
+                QTest.qWait(120)
+                assert engine_row_color() == "#23303d"
+                for speed, expected in ((20, "#264c40"), (0, "#23303d")):
+                    # Completed PDI updates use this same public state-notification path.
+                    with state.synchronizer:
+                        state.comp_data.speed = speed
+                        state.synchronizer.notify_all()
+                    QTest.qWait(120)
+                    assert engine_row_color() == expected, "Readback state changes must refresh the roster color"
                 category_tabs = visible("engineFilterTabs")
                 keys = json.loads(evaluate("JSON.stringify(typeFilters.map(filter => filter.key))", catalog_view))
                 assert set(keys) == {"ALL", "DIESEL", "STEAM"}, (scope_name, keys)

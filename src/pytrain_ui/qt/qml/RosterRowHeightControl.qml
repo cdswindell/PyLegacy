@@ -25,6 +25,10 @@ RowLayout {
         id: picker
         objectName: root.objectPrefix + "RowHeightPicker"
         Layout.preferredWidth: root.pickerWidth
+        Layout.minimumWidth: Math.max(root.pickerWidth,
+            Math.ceil(Math.max(captionMetrics.advanceWidth, captionMetrics.boundingRect.width))
+            + leftPadding + rightPadding + (contentItem ? contentItem.leftPadding || 0 : 0)
+            + (contentItem ? contentItem.rightPadding || 0 : 0) + 12)
         Layout.preferredHeight: 48
         model: ["Small", "Medium", "Large"]
         font.pixelSize: root.pickerPixelSize
@@ -44,5 +48,10 @@ RowLayout {
                 root.preferences.setPreferredSize(model[index].toLowerCase())
             currentIndex = Qt.binding(() => root.selectedIndex)
         }
+    }
+    TextMetrics {
+        id: captionMetrics
+        font: picker.font
+        text: "Medium"
     }
 }

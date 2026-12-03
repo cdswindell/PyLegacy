@@ -448,6 +448,58 @@ def test_amc2_motor_and_lamp_target_the_selected_outputs(controller, sent, monke
     ]
 
 
+@pytest.mark.parametrize(
+    ("first_level", "first_on", "second_level", "second_on", "output", "target"),
+    [
+        (0, False, 0, False, None, None),
+        (90, False, 70, False, None, None),
+        (100, True, 100, True, None, None),
+        (50, True, 50, True, None, None),
+        (25, True, 70, True, 1, 70),
+        (90, True, 30, True, 2, 90),
+        (95, False, 40, True, 1, 40),
+        (65, True, 99, False, 2, 65),
+        (0, False, 100, True, 1, 100),
+    ],
+)
+def test_amc2_synchronization_updates_only_the_slower_motor_and_preserves_its_direction(
+    controller, sent, monkeypatch, first_level, first_on, second_level, second_on, output, target
+):
+    key = add_descriptor(controller, monkeypatch, "AMC2")
+    motors = {
+        1: SimpleNamespace(speed=first_level, on=first_on, direction=Direction.FORWARD),
+        2: SimpleNamespace(speed=second_level, on=second_on, direction=Direction.REVERSE),
+    }
+    state = SimpleNamespace(get_motor=motors.get, is_motor_on=lambda reading: reading.on)
+    # Replace hardware readback while retaining the controller's real output-packet construction.
+    # noinspection PyProtectedMember
+    monkeypatch.setattr(AccessoryCatalogController, "_state", staticmethod(lambda _address: state))
+
+    controller.synchronizeAmc2Motors(key)
+
+    if output is None:
+        assert sent == [], "Already matched motors must not receive commands"
+    else:
+        assert len(sent) == 3, "Only the slower motor should receive a speed and power selection"
+        motor, selection, power = sent
+        assert (motor.tmcc_id, motor.action, motor.motor, motor.speed, motor.direction) == (
+            24,
+            Amc2Action.MOTOR,
+            output,
+            target,
+            motors[output].direction,
+        )
+        assert (selection.address, selection.command, selection.data) == (24, TMCC1AuxCommandEnum.NUMERIC, output)
+        assert (power.address, power.command) == (24, TMCC1AuxCommandEnum.AUX1_OPT_ONE)
+
+
+@pytest.mark.parametrize("kind", ["TMCC", "ASC2", "BPC2", "SENSOR"])
+def test_motor_synchronization_ignores_other_accessory_types(controller, sent, monkeypatch, kind):
+    controller.synchronizeAmc2Motors(add_descriptor(controller, monkeypatch, kind))
+    controller.synchronizeAmc2Motors("missing")
+    assert sent == []
+
+
 @pytest.mark.parametrize("motor", [True, False])
 def test_amc2_power_preserves_the_slider_level_until_set_to_an_endpoint(controller, sent, monkeypatch, motor):
     key = add_descriptor(controller, monkeypatch, "AMC2")
@@ -1103,6 +1155,111 @@ def assert_qml_scenario(source: str) -> None:
 @pytest.mark.qt_gui
 def test_roster_filters_power_state_colors_and_momentary_pointer_behavior() -> None:
     assert_qml_scenario(ROSTER_CHILD)
+
+
+# The embedded Qt API identifiers retain their exact spelling.
+# noinspection SpellCheckingInspection
+AMC_SYNC_CHILD = r"""
+from pathlib import Path
+import sys
+
+from PySide6.QtCore import QPointF, Qt, QUrl
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtQuick import QQuickItem
+from PySide6.QtQuickControls2 import QQuickStyle
+from PySide6.QtTest import QTest
+
+QQuickStyle.setStyle("Basic")
+app = QGuiApplication([])
+engine = QQmlEngine()
+component = QQmlComponent(engine)
+component.setData(b'''
+import QtQuick
+import QtQuick.Controls
+import "."
+ApplicationWindow {
+    id: window
+    width: 720
+    height: 700
+    visible: true
+    property var motorReadings: []
+    property bool motorsSelected: true
+    property string calls: ""
+    QtObject {
+        id: backend
+        function setAmc2Output(key, motor, output, level) {}
+        function setAmc2Power(key, motor, output, on) {}
+        function synchronizeAmc2Motors(key) { window.calls += key + ";" }
+    }
+    Amc2Controls {
+        anchors.fill: parent
+        controller: backend
+        motorsSelected: window.motorsSelected
+        accessory: ({key: "amc2:25", motors: window.motorReadings,
+            lights: [0, 1, 2, 3].map(index => ({level: 0, on: false}))})
+    }
+}
+''', QUrl.fromLocalFile(str(Path(sys.argv[1]) / "motor_sync_validation.qml")))
+assert component.isReady(), [error.toString() for error in component.errors()]
+window = component.create()
+window.requestActivate()
+QTest.qWait(60)
+button = window.findChild(QQuickItem, "amc2SynchronizeMotors")
+assert button is not None
+assert button.height() == 66
+
+def descendants(parent):
+    for child in parent.childItems():
+        yield child
+        yield from descendants(child)
+
+def channel_item(name):
+    return next(item for item in descendants(window.contentItem()) if item.objectName() == name)
+
+for width, height in ((720, 700), (639, 350), (480, 320)):
+    window.resize(width, height)
+    for first, second, enabled in (
+        ((0, False), (0, False), False),
+        ((90, False), (70, False), False),
+        ((100, True), (100, True), False),
+        ((50, True), (50, True), False),
+        ((25, True), (75, True), True),
+        ((95, False), (40, True), True),
+    ):
+        window.setProperty("motorReadings", [{"level": level, "on": on} for level, on in (first, second)])
+        window.setProperty("calls", "")
+        QTest.qWait(30)
+        assert button.isVisible()
+        assert button.isEnabled() == enabled
+        top = button.mapToScene(QPointF(0, 0)).y()
+        assert top + button.height() <= height
+        for output in (1, 2):
+            channel = channel_item("amc2Channel" + str(output))
+            slider = channel_item("amc2Slider" + str(output))
+            assert channel.mapToScene(QPointF(0, channel.height())).y() + 8 <= top
+            assert slider.height() >= 76
+        point = button.mapToScene(button.boundingRect().center()).toPoint()
+        QTest.mousePress(window, Qt.LeftButton, pos=point)
+        assert window.property("calls") == "", "Synchronization must wait for release"
+        QTest.mouseRelease(window, Qt.LeftButton, pos=point)
+        assert window.property("calls") == ("amc2:25;" if enabled else "")
+
+window.setProperty("motorReadings", [{"level": 40, "on": True}] * 2)
+QTest.qWait(30)
+assert not button.isEnabled(), "Matching readbacks must disable Synchronize immediately"
+window.setProperty("motorsSelected", False)
+QTest.qWait(30)
+assert not button.isVisible(), "Lights must retain their original four-channel layout"
+for output in (1, 2, 3, 4):
+    assert channel_item("amc2Channel" + str(output)).isVisible()
+window.close()
+"""
+
+
+@pytest.mark.qt_gui
+def test_amc2_synchronize_button_tracks_effective_speeds_and_fits_below_both_motors() -> None:
+    assert_qml_scenario(AMC_SYNC_CHILD)
 
 
 # The embedded Qt API identifiers retain their exact spelling.

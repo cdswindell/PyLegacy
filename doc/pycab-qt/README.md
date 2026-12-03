@@ -86,6 +86,8 @@ Search by name, road number, TMCC ID, or engine type. All rosters use equal-size
 
 Engine and Train type tabs appear only when they have entries matching the current search. If a selected type becomes empty, the roster returns to All.
 
+Engine and Train rows have a muted green background when the engine or train is started up or has a nonzero reported speed. The color follows the existing state, including synchronized readbacks; it does not track recent activity.
+
 Tap a sort button to change order. Double-tap or hold a sort button to apply that order and return to the first row. The same behavior applies across scopes. Train and Route rosters leave the **Set** position blank so the search field, delete key, and keypad key remain aligned with the other scopes.
 
 Tap a row to open its cab. Enter a numeric TMCC ID with the keypad or the search field and use **Set** to go directly to it. If the engine is missing, PyCab opens Engine Information for that ID. The engine keypad accepts up to four digits. **Set Address** is a programming command, separate from selecting a roster entry.
@@ -307,6 +309,8 @@ For the Smoke Fluid Loader, Lights use numeric 9 On and 8 Off. Because reliable 
 ### AMC2 motors and lights
 
 **Motors** and **Lights** are separate tabs. Each channel has a vertical 0–100% slider and On/Off buttons. Off keeps the remembered slider level; On returns to it. Double-tap On to set 100%, or Off to set 0%, regardless of the previous value. An off channel's slider is dimmed but remains movable; moving it turns the channel on at the new level. Slider commands are sent on release.
+
+**Synchronize**, below the two motor controls, raises the slower motor to the faster motor's speed while preserving its direction. Off motors count as zero, regardless of their remembered slider level. The button is disabled whenever their running speeds already match, including both off or both at 100%.
 
 **Info** is a third tab beside Motors and Lights. Its fixed layout shows editable name/number plus read-only AMC2 configuration, board information, and firmware without a scroll panel. On compact screens, the fields are arranged more tightly to keep them visible above the footer. **Configure**, beside the image, opens the current AMC2 configuration options, including output type and restore-on-power-up settings. Double-clicking, double-tapping, or holding an accessory image opens its Info tab; this applies to AMC2, Sensor Track, and configured Operating accessories.
 

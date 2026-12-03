@@ -211,6 +211,7 @@ def _run(
         cab = CabController(scope, tmcc_id, remember_initial=not show_catalog)
         accessories = AccessoryCatalogController()
         catalog = EngineCatalogController()
+        state_bridge.changesReady.connect(catalog.applyStateChanges)
         selection = SelectedEngineController(cab)
         state_bridge.changesReady.connect(selection.applyTrainStateChanges)
         train_links = TrainLinkController(cab)
