@@ -68,8 +68,25 @@ ColumnLayout {
     readonly property real stateTextHeight: Math.ceil(stateMetrics.height)
     readonly property real badgeContentHeight: Math.ceil(badgeScopeMetrics.height)
         + Math.ceil(badgeNumberMetrics.height) + stateTextHeight + 18 * sizeScale
+    Item {
+        id: summaryMeasurements
+        visible: false
+        Repeater {
+            model: root.rows.filter(row => row.kind === "SENSOR")
+            Text {
+                required property var modelData
+                width: Math.max(1, root.nominalTileWidth - 20 * root.sizeScale)
+                text: modelData.stateSummary || ""
+                font.pixelSize: root.stateLabelSize
+                wrapMode: Text.Wrap
+            }
+        }
+    }
+    readonly property real summaryTextHeight: Math.max(0,
+        ...Array.from(summaryMeasurements.children).map(item => item.implicitHeight))
     readonly property real tileCellHeight: Math.ceil(Math.max(106 * sizeScale,
-        Math.max(nameTextHeight + (stackedThumbnails ? 56 * sizeScale : 0), badgeContentHeight) + 26 * sizeScale))
+        Math.max(nameTextHeight + (stackedThumbnails ? 56 * sizeScale : 0), badgeContentHeight) + 26 * sizeScale)
+        + (summaryTextHeight > 0 ? summaryTextHeight + 6 * sizeScale : 0))
     readonly property bool contentOverflows: Math.ceil(rows.length / columnCount) * tileCellHeight
         - 6 * sizeScale > list.height + 0.5
     onColumnCountChanged: if (list) list.positionViewAtBeginning()
@@ -211,6 +228,7 @@ ColumnLayout {
                 ? modelData.state ? "Aligned" : "Unset" : modelData.state ? "On" : "Off"
             Accessible.role: Accessible.Button
             Accessible.name: modelData.scope + " " + modelData.tmccId + " " + root.controller.objectLabel(modelData.name, String(modelData.roadNumber || "")) + (modelData.showState === false ? "" : " " + stateText)
+                + (modelData.kind === "SENSOR" && modelData.stateSummary ? " " + modelData.stateSummary : "")
             GridLayout {
                 columns: 3
                 rowSpacing: 6 * root.sizeScale
@@ -280,6 +298,19 @@ ColumnLayout {
                     maximumLineCount: 2
                     elide: Text.ElideRight
                     verticalAlignment: Text.AlignVCenter
+                }
+                Label {
+                    objectName: "layoutTileSummary:" + tile.modelData.key
+                    Layout.row: root.stackedThumbnails ? 2 : 1
+                    Layout.column: 0
+                    Layout.columnSpan: 3
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    visible: text.length > 0
+                    text: tile.modelData.kind === "SENSOR" ? tile.modelData.stateSummary || "" : ""
+                    color: "#78c9f0"
+                    font.pixelSize: root.stateLabelSize
+                    wrapMode: Text.Wrap
                 }
             }
             TapHandler {

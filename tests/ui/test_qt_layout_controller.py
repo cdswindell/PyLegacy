@@ -166,6 +166,28 @@ def test_accessory_tiles_preserve_the_catalog_user_defined_flag(layout, user_def
     assert controller.rows[0]["inactive"] is (not user_defined)
 
 
+def test_sensor_tiles_reuse_the_catalog_summary_without_a_power_status(layout):
+    controller, bundle, states = layout
+    summary = "R → L: Crossing Gate · L → R: None"
+    bundle["accessoryCatalogController"].rows = [
+        dict(
+            key="irda:50",
+            kind="SENSOR",
+            primaryTmccId=50,
+            roadName="Upper Main West",
+            roadNumber="0050",
+            userDefined=True,
+            stateSummary=summary,
+        )
+    ]
+    states[CommandScope.ACC, 50] = power_state(CommandScope.ACC, 50, True)
+    controller.selectPanel("accessories")
+    row = controller.rows[0]
+    assert row["stateSummary"] == summary
+    assert row["showState"] is False
+    assert row["state"] == -1
+
+
 @pytest.mark.parametrize(
     "panel,scope,controller_name",
     [

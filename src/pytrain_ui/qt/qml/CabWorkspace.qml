@@ -5,6 +5,7 @@ import QtQuick.Layouts
 Rectangle {
     id: window
     PanelMetrics { id: panelMetrics }
+    readonly property bool compactHeader: viewportLayout.height < 850
     property bool inputActive: true
     property bool deckPane: false
     property var cabController
@@ -362,13 +363,11 @@ Rectangle {
     property string previewProfile: ""
     property int previewWidth: 720
     property int previewHeight: 1280
-    property int normalWindowWidth: 720
-    property int normalWindowHeight: 1280
     readonly property bool engineScope: activeScope === "ENGINE" || activeScope === "TRAIN"
     readonly property bool previewControlsAvailable: !deckPane && Qt.platform.os === "osx"
-    readonly property bool devicePreviewActive: previewControlsAvailable && engineScope && previewProfile.length > 0
+    readonly property bool devicePreviewActive: previewControlsAvailable && previewProfile.length > 0
     readonly property int enginePreviewFooterHeight: previewControlsAvailable ? 44 : 0
-    readonly property int previewFooterHeight: engineScope ? enginePreviewFooterHeight : 0
+    readonly property int previewFooterHeight: enginePreviewFooterHeight
     readonly property real previewScale: devicePreviewActive ?
         Math.min(1, width / previewWidth, Math.max(1, height - previewFooterHeight) / previewHeight) : 1
 
@@ -382,28 +381,15 @@ Rectangle {
     }
 
     function selectDevicePreview(key, displayWidth, displayHeight) {
-        if (previewProfile.length === 0) {
-            normalWindowWidth = window.width
-            normalWindowHeight = window.height
-        }
         previewWidth = displayWidth
         previewHeight = displayHeight
         previewProfile = key
         resizePreviewWindow()
     }
 
-    onEngineScopeChanged: {
-        if (previewProfile.length === 0)
-            return
-        if (engineScope)
-            resizePreviewWindow()
-        else {
-            windowSizeRequested(normalWindowWidth, normalWindowHeight)
-        }
-    }
-
     Item {
         id: previewViewport
+        objectName: "cabPreviewViewport"
         anchors.top: parent.top
         x: Math.max(0, (window.width - width * scale) / 2)
         width: window.devicePreviewActive ? window.previewWidth : window.width
@@ -429,6 +415,11 @@ Rectangle {
                 Item {
                     EngineCatalog {
                         id: engineCatalog
+                        contentEdgeInset: operatingCabView.operatingEdgeInset
+                        contentTopInset: window.compactHeader ? 8 : 12
+                        headerHeight: operatingCabView.headerHeight
+                        compactHeader: window.compactHeader
+                        rowEdgeExpansion: 0
                         anchors.fill: parent
                         visible: window.stateInfoVisible ? window.stateInfoFromRoster : window.engineCatalogVisible
                         enabled: !window.stateInfoVisible
@@ -455,6 +446,7 @@ Rectangle {
 
                     CabView {
                         id: operatingCabView
+                        headerCompact: window.compactHeader
                         operatingEdgeInset: scopeBar.Layout.leftMargin + scopeBar.buttonInset
                         anchors.fill: parent
                         visible: window.stateInfoVisible || !window.engineCatalogVisible
@@ -483,6 +475,11 @@ Rectangle {
 
                 OpsView {
                     id: switchOpsView
+                    contentEdgeInset: operatingCabView.operatingEdgeInset
+                    contentTopInset: window.compactHeader ? 8 : 12
+                    headerHeight: operatingCabView.headerHeight
+                    compactHeader: window.compactHeader
+                    rowEdgeExpansion: 0
                     controller: switchOpsController
                     onCabMenuRequested: cabMenu.open()
                     lcsController: lcsConfigController
@@ -490,6 +487,11 @@ Rectangle {
 
                 OpsView {
                     id: routeOpsView
+                    contentEdgeInset: operatingCabView.operatingEdgeInset
+                    contentTopInset: window.compactHeader ? 8 : 12
+                    headerHeight: operatingCabView.headerHeight
+                    compactHeader: window.compactHeader
+                    rowEdgeExpansion: 0
                     controller: routeOpsController
                     editorNavigationPending: cabMenu.visible || !!discardChanges.pendingAction
                     onRouteCloseRequested: window.requestEditorExit(routeOpsView.discardRouteBuilder)
@@ -499,6 +501,11 @@ Rectangle {
                 Item {
                     AccessoryCatalog {
                         id: accessoryCatalog
+                        contentEdgeInset: operatingCabView.operatingEdgeInset
+                        contentTopInset: window.compactHeader ? 8 : 12
+                        headerHeight: operatingCabView.headerHeight
+                        compactHeader: window.compactHeader
+                        rowEdgeExpansion: 0
                         anchors.fill: parent
                         visible: !window.accessoryOperatingVisible
                         enabled: !window.stateInfoVisible
@@ -525,9 +532,9 @@ Rectangle {
                         accessory: window.activeAccessory
                         controlBottomInset: {
                             const barSpacing = selectedEngineBar.Layout.topMargin + viewportLayout.spacing
-                            const cabHeight = height - window.enginePreviewFooterHeight
+                            const cabHeight = height
                             const compactCab = cabHeight - panelMetrics.selectedEngineBarHeight(true) - barSpacing < 850
-                            return panelMetrics.cabStateTilesBottomInset + window.enginePreviewFooterHeight
+                            return panelMetrics.cabStateTilesBottomInset
                                  + panelMetrics.selectedEngineBarHeight(compactCab) + barSpacing
                         }
                         requestNavigation: action => window.requestEditorExit(action)
@@ -702,6 +709,9 @@ Rectangle {
     }
 
     DevicePreviewBar {
+        objectName: "devicePreviewBar"
+        parent: Overlay.overlay
+        z: 1000
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -709,7 +719,7 @@ Rectangle {
         anchors.rightMargin: 8
         anchors.bottomMargin: 6
         height: 32
-        visible: window.previewControlsAvailable && window.engineScope
+        visible: window.previewControlsAvailable && window.visible
         profile: window.previewProfile
         resolutionText: window.devicePreviewActive ?
             window.previewWidth + " × " + window.previewHeight +

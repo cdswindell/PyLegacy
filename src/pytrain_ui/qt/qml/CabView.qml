@@ -9,6 +9,10 @@ Rectangle {
     required property var cab
     property var controlCab: cab
     readonly property var keyCab: effectsVisible && !stateInfoVisible ? cab : controlCab
+    readonly property string titleRoadNumber: {
+        const number = String(keyCab.roadNumber || "").trim()
+        return /^[0-9]+$/.test(number) ? number.replace(/^0+(?=[0-9])/, "") : number
+    }
     readonly property bool linkedCarSelected: controlCab !== cab
     readonly property bool drivingStandaloneCar: cab.isStandalonePassenger || cab.isStandaloneFreight
     required property var selection
@@ -157,6 +161,8 @@ Rectangle {
     readonly property string analogControlMode: cab.analogModes.length === 1 ? cab.analogModes[0] : analogMode.currentText
     property real operatingEdgeInset: cabLayout.defaultSideMargin
     readonly property bool compact: height < 850
+    property bool headerCompact: compact
+    readonly property real headerHeight: cabHeader.height
     readonly property int directionFontSize: compact ? 17 : 22
     readonly property int gap: compact ? 6 : 8
     readonly property int preferredTileHeight: metrics.cabActionTileHeight(compact)
@@ -629,6 +635,7 @@ Rectangle {
         readonly property real edgeExpansion: defaultSideMargin - root.operatingEdgeInset
         anchors.leftMargin: root.operatingEdgeInset
         anchors.rightMargin: root.operatingEdgeInset
+        anchors.topMargin: root.headerCompact ? 8 : 12
         anchors.bottomMargin: metrics.cabStateTilesBottomInset
         spacing: root.gap
 
@@ -637,28 +644,29 @@ Rectangle {
             visible: !stateInfo.addingRecord
             Layout.fillWidth: true
             Layout.minimumHeight: Layout.preferredHeight
-            Layout.preferredHeight: Math.max(titleControls.implicitHeight, root.compact ? 76 : 96)
+            Layout.preferredHeight: Math.max(titleControls.implicitHeight, root.headerCompact ? 76 : 96)
             Layout.maximumHeight: Layout.preferredHeight
             spacing: 8
             CabButton {
-                Layout.preferredWidth: root.compact ? 106 : 132
-                Layout.preferredHeight: root.compact ? 72 : 88
+                Layout.preferredWidth: root.headerCompact ? 106 : 132
+                Layout.preferredHeight: root.headerCompact ? 72 : 88
                 text: "Reset"
                 beveled: true
                 enabled: !bellHornPanel.visible && (!root.stateInfoVisible || !root.stateInfoFromRoster)
-                font.pixelSize: root.compact ? 20 : 24
+                font.pixelSize: root.headerCompact ? 20 : 24
                 font.bold: true
                 onClicked: keyCab.reset()
             }
             CabMenuTitle {
                 id: titleControls
+                objectName: "cabOperatingTitle"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                compact: root.compact
+                compact: root.headerCompact
                 menuEnabled: !root.stateInfoVisible || !root.stateInfoFromRoster
                 title: root.stateInfoVisible && root.stateInfoFromRoster
                        ? (root.stateInfoIdentity.startsWith("ENGINE") ? "Engine record" : "Train record")
-                       : (keyCab.roadName || "PyTrain") + (keyCab.roadNumber ? "  " + keyCab.roadNumber : "")
+                       : (keyCab.roadName || "PyTrain") + (root.titleRoadNumber ? "  #" + root.titleRoadNumber : "")
                 identity: root.linkedCarSelected && keyCab === root.controlCab && !root.stateInfoFromRoster
                     ? "CAR " + controlCab.tmccId + " in TRAIN " + cab.tmccId
                     : keyCab.scope === "ENGINE" && root.selection && root.selection.currentTrainId > 0
@@ -671,7 +679,7 @@ Rectangle {
                 onActivated: root.cabMenuRequested()
             }
             AllStopButton {
-                compact: root.compact
+                compact: root.headerCompact
                 onClicked: keyCab.halt()
             }
         }

@@ -1006,7 +1006,7 @@ class AccessoryCatalogController(QObject):
 
     @Slot(str)
     def synchronizeAmc2Motors(self, key: str) -> None:
-        """Raise the slower running motor to the faster motor's current speed."""
+        """Match the highest running speed, starting an off motor at that speed."""
         descriptor = self._amc2_descriptor(key, True, 1)
         if descriptor is None:
             return

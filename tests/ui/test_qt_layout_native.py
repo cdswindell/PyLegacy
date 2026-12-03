@@ -28,7 +28,8 @@ from pytrain.pdi.pdi_req import PdiReq
 from pytrain.pdi.amc2_req import Amc2Req, Amc2Motor, Direction, OutputType, AccessType
 from pytrain.pdi.bpc2_req import Bpc2Req
 from pytrain.pdi.base_req import BaseReq
-from pytrain.pdi.constants import PdiCommand, Amc2Action, Bpc2Action
+from pytrain.pdi.irda_req import IrdaReq, IrdaSequence
+from pytrain.pdi.constants import PdiCommand, Amc2Action, Bpc2Action, IrdaAction
 from pytrain.gui.accessories.accessory_registry import AccessoryRegistry
 from pytrain.gui.accessories.configured_accessory import ConfiguredAccessory
 from pytrain.gui.accessories.accessory_gui_catalog import AccessoryGuiCatalog
@@ -53,7 +54,7 @@ config = Amc2Req(26, PdiCommand.AMC2_RX, Amc2Action.CONFIG)
 # Seed a real CONFIG reply through its serializer; no hardware is involved.
 config._access_type = AccessType.ACC
 config._motor1 = Amc2Motor(1, OutputType.AC, Direction.AC, True, True, 60)
-config._motor2 = Amc2Motor(2, OutputType.AC, Direction.AC, True, False, 0)
+config._motor2 = Amc2Motor(2, OutputType.AC, Direction.AC, True, False, 95)
 store.get_state(CommandScope.ACC, 26).update(Amc2Req(config.as_bytes))
 for address in range(1, 19):
     state = store.get_state(CommandScope.ACC, address)
@@ -71,6 +72,13 @@ for address in (1, 2):
     route.components = [RouteComponent(address, 0)]
     request = BaseReq(address, PdiCommand.BASE_MEMORY, scope=CommandScope.ROUTE, data_bytes=route.as_bytes())
     store.get_state(CommandScope.ROUTE, address).update(BaseReq(request.as_bytes))
+sensor = store.get_state(CommandScope.ACC, 50)
+sensor.initialize(CommandScope.ACC, 50)
+sensor.comp_data.road_name = "Upper Main West"
+sensor.comp_data.road_number = "0050"
+sensor_state = store.get_state(CommandScope.IRDA, 50)
+sensor_state.update(IrdaReq(50, PdiCommand.IRDA_RX, IrdaAction.SEQUENCE,
+                            sequence=IrdaSequence.JOURNEY_BEGIN_JOURNEY_END))
 registry = AccessoryRegistry.get()
 registry.bootstrap()
 configured = ConfiguredAccessory(
@@ -286,6 +294,9 @@ def app_factory(argv):
             assert abs(title.mapToScene(QPointF(title.width() / 2, 0)).x() - pane_center) <= 1
             assert evaluate("font.pixelSize", title) == 32
             assert stop.height() >= header.height() + 25, "ALL STOP does not span both title rows"
+            assert stop.property("text") == "ALL\nSTOP"
+            assert stop.property("contentItem").property("lineCount") == 2
+            assert evaluate("fontInfo.pixelSize", stop.property("contentItem")) >= 28
             assert evaluate("border.width", pane) == 10
             for label, expected in [("On", 9), ("Off", 9), ("All", 18)]:
                 click(named("layoutFilter" + label, pane))
@@ -354,6 +365,41 @@ def app_factory(argv):
                 QTest.qWait(20)
             assert named("layoutTile:SWITCH:1", pane) is switch_tile
             assert named("layoutRoadName:SWITCH:1", pane).property("text") == "Renamed Gantry #0001", controller.rows
+            controller.selectPanel("accessories")
+            for pane_width, pane_height, columns, factor in [
+                (720, 1280, 1, 1.0), (720, 1280, 2, 1.0),
+                (480, 800, 1, 1.25), (800, 480, 2, 1.25),
+            ]:
+                context.setContextProperty("layoutScaleBy", factor)
+                window.setWidth(pane_width * len(panes))
+                window.setHeight(pane_height)
+                QTest.qWait(60)
+                if column_picker.isVisible():
+                    choose_columns(columns)
+                else:
+                    assert columns == grid.property("columns") == 1
+                summary = named("layoutTileSummary:irda:50", pane)
+                sensor_tile = summary.parentItem().parentItem()
+                assert not named("layoutTileStatus:irda:50", pane).isVisible()
+                expected = next(row["stateSummary"] for row in controller.accessories.rows if row["key"] == "irda:50")
+                assert summary.property("text") == expected
+                assert summary.isVisible() and not summary.property("truncated")
+                assert summary.property("contentHeight") <= summary.height() + 1
+                bottom = summary.mapToItem(sensor_tile, QPointF(summary.width(), summary.height()))
+                assert bottom.x() <= sensor_tile.width() + 1 and bottom.y() <= sensor_tile.height() + 1, (
+                    pane_width, pane_height, columns, factor, bottom.x(), bottom.y(),
+                    sensor_tile.width(), sensor_tile.height(), summary.width(), summary.height())
+                assert evaluate("String(color)", sensor_tile) == "#27343f"
+                assert "Unknown" not in evaluate("Accessible.name", sensor_tile)
+            sensor_state.update(IrdaReq(50, PdiCommand.IRDA_RX, IrdaAction.SEQUENCE, sequence=IrdaSequence.NONE_BELL))
+            for _ in range(50):
+                QTest.qWait(20)
+                if summary.property("text") == "R → L: None · L → R: Bell":
+                    break
+            assert summary.property("text") == "R → L: None · L → R: Bell"
+            assert summary.parentItem().parentItem() is sensor_tile
+            context.setContextProperty("layoutScaleBy", 1.0)
+            window.setWidth(800 * len(panes))
             controller.selectPanel("motors")
             window.setHeight(900)
             QTest.qWait(100)
@@ -574,7 +620,7 @@ def app_factory(argv):
             assert key_face.property("sideBevelWidth") == 0
             assert surface.x() <= 2
             assert surface.width() >= coupler_key.width() - 4
-            assert coupler_caption.property("perspectiveTilt") == 16
+            assert coupler_caption.property("perspectiveTilt") == 30
             top_right = coupler_caption.mapToItem(coupler_key, QPointF(coupler_caption.width(), 0))
             top_left = coupler_caption.mapToItem(coupler_key, QPointF(0, 0))
             bottom_right = coupler_caption.mapToItem(
@@ -582,7 +628,11 @@ def app_factory(argv):
             )
             bottom_left = coupler_caption.mapToItem(coupler_key, QPointF(0, coupler_caption.height()))
             ratio = (bottom_right.x() - bottom_left.x()) / (top_right.x() - top_left.x())
-            assert 0.9 < ratio < 1, "Caption perspective must be subtle"
+            # A 30-degree tilt projects the bottom edge at half the caption height over a 220-pixel distance.
+            expected_ratio = 220 / (220 + coupler_caption.height() * 0.5)
+            assert abs(ratio - expected_ratio) < 0.001, "Captions must use the shared 30-degree projection"
+            assert abs(bottom_right.x() + bottom_left.x() - top_right.x() - top_left.x()) < 0.01, (
+                "Perspective must keep captions centered on their keys")
             assert any(
                 item.property("source") and str(item.property("source").toString()).endswith("front-coupler-relief.png")
                 for item in descendants(coupler_key)

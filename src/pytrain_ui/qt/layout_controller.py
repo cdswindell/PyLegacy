@@ -231,7 +231,9 @@ class LayoutController(QObject):
                     )
                 )
                 continue
-            if kind == "OPERATING":
+            if kind == "SENSOR":
+                power = -1
+            elif kind == "OPERATING":
                 power = self._operating_power_state(self.accessories.operatingView(row["key"]))
             else:
                 state = ComponentStateStore.get_state(CommandScope.ACC, row["primaryTmccId"], create=False)
@@ -243,7 +245,7 @@ class LayoutController(QObject):
                     scope="ACC",
                     name=row["roadName"],
                     state=power,
-                    showState=kind != "OPERATING" or power >= 0,
+                    showState=kind != "SENSOR" and (kind != "OPERATING" or power >= 0),
                     inactive=not row.get("userDefined", False),
                 )
             )

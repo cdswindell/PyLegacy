@@ -24,12 +24,14 @@ RowLayout {
         Button {
             id: choice
             required property var modelData
+            objectName: "previewProfile-" + modelData.key
             Layout.fillWidth: true
             Layout.preferredWidth: 0
             Layout.minimumWidth: 0
             Layout.fillHeight: true
             text: modelData.label
             checkable: true
+            autoExclusive: true
             checked: root.profile === modelData.key
             font.bold: true
             font.pixelSize: root.width < 600 ? 11 : 12

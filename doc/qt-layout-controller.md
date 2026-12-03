@@ -138,6 +138,8 @@ information arrives, without reopening the panel.
 - Accessories reuse the catalog and ASC2/BPC2 command adapters. Holding an ASC2
   tile activates it until release or cancellation. Device-specific and operating
   accessories open their controls, with ACC and fixed-layout Info pages.
+  Sensor Track tiles show the same directional action summary as PyCab, without
+  an Unknown power label. Summaries wrap to fit the available tile width.
 - Motor Control separates Motors and Lights, using vertical sliders and labeled
   green On/red Off icons. Single On/Off preserves the remembered level. Double
   Off turns off and sets zero; double On turns on and sets 100. Tap pairs are
@@ -145,6 +147,8 @@ information arrives, without reopening the panel.
   Synchronize appears below the two motors only and raises the slower running
   motor to the faster speed while retaining its direction. Off motors count as
   zero; matching speeds disable Synchronize.
+  An off motor starts at the running motor's speed, even if its saved speed was
+  higher. Two off motors leave Synchronize disabled.
   Narrow panes split Lights into Lights 1–2 and Lights 3–4; wider panes show all
   four outputs together. Tab scrollbars reserve space only when the strip overflows.
 - Operating accessories use configured button artwork, labels, command bindings,

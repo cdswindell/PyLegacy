@@ -123,10 +123,17 @@ RosterPanel {
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 12
+        anchors.leftMargin: root.contentEdgeInset
+        anchors.rightMargin: root.contentEdgeInset
+        anchors.topMargin: root.contentTopInset
         spacing: 10
 
         RowLayout {
             Layout.fillWidth: true
+            Layout.minimumHeight: root.headerHeight
+            Layout.fillHeight: false
+            Layout.preferredHeight: root.headerHeight > 0 ? root.headerHeight : -1
+            Layout.maximumHeight: root.headerHeight > 0 ? root.headerHeight : Infinity
             spacing: 10
             CabButton {
                 objectName: "rosterCabButton"
@@ -147,7 +154,7 @@ RosterPanel {
                 identity: root.filteredTargets().length + (root.scope === "TRAIN" ? " trains" : " engines")
                 onActivated: root.cabMenuRequested()
             }
-            AllStopButton { id: pageAllStop; compact: root.height < 850; onClicked: cab.halt() }
+            AllStopButton { id: pageAllStop; compact: root.compactHeader; onClicked: cab.halt() }
         }
 
         RowLayout {
@@ -209,7 +216,7 @@ RosterPanel {
         ListView {
             id: listView
             objectName: "engineRoster"
-            Layout.leftMargin: -6
+            Layout.leftMargin: -root.rowEdgeExpansion
             Layout.rightMargin: Layout.leftMargin
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -256,7 +263,7 @@ RosterPanel {
                             text: (row.modelData.roadName || (root.scope === "TRAIN" ? "Train" : "Engine")) + (row.modelData.roadNumber ? "  #" + row.modelData.roadNumber : "")
                             color: "#f3f5f7"
                             font.pixelSize: 28
-                            font.bold: true
+                            font.bold: false
                         }
                         Label {
                             objectName: "engineRosterSubtitle"

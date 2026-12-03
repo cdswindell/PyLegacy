@@ -14,7 +14,7 @@ ColumnLayout {
     readonly property var states: accessory.relayStates || [-1, -1, -1, -1, -1, -1, -1, -1]
     readonly property int pendingMask: accessory.relayPendingMask || 0
     readonly property string accessoryKey: accessory.key || ""
-    spacing: 16
+    spacing: root.compact ? 10 : 16
     PanelMetrics { id: metrics }
 
     function discardChanges() { editing = false; draftMask = 0; draftValues = 0 }

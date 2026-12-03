@@ -225,10 +225,17 @@ RosterPanel {
         id: pageLayout
         anchors.fill: parent
         anchors.margins: 12
+        anchors.leftMargin: root.contentEdgeInset
+        anchors.rightMargin: root.contentEdgeInset
+        anchors.topMargin: root.contentTopInset
         spacing: 10
         RowLayout {
             id: rosterHeader
             Layout.fillWidth: true
+            Layout.minimumHeight: root.headerHeight
+            Layout.fillHeight: false
+            Layout.preferredHeight: root.headerHeight > 0 ? root.headerHeight : -1
+            Layout.maximumHeight: root.headerHeight > 0 ? root.headerHeight : Infinity
             spacing: 10
             RosterHeaderActions {
                 id: headerActions
@@ -256,11 +263,11 @@ RosterPanel {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.rightMargin: headerActions.titleRightMargin
-                compact: root.compact
+                compact: root.compactHeader
                 title: "Accessories"
                 onActivated: root.cabMenuRequested()
             }
-            AllStopButton { id: pageAllStop; compact: root.compact; onClicked: root.controller.halt() }
+            AllStopButton { id: pageAllStop; compact: root.compactHeader; onClicked: root.controller.halt() }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -327,7 +334,7 @@ RosterPanel {
             objectName: "accessoryRoster"
             property real returnSpace: 0
             footer: Item { height: listView.returnSpace }
-            Layout.leftMargin: -6
+            Layout.leftMargin: -root.rowEdgeExpansion
             Layout.rightMargin: Layout.leftMargin
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -447,7 +454,7 @@ RosterPanel {
                                     text: row.modelData.roadName
                                     color: "#f4f6f8"
                                     font.pixelSize: 28 + 4 * root.rowSizeIndex
-                                    font.bold: true
+                                    font.bold: false
                                 }
                                 Label {
                                     visible: !!row.modelData.roadNumber

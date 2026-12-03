@@ -558,11 +558,18 @@ RosterPanel {
         id: pageLayout
         anchors.fill: parent
         anchors.margins: 12
+        anchors.leftMargin: root.contentEdgeInset
+        anchors.rightMargin: root.contentEdgeInset
+        anchors.topMargin: root.contentTopInset
         spacing: 10
 
         RowLayout {
             id: rosterHeader
             Layout.fillWidth: true
+            Layout.minimumHeight: root.headerHeight
+            Layout.fillHeight: false
+            Layout.preferredHeight: root.headerHeight > 0 ? root.headerHeight : -1
+            Layout.maximumHeight: root.headerHeight > 0 ? root.headerHeight : Infinity
             spacing: 10
             RosterHeaderActions {
                 id: headerActions
@@ -604,11 +611,11 @@ RosterPanel {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.rightMargin: headerActions.titleRightMargin
-                compact: root.height < 850
+                compact: root.compactHeader
                 title: controller && controller.scope === "SWITCH" ? "Switches" : "Routes"
                 onActivated: root.cabMenuRequested()
             }
-            AllStopButton { id: pageAllStop; compact: root.height < 850; onClicked: controller.halt() }
+            AllStopButton { id: pageAllStop; compact: root.compactHeader; onClicked: controller.halt() }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -689,7 +696,7 @@ RosterPanel {
             enabled: !(routeBuilder.visible || routePicker.visible || switchEditor.visible ||
                        addSwitchPopup.visible || overwriteSwitchPopup.visible || lcsConfig.visible || rosterOptions.optionsOpen)
             opacity: enabled ? 1 : 0.42
-            Layout.leftMargin: -6
+            Layout.leftMargin: -root.rowEdgeExpansion
             Layout.rightMargin: Layout.leftMargin
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -749,7 +756,7 @@ RosterPanel {
                             text: rowData.roadName || (row.isRoute ? "Route" : "Switch")
                             color: "#f4f6f8"
                             font.pixelSize: 22
-                            font.bold: true
+                            font.bold: false
                         }
                         Label {
                             objectName: "operationsRoadName"
@@ -759,7 +766,7 @@ RosterPanel {
                             text: rowData.roadName || (row.isRoute ? "Route" : "Switch")
                             color: "#f4f6f8"
                             font.pixelSize: 22 + (root.narrowRows ? 4 : 6) * root.rowSizeIndex
-                            font.bold: true
+                            font.bold: false
                             wrapMode: Text.Wrap
                             maximumLineCount: 2
                             elide: Text.ElideRight
@@ -1459,7 +1466,7 @@ RosterPanel {
         readonly property bool roomyEditor: Overlay.overlay.height >= 900
         objectName: "addSwitchDialog"
         x: Math.max(0, (Overlay.overlay.width - width) / 2)
-        y: Math.max(76, (Overlay.overlay.height - height) / 2)
+        y: Math.max(0, Math.min(Math.max(76, (root.height - height) / 2), root.height - height - 8))
         width: Math.min(root.width - 40, 620)
         modal: false
         focus: true
@@ -1618,7 +1625,7 @@ RosterPanel {
     Popup {
         id: overwriteSwitchPopup
         x: Math.max(0, (Overlay.overlay.width - width) / 2)
-        y: Math.max(76, (Overlay.overlay.height - height) / 2)
+        y: Math.max(0, Math.min(Math.max(76, (root.height - height) / 2), root.height - height - 8))
         width: Math.min(root.width - 70, 560)
         modal: false
         focus: true
@@ -1678,7 +1685,7 @@ RosterPanel {
         objectName: "switchEditor"
         onClosed: root.clearingSwitchId = 0
         x: Math.max(0, (Overlay.overlay.width - width) / 2)
-        y: Math.max(76, (Overlay.overlay.height - height) / 2)
+        y: Math.max(0, Math.min(Math.max(76, (root.height - height) / 2), root.height - height - 8))
         width: Math.min(root.width - 16, 540)
         modal: false
         focus: true

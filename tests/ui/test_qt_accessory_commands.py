@@ -470,7 +470,7 @@ def test_amc2_synchronization_updates_only_the_slower_motor_and_preserves_its_di
         1: SimpleNamespace(speed=first_level, on=first_on, direction=Direction.FORWARD),
         2: SimpleNamespace(speed=second_level, on=second_on, direction=Direction.REVERSE),
     }
-    state = SimpleNamespace(get_motor=motors.get, is_motor_on=lambda reading: reading.on)
+    state = SimpleNamespace(get_motor=motors.get, get_lamp=lambda _output: None, is_motor_on=lambda reading: reading.on)
     # Replace hardware readback while retaining the controller's real output-packet construction.
     # noinspection PyProtectedMember
     monkeypatch.setattr(AccessoryCatalogController, "_state", staticmethod(lambda _address: state))
@@ -491,6 +491,7 @@ def test_amc2_synchronization_updates_only_the_slower_motor_and_preserves_its_di
         )
         assert (selection.address, selection.command, selection.data) == (24, TMCC1AuxCommandEnum.NUMERIC, output)
         assert (power.address, power.command) == (24, TMCC1AuxCommandEnum.AUX1_OPT_ONE)
+        assert controller.operatingView(key)["motors"] == [{"level": target, "on": True}] * 2
 
 
 @pytest.mark.parametrize("kind", ["TMCC", "ASC2", "BPC2", "SENSOR"])

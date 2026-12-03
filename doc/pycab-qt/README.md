@@ -68,6 +68,8 @@ State Info uses fixed, non-scrolling layouts in every scope, both in Info tabs a
 
 Panel footer actions use matching widths and heights, about three times their label size. Add Accessory stays on one line, with both footer buttons widened equally. Header Cab, LCS, and accessory Back buttons use beveled faces. The Route Builder's inline Add, Remove, and Clear All actions keep the same flat appearance.
 
+Captions on the lower key bevel use a 30° perspective tilt in PyCab and PyControls. Main-face labels and action decorators remain flat, with button geometry unchanged.
+
 The title menu blocks controls beneath it. Its Close button waits for you to release the mouse button or lift your finger before dismissing the menu. The TMCC keypad grid uses the control-key top and bottom bevels; its Close action keeps a flat face.
 
 - Tap a scope button along the bottom to change scope. **Engine**, **Train**, and **Acc** return to the current selected cab or accessory, when available. Tapping the active scope again toggles between its controls and roster. A previously operated roster-based accessory returns to its roster entry.
@@ -76,7 +78,8 @@ The title menu blocks controls beneath it. Its Close button waits for you to rel
 - Tap the title chevron for **Roster**, **Manage PyTrain**, **Route Builder**, and **LCS Device Manager**. Choosing a menu destination closes the current panel and its child dialogs. If a draft has unsaved changes, **Keep Editing** or Escape cancels navigation; **Discard** continues to the destination.
 - **ALL STOP** sends the layout-wide halt command. The **Emergency** stop on the Speed/Volume tab targets the selected engine.
 - **Reset** is the selected engine's reset control. Leave a dialog with **Close**, **Cancel**, or **Back**, as shown on that screen.
-- On a Mac, the device preview controls let you inspect the layout at a target size. A displayed percentage below 100% means the preview is scaled to fit.
+- On a Mac, the device preview controls stay visible on every scope page and apply the selected size across rosters, operating panels, and management. A displayed percentage below 100% means the preview is scaled to fit.
+- Roster road names use regular weight. Roster widths and headers align with the operating panels so All Stop stays in place when switching scopes. Operating titles prefix road numbers with `#` and omit numeric leading zeros.
 
 <img src="screens/navigation.png" width="300" alt="Title menu with Roster, Manage PyTrain, Route Builder, and LCS Device Manager">
 
