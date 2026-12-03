@@ -1186,10 +1186,16 @@ ApplicationWindow {
     property var motorReadings: []
     property bool motorsSelected: true
     property string calls: ""
+    property string powerCalls: ""
+    property string levelCalls: ""
     QtObject {
         id: backend
-        function setAmc2Output(key, motor, output, level) {}
-        function setAmc2Power(key, motor, output, on) {}
+        function setAmc2Output(key, motor, output, level) {
+            window.levelCalls += (motor ? "M" : "L") + output + "=" + level + ";"
+        }
+        function setAmc2Power(key, motor, output, on) {
+            window.powerCalls += (motor ? "M" : "L") + output + "=" + on + ";"
+        }
         function synchronizeAmc2Motors(key) { window.calls += key + ";" }
     }
     Amc2Controls {
@@ -1239,6 +1245,14 @@ for width, height in ((720, 700), (639, 350), (480, 320)):
             slider = channel_item("amc2Slider" + str(output))
             assert channel.mapToScene(QPointF(0, channel.height())).y() + 8 <= top
             assert slider.height() >= 76
+            for action in ("On", "Off"):
+                power = channel_item("amc2" + action + str(output))
+                assert power.mapToScene(QPointF(0, power.height())).y() <= slider.mapToScene(QPointF(0, 0)).y()
+                icon = power.findChild(QQuickItem, "amc2PowerIcon")
+                caption = power.findChild(QQuickItem, "amc2PowerLabel")
+                assert icon is not None and icon.isVisible()
+                assert caption is not None and not caption.property("truncated")
+            assert channel.property("color").name() == ("#264c40" if (first, second)[output - 1][1] else "#51442f")
         point = button.mapToScene(button.boundingRect().center()).toPoint()
         QTest.mousePress(window, Qt.LeftButton, pos=point)
         assert window.property("calls") == "", "Synchronization must wait for release"
@@ -1251,8 +1265,33 @@ assert not button.isEnabled(), "Matching readbacks must disable Synchronize imme
 window.setProperty("motorsSelected", False)
 QTest.qWait(30)
 assert not button.isVisible(), "Lights must retain their original four-channel layout"
-for output in (1, 2, 3, 4):
-    assert channel_item("amc2Channel" + str(output)).isVisible()
+for width, height in ((720, 700), (480, 320)):
+    window.resize(width, height)
+    QTest.qWait(40)
+    for output in (1, 2, 3, 4):
+        channel = channel_item("amc2Channel" + str(output))
+        slider = channel_item("amc2Slider" + str(output))
+        assert channel.isVisible() and channel.property("color").name() == "#51442f"
+        for action in ("On", "Off"):
+            power = channel_item("amc2" + action + str(output))
+            assert power.mapToScene(QPointF(0, power.height())).y() <= slider.mapToScene(QPointF(0, 0)).y()
+            caption = power.findChild(QQuickItem, "amc2PowerLabel")
+            assert not caption.property("truncated")
+            assert power.mapToScene(QPointF(power.width(), power.height())).x() <= window.width()
+window.resize(720, 700)
+QTest.qWait(40)
+on = channel_item("amc2On2")
+QTest.mouseClick(window, Qt.LeftButton, pos=on.mapToScene(on.boundingRect().center()).toPoint())
+QTest.qWait(450)
+assert window.property("powerCalls") == "L2=true;"
+assert window.property("levelCalls") == ""
+off = channel_item("amc2Off2")
+for fraction in (0.2, 0.8):
+    point = off.mapToScene(QPointF(off.width() * fraction, off.height() / 2)).toPoint()
+    QTest.mouseClick(window, Qt.LeftButton, pos=point)
+    QTest.qWait(40)
+assert window.property("powerCalls") == "L2=true;"
+assert window.property("levelCalls") == "L2=0;"
 window.close()
 """
 

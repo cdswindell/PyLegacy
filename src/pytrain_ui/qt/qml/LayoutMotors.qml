@@ -15,6 +15,31 @@ ColumnLayout {
     readonly property bool sideBySideControls: compactPanel && (motors || splitLights)
     PanelMetrics { id: metrics }
     spacing: metrics.accessoryTabContentGap
+    readonly property var selectedBoard: controller.rows[Math.max(0,
+        Math.min(boardPicker.currentIndex, controller.rows.length - 1))] || ({})
+    ComboBox {
+        id: boardPicker
+        objectName: "layoutMotorBoardPicker"
+        visible: root.controller.rows.length > 1
+        Layout.fillWidth: true
+        Layout.preferredHeight: 48 * root.controlScale
+        model: root.controller.rows.map(row => "AMC2 " + row.tmccId + " · " + row.name)
+        font.pixelSize: 22 * root.controlScale
+    }
+    Label {
+        objectName: "layoutMotorBoardTitle"
+        visible: !!root.selectedBoard.key
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        Layout.bottomMargin: root.compactPanel ? 0 : 12 * root.controlScale
+        horizontalAlignment: Text.AlignHCenter
+        font.bold: true
+        text: "AMC2 " + root.selectedBoard.tmccId + " · " + root.controller.objectLabel(
+            root.selectedBoard.name || "", String(root.selectedBoard.roadNumber || ""))
+        color: "#b0c5db"
+        font.pixelSize: (root.compactPanel ? 20 : 30) * root.controlScale
+        elide: Text.ElideRight
+    }
     Flickable {
         id: motorTabs
         objectName: "layoutMotorTabs"
@@ -52,15 +77,6 @@ ColumnLayout {
             }
         }
     }
-    ComboBox {
-        id: boardPicker
-        objectName: "layoutMotorBoardPicker"
-        visible: root.controller.rows.length > 1
-        Layout.fillWidth: true
-        Layout.preferredHeight: 48 * root.controlScale
-        model: root.controller.rows.map(row => "AMC2 " + row.tmccId + " · " + row.name)
-        font.pixelSize: 22 * root.controlScale
-    }
     Item {
         id: boards
         objectName: "layoutMotorBoards"
@@ -91,7 +107,6 @@ ColumnLayout {
                     ColumnLayout {
                         anchors.fill: parent
                         spacing: root.compactPanel ? 2 : 6
-                        Label { objectName: "layoutMotorBoardTitle"; font.bold: true; Layout.bottomMargin: root.compactPanel ? 0 : 12 * root.controlScale; text: "AMC2 " + board.modelData.tmccId + " · " + root.controller.objectLabel(board.modelData.name, String(board.modelData.roadNumber || "")); color: "#b0c5db"; font.pixelSize: root.compactPanel ? 20 * root.controlScale : 30 * root.controlScale; Layout.fillWidth: true; elide: Text.ElideRight }
                         RowLayout {
                             objectName: "layoutMotorChannels"
                             Layout.fillWidth: true
@@ -179,6 +194,18 @@ ColumnLayout {
                                     }
                                 }
                             }
+                        }
+                        Amc2SynchronizeButton {
+                            objectName: "layoutMotorSynchronize"
+                            visible: root.motors
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.preferredWidth: Math.min(240 * root.controlScale, board.availableWidth)
+                            Layout.minimumWidth: 0
+                            Layout.preferredHeight: implicitHeight
+                            font.pixelSize: (root.compactPanel ? 18 : 22) * root.controlScale
+                            controller: root.controller.accessories
+                            accessoryKey: board.modelData.key
+                            motorReadings: board.reading.motors || []
                         }
                     }
                 }

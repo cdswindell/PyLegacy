@@ -218,8 +218,9 @@ def _run(
         state_bridge.changesReady.connect(train_links.applyStateChanges)
         switches = OpsController(CommandScope.SWITCH)
         routes = OpsController(CommandScope.ROUTE)
-        state_bridge.changesReady.connect(switches.applyStateChanges)
-        state_bridge.changesReady.connect(routes.applyStateChanges)
+        if not layout_panels:
+            state_bridge.changesReady.connect(switches.applyStateChanges)
+            state_bridge.changesReady.connect(routes.applyStateChanges)
         lcs = LcsConfigController()
         admin = AdminController(network)
         admin.exitRequested.connect(app.quit)

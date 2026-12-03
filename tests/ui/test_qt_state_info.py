@@ -519,13 +519,16 @@ QQuickStyle.setStyle("Basic")
 app = QGuiApplication([])
 engine = QQmlEngine()
 component = QQmlComponent(engine, QUrl.fromLocalFile(sys.argv[1]))
-for creating, can_clear, expected in (
-    (False, False, (True, False)),
-    (False, True, (True, True)),
-    (True, False, (False, False)),
+for creating, can_clear, read_only, expected in (
+    (False, False, False, (True, False)),
+    (False, True, False, (True, True)),
+    (True, False, False, (False, False)),
+    (False, True, True, (False, True)),
 ):
     panel = component.createWithInitialProperties({
-        "controller": {"model": {"creating": creating, "canClear": can_clear}}
+        "readOnly": read_only,
+        "controller": {"model": {"creating": creating, "canClear": can_clear,
+            "inlineIdentity": read_only, "editable": True}}
     })
     assert panel is not None, component.errorString()
     clear = next(
@@ -533,6 +536,10 @@ for creating, can_clear, expected in (
         if item.property("text") == "Clear" and item.property("delay") == 3000
     )
     assert (clear.property("visible"), clear.property("enabled")) == expected
+    if read_only:
+        assert panel.findChild(QObject, "accessoryRoadName").property("readOnly")
+        assert panel.findChild(QObject, "accessoryRoadNumber").property("readOnly")
+        assert not panel.findChild(QObject, "saveAccessoryIdentity").property("visible")
     panel.setProperty("visible", False)
     panel.deleteLater()
 """

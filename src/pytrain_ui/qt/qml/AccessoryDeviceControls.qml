@@ -16,6 +16,7 @@ Item {
     property bool fillTmccKeypad: false
     property var infoController
     property bool infoSelected: false
+    property bool infoReadOnly: false
     property int controlTabIndex: 0
     readonly property string kind: accessory.kind || ""
     readonly property bool uncoupler: accessory.uncoupler === true
@@ -87,6 +88,7 @@ Item {
         anchors.topMargin: root.contentTop
         visible: root.infoSelected
         controller: root.infoController
+        readOnly: root.infoReadOnly
         showCloseButton: false
     }
 

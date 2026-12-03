@@ -18,6 +18,7 @@ from .launch_controller import LaunchPadController
 
 from .layout_config import PANELS
 from .tile_view_preferences import TileViewPreferences
+from .presentation import format_road_number
 
 log = logging.getLogger(__name__)
 
@@ -139,9 +140,7 @@ class LayoutController(QObject):
 
     @Slot(str, str, result=str)
     def objectLabel(self, name: str, road_number: str) -> str:
-        number = road_number.strip()
-        if number.isascii() and number.isdecimal():
-            number = number.lstrip("0") or "0"
+        number = format_road_number(road_number)
         return f"{name} #{number}" if number else name
 
     @staticmethod
@@ -154,14 +153,18 @@ class LayoutController(QObject):
 
     @staticmethod
     def _state_row(state) -> dict:
+        data = getattr(state, "comp_data", None)
+        name = data.road_name if data is not None else state.road_name
+        number = data.road_number if data is not None else state.road_number
         return {
             "key": f"{state.scope.name}:{state.tmcc_id}",
             "tmccId": state.tmcc_id,
             "scope": state.scope.name,
-            "name": str(state.road_name or state.name or state.scope.title).strip(),
-            "roadNumber": str(state.road_number or ""),
+            "name": str(name or state.name or state.scope.title).strip(),
+            "roadNumber": str(number or ""),
             "state": LayoutController._power(state),
             "kind": "POWER",
+            "inactive": not state.is_user_defined,
         }
 
     @staticmethod
@@ -241,6 +244,7 @@ class LayoutController(QObject):
                     name=row["roadName"],
                     state=power,
                     showState=kind != "OPERATING" or power >= 0,
+                    inactive=not row.get("userDefined", False),
                 )
             )
         return result
@@ -269,6 +273,12 @@ class LayoutController(QObject):
     def applyStateChanges(self, changes) -> None:
         if self._closed:
             return
+        scopes = {change.scope for change in changes}
+        # Refresh operation metadata before projecting it into layout tiles.
+        if CommandScope.SWITCH in scopes:
+            self._bundle["switchOpsController"].applyStateChanges(changes)
+        if CommandScope.ROUTE in scopes:
+            self._bundle["routeOpsController"].applyStateChanges(changes)
         if any(change.scope in {CommandScope.ACC, CommandScope.IRDA} for change in changes):
             self.accessories.reload()
         self._launch.applyStateChanges(changes)

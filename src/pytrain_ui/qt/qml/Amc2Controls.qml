@@ -10,12 +10,7 @@ Item {
     required property var accessory
     readonly property string accessoryKey: accessory.key || ""
     property bool motorsSelected: true
-    readonly property var motorSpeeds: [0, 1].map(index => {
-        const reading = (accessory.motors || [])[index]
-        return reading && reading.on ? reading.level : 0
-    })
-    readonly property bool canSynchronize: (accessory.motors || []).length === 2
-        && motorSpeeds[0] !== motorSpeeds[1]
+    readonly property bool compact: height < 520
 
     Rectangle {
         anchors.fill: parent
@@ -51,8 +46,8 @@ Item {
                 Layout.preferredWidth: 1
                 Layout.minimumWidth: 0
                 radius: 8
-                color: "#102858"
-                border.color: "#375983"
+                color: observed.on ? "#264c40" : "#51442f"
+                border.color: observed.on ? "#567d69" : "#8b7652"
 
                 function setLevel(level) {
                     root.controller.setAmc2Output(root.accessoryKey, root.motorsSelected, output, level)
@@ -75,6 +70,53 @@ Item {
                         font.pixelSize: 20
                     }
 
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 5
+
+                        Repeater {
+                            model: [true, false]
+                            CabButton {
+                                id: powerButton
+                                required property bool modelData
+                                objectName: "amc2" + (modelData ? "On" : "Off") + channel.output
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.preferredWidth: 1
+                                Layout.preferredHeight: root.compact ? 72 : 144
+                                padding: root.compact ? 6 : 12
+                                text: modelData ? "On" : "Off"
+                                selected: channel.observed.on === modelData
+                                selectedAccent: modelData ? "#137d59" : "#82571c"
+                                distinguishDoubleClick: true
+                                contentItem: ColumnLayout {
+                                    spacing: root.compact ? 4 : 8
+                                    PowerIcon {
+                                        objectName: "amc2PowerIcon"
+                                        Layout.preferredWidth: Math.min(root.compact ? 32 : 64,
+                                            powerButton.availableWidth)
+                                        Layout.preferredHeight: Layout.preferredWidth
+                                        Layout.alignment: Qt.AlignHCenter
+                                        powerOn: powerButton.modelData
+                                    }
+                                    Label {
+                                        objectName: "amc2PowerLabel"
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        text: powerButton.text
+                                        color: "white"
+                                        font.pixelSize: root.compact ? 20 : 28
+                                        horizontalAlignment: Text.AlignHCenter
+                                        fontSizeMode: Text.HorizontalFit
+                                        minimumPixelSize: 16
+                                    }
+                                }
+                                onClicked: channel.setPower(modelData)
+                                onDoubleClicked: channel.setLevel(modelData ? 100 : 0)
+                            }
+                        }
+                    }
+
                     VerticalThrottle {
                         objectName: "amc2Slider" + channel.output
                         Layout.fillHeight: true
@@ -94,40 +136,12 @@ Item {
                         Accessible.name: channel.label + " level"
                         onValueCommitted: level => channel.setLevel(level)
                     }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 5
-
-                        CabButton {
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            Layout.preferredWidth: 1
-                            Layout.preferredHeight: 72
-                            text: "On"
-                            selected: channel.observed.on
-                            distinguishDoubleClick: true
-                            onClicked: channel.setPower(true)
-                            onDoubleClicked: channel.setLevel(100)
-                        }
-                        CabButton {
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            Layout.preferredWidth: 1
-                            Layout.preferredHeight: 72
-                            text: "Off"
-                            selected: !channel.observed.on
-                            distinguishDoubleClick: true
-                            onClicked: channel.setPower(false)
-                            onDoubleClicked: channel.setLevel(0)
-                        }
-                    }
                 }
             }
         }
     }
 
-    CabButton {
+    Amc2SynchronizeButton {
         id: synchronizeButton
         objectName: "amc2SynchronizeMotors"
         anchors.horizontalCenter: parent.horizontalCenter
@@ -136,10 +150,8 @@ Item {
         width: Math.min(240, parent.width - 16)
         height: metrics.footerActionHeight(font.pixelSize)
         visible: root.motorsSelected
-        enabled: root.canSynchronize
-        text: "Synchronize"
-        font.pixelSize: 22
-        activateOnRelease: true
-        onClicked: root.controller.synchronizeAmc2Motors(root.accessoryKey)
+        controller: root.controller
+        accessoryKey: root.accessoryKey
+        motorReadings: root.accessory.motors || []
     }
 }

@@ -7,7 +7,7 @@ PANELS = {
     "accessories": ("Accessories", "#e5ac45"),
     "motors": ("Motor Control", "#b65575"),
     "operating": ("Operating Accessories", "#c6a24e"),
-    "admin": ("PyTrain Administration", "#62b8f0"),
+    "admin": ("Manage PyTrain", "#62b8f0"),
     "launch": ("Launch Pad", "#b8a0f3"),
 }
 
@@ -15,7 +15,9 @@ PANELS = {
 def panel_choices(value: str) -> tuple[str, ...]:
     """Normalize a comma-separated pane configuration without creating a runtime."""
     aliases = {label.casefold(): key for key, (label, _) in PANELS.items()}
-    aliases.update({"motors": "motors", "administration": "admin", "systems": "admin"})
+    aliases.update(
+        {"motors": "motors", "administration": "admin", "pytrain administration": "admin", "systems": "admin"}
+    )
     result = []
     for item in value.split(","):
         key = aliases.get(item.strip().casefold(), item.strip().casefold())

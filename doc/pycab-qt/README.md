@@ -308,7 +308,7 @@ For the Smoke Fluid Loader, Lights use numeric 9 On and 8 Off. Because reliable 
 
 ### AMC2 motors and lights
 
-**Motors** and **Lights** are separate tabs. Each channel has a vertical 0–100% slider and On/Off buttons. Off keeps the remembered slider level; On returns to it. Double-tap On to set 100%, or Off to set 0%, regardless of the previous value. An off channel's slider is dimmed but remains movable; moving it turns the channel on at the new level. Slider commands are sent on release.
+**Motors** and **Lights** are separate tabs. Each channel has a vertical 0–100% slider with green On and red Off power icons above it. The whole channel uses a muted green background when on and amber when off. Off keeps the remembered slider level; On returns to it. Double-tap On to set 100%, or Off to set 0%, regardless of the previous value. An off channel's slider is dimmed but remains movable; moving it turns the channel on at the new level. Slider commands are sent on release.
 
 The AMC2 controls fill the available height above the scope buttons. Taller screens get longer sliders; shorter screens compress the panel.
 

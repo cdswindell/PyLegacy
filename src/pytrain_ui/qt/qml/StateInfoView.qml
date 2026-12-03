@@ -9,6 +9,7 @@ Rectangle {
     required property var controller
     signal closeRequested()
     property bool showCloseButton: true
+    property bool readOnly: false
     readonly property bool scrollable: false
     readonly property bool fixedCompact: !scrollable && !addingRecord && height < 620
     readonly property bool useTouchKeyboard: Qt.platform.os === "linux"
@@ -55,9 +56,11 @@ Rectangle {
             + Math.max(0, sections.length + (identityHeight > 0 ? 1 : 0) - 1) * detailsContent.spacing
         const headingHeight = panelHeading.visible ? panelHeading.implicitHeight : 0
         const statusHeight = panelStatus.visible ? panelStatus.implicitHeight : 0
-        const blocks = 2 + (panelHeading.visible ? 1 : 0) + (panelStatus.visible ? 1 : 0)
+        const blocks = 1 + (recordFooter.visible ? 1 : 0)
+            + (panelHeading.visible ? 1 : 0) + (panelStatus.visible ? 1 : 0)
         return 2 * panelLayout.anchors.margins + headingHeight + statusHeight + detailsHeight
-            + recordFooter.implicitHeight + recordFooter.Layout.topMargin + detailsSlot.Layout.topMargin
+            + (recordFooter.visible ? recordFooter.implicitHeight + recordFooter.Layout.topMargin : 0)
+            + detailsSlot.Layout.topMargin
             + (blocks - 1) * panelLayout.spacing + 16
     }
     readonly property bool compactAccessoryIdentity: inlineIdentity && !addingAccessory
@@ -210,7 +213,7 @@ Rectangle {
             }
             Label {
                 Layout.fillWidth: true
-                visible: !root.inlineIdentity && !root.record.creating && !!root.record.editable
+                visible: !root.readOnly && !root.inlineIdentity && !root.record.creating && !!root.record.editable
                 text: root.useTouchKeyboard ? "Tap to edit" : "Click to edit"
                 color: "#b5c9e5"
                 font.pixelSize: 18
@@ -336,7 +339,7 @@ Rectangle {
                                 maximumLength: 31
                                 titleCaseEnabled: true
                                 keyboardTitle: "Road Name"
-                                readOnly: !root.record.editable
+                                readOnly: root.readOnly || !root.record.editable
                                 touchKeyboardEnabled: root.useTouchKeyboard && !readOnly
                                 font.pixelSize: 22
                                 selectByMouse: true
@@ -345,7 +348,7 @@ Rectangle {
                             TitleCaseButton {
                                 field: accessoryName
                                 Layout.preferredHeight: accessoryName.Layout.preferredHeight
-                                visible: !!root.record.editable
+                                visible: !root.readOnly && !!root.record.editable
                             }
                         }
 
@@ -370,7 +373,7 @@ Rectangle {
                             Layout.preferredHeight: root.identityInputHeight
                             maximumLength: 4
                             validator: RegularExpressionValidator { regularExpression: /[0-9]{0,4}/ }
-                            readOnly: !root.record.editable
+                            readOnly: root.readOnly || !root.record.editable
                             font.pixelSize: 22
                             selectByMouse: true
                             inputMethodHints: Qt.ImhDigitsOnly
@@ -404,7 +407,7 @@ Rectangle {
                             Layout.preferredHeight: root.identityControlHeight
                             text: modelData.label + "\n" + modelData.display
                             font.pixelSize: 20
-                            enabled: !!root.record.editable
+                            enabled: !root.readOnly && !!root.record.editable
                             contentItem: Item {
                                 ColumnLayout {
                                     width: parent.width
@@ -554,6 +557,7 @@ Rectangle {
 
         RowLayout {
             Layout.fillWidth: root.addingRecord
+            visible: !root.readOnly || root.showCloseButton
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: root.fixedCompact ? 0 : metrics.footerOffset(buttonHeight, parent.spacing)
             spacing: root.addingRecord ? 10 : 18
@@ -570,7 +574,7 @@ Rectangle {
 
             ClearRecordButton {
                 objectName: "stateInfoClearButton"
-                visible: !root.record.creating && !root.addingAccessory
+                visible: !root.readOnly && !root.record.creating && !root.addingAccessory
                 enabled: !!root.record.canClear
                 Layout.fillWidth: false
                 Layout.minimumWidth: recordFooter.actionWidth
@@ -591,7 +595,7 @@ Rectangle {
             }
             RecordFooterButton {
                 objectName: "saveAccessoryIdentity"
-                visible: root.inlineIdentity && !root.addingAccessory
+                visible: !root.readOnly && root.inlineIdentity && !root.addingAccessory
                 text: "Save"
                 selected: true
                 enabled: !!root.record.editable && root.accessoryIdentityDirty && accessoryNumber.acceptableInput

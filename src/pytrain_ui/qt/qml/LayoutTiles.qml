@@ -13,7 +13,7 @@ ColumnLayout {
     readonly property bool supportsUnnamed: ["power", "switches", "accessories"].includes(panel)
     readonly property var filters: panel === "power" ? ["All", "On", "Off"]
         : panel === "switches" ? ["All", "Thru", "Out"]
-        : panel === "routes" ? ["All", "Aligned", "Unaligned"] : []
+        : panel === "routes" ? ["All", "Aligned", "Unset"] : []
     readonly property var rows: controller.rows.filter(row =>
         (panel === "operating" || supportsUnnamed && showUnnamed || row.name && !row.inactive) && (stateFilter === -2 || row.state === stateFilter)
     ).slice().sort((a,b) => sortKey === "tmccId" ? a.tmccId - b.tmccId || a.scope.localeCompare(b.scope)
@@ -43,7 +43,7 @@ ColumnLayout {
     FontMetrics { id: nameMetrics; font.pixelSize: root.roadNameSize }
     FontMetrics { id: badgeNumberMetrics; font.pixelSize: 38 * root.sizeScale; font.bold: true }
     FontMetrics { id: badgeScopeMetrics; font.pixelSize: 18 * root.sizeScale }
-    readonly property var badgeStates: panel === "routes" ? ["Aligned", "Unaligned", "Unknown"]
+    readonly property var badgeStates: panel === "routes" ? ["Aligned", "Unset", "Unknown"]
         : panel === "switches" ? ["Thru", "Out", "Unknown"] : ["On", "Off", "Unknown"]
     readonly property real badgeWidth: Math.max(80 * sizeScale,
         Math.max(...badgeStates.map(text => badgeScopeMetrics.advanceWidth(text))) + 12 * sizeScale,
@@ -208,7 +208,7 @@ ColumnLayout {
             border.color: modelData.state === 1 ? "#567d69" : modelData.state === 0 ? "#8b7652" : "#5b6c7d"
             readonly property string stateText: modelData.state < 0 ? "Unknown" : root.panel === "switches"
                 ? modelData.state ? "Thru" : "Out" : root.panel === "routes"
-                ? modelData.state ? "Aligned" : "Unaligned" : modelData.state ? "On" : "Off"
+                ? modelData.state ? "Aligned" : "Unset" : modelData.state ? "On" : "Off"
             Accessible.role: Accessible.Button
             Accessible.name: modelData.scope + " " + modelData.tmccId + " " + root.controller.objectLabel(modelData.name, String(modelData.roadNumber || "")) + (modelData.showState === false ? "" : " " + stateText)
             GridLayout {
