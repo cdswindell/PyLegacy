@@ -64,7 +64,7 @@ If the shell reports that `pycab` was not found, activate the same environment y
 
 ## Navigate the Cab
 
-State Info uses fixed, non-scrolling layouts in every scope, both in Info tabs and standalone panels. Compact screens use tighter section spacing to keep identity fields, configuration, board details, and action buttons visible together.
+State Info uses fixed, non-scrolling layouts in every scope, both in Info tabs and standalone panels. Compact screens use tighter section spacing to keep identity fields, configuration, board details, and action buttons visible together. When height permits, identity controls are 50% taller with 24-pixel gaps between rows. Add/Edit Switch, tall Route Builder forms, and individual field editors also use larger controls on tall screens. Shorter screens retain compact sizes so fields and footer actions stay visible.
 
 Panel footer actions use matching widths and heights, about three times their label size. Add Accessory stays on one line, with both footer buttons widened equally. Header Cab, LCS, and accessory Back buttons use beveled faces. The Route Builder's inline Add, Remove, and Clear All actions keep the same flat appearance.
 

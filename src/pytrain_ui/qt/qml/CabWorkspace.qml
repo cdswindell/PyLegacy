@@ -608,6 +608,7 @@ Rectangle {
                             }
                             StateInfoView {
                                 id: accessoryInfo
+                                editorHeightBudget: addingAccessory ? parent.height - 16 : height
                                 Layout.fillWidth: true
                                 Layout.fillHeight: !addingAccessory
                                 Layout.alignment: Qt.AlignHCenter

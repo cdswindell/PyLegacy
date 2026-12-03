@@ -888,7 +888,7 @@ RosterPanel {
         readonly property bool compact: height < 920
         readonly property int minimumButtonHeight: compact ? 40 : 58
         readonly property int footerHeight: metrics.footerActionHeight(metrics.editorButtonFontSize)
-        readonly property int fieldHeight: compact ? 42 : 58
+        readonly property int fieldHeight: compact ? 42 : 87
 
         function toggleOutHandedness() {
             const index = controller.routeComponentIndex
@@ -936,7 +936,7 @@ RosterPanel {
                 Layout.fillWidth: true
                 columns: routeBuilder.compact ? 3 : 1
                 columnSpacing: 12
-                rowSpacing: routeBuilder.compact ? 6 : 9
+                rowSpacing: routeBuilder.compact ? 6 : 24
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
@@ -1456,6 +1456,7 @@ RosterPanel {
 
     Popup {
         id: addSwitchPopup
+        readonly property bool roomyEditor: Overlay.overlay.height >= 900
         objectName: "addSwitchDialog"
         x: Math.max(0, (Overlay.overlay.width - width) / 2)
         y: Math.max(76, (Overlay.overlay.height - height) / 2)
@@ -1527,13 +1528,14 @@ RosterPanel {
                 address: true
                 validator: IntValidator { bottom: 1; top: 98 }
                 Layout.fillWidth: true
-                Layout.preferredHeight: 50
+                Layout.preferredHeight: addSwitchPopup.roomyEditor ? 75 : 50
                 font.pixelSize: 22
                 onEditingFinished: if (Qt.platform.os !== "linux") root.completeExistingSwitchIdentity()
                 onKeypadAccepted: root.completeExistingSwitchIdentity()
             }
             Label {
                 text: "Road Name"
+                Layout.topMargin: addSwitchPopup.roomyEditor ? 12 : 0
                 font.pixelSize: 16
                 color: "#aeb5bf"
             }
@@ -1547,7 +1549,7 @@ RosterPanel {
                     Layout.minimumWidth: 0
                     keyboardTitle: "Road Name"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 50
+                    Layout.preferredHeight: addSwitchPopup.roomyEditor ? 75 : 50
                     maximumLength: 31
                     font.pixelSize: 22
                 }
@@ -1559,6 +1561,7 @@ RosterPanel {
             }
             Label {
                 text: "Road Number"
+                Layout.topMargin: addSwitchPopup.roomyEditor ? 12 : 0
                 font.pixelSize: 16
                 color: "#aeb5bf"
             }
@@ -1569,7 +1572,7 @@ RosterPanel {
                 onTextEdited: root.populatedSwitchNumber = ""
                 onKeypadAccepted: root.populatedSwitchNumber = ""
                 Layout.fillWidth: true
-                Layout.preferredHeight: 50
+                Layout.preferredHeight: addSwitchPopup.roomyEditor ? 75 : 50
                 font.pixelSize: 22
             }
             Label {
@@ -1671,6 +1674,7 @@ RosterPanel {
 
     Popup {
         id: switchEditor
+        readonly property bool roomyEditor: Overlay.overlay.height >= 900
         objectName: "switchEditor"
         onClosed: root.clearingSwitchId = 0
         x: Math.max(0, (Overlay.overlay.width - width) / 2)
@@ -1713,7 +1717,7 @@ RosterPanel {
                     Layout.minimumWidth: 0
                     keyboardTitle: "Road Name"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 52
+                    Layout.preferredHeight: switchEditor.roomyEditor ? 78 : 52
                     font.pixelSize: 22
                     maximumLength: 31
                     selectByMouse: true
@@ -1726,6 +1730,7 @@ RosterPanel {
 
             Label {
                 text: "Road Number"
+                Layout.topMargin: switchEditor.roomyEditor ? 12 : 0
                 color: "#aeb5bf"
                 font.pixelSize: 17
             }
@@ -1733,7 +1738,7 @@ RosterPanel {
                 id: roadNumberField
                 keypadTitle: "Road Number"
                 Layout.fillWidth: true
-                Layout.preferredHeight: 52
+                Layout.preferredHeight: switchEditor.roomyEditor ? 78 : 52
                 font.pixelSize: 22
                 selectByMouse: true
             }

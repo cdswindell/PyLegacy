@@ -1228,6 +1228,7 @@ Rectangle {
 
         StateInfoView {
             id: stateInfo
+            editorHeightBudget: addingRecord ? cabLayout.height - 2 * cabLayout.spacing : height
             visible: root.stateInfoVisible
             showCloseButton: !root.stateInfoFromTab
             Layout.fillWidth: true

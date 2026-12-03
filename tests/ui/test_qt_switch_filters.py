@@ -229,6 +229,7 @@ def app_factory(argv):
                 assert evaluate("font.pixelSize", title) == 26
                 for name in ("addSwitchAddress", "addSwitchRoadName", "addSwitchRoadNumber"):
                     assert evaluate("font.pixelSize", visible(name)) == 22
+                    assert visible(name).height() == (75 if height == 1280 else 50)
                 scope_key = next(item for item in descendants(window.contentItem())
                                  if item.isVisible() and item.property("modelData") == "ENGINE")
                 panel = next(obj for obj in window.findChildren(QObject)

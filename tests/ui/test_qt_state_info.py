@@ -704,7 +704,7 @@ def app_factory(argv):
                 heading = visible("stateInfoTitle")
                 assert heading.property("text") == title
                 assert window.property("title") == "PyTrain — " + title
-                assert panel.width() <= 620 and panel.height() < 600, (
+                assert panel.width() <= 620 and panel.height() <= panel.property("editorHeightBudget"), (
                     title, panel.width(), panel.height())
                 center = panel.mapToItem(panel.parentItem(), QPointF(panel.width() / 2, 0)).x()
                 assert abs(center - panel.parentItem().width() / 2) <= 1
@@ -714,13 +714,17 @@ def app_factory(argv):
                 right = action.mapToItem(panel, QPointF(action.width(), 0)).x()
                 assert abs(panel.width() - right - 12) <= 1, "The footer must span the form evenly"
                 bottom = cancel.mapToItem(panel, QPointF(0, cancel.height())).y()
-                assert abs(panel.height() - bottom - 12) <= 1
+                assert abs(panel.height() - bottom - 12) <= 1, (
+                    title, window.width(), window.height(), panel.height(), bottom,
+                    panel.property("roomyEditor"), panel.property("editorHeightBudget"))
                 field_bottom = details.mapToScene(QPointF(0, details.height())).y()
                 footer_top = cancel.mapToScene(QPointF(0, 0)).y()
                 assert 60 <= footer_top - field_bottom <= 70, "Keep one button-height gap above the footer"
                 caption = action.property("contentItem")
                 assert caption.property("lineCount") == 1, title + " must remain on one line"
                 assert not caption.property("truncated")
+                if panel.property("roomyEditor"):
+                    assert details.childItems()[0].scale() == 1, "Larger fields must fit without shrinking their text"
 
             for width, height in ((720, 1280), (639, 800), (480, 800)):
                 window.resize(width, height)
@@ -731,19 +735,33 @@ def app_factory(argv):
                 gap = instructions.mapToScene(QPointF(0, 0)).y() - heading.mapToScene(
                     QPointF(0, heading.height())).y()
                 assert 10 <= gap <= 14, "Instructions must follow the title without blank panel space"
-                assert visible("newAccessoryTmccId").height() == 50
-                assert visible("accessoryRoadName").height() == 50
-                assert visible("accessoryRoadNumber").height() == 50
+                panel = visible("stateInfoDetails").parentItem().parentItem()
+                if height == 1280:
+                    assert panel.property("roomyEditor"), "The Pi has room for larger accessory fields"
+                    assert visible("newAccessoryTmccId").height() == 75
+                    assert visible("accessoryRoadName").height() == 75
+                    assert visible("accessoryRoadNumber").height() == 75
             click(visible("closeStateInfoButton"))
 
             evaluate('window.changeScope("ENGINE", false); window.openStateInfo("ENGINE", 8, true)')
             QTest.qWait(60)
-            for width, height in ((720, 1280), (639, 800), (480, 800)):
+            for width, height in ((720, 1280), (639, 800), (480, 800), (1280, 650)):
                 window.resize(width, height)
                 QTest.qWait(60)
                 check_add_panel("addEngineButton", "Add Engine")
                 address_button = visible("setEngineAddressButton")
                 panel = visible("stateInfoDetails").parentItem().parentItem()
+                if height == 1280:
+                    assert panel.property("roomyEditor"), "The Pi has room for larger engine fields"
+                    fields = [visible("stateInfoIdentity-" + key) for key in ("name", "number", "control")]
+                    assert all(field.height() == 96 for field in fields)
+                    for previous, current in zip(fields, fields[1:]):
+                        gap = current.mapToScene(QPointF(0, 0)).y() - previous.mapToScene(
+                            QPointF(0, previous.height())).y()
+                        assert gap == 24, "Keep additional space between identity rows"
+                elif height == 650:
+                    assert not panel.property("roomyEditor"), "Short screens must preserve room for the footer"
+                    assert visible("stateInfoIdentity-name").height() == 64
                 top_right = address_button.mapToItem(panel, QPointF(address_button.width(), 0))
                 assert abs(top_right.x() - panel.width() + 12) <= 1
                 assert abs(top_right.y() - 12) <= 1, "Set Address must stay in the upper-right corner"
