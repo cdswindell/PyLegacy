@@ -132,7 +132,7 @@ class AdminController(QObject):
         if self._runtime is None or self._busy:
             return False
         if name == "RESYNC":
-            return self.synchronized
+            return self.synchronized and not self.databaseLoading
         if name in {"REBOOT", "SHUTDOWN"} and self._flatpak_tag and not all_nodes:
             return False
         if name == "UPGRADE":

@@ -85,7 +85,10 @@ device resolution.
 
 Manage PyTrain shares PyCab's versions, network card, database status, reload
 controls, logging/debugging controls, and maintenance actions. The layout name
-appears only in the main header. All Nodes is flush right beside Hold for 3 Seconds.
+appears only in the main header. Maintenance Scope uses Local/All buttons, with
+Local selected by default. The Reloading status flashes while a sync is in
+progress, including reloads started on another node. Reload Database stays
+disabled until synchronization completes.
 The contents stay fixed when they fit; shorter windows enable scrolling instead
 of shrinking the touch targets. Reload Database uses the same one-second hold as
 PyCab; maintenance actions retain their three-second holds.

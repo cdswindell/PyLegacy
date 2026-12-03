@@ -186,6 +186,17 @@ def test_metadata_readbacks_refresh_operation_rows_before_updating_tiles(layout,
 
 
 @pytest.mark.parametrize(
+    "scope,address,expected",
+    [(CommandScope.SYNC, 99, True), (CommandScope.SYNC, 98, False), (CommandScope.BASE, 0, False)],
+)
+def test_sync_notifications_refresh_administration_only_for_the_sync_record(layout, scope, address, expected):
+    controller, bundle, _ = layout
+    admin = bundle["managePyTrainController"]
+    controller.applyStateChanges({StateChange(scope, address)})
+    assert admin.refresh.call_count == int(expected)
+
+
+@pytest.mark.parametrize(
     "panel,scope,state_text,action",
     [
         ("switches", "SWITCH", "THRU", "OUT"),

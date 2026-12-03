@@ -23,6 +23,7 @@ from pytrain.db.components import RouteComponent
 from pytrain.protocol.constants import CommandScope
 from pytrain.protocol.command_req import CommandReq
 from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1SwitchCommandEnum, TMCC1EngineCommandEnum
+from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1SyncCommandEnum as Sync
 from pytrain.pdi.pdi_req import PdiReq
 from pytrain.pdi.amc2_req import Amc2Req, Amc2Motor, Direction, OutputType, AccessType
 from pytrain.pdi.bpc2_req import Bpc2Req
@@ -749,14 +750,40 @@ def app_factory(argv):
                     assert actions.property("columns") == 2
                     body = named("managePyTrainBody", pane)
                     scroll = named("managePyTrainScroll", pane)
-                    checkbox = named("layoutAllNodes", pane)
-                    indicator = named("layoutAllNodesIndicator", pane)
+                    local_scope = named("managePyTrainScopeLocal", pane)
+                    all_scope = named("managePyTrainScopeAll", pane)
                     hold_hint = named("managePyTrainHoldHint", pane)
                     database_status = named("managePyTrainDatabaseStatus", pane)
+                    database_card = named("managePyTrainDatabaseStatusCard", pane)
                     assert database_status.property("text") == controller.admin.databaseStatus
+                    assert local_scope.property("selected") and not all_scope.property("selected")
+                    assert not any(item.objectName() == "layoutAllNodes" for item in descendants(pane))
                     assert named("managePyTrainServerVersion", pane).property("text") == controller.admin.serverVersion
                     captions = {item.property("text") for item in descendants(pane) if item.isVisible()}
-                    assert {"Reload Accessories", "Refresh Images", "Logging", "Debugging"} <= captions
+                    assert {"Reload Accessories", "Refresh Images", "Logging", "Debugging", "Maintenance Scope"} <= captions
+                    sync_state = store.get_state(CommandScope.SYNC, 99)
+                    for start_command in (Sync.SYNCHRONIZING, Sync.RESYNC):
+                        before = len(sent)
+                        sync_state.update(CommandReq.build(start_command))
+                        for _ in range(50):
+                            QTest.qWait(10)
+                            if database_card.property("flashing") and not reload_button.isEnabled():
+                                break
+                        assert database_status.property("text") == "Reloading…"
+                        assert database_card.property("flashing") and not reload_button.isEnabled()
+                        color = database_card.property("color")
+                        QTest.qWait(120)
+                        assert database_card.property("color") != color, "Reloading must visibly flash during sync"
+                        controller.admin.run("RESYNC", False)
+                        assert len(sent) == before, "A second reload must be blocked throughout sync"
+                        sync_state.update(CommandReq.build(Sync.SYNCHRONIZED))
+                        for _ in range(50):
+                            QTest.qWait(10)
+                            if not database_card.property("flashing") and reload_button.isEnabled():
+                                break
+                        assert database_status.property("text") == "Loaded"
+                        assert not database_card.property("flashing") and reload_button.isEnabled()
+                        assert evaluate("String(color)", database_card) == "#16376b"
                     for pane_width, pane_height, factor in [
                         (800, 480, 1.0), (480, 800, 1.0), (720, 1280, 1.0),
                         (800, 480, 1.25), (480, 800, 1.25), (720, 1280, 1.25),
@@ -774,13 +801,19 @@ def app_factory(argv):
                             assert evaluate("root.contentOverflows", scroll)
                             assert flick.property("interactive"), "Short windows must allow scrolling to every action"
                         assert evaluate("font.pixelSize", named("layoutAdminVersion", pane)) == 24 * factor
-                        assert indicator.width() == indicator.height() == 44 * factor
-                        assert evaluate("font.pixelSize", checkbox.property("contentItem")) == 24 * factor
-                        right = checkbox.mapToItem(body, QPointF(checkbox.width(), 0)).x()
-                        assert abs(right - body.width()) <= 1, "All Nodes must align with the panel's right edge"
-                        hint_center = hold_hint.mapToItem(body, QPointF(0, hold_hint.height() / 2)).y()
-                        box_center = checkbox.mapToItem(body, QPointF(0, checkbox.height() / 2)).y()
-                        assert abs(hint_center - box_center) <= 1, "All Nodes must share the hold-hint row"
+                        assert abs(local_scope.width() - all_scope.width()) <= 1
+                        assert local_scope.height() == all_scope.height() >= 60 * factor
+                        assert evaluate("font.pixelSize", all_scope) == 20 * factor
+                        scope_bottom = all_scope.mapToItem(body, QPointF(0, all_scope.height())).y()
+                        assert hold_hint.mapToItem(body, QPointF(0, 0)).y() > scope_bottom
+                        for button, expected in ((all_scope, True), (local_scope, False)):
+                            y = button.mapToItem(body, QPointF(0, 0)).y()
+                            flick.setProperty("contentY", max(0, min(y, body.height() - flick.height())))
+                            QTest.qWait(20)
+                            click(button)
+                            assert evaluate("root.allNodes", button) is expected
+                            assert all_scope.property("selected") is expected
+                            assert local_scope.property("selected") is (not expected)
                         admin_buttons = [item for item in descendants(actions)
                                          if item.metaObject().indexOfSignal("held()") >= 0]
                         assert len(admin_buttons) == 6
@@ -832,6 +865,10 @@ with (
         lambda: QSettings(settings_directory.name + "/tile-view.ini", QSettings.Format.IniFormat),
     ),
     patch("PySide6.QtGui.QGuiApplication", side_effect=app_factory),
+    patch("pytrain_ui.qt.admin_controller.PyTrain.current", return_value=SimpleNamespace(
+        is_server=False, server_version=None, admin_exit_requested=False,
+        is_synchronized=lambda: True, echo=False, debug=False,
+    )),
     patch("pytrain.comm.command_listener.CommandDispatcher.get", return_value=Mock()),
     patch("pytrain.pdi.pdi_listener.PdiDispatcher.is_built", return_value=False),
     patch(

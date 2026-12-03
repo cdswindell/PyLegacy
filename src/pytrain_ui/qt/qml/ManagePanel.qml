@@ -241,6 +241,9 @@ Rectangle {
                     Layout.fillWidth: true
                     spacing: root.buttonColumnGap
                     Rectangle {
+                        id: databaseStatusCard
+                        objectName: "managePyTrainDatabaseStatusCard"
+                        readonly property bool flashing: root.visible && root.admin.databaseLoading
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         Layout.preferredWidth: 0
@@ -248,20 +251,19 @@ Rectangle {
                         radius: 8
                         color: "#16376b"
                         border.color: "#5275a4"
+                        SequentialAnimation on color {
+                            running: databaseStatusCard.flashing
+                            loops: Animation.Infinite
+                            ColorAnimation { from: "#16376b"; to: "#2c6c9a"; duration: 350 }
+                            ColorAnimation { from: "#2c6c9a"; to: "#16376b"; duration: 350 }
+                            onStopped: databaseStatusCard.color = "#16376b"
+                        }
                         Label {
                             id: databaseStatus
                             objectName: "managePyTrainDatabaseStatus"
                             anchors.fill: parent
                             anchors.margins: 6
                             text: root.admin.databaseStatus
-
-                            SequentialAnimation on opacity {
-                                running: databaseStatus.visible && root.admin.databaseLoading
-                                loops: Animation.Infinite
-                                NumberAnimation { from: 1; to: 0.35; duration: 350 }
-                                NumberAnimation { from: 0.35; to: 1; duration: 350 }
-                                onStopped: databaseStatus.opacity = 1
-                            }
 
                             color: "#e2edf9"
                             horizontalAlignment: Text.AlignHCenter
@@ -326,54 +328,19 @@ Rectangle {
                     }
                 }
 
-                SectionLabel { visible: !root.layoutMode; text: "Maintenance Scope"; Layout.topMargin: root.sectionGap }
+                SectionLabel { text: "Maintenance Scope"; Layout.topMargin: root.sectionGap }
                 RowLayout {
-                    visible: !root.layoutMode
                     Layout.fillWidth: true
                     spacing: root.buttonColumnGap
-                    SelectionButton { text: "Local"; radio: true; selected: !root.allNodes; onClicked: root.allNodes = false }
-                    SelectionButton { text: "All"; radio: true; selected: root.allNodes; onClicked: root.allNodes = true }
+                    SelectionButton { objectName: "managePyTrainScopeLocal"; text: "Local"; radio: true; selected: !root.allNodes; onClicked: root.allNodes = false }
+                    SelectionButton { objectName: "managePyTrainScopeAll"; text: "All"; radio: true; selected: root.allNodes; onClicked: root.allNodes = true }
                 }
-                RowLayout {
+                SectionLabel {
+                    objectName: "managePyTrainHoldHint"
                     Layout.fillWidth: true
                     Layout.topMargin: root.sectionGap
-                    SectionLabel {
-                        objectName: "managePyTrainHoldHint"
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        text: "Hold for 3 Seconds"
-                        wrapMode: Text.WordWrap
-                    }
-                    CheckBox {
-                        id: allNodesBox
-                        objectName: "layoutAllNodes"
-                        visible: root.layoutMode
-                        text: "All Nodes"
-                        checked: root.allNodes
-                        padding: 8 * root.controlScale
-                        spacing: 12 * root.controlScale
-                        implicitHeight: 56 * root.controlScale
-                        indicator: Rectangle {
-                            objectName: "layoutAllNodesIndicator"
-                            implicitWidth: 44 * root.controlScale
-                            implicitHeight: 44 * root.controlScale
-                            x: allNodesBox.leftPadding
-                            y: (allNodesBox.height - height) / 2
-                            radius: 4
-                            color: allNodesBox.down ? "#246aa0" : "#142631"
-                            border.color: "#b5c9db"
-                            border.width: 2
-                            Text { anchors.centerIn: parent; text: "✓"; visible: allNodesBox.checked; color: "white"; font.pixelSize: 34 * root.controlScale }
-                        }
-                        contentItem: Text {
-                            text: allNodesBox.text
-                            color: "white"
-                            font.pixelSize: 24 * root.controlScale
-                            leftPadding: allNodesBox.indicator.width + allNodesBox.spacing
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                        onToggled: root.allNodes = checked
-                    }
+                    text: "Hold for 3 Seconds"
+                    wrapMode: Text.WordWrap
                 }
                 GridLayout {
                     objectName: root.layoutMode ? "layoutAdminActions" : "managePyTrainActions"

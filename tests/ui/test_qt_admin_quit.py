@@ -1,4 +1,4 @@
-"""Quit targets the local application unless All nodes is selected."""
+"""Management actions respect node selection, synchronization, and normal shutdown."""
 
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -10,8 +10,37 @@ pytest.importorskip("PySide6")
 from PySide6.QtCore import QCoreApplication
 
 from pytrain.cli.pytrain import PyTrain
+from pytrain.db.component_state_store import ComponentStateStore
 from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1SyncCommandEnum as Sync
 from pytrain_ui.qt import admin_controller as module
+
+
+@pytest.mark.parametrize("all_nodes", [False, True])
+@pytest.mark.parametrize("loading", [False, True])
+def test_reload_is_disabled_during_sync_even_if_runtime_still_reports_loaded(monkeypatch, all_nodes, loading):
+    app = QCoreApplication.instance() or QCoreApplication([])
+    runtime = Mock(is_synchronized=Mock(return_value=True))
+    monkeypatch.setattr(module.PyTrain, "current", Mock(return_value=runtime))
+    monkeypatch.setattr(module, "installed_flatpak_tag", lambda: None)
+    monkeypatch.setattr(module, "is_steam_deck", lambda: False)
+    monkeypatch.setattr(module, "is_linux", lambda: False)
+    monkeypatch.setattr(module, "self_update_disabled", lambda: False)
+    monkeypatch.setattr(
+        ComponentStateStore, "get_state", Mock(return_value=SimpleNamespace(is_synchronizing=lambda: loading))
+    )
+    build = Mock()
+    monkeypatch.setattr(module.CommandReq, "build", build)
+    controller = module.AdminController(Mock())
+    try:
+        assert controller.databaseLoading is loading
+        assert controller.databaseStatus == ("Reloading…" if loading else "Loaded")
+        assert controller.canRun("RESYNC", all_nodes) is (not loading)
+        if loading:
+            controller.run("RESYNC", all_nodes)
+            app.processEvents()
+            build.assert_not_called()
+    finally:
+        controller.close()
 
 
 @pytest.mark.parametrize("server", [False, True])

@@ -274,6 +274,8 @@ class LayoutController(QObject):
         if self._closed:
             return
         scopes = {change.scope for change in changes}
+        if any(change.scope == CommandScope.SYNC and change.address == 99 for change in changes):
+            self.admin.refresh()
         # Refresh operation metadata before projecting it into layout tiles.
         if CommandScope.SWITCH in scopes:
             self._bundle["switchOpsController"].applyStateChanges(changes)
