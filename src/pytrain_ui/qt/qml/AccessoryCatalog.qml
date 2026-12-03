@@ -18,24 +18,22 @@ RosterPanel {
     property int directTmccId: 0
     property string sortMode: "TMCC"
     property string typeFilter: "ALL"
-    readonly property var lcsFilterKinds: ["SENSOR", "BPC2", "ASC2", "AMC2"]
     readonly property string detectedFilterKinds: {
         const kinds = new Set(eligibleRows().map(row => row.kind))
-        return lcsFilterKinds.concat("OPERATING", "TMCC").filter(kind => kinds.has(kind)).join(",")
+        return ["OPERATING", "BPC2", "ASC2", "AMC2", "SENSOR", "TMCC"].filter(kind => kinds.has(kind)).join(",")
     }
     readonly property var typeFilters: {
         const kinds = new Set(detectedFilterKinds.split(","))
         return [
             {key: "ALL", label: "All"},
             {key: "OPERATING", label: "Operating"},
-            {key: "LCS", label: "LCS"},
-            {key: "TMCC", label: "TMCC"},
-            {key: "SENSOR", label: "Sensor"},
-            {key: "BPC2", label: "BPC2"},
-            {key: "ASC2", label: "ASC2"},
-            {key: "AMC2", label: "AMC2"}
+            {key: "BPC2", label: "Track", subLabel: "BPC2"},
+            {key: "ASC2", label: "Accessory", subLabel: "ASC2"},
+            {key: "AMC2", label: "Motors", subLabel: "AMC2"},
+            {key: "SENSOR", label: "Sensor", subLabel: "IRDA"},
+            {key: "TMCC", label: "TMCC"}
         ].filter(filter => filter.key === "ALL" ? detectedFilterKinds.length > 0 :
-            (filter.key === "LCS" ? lcsFilterKinds.some(kind => kinds.has(kind)) : kinds.has(filter.key)))
+            kinds.has(filter.key))
     }
     onTypeFiltersChanged: {
         if (!typeFilters.some(filter => filter.key === typeFilter))
@@ -186,8 +184,7 @@ RosterPanel {
     }
 
     function visibleRows() {
-        var rows = eligibleRows().filter(row => typeFilter === "ALL" ||
-            (typeFilter === "LCS" ? lcsFilterKinds.includes(row.kind) : typeFilter === row.kind))
+        var rows = eligibleRows().filter(row => typeFilter === "ALL" || typeFilter === row.kind)
         rows.sort(function(a, b) {
             if (root.typeFilter === "ALL") {
                 const aOperating = a.kind === "OPERATING"
@@ -373,15 +370,16 @@ RosterPanel {
                 required property var modelData
                 objectName: "accessoryRosterRow-" + modelData.key
                 width: listView.width - rosterScrollBar.gutterWidth
-                height: root.rosterRowHeight(modelData)
+                height: Math.max(root.rosterRowHeight(modelData),
+                    modelData.kind === "SENSOR" ? rowContent.implicitHeight + 24 : 0)
                 radius: 8
-                readonly property bool powerDistrict: modelData.kind === "BPC2"
-                readonly property bool powerOn: powerDistrict && modelData.quickActions.some(action => action.key === "ON" && action.selected)
-                readonly property bool powerOff: powerDistrict && modelData.quickActions.some(action => action.key === "OFF" && action.selected)
-                color: powerDistrict ? (powerOn ? "#264c40" : powerOff ? "#51442f" : "#27343f")
+                readonly property bool statefulAccessory: modelData.kind === "BPC2" || modelData.kind === "ASC2"
+                readonly property bool stateOn: statefulAccessory && modelData.quickActions.some(action => action.key === "ON" && action.selected)
+                readonly property bool stateOff: statefulAccessory && modelData.quickActions.some(action => action.key === "OFF" && action.selected)
+                color: statefulAccessory ? (stateOn ? "#264c40" : stateOff ? "#51442f" : "#27343f")
                     : tapHandler.pressed || quickActionTap.pressed ? "#354150" : "#23303d"
                 border.width: 1
-                border.color: powerDistrict ? (powerOn ? "#567d69" : powerOff ? "#8b7652" : "#5b6c7d") : "#4b5664"
+                border.color: statefulAccessory ? (stateOn ? "#567d69" : stateOff ? "#8b7652" : "#5b6c7d") : "#4b5664"
                 property int heldAddress: 0
                 readonly property bool canHold: modelData.kind === "ASC2" &&
                     modelData.quickActions.some(action => action.key === "HOLD" && action.enabled !== false)
@@ -409,6 +407,7 @@ RosterPanel {
                 Component.onDestruction: releaseHold()
 
                 ColumnLayout {
+                    id: rowContent
                     anchors.fill: parent
                     anchors.margins: 12
                     spacing: 8
@@ -510,11 +509,14 @@ RosterPanel {
                         }
                     }
                     Label {
+                        objectName: "accessoryStateSummary"
                         Layout.fillWidth: true
                         visible: !quickActions.visible && !!row.modelData.stateSummary
                         text: row.modelData.stateSummary
                         color: "#8fc9ef"
                         font.pixelSize: 22 + 2 * root.rowSizeIndex
+                        wrapMode: row.modelData.kind === "SENSOR" ? Text.WordWrap : Text.NoWrap
+                        maximumLineCount: row.modelData.kind === "SENSOR" ? 2 : 1
                         elide: Text.ElideRight
                     }
                 }

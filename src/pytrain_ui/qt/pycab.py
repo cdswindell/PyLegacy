@@ -191,7 +191,7 @@ class QtCabCli(CliBase):
             "-row-height",
             "--row-height",
             choices=("small", "medium", "large"),
-            help="Acc, Switch, and Route roster row height (default: saved local choice)",
+            help="Acc, Switch, Route, and LCS module row height (default: saved local choice)",
         )
         parser.add_argument(
             "-windowed", "--windowed", action="store_true", help="Keep the layout window out of fullscreen"

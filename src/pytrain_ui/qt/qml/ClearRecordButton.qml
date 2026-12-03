@@ -27,11 +27,12 @@ DelayButton {
         depressed: clearButton.down
         focused: clearButton.activeFocus
         Rectangle {
+            objectName: "clearHoldProgressBar"
             visible: clearButton.down && clearButton.progress > 0
             anchors.left: parent.left
             anchors.leftMargin: 3
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 2
+            anchors.top: parent.top
+            anchors.topMargin: 2
             width: Math.max(0, parent.width - 6) * clearButton.progress
             height: 5
             radius: 2

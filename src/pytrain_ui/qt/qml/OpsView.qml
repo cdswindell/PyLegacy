@@ -1456,6 +1456,7 @@ RosterPanel {
 
     Popup {
         id: addSwitchPopup
+        objectName: "addSwitchDialog"
         x: Math.max(0, (Overlay.overlay.width - width) / 2)
         y: Math.max(76, (Overlay.overlay.height - height) / 2)
         width: Math.min(root.width - 40, 620)
@@ -1475,9 +1476,10 @@ RosterPanel {
 
             Label {
                 Layout.fillWidth: true
+                objectName: "addSwitchTitle"
                 text: "Add Switch"
                 color: "#f4f6f8"
-                font.pixelSize: 24
+                font.pixelSize: 26
                 font.bold: true
             }
             RowLayout {
@@ -1495,7 +1497,7 @@ RosterPanel {
                     Layout.fillWidth: true
                     text: "Lionel Command Control Switch"
                     color: "#f4f6f8"
-                    font.pixelSize: 16
+                    font.pixelSize: 20
                     font.bold: true
 
                     opacity: commandControlSwitch.enabled ? 1 : 0.5
@@ -1510,26 +1512,29 @@ RosterPanel {
                 visible: commandControlSwitch.checked
                 text: "Put the Command Control switch into PROGRAM mode before pressing Add Switch."
                 color: "#f0c36a"
-                font.pixelSize: 14
+                font.pixelSize: 18
                 wrapMode: Text.WordWrap
             }
             Label {
                 text: "TMCC ID (1-98)"
+                font.pixelSize: 16
                 color: "#aeb5bf"
             }
             IdentityNumberField {
                 id: addSwitchId
+                objectName: "addSwitchAddress"
                 keypadTitle: "Switch TMCC ID"
                 address: true
                 validator: IntValidator { bottom: 1; top: 98 }
                 Layout.fillWidth: true
                 Layout.preferredHeight: 50
-                font.pixelSize: 18
+                font.pixelSize: 22
                 onEditingFinished: if (Qt.platform.os !== "linux") root.completeExistingSwitchIdentity()
                 onKeypadAccepted: root.completeExistingSwitchIdentity()
             }
             Label {
                 text: "Road Name"
+                font.pixelSize: 16
                 color: "#aeb5bf"
             }
             RowLayout {
@@ -1537,38 +1542,42 @@ RosterPanel {
                 spacing: 8
                 TouchSearchField {
                     id: addRoadName
+                    objectName: "addSwitchRoadName"
                     titleCaseEnabled: true
                     Layout.minimumWidth: 0
                     keyboardTitle: "Road Name"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 50
                     maximumLength: 31
-                    font.pixelSize: 18
+                    font.pixelSize: 22
                 }
                 TitleCaseButton {
                     field: addRoadName
+                    font.pixelSize: 24
                     Layout.preferredHeight: addRoadName.Layout.preferredHeight
                 }
             }
             Label {
                 text: "Road Number"
+                font.pixelSize: 16
                 color: "#aeb5bf"
             }
             IdentityNumberField {
                 id: addRoadNumber
+                objectName: "addSwitchRoadNumber"
                 keypadTitle: "Road Number"
                 onTextEdited: root.populatedSwitchNumber = ""
                 onKeypadAccepted: root.populatedSwitchNumber = ""
                 Layout.fillWidth: true
                 Layout.preferredHeight: 50
-                font.pixelSize: 18
+                font.pixelSize: 22
             }
             Label {
                 id: addError
                 Layout.fillWidth: true
                 visible: text.length > 0
                 color: "#ff7777"
-                font.pixelSize: 13
+                font.pixelSize: 16
                 wrapMode: Text.WordWrap
             }
             RowLayout {
@@ -1578,17 +1587,17 @@ RosterPanel {
                 CabButton {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 0
-                    Layout.preferredHeight: metrics.footerActionHeight(metrics.editorButtonFontSize)
+                    Layout.preferredHeight: metrics.footerActionHeight(22)
                     text: "Cancel"
-                    font.pixelSize: metrics.editorButtonFontSize
+                    font.pixelSize: 22
                     onClicked: addSwitchPopup.close()
                 }
                 CabButton {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 0
-                    Layout.preferredHeight: metrics.footerActionHeight(metrics.editorButtonFontSize)
+                    Layout.preferredHeight: metrics.footerActionHeight(22)
                     text: root.addingAsc2Switch ? "Save" : "Add Switch"
-                    font.pixelSize: metrics.editorButtonFontSize
+                    font.pixelSize: 22
                     font.bold: true
                     activateOnRelease: true
                     enabled: addSwitchId.acceptableInput && (root.addingAsc2Switch

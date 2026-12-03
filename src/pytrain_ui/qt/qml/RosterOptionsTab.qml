@@ -53,7 +53,7 @@ CabPageTab {
             Label {
                 text: "Options"
                 color: "#f4f6f8"
-                font.pixelSize: 24
+                font.pixelSize: 28
                 font.bold: true
             }
             RosterDisplayControls {
@@ -66,10 +66,10 @@ CabPageTab {
             CabButton {
                 objectName: root.objectPrefix + "OptionsCloseButton"
                 Layout.alignment: Qt.AlignHCenter
-                Layout.topMargin: 24
+                Layout.topMargin: 40
                 Layout.preferredWidth: 145
                 Layout.preferredHeight: metrics.footerActionHeight(font.pixelSize)
-                font.pixelSize: 22
+                font.pixelSize: 26
                 text: "Close"
                 activateOnRelease: true
                 onClicked: options.close()

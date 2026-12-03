@@ -12,7 +12,7 @@ import pytest
 # noinspection SpellCheckingInspection
 SCROLL_CHILD = r'''
 import sys
-from PySide6.QtCore import QPoint, Qt, QUrl
+from PySide6.QtCore import QPoint, QPointF, Qt, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem
@@ -63,6 +63,8 @@ ApplicationWindow {
         }
         FunctionButton {
             objectName: "longHold"
+            text: "Hold"
+            beveled: true
             y: 480
             width: 330
             height: 70
@@ -225,8 +227,20 @@ for hide_after_commit in (False, True):
     button.setVisible(True)
 
 button, point = reset("longHold")
+content = button.property("contentItem")
+geometry = (button.width(), button.height(), content.x(), content.y(), content.width(), content.height(),
+            button.property("topPadding"), button.property("bottomPadding"))
 press(point)
-QTest.qWait(340)
+QTest.qWait(100)
+bar = button.findChild(QQuickItem, "functionHoldProgressBar")
+assert bar is not None and bar.isVisible() and bar.width() > 0
+assert bar.mapToItem(button, QPointF(0, 0)).y() == 0, "Hold progress must run across the top of the key"
+assert bar.height() == 5
+assert (button.width(), button.height(), content.x(), content.y(), content.width(), content.height(),
+        button.property("topPadding"), button.property("bottomPadding")) == geometry, (
+    "Showing hold progress must not change key or caption geometry")
+QTest.qWait(240)
+assert not bar.isVisible(), "The progress bar must finish when the hold action fires"
 release(point)
 assert window.property("calls") == "held;", "The long-hold action must fire once without a short action"
 

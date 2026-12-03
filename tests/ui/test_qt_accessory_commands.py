@@ -10,6 +10,7 @@ import pytest
 pytest.importorskip("PySide6.QtCore")
 
 from pytrain.db.component_state import ComponentStateDict
+from pytrain.db.irda_state import IrdaState
 from pytrain.gui.accessories.accessory_gui_catalog import AccessoryGuiCatalog, GuiCatalogEntry
 from pytrain.gui.accessories.accessory_registry import AccessoryRegistry
 from pytrain.gui.accessories.config import configure_accessory
@@ -19,7 +20,7 @@ from pytrain.gui.controller.lcs_id_map import LcsOccupant
 from pytrain.pdi.amc2_req import Direction
 from pytrain.pdi.asc2_req import Asc2Req
 from pytrain.pdi.constants import Amc2Action, Asc2Action, Bpc2Action, IrdaAction, PdiCommand
-from pytrain.pdi.irda_req import IrdaSequence
+from pytrain.pdi.irda_req import IrdaReq, IrdaSequence
 from pytrain.pdi.pdi_req import PdiReq
 from pytrain.protocol.command_req import CommandReq
 from pytrain.protocol.constants import LOCO_ACCESSORY, CommandScope
@@ -59,6 +60,42 @@ def occupy(monkeypatch, *devices):
         for kind, mode in devices
     ]
     monkeypatch.setitem(vars(module), "occupants_of", lambda address, **_kwargs: occupants if address == 24 else [])
+
+
+@pytest.mark.parametrize(
+    ("sequence", "right_to_left", "left_to_right"),
+    [
+        (IrdaSequence.NONE, "None", "None"),
+        (IrdaSequence.CROSSING_GATE_NONE, "Crossing Gate", "None"),
+        (IrdaSequence.NONE_CROSSING_GATE, "None", "Crossing Gate"),
+        (IrdaSequence.BELL_NONE, "Bell", "None"),
+        (IrdaSequence.NONE_BELL, "None", "Bell"),
+        (IrdaSequence.JOURNEY_BEGIN_JOURNEY_END, "Journey Begin", "Journey End"),
+        (IrdaSequence.JOURNEY_END_JOURNEY_BEGIN, "Journey End", "Journey Begin"),
+        (IrdaSequence.SLOW_SPEED_NORMAL_SPEED, "Slow Speed", "Normal Speed"),
+        (IrdaSequence.NORMAL_SPEED_SLOW_SPEED, "Normal Speed", "Slow Speed"),
+    ],
+)
+def test_sensor_roster_summary_names_each_action_direction(
+    controller, sent, monkeypatch, sequence, right_to_left, left_to_right
+):
+    state = IrdaState()
+    state.update(IrdaReq(50, PdiCommand.IRDA_RX, IrdaAction.SEQUENCE, sequence=sequence))
+    monkeypatch.setattr(
+        module.ComponentStateStore,
+        "get",
+        lambda: SimpleNamespace(get_all=lambda scope: [state] if scope == CommandScope.IRDA else []),
+    )
+    monkeypatch.setattr(
+        module.ComponentStateStore,
+        "get_state",
+        lambda scope, address, **_kwargs: state if scope == CommandScope.IRDA and address == 50 else None,
+    )
+    controller.reload()
+
+    assert len(controller.rows) == 1
+    assert controller.rows[0]["stateSummary"] == f"R → L: {right_to_left} · L → R: {left_to_right}"
+    assert sent == []
 
 
 def test_configured_boom_slider_replaces_buttons_and_sends_selected_steps(controller, sent, monkeypatch):
@@ -602,6 +639,8 @@ ApplicationWindow {
     property string recalledRow: ""
     property int feedbackRevision: 0
     property int powerDistrictState: -1
+    property int relayPowerState: -1
+    property string sensorSummary: ""
     property var missingKinds: []
     property var unnamedKinds: []
     property string openedAccessory: ""
@@ -611,12 +650,14 @@ ApplicationWindow {
         id: backend
         readonly property var rows: ["OPERATING", "BPC2", "ASC2", "AMC2", "SENSOR", "TMCC"].map((kind, index) => ({
             kind: kind, key: kind, primaryTmccId: index + 10, tmccIds: [index + 10],
-            roadName: kind, roadNumber: "0001", lcsAssociations: "Port 1", stateSummary: "",
+            roadName: kind, roadNumber: "0001", lcsAssociations: "Port 1",
+            stateSummary: kind === "SENSOR" ? win.sensorSummary : "",
             userDefined: !win.unnamedKinds.includes(kind), availableViews: [], imageSource: "",
             quickActions: kind === "BPC2" || kind === "ASC2" ? [
                 {key: "ON", label: "On", selected: kind === "BPC2"
-                    ? win.powerDistrictState === 1 : win.feedbackRevision > 0},
-                {key: "OFF", label: "Off", selected: kind === "BPC2" && win.powerDistrictState === 0}
+                    ? win.powerDistrictState === 1 : win.relayPowerState === 1 || win.feedbackRevision > 0},
+                {key: "OFF", label: "Off", selected: kind === "BPC2"
+                    ? win.powerDistrictState === 0 : win.relayPowerState === 0}
             ].concat(kind === "ASC2" ? [{key: "HOLD", label: "Hold", selected: false}] : []) : []
         })).filter(row => !win.missingKinds.includes(row.kind))
         function holdQuickAction(address, pressed) { win.calls += address + (pressed ? "+" : "-") }
@@ -664,7 +705,7 @@ ApplicationWindow {
     Component.onCompleted: {
         const expected = {
             All: "OPERATING,BPC2,ASC2,AMC2,SENSOR,TMCC",
-            Operating: "OPERATING", LCS: "BPC2,ASC2,AMC2,SENSOR", TMCC: "TMCC",
+            Operating: "OPERATING", TMCC: "TMCC",
             Sensor: "SENSOR", BPC2: "BPC2", ASC2: "ASC2", AMC2: "AMC2"
         }
         for (const label of Object.keys(expected)) {
@@ -684,7 +725,7 @@ ApplicationWindow {
         if (roster.showUnnamedAccessories)
             throw new Error("Show Unnamed must be unchecked by default")
         win.unnamedKinds = ["ASC2", "AMC2", "SENSOR"]
-        for (const filter of ["ALL", "LCS", "ASC2"]) {
+        for (const filter of ["ALL", "ASC2"]) {
             roster.typeFilter = filter
             if (roster.visibleRows().some(row => row.kind === "ASC2"))
                 throw new Error("Unnamed ASC2 appeared in " + filter)
@@ -774,26 +815,53 @@ def evaluate(source, target=window):
     assert not expression.hasError(), expression.error().toString()
     return value[0] if isinstance(value, tuple) else value
 
-window.setProperty("relayFilter", "BPC2")
+window.setProperty("relayFilter", "ALL")
 QTest.qWait(80)
+filter_tabs = window.findChild(QQuickItem, "accessoryFilterTabs")
+expected_tabs = (
+    ("ALL", "All", ""), ("OPERATING", "Operating", ""),
+    ("BPC2", "Track", "BPC2"), ("ASC2", "Accessory", "ASC2"),
+    ("AMC2", "Motors", "AMC2"), ("SENSOR", "Sensor", "IRDA"), ("TMCC", "TMCC", ""),
+)
+for width in (720, 480):
+    window.resize(width, 800)
+    QTest.qWait(40)
+    for index, (key, label, subtitle) in enumerate(expected_tabs):
+        evaluate(f"positionViewAtIndex({index}, ListView.Contain)", filter_tabs)
+        QTest.qWait(40)
+        tab = evaluate(f"itemAtIndex({index})", filter_tabs)
+        assert tab is not None
+        assert (tab.property("text"), tab.property("subLabel")) == (label, subtitle)
+        assert tab.height() == 60, "Sublabels must fit the existing tab height"
+        caption = tab.property("contentItem")
+        assert caption.property("contentHeight") <= caption.height() + 1
+        if subtitle:
+            assert caption.property("contentHeight") > 28, "Hardware types need two visible caption lines"
+        point = tab.mapToScene(QPointF(tab.width() / 2, tab.height() * 0.7)).toPoint()
+        QTest.mouseClick(window, Qt.LeftButton, pos=point)
+        QTest.qWait(40)
+        assert window.property("selectedFilter") == key, "Tapping the sublabel must select its device type"
+window.resize(639, 800)
 viewport = window.findChild(QQuickItem, "accessoryRoster")
 assert viewport is not None
-for state, expected_fill, expected_border in (
-    (-1, "#27343f", "#5b6c7d"),
-    (1, "#264c40", "#567d69"),
-    (0, "#51442f", "#8b7652"),
-    (1, "#264c40", "#567d69"),
-    (-1, "#27343f", "#5b6c7d"),
-):
-    window.setProperty("powerDistrictState", state)
-    QTest.qWait(40)
-    row = next(item for item in descendants(viewport) if item.objectName() == "accessoryRosterRow-BPC2")
-    assert row_colors(row) == (expected_fill, expected_border), f"BPC2 tile colors must follow live power state {state}"
-    for action, selected in (("ON", state == 1), ("OFF", state == 0)):
-        action_button = next(item for item in descendants(row) if item.property("action") == action)
-        assert bool(action_button.property("selected")) == selected, "Tile colors must match power action feedback"
+for kind, state_property in (("BPC2", "powerDistrictState"), ("ASC2", "relayPowerState")):
+    window.setProperty("relayFilter", kind)
+    for state, expected_fill, expected_border in (
+        (-1, "#27343f", "#5b6c7d"),
+        (1, "#264c40", "#567d69"),
+        (0, "#51442f", "#8b7652"),
+        (1, "#264c40", "#567d69"),
+        (-1, "#27343f", "#5b6c7d"),
+    ):
+        window.setProperty(state_property, state)
+        QTest.qWait(40)
+        row = next(item for item in descendants(viewport) if item.objectName() == "accessoryRosterRow-" + kind)
+        assert row_colors(row) == (expected_fill, expected_border), f"{kind} tile colors must follow live state {state}"
+        for action, selected in (("ON", state == 1), ("OFF", state == 0)):
+            action_button = next(item for item in descendants(row) if item.property("action") == action)
+            assert bool(action_button.property("selected")) == selected, "Tile colors must match action feedback"
 
-for kind in ("ASC2", "TMCC", "AMC2", "SENSOR", "OPERATING"):
+for kind in ("TMCC", "AMC2", "SENSOR", "OPERATING"):
     window.setProperty("relayFilter", kind)
     QTest.qWait(40)
     row = next(item for item in descendants(viewport) if item.objectName() == "accessoryRosterRow-" + kind)
@@ -856,6 +924,22 @@ close_options = window.findChild(QQuickItem, "accessoryOptionsCloseButton")
 QTest.mouseClick(window, Qt.LeftButton, pos=close_options.mapToScene(close_options.boundingRect().center()).toPoint())
 QTest.qWait(40)
 assert viewport.isEnabled() and not options_tab.property("optionsOpen")
+
+window.setProperty("relayFilter", "SENSOR")
+window.setProperty("sensorSummary", "R → L: Journey Begin · L → R: Journey End")
+window.resize(480, 800)
+for size in ("small", "medium", "large"):
+    preferences.setPreferredSize(size)
+    QTest.qWait(60)
+    sensor_row = next(item for item in descendants(viewport) if item.objectName() == "accessoryRosterRow-SENSOR")
+    summary = next(item for item in descendants(sensor_row) if item.objectName() == "accessoryStateSummary")
+    assert not summary.property("truncated"), "Both Sensor Track action directions must remain visible"
+    bottom = summary.mapToItem(sensor_row, QPointF(summary.width(), summary.height()))
+    assert bottom.y() <= sensor_row.height() + 1, "A wrapped Sensor Track summary must fit its tile"
+    assert summary.property("contentHeight") <= summary.height() + 1
+preferences.setPreferredSize("small")
+window.setProperty("sensorSummary", "")
+window.resize(639, 800)
 
 for kind, address in (("ASC2", 12), ("BPC2", 11)):
     window.setProperty("relayFilter", kind)
@@ -937,10 +1021,10 @@ viewport.setEnabled(True)
 # Restore the original filter before checking removal of its device type.
 window.setProperty("relayFilter", "BPC2")
 QTest.qWait(40)
-assert window.property("filterKeys") == "ALL,OPERATING,LCS,TMCC,SENSOR,BPC2,ASC2,AMC2"
+assert window.property("filterKeys") == "ALL,OPERATING,BPC2,ASC2,AMC2,SENSOR,TMCC"
 window.setProperty("missingKinds", ["BPC2", "OPERATING", "SENSOR"])
 QTest.qWait(35)
-assert window.property("filterKeys") == "ALL,LCS,TMCC,ASC2,AMC2"
+assert window.property("filterKeys") == "ALL,ASC2,AMC2,TMCC"
 assert window.property("selectedFilter") == "ALL"
 
 window.setProperty("missingKinds", ["BPC2", "ASC2", "AMC2", "SENSOR"])
@@ -977,7 +1061,7 @@ QTest.qWait(40)
 window.setProperty("unnamedKinds", [])
 evaluate('roster.searchText = "AMC2"')
 QTest.qWait(40)
-assert window.property("filterKeys") == "ALL,LCS,AMC2"
+assert window.property("filterKeys") == "ALL,AMC2"
 evaluate('roster.searchText = "No matching accessory"')
 QTest.qWait(40)
 assert window.property("filterKeys") == ""
@@ -1389,6 +1473,34 @@ for vertical in (False, True):
 window.setProperty("calls", "")
 click(find_visible(window.contentItem(), "operatingAccTab"))
 assert find_visible(window.contentItem(), "accessoryThrottleTitle").property("text") == "Fluid Boom"
+for width, height in ((720, 1280), (639, 800), (480, 800)):
+    window.resize(width, height)
+    QTest.qWait(60)
+    throttle = find_visible(window.contentItem(), "tmccAccessoryThrottle")
+    title = find_visible(window.contentItem(), "accessoryThrottleTitle")
+    captions = [item.property("text") for item in title.parentItem().childItems()
+                if item.metaObject().indexOfProperty("text") >= 0]
+    assert captions == ["Fluid Boom", "◀ Dir ▶", "+", "−"], "Remove only the numeric readout below the title"
+    actions = [find_visible(window.contentItem(), name) for name in (
+        "accessoryDirectionButton", "accessoryRelativePlusButton", "accessoryRelativeMinusButton")]
+    assert max(button.height() for button in actions) - min(button.height() for button in actions) <= 1
+    previous_height = 32 if throttle.parentItem().property("shortThrottle") else 52
+    assert all(button.height() >= previous_height + 8 for button in actions), (
+        "Share the reclaimed height across all actions")
+    for button in actions:
+        top = button.mapToItem(throttle, QPointF(0, 0))
+        bottom = button.mapToItem(throttle, QPointF(button.width(), button.height()))
+        assert top.x() >= 0 and top.y() >= 0
+        assert bottom.x() <= throttle.width() + 1 and bottom.y() <= throttle.height() + 1
+    slider = find_visible(window.contentItem(), "tmccAccessoryThrottleSlider")
+    assert slider.height() >= 70 and slider.property("value") == 0
+assert window.property("calls") == "", "Resizing the ACC controls must not send commands"
+for name in ("accessoryDirectionButton", "accessoryRelativePlusButton", "accessoryRelativeMinusButton"):
+    click(find_visible(window.contentItem(), name))
+assert window.property("calls") == (
+    "29:TOGGLE_DIRECTION:0;29:RELATIVE_SPEED:1;29:RELATIVE_SPEED:0;"
+    "29:RELATIVE_SPEED:-1;29:RELATIVE_SPEED:0;")
+window.setProperty("calls", "")
 for key, label in [("8", "Lights Off"), ("9", "Lights On"), ("BRAKE", "Dispense"),
                    ("FRONT_COUPLER", "Front Coupler"), ("1", "1"), ("AUX1_OPT_ONE", "Aux 1")]:
     button = find_visible(window.contentItem(), "accessoryCabKey_" + key)

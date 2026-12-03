@@ -22,6 +22,9 @@ Popup {
     closePolicy: Popup.NoAutoClose
     property bool showingModules: false
     property string moduleSortKey: "module"
+    readonly property var rowPreferences: typeof rowHeightPreferences === "undefined" ? null : rowHeightPreferences
+    readonly property int moduleRowSizeIndex: !rowPreferences ? 0
+        : rowPreferences.preferredSize === "large" ? 2 : rowPreferences.preferredSize === "medium" ? 1 : 0
     property int page: 0
     readonly property bool roomyReview: width >= 600 && height >= 900
     readonly property int reviewFooterHeight: metrics.footerActionHeight(24)
@@ -81,13 +84,31 @@ Popup {
             font.bold: true
         }
 
-        Label {
+        RowLayout {
+            objectName: "lcsModulesHeader"
             Layout.fillWidth: true
             visible: root.showingModules || root.page === 0
-            text: root.showingModules ? "My LCS Modules" : "Which module are you configuring?"
-            color: root.showingModules ? "#f4f6f8" : "#aeb5bf"
-            font.pixelSize: root.showingModules ? 20 : 16
-            font.bold: true
+            spacing: 8
+            Label {
+                objectName: "lcsModulesTitle"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: root.showingModules ? "My LCS Modules" : "Which module are you configuring?"
+                color: root.showingModules ? "#f4f6f8" : "#aeb5bf"
+                font.pixelSize: root.showingModules ? 20 : 16
+                font.bold: true
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 16
+            }
+            RosterRowHeightControl {
+                visible: root.showingModules
+                objectPrefix: "lcsModules"
+                preferences: root.rowPreferences
+                labelPixelSize: 18
+                pickerWidth: 124
+                Layout.alignment: Qt.AlignRight
+                Layout.minimumWidth: implicitWidth
+            }
         }
 
         Repeater {
@@ -129,6 +150,7 @@ Popup {
 
         ScrollView {
             id: detailsScroll
+            objectName: "lcsDeviceDetailsScroll"
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
@@ -217,9 +239,10 @@ Popup {
             Label {
                 Layout.fillWidth: true
                 Layout.topMargin: metrics.sectionGap
+                objectName: "lcsCurrentConfigurationHeading"
                 text: "Current Device Configuration"
                 color: "#f4f6f8"
-                font.pixelSize: 16
+                font.pixelSize: 18
                 font.bold: true
             }
 
@@ -228,9 +251,10 @@ Popup {
                 delegate: Label {
                     required property var modelData
                     Layout.fillWidth: true
+                    objectName: "lcsCurrentConfigurationLine"
                     text: modelData
                     color: "#aeb5bf"
-                    font.pixelSize: 14
+                    font.pixelSize: 16
                     wrapMode: Text.WordWrap
                 }
             }
@@ -242,9 +266,10 @@ Popup {
 
                 Label {
                     Layout.topMargin: metrics.sectionGap
+                    objectName: "lcsInlineOptionsHeading"
                     text: "Options"
                     color: "#f4f6f8"
-                    font.pixelSize: 18
+                    font.pixelSize: 20
                     font.bold: true
                 }
 
@@ -261,7 +286,7 @@ Popup {
                             visible: modelData.kind !== "CHECKBOX"
                             text: modelData.label
                             color: "#f4f6f8"
-                            font.pixelSize: 16
+                            font.pixelSize: 18
                             font.bold: true
                             wrapMode: Text.WordWrap
                         }
@@ -273,6 +298,7 @@ Popup {
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 48
                                 text: modelData.label
+                                font.pixelSize: 22
                                 selected: modelData.selected
                                 onClicked: root.controller.selectOption(optionRow.modelData.key, modelData.index)
                             }
@@ -293,7 +319,7 @@ Popup {
                                 Layout.fillWidth: true
                                 text: modelData.label
                                 color: "#f4f6f8"
-                                font.pixelSize: 16
+                                font.pixelSize: 18
                                 wrapMode: Text.WordWrap
 
                                 TapHandler {
@@ -307,7 +333,7 @@ Popup {
                             visible: modelData.note.length > 0
                             text: modelData.note
                             color: "#aeb5bf"
-                            font.pixelSize: 14
+                            font.pixelSize: 16
                             wrapMode: Text.WordWrap
                         }
                     }
@@ -316,9 +342,10 @@ Popup {
 
             Label {
                 Layout.fillWidth: true
+                objectName: "lcsAssignedHeading"
                 text: root.controller && root.controller.assignments.length ? "Currently Assigned" : "Currently Assigned: Unassigned"
                 color: root.controller && root.controller.assignments.length ? "#f0c36a" : "#62d98b"
-                font.pixelSize: 16
+                font.pixelSize: 18
                 font.bold: true
             }
 
@@ -327,9 +354,10 @@ Popup {
                 delegate: Label {
                     required property var modelData
                     Layout.fillWidth: true
+                    objectName: "lcsAssignedLine"
                     text: modelData.text
                     color: "#f0c36a"
-                    font.pixelSize: 14
+                    font.pixelSize: 16
                 }
             }
 
@@ -362,9 +390,10 @@ Popup {
 
             Label {
                 Layout.topMargin: metrics.sectionGap
+                objectName: "lcsOptionsHeading"
                 text: "Options"
                 color: "#f4f6f8"
-                font.pixelSize: 20
+                font.pixelSize: 22
                 font.bold: true
             }
 
@@ -383,7 +412,7 @@ Popup {
                         visible: modelData.kind !== "CHECKBOX"
                         text: modelData.label
                         color: "#f4f6f8"
-                        font.pixelSize: 16
+                        font.pixelSize: 18
                         font.bold: true
                         wrapMode: Text.WordWrap
                     }
@@ -395,6 +424,7 @@ Popup {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 48
                             text: modelData.label
+                            font.pixelSize: 22
                             selected: modelData.selected
                             onClicked: root.controller.selectOption(optionRow.modelData.key, modelData.index)
                         }
@@ -404,7 +434,7 @@ Popup {
                         Layout.fillWidth: true
                         visible: modelData.kind === "CHECKBOX"
                         text: modelData.label
-                        font.pixelSize: 16
+                        font.pixelSize: 18
                         font.bold: true
                         checked: modelData.checked
                         onClicked: root.controller.setOptionChecked(modelData.key, checked)
@@ -415,7 +445,7 @@ Popup {
                         visible: modelData.note.length > 0
                         text: modelData.note
                         color: "#aeb5bf"
-                        font.pixelSize: 14
+                        font.pixelSize: 16
                         wrapMode: Text.WordWrap
                     }
                 }
@@ -427,7 +457,7 @@ Popup {
                 visible: root.controller && root.controller.options.length === 0
                 text: "No additional options are required for this module."
                 color: "#aeb5bf"
-                font.pixelSize: 16
+                font.pixelSize: 18
             }
         }
 
@@ -561,15 +591,10 @@ Popup {
         }
 
         RowLayout {
+            objectName: "lcsModuleSortControls"
             Layout.fillWidth: true
             visible: root.showingModules
             spacing: 8
-
-            Label {
-                text: "Sort:"
-                color: "#aeb5bf"
-                font.pixelSize: 14
-            }
 
             CabButton {
                 Layout.fillWidth: true
@@ -600,6 +625,8 @@ Popup {
         }
 
         ListView {
+            id: moduleRoster
+            objectName: "lcsModuleRoster"
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
@@ -624,23 +651,27 @@ Popup {
 
             delegate: Rectangle {
                 required property var modelData
+                objectName: "lcsModuleRow"
                 width: ListView.view.width
-                height: 74
+                height: root.rowPreferences ? root.rowPreferences.rowHeight : 76
+                readonly property bool compact: moduleRoster.width < 520
                 radius: 8
                 color: "#242b33"
                 border.width: 1
                 border.color: "#4d5966"
 
-                RowLayout {
+                GridLayout {
                     anchors.fill: parent
-                    anchors.margins: 12
-                    spacing: 12
+                    anchors.margins: parent.compact ? 8 : 12
+                    columns: parent.compact ? 3 : 4
+                    columnSpacing: 12
+                    rowSpacing: 4
 
                     Label {
                         Layout.preferredWidth: 100
                         text: modelData.module
                         color: "#f4f6f8"
-                        font.pixelSize: 18
+                        font.pixelSize: 18 + 2 * root.moduleRowSizeIndex
                         font.bold: true
                     }
 
@@ -648,18 +679,20 @@ Popup {
                         Layout.preferredWidth: 70
                         text: "ID " + modelData.tmccId
                         color: "#f4f6f8"
-                        font.pixelSize: 16
+                        font.pixelSize: 16 + 2 * root.moduleRowSizeIndex
                     }
 
                     Label {
                         Layout.preferredWidth: 70
                         text: modelData.scope
                         color: "#aeb5bf"
-                        font.pixelSize: 16
+                        font.pixelSize: 16 + 2 * root.moduleRowSizeIndex
                     }
 
                     Label {
                         Layout.fillWidth: true
+                        Layout.columnSpan: parent.columns === 3 ? 3 : 1
+                        Layout.minimumWidth: 0
                         text: {
                             const parts = []
                             if (modelData.mode.length)
@@ -671,7 +704,7 @@ Popup {
                             return parts.join(" · ")
                         }
                         color: "#aeb5bf"
-                        font.pixelSize: 14
+                        font.pixelSize: 14 + 2 * root.moduleRowSizeIndex
                         wrapMode: Text.WordWrap
                     }
                 }

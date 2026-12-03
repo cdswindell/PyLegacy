@@ -1,4 +1,4 @@
-"""Local row-height preferences shared by the cab's Acc, Switch, and Route rosters."""
+"""Local row-height preferences shared by cab rosters and the LCS module inventory."""
 
 from PySide6.QtCore import QObject, Property, QSettings, Signal, Slot
 

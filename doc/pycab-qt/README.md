@@ -47,7 +47,7 @@ PyCab starts fullscreen on a detected Raspberry Pi or an installation configured
 | `-port PORT` | Sets the serial device. The default is `/dev/ttyUSB0`. |
 | `-baudrate RATE` | Sets serial baud rate. Supported values are 9600, 19200, 38400, 57600, and 115200. The default is 9600. |
 | `-echo` | Prints received TMCC and PDI commands in the terminal. |
-| `-row-height SIZE` | Sets the initial Acc, Switch, and Route roster row size to `small`, `medium`, or `large`. Omit it to use the saved local preference. |
+| `-row-height SIZE` | Sets the initial Acc, Switch, Route, and LCS module row size to `small`, `medium`, or `large`. Omit it to use the saved local preference. |
 | `-deck` | Opens the two-pane Qt Steam Deck host explicitly. `PYTRAIN_PLATFORM=steamdeck` also selects this host. |
 | `-width`, `-height` | Set the Deck host dimensions; defaults are 1280 × 800. |
 | `-controller-profile` | Loads a Steam Deck controller profile JSON file. |
@@ -229,7 +229,7 @@ Tap **Train** to browse the roster or return to the last train you operated. Sel
 
 ## Accessory Operations
 
-Tap **Acc** for **Accessories**. Search by name, road number, or TMCC ID, or use its numeric keypad. The filter tabs are **All**, **Operating**, **LCS**, **TMCC**, **Sensor**, **BPC2**, **ASC2**, and **AMC2**. Only module types reported in the layout appear; **Operating** is omitted when no configured operating accessories exist. **LCS** includes BPC2, ASC2, AMC2, and IR Sensor Track. ASC2 devices operating as switches appear in Switch scope instead.
+Tap **Acc** for **Accessories**. Search by name, road number, or TMCC ID, or use its numeric keypad. The filter tabs are ordered **All**, **Operating**, **Track / BPC2**, **Accessory / ASC2**, **Motors / AMC2**, **Sensor / IRDA**, then **TMCC** when populated. The four hardware types show their device code on a second line. Only module types reported in the layout appear; **Operating** is omitted when no configured operating accessories exist. ASC2 devices operating as switches appear in Switch scope instead.
 
 Filters with no entries under the current search and Show Unnamed choice are hidden. If the selected filter becomes empty, the roster returns to All. TMCC contains generic accessories without an LCS device type or a configured operating panel; configured operating accessories appear under Operating and All.
 
@@ -238,6 +238,10 @@ Filters with no entries under the current search and Show Unnamed choice are hid
 **Row Height** shares the saved **Small**, **Medium**, or **Large** choice with Switches and Routes. Small preserves the existing accessory row sizes; Medium and Large enlarge the rows, labels, badges, and action buttons. Open the pinned **Options** tab to change these settings. Its panel is centered over the top of the roster, with Show Unnamed above Row Height in separate left-aligned rows. Changes update the roster immediately behind the panel; its tiles stay disabled and dimmed until Options closes.
 
 Operating accessories appear first, alphabetically, under **All**. Each configured instance appears once, with its image as a badge and no road number. Other rows use a rounded address badge with an LCS type or **ACC** prefix. A long name scrolls within its row. TMCC rows omit raw AUX state dumps.
+
+BPC2 and ASC2 tiles use muted green for On and amber for Off across the whole background. An unknown state uses a neutral background.
+
+Sensor Track summaries show each action with its travel direction, for example **R → L: Crossing Gate · L → R: None**. Long summaries wrap within the tile.
 
 <img src="screens/accessory-roster.png" width="300" alt="Accessories roster with configured artwork badges, sort buttons, and scrollable filter tabs"> <img src="screens/accessory-keypad.png" width="300" alt="Accessory address keypad">
 
@@ -293,6 +297,8 @@ Unassigned TMCC accessories open a four-column numeric/function keypad with coup
 <img src="screens/tmcc-accessory.png" width="280" alt="TMCC accessory Controls and Info tabs above the keypad and relative throttle"> <img src="screens/tmcc-accessory-info.png" width="280" alt="TMCC accessory State Info with direct name and road-number inputs">
 
 A configured TMCC operating accessory has **Controls / ACC / Info** tabs. **ACC** exposes that same full accessory keypad without replacing the surrounding accessory page. **Info** shows its overall TMCC ID once, the registry type, and the panel keys that operate each function.
+
+The ACC throttle keeps its function label above larger **Direction**, **+**, and **−** buttons. Its relative command value remains visible in the slider handle.
 
 For the Smoke Fluid Loader, Lights use numeric 9 On and 8 Off. Because reliable light state is unavailable, separate On/Off buttons do not pretend to indicate feedback. The horizontal Fluid Boom control is spring-centered −5…+5, with its current relative command value in the throttle-style handle. Tap the trough to send the relative command at that position, or drag and hold to repeat it. Dispense sends Brake.
 
@@ -362,13 +368,13 @@ Open **Manage PyTrain** from the title menu. The panel shows the layout name, lo
 - Hold **Reload Database** for one second to resync the Base 3 database. **Reloading…** flashes while the sync is active.
 - **Reload Accessories** and **Refresh Images** update their respective data and briefly display a status message.
 - **Logging** and **Debugging** show their active state with checkboxes. Choose **Local** or **All** before a maintenance action to target this node or the layout's PyTrain nodes.
-- **Restart**, **Reboot**, **Update PyTrain**, **Upgrade Pi OS**, **Quit**, and **Shutdown** require a three-second hold. The progress bar turns amber during the final half-second. Stop trains before actions that interrupt control.
+- **Restart**, **Reboot**, **Update PyTrain**, **Upgrade Pi OS**, **Quit**, and **Shutdown** require a three-second hold. The progress bar fills across the top of the key and turns amber during the final half-second. Stop trains before actions that interrupt control.
 
 <img src="screens/manage.png" width="300" alt="Manage PyTrain with database, logging, and maintenance controls">
 
 ## LCS Device Manager
 
-Open **LCS Device Manager** from the title menu or **LCS…** in Switches or Accessories. **My Modules** shows modules that have reported themselves. Sort by TMCC ID, module type, or scope.
+Open **LCS Device Manager** from the title menu or **LCS…** in Switches or Accessories. **My Modules** shows modules that have reported themselves. **Row Height**, beside the **My LCS Modules** title on the right, changes the row height and text size using the same saved Small, Medium, or Large preference as the Acc, Switch, and Route rosters. The startup `-row-height` option applies here too. Sort with **TMCC ID**, **Module Type**, or **Scope**.
 
 To configure a module, select its type and tap **Next**. Choose its base TMCC ID and mode, then review the assigned addresses, any overlaps, and the options for that device. Changing the address recalculates the current assignment and overlap information. Follow the programming instructions on **Review and Configure** before tapping **Configure**. Use **Back** to revise a choice or **Cancel** to leave.
 

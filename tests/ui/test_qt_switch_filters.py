@@ -134,6 +134,15 @@ def app_factory(argv):
                 panel_parent = panel.property("parent")
                 assert abs(panel.property("x") + panel.property("width") / 2 - panel_parent.width() / 2) <= 1
                 assert abs(panel.property("y") - viewport.y()) <= 1, "Options must align with the top of the tiles"
+                assert panel.property("y") + panel.property("height") <= viewport.y() + viewport.height() + 1
+                close = visible(prefix + "OptionsCloseButton")
+                controls = visible(prefix + "DisplayControls")
+                close_top = close.mapToItem(controls.parentItem(), QPointF(0, 0)).y()
+                controls_bottom = controls.mapToItem(controls.parentItem(), QPointF(0, controls.height())).y()
+                assert close_top - controls_bottom >= 48, "Keep extra space above Close"
+                assert evaluate("font.pixelSize", close) == 26
+                assert close.height() == 3 * evaluate("font.pixelSize", close)
+                assert evaluate("font.pixelSize", visible(prefix + "RowHeightPicker")) == 24
 
             def close_options(prefix="operations"):
                 click(visible(prefix + "OptionsCloseButton"))
@@ -207,6 +216,31 @@ def app_factory(argv):
             switch_add_width = visible("rosterAddButton").width()
             header_font_size = evaluate("font.pixelSize", visible("rosterAddButton"))
             assert visible("switchLcsButton").property("beveled")
+            click(visible("rosterAddButton"))
+            for width, height in ((720, 1280), (480, 800)):
+                window.resize(width, height)
+                QTest.qWait(80)
+                title = visible("addSwitchTitle")
+                assert evaluate("font.pixelSize", title) == 26
+                for name in ("addSwitchAddress", "addSwitchRoadName", "addSwitchRoadNumber"):
+                    assert evaluate("font.pixelSize", visible(name)) == 22
+                scope_key = next(item for item in descendants(window.contentItem())
+                                 if item.isVisible() and item.property("modelData") == "ENGINE")
+                panel = next(obj for obj in window.findChildren(QObject)
+                             if obj.objectName() == "addSwitchDialog" and obj.property("visible"))
+                content = panel.property("contentItem")
+                bottom = content.mapToScene(QPointF(0, content.height() + panel.property("bottomPadding"))).y()
+                assert bottom <= scope_key.mapToScene(QPointF(0, 0)).y(), "Add Switch must fit above navigation"
+                buttons = [item for item in descendants(content)
+                           if item.isVisible() and item.property("text") in ("Cancel", "Add Switch")
+                           and item.metaObject().indexOfSignal("clicked()") >= 0]
+                assert len(buttons) == 2
+                assert buttons[0].height() == buttons[1].height() == 66
+            click(next(item for item in descendants(window.contentItem())
+                       if item.isVisible() and item.property("text") == "Cancel"
+                       and item.metaObject().indexOfSignal("clicked()") >= 0))
+            window.resize(720, 1280)
+            QTest.qWait(80)
             check_display_controls("operations", True)
             open_options()
             assert not visible("operationsRoster").isEnabled()

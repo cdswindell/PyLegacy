@@ -196,6 +196,14 @@ Item {
         property int heldAddress: 0
         property int step: 0
         readonly property bool shortThrottle: height < 360
+        // Share the former numeric readout's line height and gap across the three actions.
+        FontMetrics {
+            id: formerValueMetrics
+            font.pixelSize: tmcc.shortThrottle ? 26 : 36
+            font.bold: true
+        }
+        readonly property real actionButtonHeight: (shortThrottle ? 32 : 52)
+            + (formerValueMetrics.height + (shortThrottle ? 2 : 6)) / 3
 
         function command(name, data) {
             root.controller.tmccCommand(root.accessory.key, root.accessory.tmccId, name, data)
@@ -278,18 +286,10 @@ Item {
                     text: (root.accessory.cabKeyLabels || ({}))["RELATIVE_SPEED"] || "Current Speed"
                 }
 
-                Label {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignHCenter
-                    color: "#e4f6ff"
-                    text: (tmcc.step > 0 ? "+" : "") + tmcc.step
-                    font.pixelSize: tmcc.shortThrottle ? 26 : 36
-                    font.bold: true
-                }
-
                 CabButton {
+                    objectName: "accessoryDirectionButton"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: tmcc.shortThrottle ? 32 : 52
+                    Layout.preferredHeight: tmcc.actionButtonHeight
                     text: "◀ Dir ▶"
                     Accessible.name: "Toggle Direction"
                     onClicked: tmcc.command("TOGGLE_DIRECTION", 0)
@@ -320,8 +320,9 @@ Item {
     component RelativeStepButton: CabButton {
         id: stepButton
         required property int delta
+        objectName: delta > 0 ? "accessoryRelativePlusButton" : "accessoryRelativeMinusButton"
         Layout.fillWidth: true
-        Layout.preferredHeight: tmcc.shortThrottle ? 32 : 52
+        Layout.preferredHeight: tmcc.actionButtonHeight
         text: delta > 0 ? "+" : "−"
         font.pixelSize: 32
         onClicked: {

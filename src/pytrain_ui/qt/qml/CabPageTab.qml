@@ -4,17 +4,24 @@ import QtQuick.Controls
 TabButton {
     id: root
     property real labelPixelSize: 18
+    property string subLabel: ""
+    function escapedCaption(value) {
+        return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    }
     implicitWidth: 100
     padding: 0
     topInset: 0
     bottomInset: 0
 
     contentItem: Text {
-        text: root.text
+        text: root.subLabel.length ? root.escapedCaption(root.text)
+            + "<br/><span style='font-size:14px; font-weight:normal'>"
+            + root.escapedCaption(root.subLabel) + "</span>" : root.text
+        textFormat: root.subLabel.length ? Text.RichText : Text.PlainText
         color: root.checked ? "#ffffff" : "#aeb7c2"
         font.pixelSize: root.labelPixelSize
         font.bold: true
-        fontSizeMode: Text.HorizontalFit
+        fontSizeMode: root.subLabel.length ? Text.FixedSize : Text.HorizontalFit
         minimumPixelSize: 12
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
