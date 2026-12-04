@@ -16,6 +16,11 @@ Rectangle {
     readonly property bool linkedCarSelected: controlCab !== cab
     readonly property bool drivingStandaloneCar: cab.isStandalonePassenger || cab.isStandaloneFreight
     required property var selection
+    property bool deckLayout: false
+    property var trainLinks: null
+    signal sidebarEngineRequested(int tmccId)
+    signal sidebarTrainRequested(int tmccId)
+    signal sidebarCarRequested(int tmccId)
     property var infoController: null
     property bool stateInfoVisible: false
     property bool stateInfoFromRoster: false
@@ -92,6 +97,7 @@ Rectangle {
     }
 
     component SpeedStepButton: CabButton {
+        beveled: root.deckLayout
         id: step
         required property int delta
 
@@ -165,7 +171,7 @@ Rectangle {
     readonly property real headerHeight: cabHeader.height
     readonly property int directionFontSize: compact ? 17 : 22
     readonly property int gap: compact ? 6 : 8
-    readonly property int preferredTileHeight: metrics.cabActionTileHeight(compact)
+    readonly property int preferredTileHeight: deckLayout ? 84 : metrics.cabActionTileHeight(compact)
     readonly property int tileHeight: {
         const heightForSixRows = operatingColumns.height - artwork.y - artwork.height - 6 * gap
         return Math.max(compact ? 52 : 96, Math.min(preferredTileHeight, Math.floor(heightForSixRows / 6)))
@@ -690,7 +696,7 @@ Rectangle {
             Layout.leftMargin: cabLayout.edgeExpansion > 0 ? 2 : 0
             enabled: !bellHornPanel.visible && !root.dialogPanelOpen
             visible: !root.stateInfoVisible
-            Layout.topMargin: 16
+            Layout.topMargin: root.deckLayout ? 6 : 16
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
@@ -702,6 +708,7 @@ Rectangle {
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
                 width: drivingArea.width - root.gap - drivingSliders.width
+                    - (root.deckLayout ? targetSidebar.width + root.gap : 0)
 
                 Rectangle {
                     anchors.fill: parent
@@ -721,7 +728,7 @@ Rectangle {
                     anchors.left: parent.left
                     width: operatingColumns.width
                     anchors.top: parent.top
-                    height: 56
+                    height: root.deckLayout ? 42 : 56
                     currentIndex: root.currentPageIndex
                     spacing: 3
                     padding: 0
@@ -758,7 +765,7 @@ Rectangle {
                     width: operatingColumns.width
                     anchors.top: pageTabs.bottom
                     anchors.topMargin: -8
-                    height: root.compact ? 64 : 120
+                    height: root.deckLayout ? 52 : root.compact ? 64 : 120
                     radius: 8
                     color: "#e8ebef"
                     clip: true
@@ -927,13 +934,15 @@ Rectangle {
                 id: drivingSliders
                 objectName: "drivingSliders"
                 anchors.right: parent.right
+                anchors.rightMargin: root.deckLayout ? targetSidebar.width + root.gap : 0
                 anchors.top: parent.top
-                anchors.topMargin: -16
+                anchors.topMargin: root.deckLayout ? 0 : -16
                 anchors.bottom: parent.bottom
                 readonly property int extraSliderSpacing: cab.analogModes.length > 0 ? 8 : 0
                 readonly property int extraSecondaryWidth: cab.analogModes.length > 0 ? 8 + cabLayout.edgeExpansion : 0
                 readonly property real originalAreaWidth: cabLayout.width - 2 * cabLayout.edgeExpansion
-                width: cab.isAccessoryEngine ? Math.max(108, Math.min(164, drivingArea.width * 0.22))
+                width: root.deckLayout ? Math.max(160, (drivingArea.width - targetSidebar.width - 2 * root.gap) * 0.42)
+                    : cab.isAccessoryEngine ? Math.max(108, Math.min(164, drivingArea.width * 0.22))
                     : (originalAreaWidth - root.gap - cabLayout.extraOperatingWidth) * 2 / 5 + extraSliderSpacing + extraSecondaryWidth
                 radius: 10
                 color: "#102858"
@@ -946,9 +955,9 @@ Rectangle {
                     Item {
                         id: speedReadoutRow
                         Layout.fillWidth: true
-                        Layout.minimumHeight: root.compact ? 78 : 96
-                        Layout.maximumHeight: root.compact ? 78 : 96
-                        Layout.preferredHeight: root.compact ? 78 : 96
+                        Layout.minimumHeight: root.deckLayout ? 60 : root.compact ? 78 : 96
+                        Layout.maximumHeight: root.deckLayout ? 60 : root.compact ? 78 : 96
+                        Layout.preferredHeight: root.deckLayout ? 60 : root.compact ? 78 : 96
                         ColumnLayout {
                             anchors.right: parent.right
                             anchors.top: parent.top
@@ -989,6 +998,7 @@ Rectangle {
                             objectName: "reverseDirectionButton"
                             text: "◀ Rev" + (root.requestedDirection === "REVERSE" ? " …" : "")
                             font.pixelSize: root.directionFontSize
+                            beveled: root.deckLayout
                             enabled: !root.drivingStandaloneCar
                             selected: root.displayedDirection.indexOf("REVERSE") >= 0
                             onClicked: root.requestDirection("REVERSE")
@@ -1002,6 +1012,7 @@ Rectangle {
                             objectName: "forwardDirectionButton"
                             text: "Fwd ▶" + (root.requestedDirection === "FORWARD" ? " …" : "")
                             font.pixelSize: root.directionFontSize
+                            beveled: root.deckLayout
                             enabled: !root.drivingStandaloneCar
                             selected: root.displayedDirection.indexOf("FORWARD") >= 0
                             onClicked: root.requestDirection("FORWARD")
@@ -1111,7 +1122,8 @@ Rectangle {
                                 objectName: "variableCabControl"
                                 Accessible.name: (root.linkedCarSelected ? "Train " + cab.tmccId + " " : "") + root.analogControlMode
                                 enabled: !root.drivingStandaloneCar || cab.isLegacy
-                                largeTouch: !root.compact
+                                largeTouch: root.deckLayout || !root.compact
+                                fullWidthThumb: root.deckLayout
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 Layout.minimumHeight: 80
@@ -1167,7 +1179,7 @@ Rectangle {
                                 objectName: "targetSpeedThrottle"
                                 Accessible.name: root.linkedCarSelected ? "Train " + cab.tmccId + " throttle" : "Throttle"
                                 enabled: cab.isCab1 || !root.drivingStandaloneCar
-                                largeTouch: !root.compact
+                                largeTouch: root.deckLayout || !root.compact
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 Layout.minimumHeight: 80
@@ -1189,6 +1201,22 @@ Rectangle {
                         }
                     }
                 }
+            }
+
+            DeckTargetSidebar {
+                id: targetSidebar
+                objectName: "deckTargetSidebar"
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: -(cabStateTiles.height + cabLayout.spacing + cabStateTiles.Layout.topMargin)
+                width: root.deckLayout ? Math.max(96, Math.min(108, drivingArea.width * 0.175)) : 0
+                visible: root.deckLayout
+                selection: root.selection
+                links: root.trainLinks
+                onEngineRequested: tmccId => root.sidebarEngineRequested(tmccId)
+                onTrainRequested: tmccId => root.sidebarTrainRequested(tmccId)
+                onCarRequested: tmccId => root.sidebarCarRequested(tmccId)
             }
         }
 
@@ -1264,9 +1292,12 @@ Rectangle {
         }
 
         GridLayout {
+            id: cabStateTiles
+            objectName: "cabStateTiles"
             enabled: !bellHornPanel.visible && !root.dialogPanelOpen
             visible: !root.stateInfoVisible
             Layout.fillWidth: true
+            Layout.rightMargin: root.deckLayout ? targetSidebar.width + root.gap : 0
             Layout.topMargin: -4
             columns: 6
             columnSpacing: 4

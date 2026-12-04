@@ -36,22 +36,39 @@ import sys
 import traceback
 from unittest.mock import Mock, patch
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QObject, QPointF, QTimer, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QTest
 from pytrain.db.component_state_store import ComponentStateStore
+from pytrain.db.components import ConsistComponent
 from pytrain.gui.controller.steam_deck_input import DeckAction
 from pytrain.protocol.constants import CommandScope
 from pytrain_ui.qt.app import run_deck
 
 store = ComponentStateStore.build()
-for address in (1, 2):
+for address in range(1, 9):
     state = store.get_state(CommandScope.ENGINE, address)
     state.initialize(CommandScope.ENGINE, address)
     state.comp_data.road_name = f"Deck engine {address}"
     state.comp_data.control_type = 1
     state.comp_data.engine_type = 0
+train = store.get_state(CommandScope.TRAIN, 41)
+train.initialize(CommandScope.TRAIN, 41)
+train.comp_data.road_name = "Deck train"
+train.comp_data.control_type = 1
+train.comp_data.engine_type = 0
+train.comp_data.consist_comps = [ConsistComponent(1, 1), ConsistComponent(8, 10)]
 failures = []
+
+def visual_named(parent, name):
+    # ListView delegates belong to the visual tree, not the QObject ownership tree.
+    if parent.objectName() == name:
+        return parent
+    for child in parent.childItems():
+        found = visual_named(child, name)
+        if found is not None:
+            return found
+    return None
 
 def factory(argv):
     app = QGuiApplication(argv)
@@ -90,6 +107,110 @@ def factory(argv):
             right.setProperty("engineCatalogVisible", False)
             assert deck.left.cab.tmccId == 1
             assert deck.right.cab.tmccId == 2
+            for pane, workspace in ((deck.left, left), (deck.right, right)):
+                view = workspace.findChild(QObject, "operatingCabView")
+                assert view.property("deckLayout"), "Only Deck mode should enable the sidebar layout"
+                assert not workspace.findChild(QObject, "activeEngineTrainBar").isVisible()
+                assert workspace.findChild(QObject, "cabScopeBar").height() == 64
+                sidebar = workspace.findChild(QObject, "deckTargetSidebar")
+                sliders = workspace.findChild(QObject, "drivingSliders")
+                controls = workspace.findChild(QObject, "operatingColumns")
+                assert sidebar.isVisible() and sidebar.x() >= sliders.x() + sliders.width()
+                assert controls.x() + controls.width() <= sliders.x()
+                throttle = workspace.findChild(QObject, "targetSpeedThrottle")
+                thumb = throttle.findChild(QObject, "throttleThumb")
+                analog = workspace.findChild(QObject, "variableCabControl")
+                assert throttle.height() > 300, "Deck throttles need usable drag travel"
+                assert thumb.height() >= 44 and thumb.width() >= 70
+                assert analog.findChild(QObject, "variableControlThumb").height() >= 44
+                auxiliary = workspace.findChild(QObject, "auxiliaryGrid")
+                assert auxiliary.y() + auxiliary.height() <= controls.height() + 1
+                # Verify the actual pointer path and signal, without sending a train command.
+                committed = []
+                throttle.valueCommitted.connect(committed.append)
+                center = throttle.mapToScene(QPointF(throttle.width() / 2, throttle.height() / 2)).toPoint()
+                end = throttle.mapToScene(QPointF(throttle.width() / 2, 10)).toPoint()
+                QTest.mousePress(window, Qt.LeftButton, Qt.NoModifier, center)
+                QTest.mouseMove(window, end, 30)
+                QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, end)
+                assert committed and committed[-1] > 0
+                throttle.valueCommitted.disconnect(committed.append)
+            # Preview changes must restore the approved Pi/PyCab geometry.
+            left.setProperty("deckPane", False)
+            for profile in ("pi", "pycab", "deck") if left.property("previewControlsAvailable") else ("",):
+                left.setProperty("previewProfile", profile)
+                QTest.qWait(20)
+                expected_deck = profile == "deck"
+                assert left.property("steamDeckLayout") == expected_deck
+                view = left.findChild(QObject, "operatingCabView")
+                assert view.property("deckLayout") == expected_deck
+                assert left.findChild(QObject, "deckTargetSidebar").isVisible() == expected_deck
+                assert left.findChild(QObject, "activeEngineTrainBar").isVisible() != expected_deck
+                assert left.findChild(QObject, "cabScopeBar").height() == (64 if expected_deck else 84)
+                if not expected_deck:
+                    assert left.findChild(QObject, "cabPageTabs").height() == 56
+                    assert not left.findChild(QObject, "variableCabControl").property("fullWidthThumb")
+            left.setProperty("previewProfile", "")
+            left.setProperty("deckPane", True)
+            selection = deck.left.controllers["selectedEngineController"]
+            for address in range(2, 9):
+                selection.selectEngine(address)
+            QTest.qWait(30)
+            target_list = left.findChild(QObject, "deckTargetList")
+            assert target_list.property("overflow"), "Long target lists must remain scrollable"
+            assert target_list.height() >= 4 * 106, "At least four complete target tiles should fit"
+            target_list.setProperty("contentY", target_list.property("contentHeight") - target_list.height())
+            assert target_list.property("contentY") > 0
+            target_list.setProperty("contentY", 0)
+            QTest.qWait(20)
+            dismiss = visual_named(left, "deckDismiss-ENGINE-7")
+            assert dismiss is not None, "The first active target must be available to dismiss"
+            point = dismiss.mapToScene(dismiss.boundingRect().center()).toPoint()
+            QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point)
+            QTest.qWait(30)
+            assert deck.left.cab.tmccId == 8, "Dismissing a target must not select its row"
+            assert not any(row["tmccId"] == 7 for row in selection.selectedEngines)
+            deck.left.evaluate('operatingCabView.sidebarTrainRequested(41)')
+            QTest.qWait(30)
+            assert left.property("activeScope") == "TRAIN" and deck.left.cab.tmccId == 41
+            assert left.findChild(QObject, "deckTargetSidebar").isVisible()
+            assert not left.findChild(QObject, "trainLinkedCarBar").isVisible()
+            links = deck.left.controllers["trainLinkController"]
+            assert [row["tmccId"] for row in links.rows] == [8]
+            target_list.setProperty("contentY", target_list.property("contentHeight") - target_list.height())
+            QTest.qWait(20)
+            car = visual_named(left, "deckTarget-CAR-8")
+            assert car is not None, "The linked-car tile must appear in the target column"
+            point = car.mapToScene(car.boundingRect().center()).toPoint()
+            QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point)
+            QTest.qWait(30)
+            assert links.selectedId == 8, "Train-linked cars must remain selectable from the Deck column"
+            deck.left.evaluate('operatingCabView.sidebarEngineRequested(1)')
+            assert left.property("activeScope") == "ENGINE" and deck.left.cab.tmccId == 1
+            scope_bar = left.findChild(QObject, "cabScopeBar")
+            scope_events = []
+            scope_bar.scopePressed.connect(lambda scope, keypad: scope_events.append((scope, keypad)))
+            switch_key = visual_named(left, "scopeButton-SWITCH")
+            point = switch_key.mapToScene(switch_key.boundingRect().center()).toPoint()
+            QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point)
+            QTest.qWait(430)
+            assert scope_events[-1] == ("SWITCH", False)
+            engine_key = visual_named(left, "scopeButton-ENGINE")
+            first = engine_key.mapToScene(QPointF(10, engine_key.height() / 2)).toPoint()
+            second = engine_key.mapToScene(QPointF(engine_key.width() - 10, engine_key.height() / 2)).toPoint()
+            QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, first)
+            QTest.qWait(20)
+            QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, second)
+            QTest.qWait(30)
+            assert scope_events[-1] == ("ENGINE", True)
+            deck.left.evaluate('engineCatalog.cancelTransientPanels()')
+            QTest.mousePress(window, Qt.LeftButton, Qt.NoModifier, first)
+            QTest.qWait(650)
+            QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, first)
+            assert scope_events[-1] == ("ENGINE", True)
+            assert len(scope_events) == 3, "Shorter scope keys must preserve tap, double-tap, and hold"
+            deck.left.evaluate('engineCatalog.cancelTransientPanels()')
+            left.setProperty("engineCatalogVisible", False)
             deck.left.evaluate('window.changeScope("SWITCH", false)')
             assert left.property("activeScope") == "SWITCH"
             assert right.property("activeScope") == "ENGINE"
@@ -170,6 +291,9 @@ def factory(argv):
 
 with patch("PySide6.QtGui.QGuiApplication", side_effect=factory), \
      patch("pytrain.comm.command_listener.CommandDispatcher.get", return_value=Mock()), \
+     patch("pytrain.protocol.command_req.CommandReq.send"), \
+     patch("pytrain.protocol.sequence.ramp_speed_req.RampSpeedReq.send"), \
+     patch("pytrain.pdi.pdi_req.PdiReq.send"), \
      patch("pytrain_ui.qt.session.restore_engine", return_value=None), \
      patch("pytrain_ui.qt.session.save_engine"), \
      patch("pytrain_ui.qt.deck.SteamDeckInputProvider.start"), \
@@ -196,3 +320,5 @@ def test_deck_workspaces_and_profile_targets_are_independent() -> None:
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "TypeError:" not in result.stderr, result.stderr
+    assert "ReferenceError:" not in result.stderr, result.stderr
+    assert "Binding loop detected" not in result.stderr, result.stderr

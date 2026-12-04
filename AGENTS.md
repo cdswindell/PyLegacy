@@ -1,5 +1,7 @@
 # Project Instructions
 
+- Preserve the approved Raspberry Pi GUI layout. Scope new layout experiments to Steam Deck mode and its explicit Mac preview unless the user requests a Pi change. Read `doc/pycab-qt/STEAM_DECK_HANDOFF.md` before continuing Deck GUI work; evaluate both tile density and usable touch targets within the Deck's width and height.
+
 - Always use American English spelling, vocabulary, and grammar in all output, including code, comments, docstrings, commit messages, documentation, and chat responses.
 - Under `src/`, use explicit relative imports for modules in the same top-level package. Use absolute imports for standard-library and third-party modules and between separate top-level packages such as `pytrain` and `pytrain_ui`.
 - After editing Python files, run `../bin/python -m ruff format --check <changed Python files>`.

@@ -6,9 +6,10 @@ Rectangle {
     id: root
 
     property string currentScope: ""
+    property bool compactHeight: false
     property var lastScopeTap: null
     readonly property int buttonInset: 4
-    implicitHeight: 84
+    implicitHeight: compactHeight ? 64 : 84
     signal scopePressed(string scope, bool showKeypad)
 
     radius: 9
@@ -27,13 +28,14 @@ Rectangle {
             Rectangle {
                 id: scopeButton
                 required property string modelData
+                objectName: "scopeButton-" + modelData
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.preferredWidth: 0
                 Layout.minimumWidth: 0
-                Layout.minimumHeight: 76
-                Layout.maximumHeight: 76
-                Layout.preferredHeight: 76
+                Layout.minimumHeight: root.implicitHeight - 2 * root.buttonInset
+                Layout.maximumHeight: Layout.minimumHeight
+                Layout.preferredHeight: Layout.minimumHeight
                 radius: 7
                 readonly property bool activeScope: root.currentScope === modelData
                 gradient: SelectionGradient {
@@ -43,8 +45,18 @@ Rectangle {
                 border.width: activeScope ? 2 : 1
                 border.color: activeScope ? "#78bff0" : "#718a9c"
 
+                ButtonFace {
+                    id: deckFace
+                    anchors.fill: parent
+                    visible: root.compactHeight
+                    beveled: true
+                    selected: scopeButton.activeScope
+                    depressed: scopeTap.pressed
+                }
+
                 Label {
                     anchors.centerIn: parent
+                    anchors.verticalCenterOffset: root.compactHeight ? -deckFace.lowerDepth / 2 : 0
                     width: parent.width - 6
                     text: scopeButton.modelData === "ACCESSORY" ? "Acc" : scopeButton.modelData.charAt(0) + scopeButton.modelData.slice(1).toLowerCase()
                     color: "#ffffff"

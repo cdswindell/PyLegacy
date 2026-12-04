@@ -366,7 +366,8 @@ Rectangle {
     readonly property bool engineScope: activeScope === "ENGINE" || activeScope === "TRAIN"
     readonly property bool previewControlsAvailable: !deckPane && Qt.platform.os === "osx"
     readonly property bool devicePreviewActive: previewControlsAvailable && previewProfile.length > 0
-    readonly property bool compactRosterTabs: deckPane || (devicePreviewActive && previewProfile === "deck")
+    readonly property bool steamDeckLayout: deckPane || (devicePreviewActive && previewProfile === "deck")
+    readonly property bool compactRosterTabs: steamDeckLayout
     readonly property int enginePreviewFooterHeight: previewControlsAvailable ? 44 : 0
     readonly property int previewFooterHeight: enginePreviewFooterHeight
     readonly property real previewScale: devicePreviewActive ?
@@ -448,6 +449,8 @@ Rectangle {
 
                     CabView {
                         id: operatingCabView
+                        deckLayout: window.steamDeckLayout
+                        trainLinks: window.activeScope === "TRAIN" ? window.trainLinkController : null
                         headerCompact: window.compactHeader
                         operatingEdgeInset: scopeBar.Layout.leftMargin + scopeBar.buttonInset
                         anchors.fill: parent
@@ -456,6 +459,26 @@ Rectangle {
                         controlCab: window.activeScope === "TRAIN" && window.trainLinkController && window.trainLinkController.selectedCab
                             ? window.trainLinkController.selectedCab : cabController
                         selection: selectedEngineController
+                        onSidebarEngineRequested: tmccId => window.requestEditorExit(() => {
+                            window.closeOpenPanels()
+                            selectedEngineController.selectEngine(tmccId)
+                            window.activeScope = "ENGINE"
+                            window.engineCatalogVisible = false
+                        })
+                        onSidebarTrainRequested: tmccId => window.requestEditorExit(() => {
+                            if (selectedEngineController.selectTrain(tmccId)) {
+                                window.closeOpenPanels()
+                                window.activeScope = "TRAIN"
+                                window.engineCatalogVisible = false
+                            }
+                        })
+                        onSidebarCarRequested: tmccId => window.requestEditorExit(() => {
+                            operatingCabView.selectControlPage(0)
+                            if (window.trainLinkController.selectedId === tmccId)
+                                window.trainLinkController.clearSelection()
+                            else
+                                window.trainLinkController.select(tmccId)
+                        })
                         infoController: stateInfoController
                         stateInfoVisible: window.stateInfoVisible
                         stateInfoFromRoster: window.stateInfoFromRoster
@@ -667,7 +690,7 @@ Rectangle {
                 Layout.leftMargin: -6
                 Layout.rightMargin: -6
                 Layout.preferredHeight: visible ? panelMetrics.selectedEngineBarHeight(operatingCabView.compact) + 14 : 0
-                visible: !window.manageVisible && !operatingCabView.dialogPanelOpen && !window.stateInfoVisible && window.activeScope === "ENGINE" && !window.engineCatalogVisible && cabController.scope === "ENGINE"
+                visible: !window.steamDeckLayout && !window.manageVisible && !operatingCabView.dialogPanelOpen && !window.stateInfoVisible && window.activeScope === "ENGINE" && !window.engineCatalogVisible && cabController.scope === "ENGINE"
                 selection: selectedEngineController
                 onTrainSelected: (tmccId) => window.requestEditorExit(() => {
                     if (selectedEngineController.selectTrain(tmccId)) {
@@ -684,7 +707,7 @@ Rectangle {
                 Layout.leftMargin: -6
                 Layout.rightMargin: -6
                 Layout.preferredHeight: visible ? panelMetrics.selectedEngineBarHeight(operatingCabView.compact) + 14 : 0
-                visible: !window.manageVisible && !operatingCabView.dialogPanelOpen && !window.stateInfoVisible
+                visible: !window.steamDeckLayout && !window.manageVisible && !operatingCabView.dialogPanelOpen && !window.stateInfoVisible
                     && window.activeScope === "TRAIN" && !window.engineCatalogVisible && cabController.scope === "TRAIN"
                 links: window.trainLinkController
                 onCarRequested: tmccId => window.requestEditorExit(() => {
@@ -699,13 +722,15 @@ Rectangle {
 
             ScopeBar {
                 id: scopeBar
+                objectName: "cabScopeBar"
+                compactHeight: window.steamDeckLayout
                 color: window.engineScope ? "#102858" : "#20242a"
                 Layout.fillWidth: true
                 Layout.leftMargin: -6
                 Layout.rightMargin: -6
-                Layout.preferredHeight: 84
-                Layout.minimumHeight: 84
-                Layout.maximumHeight: 84
+                Layout.preferredHeight: implicitHeight
+                Layout.minimumHeight: implicitHeight
+                Layout.maximumHeight: implicitHeight
                 currentScope: window.activeScope
                 onScopePressed: (scope, showKeypad) =>
                     window.requestEditorExit(() => window.changeScope(scope, showKeypad))

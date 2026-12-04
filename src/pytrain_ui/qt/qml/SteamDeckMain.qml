@@ -82,7 +82,7 @@ CabWindow {
         visible: deckController.controlsVisible
         modal: true
         closePolicy: Popup.CloseOnEscape
-        onClosed: deckController.closeControls()
+        onClosed: if (deckController.controlsVisible) deckController.closeControls()
         background: Rectangle { color: "#102858"; border.color: "#6bc9f1"; radius: 12 }
         ColumnLayout {
             anchors.fill: parent
