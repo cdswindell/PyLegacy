@@ -601,7 +601,10 @@ def app_factory(argv):
                     QTest.qWait(40)
                     assert roster.property("count") == 1
                     assert evaluate("rosterRows[0].tmccId", catalog_view) == expected_id
-                evaluate('searchText = "Roster diesel"; sortMode = "name"; ' + selected_property + ' = "DIESEL"', catalog_view)
+                evaluate(
+                    'searchText = "Roster diesel"; sortMode = "name"; ' + selected_property + ' = "DIESEL"',
+                    catalog_view,
+                )
                 QTest.qWait(40)
                 count_before = roster.property("count")
                 filtered_created = store.get_state(CommandScope[scope_name], 44)

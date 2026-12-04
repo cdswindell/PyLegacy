@@ -960,7 +960,12 @@ for kind in ("TMCC", "AMC2", "SENSOR", "OPERATING"):
     row = next(item for item in descendants(viewport) if item.objectName() == "accessoryRosterRow-" + kind)
     assert row_colors(row) == ("#23303d", "#4b5664"), kind + " must retain its existing tile colors"
     badge = next(item for item in descendants(row) if item.objectName() == "accessoryIdBadge")
-    assert row_colors(badge)[1] == {"TMCC": "#e5ac45", "AMC2": "#9fe9e2", "SENSOR": "#c1ccd8", "OPERATING": "#596574"}[kind]
+    assert row_colors(badge)[1] == {
+        "TMCC": "#e5ac45",
+        "AMC2": "#9fe9e2",
+        "SENSOR": "#c1ccd8",
+        "OPERATING": "#596574",
+    }[kind]
 
 window.setProperty("relayFilter", "ALL")
 QTest.qWait(40)
