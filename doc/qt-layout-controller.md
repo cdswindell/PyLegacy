@@ -35,7 +35,7 @@ python -m pytrain_ui.qt.pycontrols -server SERVER_IP -windowed
 
 The dropdown lists panels alphabetically. Panel keys and display labels are
 matched without regard to case. `-first-screen` accepts a panel key or
-display label and selects the first pane's initial screen (Power Districts by
+display label and selects the first pane's initial screen (Track Power by
 default). With restricted choices, that screen must belong to the first pane.
 
 A single pane offers all eight panel choices by default. Restrict its choices,
@@ -43,7 +43,7 @@ or repeat `-panels` to configure more panes:
 
 ```sh
 pycontrols -server SERVER_IP -windowed -width 1600 -height 480 \
-  -panels 'Power Districts,Switches,Routes' \
+  -panels 'Track Power,Switches,Routes' \
   -panels 'Motor Control,Accessories,Operating Accessories,Manage PyTrain,Launch Pad'
 ```
 
@@ -69,7 +69,7 @@ space returns. Fewer columns enlarge road names up to approximately 75% over the
 base size, enlarge status text, and provide two-line names in taller tiles. The
 scrollbar and its gutter appear only when the tiles overflow. State feedback
 updates tiles in place, retaining the active tile and scroll position. Show
-Unnamed appears only on Power Districts, Switches, and Accessories. Operating
+Unnamed appears only on Track Power, Switches, and Accessories. Operating
 Accessories always shows the Columns selector. ID badges use larger numbers and
 widen to fit four-digit IDs. Launch Pad status messages use a 60-pixel base font
 and wrap within a reserved status area.
@@ -111,11 +111,11 @@ The shared navy background has a 10-pixel panel identity border:
 
 | Panel | Border |
 | --- | --- |
-| Power Districts | Purple |
+| Track Power | Purple |
 | Switches | Silver |
 | Routes | Red |
 | Accessories | Amber |
-| Motor Control | Maroon |
+| Motor Control | Light teal |
 | Operating Accessories | Ochre |
 | Manage PyTrain | Azure |
 | Launch Pad | Lavender |
@@ -123,7 +123,9 @@ The shared navy background has a 10-pixel panel identity border:
 Roster tiles support one to four columns, with narrower panes capped at two and
 the available width limiting the count further. They retain visible state labels.
 Road names wrap to at most two lines and are truncated with an ellipsis when
-necessary. Accessory tiles reuse PyCab's accessory thumbnail artwork.
+necessary. Accessory tiles retain configured accessory and Sensor Track artwork.
+LCS board photos are omitted throughout PyControls, including configuration panels;
+device names and port labels remain visible.
 Road numbers follow road names with at least four digits, such as `#0001` or `#0025`.
 Green indicates On, Thru, or Aligned; amber indicates Off, Out, or Unset;
 unknown states use a neutral background. The badge uses the same state color.
@@ -131,7 +133,7 @@ When Show Unnamed is unchecked, unnamed objects stay hidden even if they have a
 generated fallback label. Switch and route names update when new identity
 information arrives, without reopening the panel.
 
-- Power Districts includes ACC and Train-addressed districts, with All/On/Off
+- Track Power includes ACC and Train-addressed districts, with All/On/Off
   filters and commands sent in the district's actual scope.
 - Switch tiles toggle Thru/Out. Route tiles set their route; they do not invent
   an unalign command. Existing route dependency handling is unchanged.
@@ -186,7 +188,7 @@ from pytrain_ui.qt import QtControlsGui
 layout = QtControlsGui(
     first_screen="Routes",
     screen_components=[
-        ["Power Districts", "Switches", "Routes"],
+        ["Track Power", "Switches", "Routes"],
         ["Motor Control", "Operating Accessories", "Manage PyTrain"],
     ],
     width=1600,

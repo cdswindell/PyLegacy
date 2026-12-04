@@ -76,6 +76,7 @@ def power_state(scope, address, on, *, deleted=False):
     "value,expected",
     [
         ("Power Districts,Switches,Routes", ("power", "switches", "routes")),
+        ("Track Power,Switches,Routes", ("power", "switches", "routes")),
         ("Motors,Accessories", ("motors", "accessories")),
         ("admin,admin", ("admin",)),
         ("Manage PyTrain", ("admin",)),
@@ -102,7 +103,8 @@ def test_base_name_is_read_from_synced_state_and_accents_match_panel(layout):
     for key, (_, accent) in PANELS.items():
         controller.selectPanel(key)
         assert controller.accent == accent
-    assert PANELS["motors"][1] == "#b65575"
+    assert PANELS["motors"][1] == "#9fe9e2"
+    assert {panel["key"]: panel["label"] for panel in controller.choices}["power"] == "Track Power"
 
 
 @pytest.mark.parametrize(
@@ -267,6 +269,8 @@ def test_deleted_power_record_is_not_operated_from_a_stale_tile(layout, monkeypa
     send.assert_not_called()
 
 
+# The public command and its module retain their API spelling.
+# noinspection SpellCheckingInspection
 def test_pycontrols_entry_point_uses_one_runtime_and_supports_size_overrides(monkeypatch):
     from pytrain_ui.qt import pycontrols
 

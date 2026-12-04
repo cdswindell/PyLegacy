@@ -13,6 +13,7 @@ from pytrain.comm.command_listener import CommandDispatcher
 from pytrain.db.component_state import ComponentState, ComponentStateDict, SwitchState
 from pytrain.db.component_state_store import ComponentStateStore
 from pytrain.db.engine_state import TrainState
+from pytrain.db.state_changes import StateChange
 from pytrain.gui.controller.lcs_device_registry import AMC2, ASC2, BPC2, SENSOR_TRACK
 from pytrain.gui.controller.lcs_id_map import LcsOccupant
 from pytrain.pdi.amc2_req import Amc2Req
@@ -57,6 +58,10 @@ def populate(state, name: str, number: str) -> None:
     state.comp_data.control_type = 1
     state.comp_data.engine_type = 0
     state.comp_data.sound_type = 0
+    request = BaseReq(
+        state.tmcc_id, PdiCommand.BASE_MEMORY, scope=CommandScope.ENGINE, data_bytes=state.comp_data.as_bytes()
+    )
+    state.update(BaseReq(request.as_bytes))
 
 
 def test_create_stages_metadata_and_waits_for_base_readback(state_info, monkeypatch) -> None:
@@ -103,6 +108,96 @@ def test_four_digit_set_address_is_explicit_and_cancel_discards_draft(state_info
     assert controller.needsEngineRecord(2468)
     controller.openFor("ENGINE", 2468, True)
     assert controller.model["identity"][0]["value"] == "Engine 2468"
+
+
+def test_discovery_finishes_once_before_reentrant_cab_selection_refresh(state_info) -> None:
+    controller, states = state_info
+    controller.openFor("ENGINE", 8, True)
+    populate(states[8], "Discovered Locomotive", "0084")
+    completed = []
+
+    def select_cab(record_scope, record_address):
+        completed.append((record_scope, record_address, controller.model.copy()))
+        if len(completed) == 1:
+            # Selecting the cab emits stateChanged before the creation panel closes.
+            controller.refresh(False)
+            controller.close()
+
+    controller.recordReady.connect(select_cab)
+    controller.refresh(False)
+    assert len(completed) == 1, "Cab selection must not recursively complete the same discovery"
+    completed_scope, completed_address, model = completed[0]
+    assert (completed_scope, completed_address) == ("ENGINE", 8)
+    assert model["creating"] is False, "Retire the draft before notifying cab selection"
+    assert model["identity"][0]["value"] == "Discovered Locomotive"
+    assert controller.model == {}, "A closed creation panel must not restore its stale model"
+
+
+def test_metadata_arriving_before_creation_opens_completes_discovery(state_info) -> None:
+    controller, states = state_info
+    populate(states[8], "Discovered Locomotive", "0084")
+    ready = Mock(side_effect=lambda _scope, _address: controller.close())
+    controller.recordReady.connect(ready)
+    controller.openFor("ENGINE", 8, True)
+    ready.assert_called_once_with("ENGINE", 8)
+    assert controller.model == {}, "Immediate cab navigation must leave the completed creation panel closed"
+    controller.refresh(False)
+    ready.assert_called_once()
+
+
+def test_state_info_requests_refresh_only_for_the_open_record(state_info) -> None:
+    controller, _states = state_info
+    controller.openFor("ENGINE", 8, True)
+    refresh = Mock()
+    controller.refreshRequested.connect(refresh)
+    controller.applyStateChanges(frozenset({StateChange(CommandScope.ENGINE, 9), StateChange(CommandScope.TRAIN, 8)}))
+    refresh.assert_not_called()
+    controller.applyStateChanges(frozenset({StateChange(CommandScope.ENGINE, 8)}))
+    refresh.assert_called_once()
+    controller.close()
+    controller.applyStateChanges(frozenset({StateChange(CommandScope.ENGINE, 8)}))
+    refresh.assert_called_once()
+
+
+@pytest.mark.parametrize("edited", [False, True])
+def test_late_discovery_refreshes_unedited_fields_without_interrupting_edits(state_info, edited) -> None:
+    controller, states = state_info
+    controller.openFor("ENGINE", 8, True)
+    if edited:
+        assert controller.edit("name", "My locomotive")
+    ready = Mock()
+    controller.recordReady.connect(ready)
+    populate(states[8], "Discovered Locomotive", "0084")
+    controller.refresh(True)
+    identity = {field["key"]: field["value"] for field in controller.model["identity"]}
+    assert identity["name"] == ("My locomotive" if edited else "Discovered Locomotive")
+    assert identity["number"] == "0084"
+    assert controller.model["creating"]
+    ready.assert_not_called()
+    controller.refresh(False)
+    if edited:
+        ready.assert_not_called()
+        assert controller.model["creating"] and controller.model["unsaved"]
+    else:
+        ready.assert_called_once_with("ENGINE", 8)
+        assert not controller.model["creating"]
+
+
+def test_closing_during_the_completed_model_notification_cancels_navigation(state_info) -> None:
+    controller, states = state_info
+    controller.openFor("ENGINE", 8, True)
+    populate(states[8], "Discovered Locomotive", "0084")
+    ready = Mock()
+    controller.recordReady.connect(ready)
+
+    def close_completed_panel():
+        if controller.model.get("creating") is False:
+            controller.close()
+
+    controller.changed.connect(close_completed_panel)
+    controller.refresh(False)
+    ready.assert_not_called()
+    assert controller.model == {}
 
 
 def test_existing_record_edits_and_clear_delegate_to_base_state(state_info, monkeypatch, clear_events) -> None:

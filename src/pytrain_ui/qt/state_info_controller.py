@@ -15,6 +15,7 @@ from pytrain.db.component_state import ComponentState, ComponentStateDict
 from pytrain.db.component_state_store import ComponentStateStore
 from pytrain.db.engine_state import EngineState
 from pytrain.db.irda_state import IrdaState
+from pytrain.db.state_changes import StateChange
 from pytrain.gui.controller.engine_add_session import EngineAddSession
 from pytrain.gui.controller.engine_gui_conf import SENSOR_TRACK_OPTS
 from pytrain.gui.controller.lcs_device_registry import ASC2, BPC2
@@ -58,6 +59,7 @@ def start_record_clear(work: Callable[[], None]) -> None:
 
 class StateInfoController(QObject):
     changed = Signal()
+    refreshRequested = Signal()
     recordReady = Signal(str, int)
     recordCleared = Signal(str, int)
     _deletionReceived = Signal(str, int)
@@ -105,6 +107,14 @@ class StateInfoController(QObject):
     def model(self) -> dict:
         return self._model
 
+    @Slot(object)
+    def applyStateChanges(self, changes: frozenset[StateChange]) -> None:
+        """Ask the visible editor to refresh only after its record changes."""
+        if self._shutdown.is_set() or not self._id:
+            return
+        if any(change.scope == self._scope and change.address == self._id for change in changes):
+            self.refreshRequested.emit()
+
     @Slot(int, result=bool)
     def needsEngineRecord(self, tmcc_id: int) -> bool:
         state = ComponentStateStore.get_state(CommandScope.ENGINE, tmcc_id, create=False)
@@ -114,6 +124,7 @@ class StateInfoController(QObject):
     @Slot(str, int, bool, str)
     def openFor(self, scope: str, tmcc_id: int, create: bool, device_kind: str = "") -> None:
         self._view_generation += 1
+        generation = self._view_generation
         self._scope = CommandScope[scope]
         self._id = tmcc_id
         self._device_kind = device_kind
@@ -125,8 +136,10 @@ class StateInfoController(QObject):
         self._error = ""
         state = self._lookup() if tmcc_id else None
         if create and self._scope == CommandScope.ENGINE and 1 <= tmcc_id <= 9999 and tmcc_id != 99:
-            self._draft = EngineAddSession(state or ComponentStateDict(self._scope)[tmcc_id])
+            self._draft = EngineAddSession(state or ComponentStateDict(self._scope)[tmcc_id], awaiting_discovery=True)
         self.refresh(False)
+        if generation != self._view_generation:
+            return
         if self._model["inlineIdentity"] and 1 <= tmcc_id <= 98:
             if state is None or not all(self._accessory_identity(state)):
                 try:
@@ -384,6 +397,8 @@ class StateInfoController(QObject):
             return
         state = self._lookup()
         draft = self._draft
+        generation = self._view_generation
+        ready = False
         status = ""
         if draft:
             if state is not None:
@@ -395,16 +410,20 @@ class StateInfoController(QObject):
                     else draft.baseline.get(key) == value
                     for key, value in self._pending.items()
                 ):
-                    self._pending = None
-                    self.recordReady.emit(self._scope.name, self._id)
-                    return
-                if monotonic() >= self._waiting_until:
+                    ready = True
+                elif monotonic() >= self._waiting_until:
                     self._pending = None
                     self._error = "Base 3 has not confirmed the record. Check the connection or retry Add Engine."
             elif draft.discovery_complete and not editor_open:
-                self.recordReady.emit(self._scope.name, self._id)
-                return
-            if self._pending is not None:
+                ready = True
+            if ready:
+                # Cab selection can synchronously refresh this controller again.
+                # Retire the draft and publish its completed model before signaling.
+                self._draft = draft = None
+                self._pending = None
+                self._waiting_until = 0
+                self._error = ""
+            elif self._pending is not None:
                 status = "Waiting for Base 3 to confirm the engine record…"
             elif not draft.can_create:
                 status = "Waiting for a Base 3 record for this four-digit address. Use Set Address to start discovery."
@@ -470,6 +489,8 @@ class StateInfoController(QObject):
         if model != self._model:
             self._model = model
             self.changed.emit()
+        if ready and generation == self._view_generation:
+            self.recordReady.emit(self._scope.name, self._id)
 
     @Slot(int, result=str)
     def accessoryAddressStatus(self, tmcc_id: int) -> str:

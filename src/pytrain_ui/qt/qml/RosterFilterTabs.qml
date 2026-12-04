@@ -30,6 +30,7 @@ RosterFilterList {
         height: root.tabHeight
         text: modelData.label
         subLabel: modelData.subLabel || ""
+        subLabelColor: modelData.subLabelColor || contentItem.color
         autoExclusive: true
         checked: root.selectedKey === modelData.key
         onClicked: root.selected(modelData.key)

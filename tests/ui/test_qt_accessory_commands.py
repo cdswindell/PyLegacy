@@ -704,6 +704,8 @@ ApplicationWindow {
         readonly property var rows: ["OPERATING", "BPC2", "ASC2", "AMC2", "SENSOR", "TMCC"].map((kind, index) => ({
             kind: kind, key: kind, primaryTmccId: index + 10, tmccIds: [index + 10],
             roadName: kind, roadNumber: "0001", lcsAssociations: "Port 1",
+            categoryAccent: ({BPC2: "#b28aff", ASC2: "#e5ac45", AMC2: "#9fe9e2",
+                SENSOR: "#c1ccd8", OPERATING: "", TMCC: "#e5ac45"})[kind],
             stateSummary: kind === "SENSOR" ? win.sensorSummary : "",
             userDefined: !win.unnamedKinds.includes(kind), availableViews: [], imageSource: "",
             quickActions: kind === "BPC2" || kind === "ASC2" ? [
@@ -873,7 +875,7 @@ QTest.qWait(80)
 filter_tabs = window.findChild(QQuickItem, "accessoryFilterTabs")
 expected_tabs = (
     ("ALL", "All", ""), ("OPERATING", "Operating", ""),
-    ("BPC2", "Track", "BPC2"), ("ASC2", "Accessory", "ASC2"),
+    ("BPC2", "Track Power", "BPC2"), ("ASC2", "Accessory", "ASC2"),
     ("AMC2", "Motors", "AMC2"), ("SENSOR", "Sensor", "IRDA"), ("TMCC", "TMCC", ""),
 )
 for width in (720, 480):
@@ -890,6 +892,10 @@ for width in (720, 480):
         assert caption.property("contentHeight") <= caption.height() + 1
         if subtitle:
             assert caption.property("contentHeight") > 28, "Hardware types need two visible caption lines"
+            expected_accent = {"BPC2": "#b28aff", "ASC2": "#e5ac45", "AMC2": "#9fe9e2", "SENSOR": "#c1ccd8"}[key]
+            assert tab.property("subLabelColor").name() == expected_accent
+            assert "color:" + expected_accent in caption.property("text"), "Sublabels must render their category color"
+            assert caption.property("contentWidth") <= caption.width() + 1, "Track Power and its sublabel must fit"
         point = tab.mapToScene(QPointF(tab.width() / 2, tab.height() * 0.7)).toPoint()
         QTest.mouseClick(window, Qt.LeftButton, pos=point)
         QTest.qWait(40)
@@ -910,6 +916,8 @@ for kind, state_property in (("BPC2", "powerDistrictState"), ("ASC2", "relayPowe
         QTest.qWait(40)
         row = next(item for item in descendants(viewport) if item.objectName() == "accessoryRosterRow-" + kind)
         assert row_colors(row) == (expected_fill, expected_border), f"{kind} tile colors must follow live state {state}"
+        badge = next(item for item in descendants(row) if item.objectName() == "accessoryIdBadge")
+        assert row_colors(badge)[1] == ("#b28aff" if kind == "BPC2" else "#e5ac45")
         for action, selected in (("ON", state == 1), ("OFF", state == 0)):
             action_button = next(item for item in descendants(row) if item.property("action") == action)
             assert bool(action_button.property("selected")) == selected, "Tile colors must match action feedback"
@@ -919,6 +927,8 @@ for kind in ("TMCC", "AMC2", "SENSOR", "OPERATING"):
     QTest.qWait(40)
     row = next(item for item in descendants(viewport) if item.objectName() == "accessoryRosterRow-" + kind)
     assert row_colors(row) == ("#23303d", "#4b5664"), kind + " must retain its existing tile colors"
+    badge = next(item for item in descendants(row) if item.objectName() == "accessoryIdBadge")
+    assert row_colors(badge)[1] == {"TMCC": "#e5ac45", "AMC2": "#9fe9e2", "SENSOR": "#c1ccd8", "OPERATING": "#596574"}[kind]
 
 window.setProperty("relayFilter", "ALL")
 QTest.qWait(40)

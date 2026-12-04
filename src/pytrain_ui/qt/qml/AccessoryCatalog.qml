@@ -27,13 +27,15 @@ RosterPanel {
         return [
             {key: "ALL", label: "All"},
             {key: "OPERATING", label: "Operating"},
-            {key: "BPC2", label: "Track", subLabel: "BPC2"},
+            {key: "BPC2", label: "Track Power", subLabel: "BPC2"},
             {key: "ASC2", label: "Accessory", subLabel: "ASC2"},
             {key: "AMC2", label: "Motors", subLabel: "AMC2"},
             {key: "SENSOR", label: "Sensor", subLabel: "IRDA"},
             {key: "TMCC", label: "TMCC"}
         ].filter(filter => filter.key === "ALL" ? detectedFilterKinds.length > 0 :
-            kinds.has(filter.key))
+            kinds.has(filter.key)).map(filter => Object.assign({}, filter, {
+                subLabelColor: root.controller.rows.find(row => row.kind === filter.key)?.categoryAccent || ""
+            }))
     }
     onTypeFiltersChanged: {
         if (!typeFilters.some(filter => filter.key === typeFilter))
@@ -422,7 +424,10 @@ RosterPanel {
                         Layout.fillWidth: true
                         spacing: 10
                         RosterIdBadge {
+                            objectName: "accessoryIdBadge"
                             readonly property string kind: row.modelData.kind
+                            border.color: row.modelData.categoryAccent || "#596574"
+                            border.width: 2
                             Layout.preferredWidth: 70 + 8 * root.rowSizeIndex
                             Layout.preferredHeight: 54 * root.rowScale
                             abbreviation: kind === "OPERATING" ? "" : kind === "TMCC" ? "ACC" :

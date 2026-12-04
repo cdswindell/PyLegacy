@@ -1,11 +1,11 @@
 """Qt-independent layout panel names, accents, and pane configuration parsing."""
 
 PANELS = {
-    "power": ("Power Districts", "#b28aff"),
+    "power": ("Track Power", "#b28aff"),
     "switches": ("Switches", "#c1ccd8"),
     "routes": ("Routes", "#ff0000"),
     "accessories": ("Accessories", "#e5ac45"),
-    "motors": ("Motor Control", "#b65575"),
+    "motors": ("Motor Control", "#9fe9e2"),
     "operating": ("Operating Accessories", "#c6a24e"),
     "admin": ("Manage PyTrain", "#62b8f0"),
     "launch": ("Launch Pad", "#b8a0f3"),
@@ -16,7 +16,13 @@ def panel_choices(value: str) -> tuple[str, ...]:
     """Normalize a comma-separated pane configuration without creating a runtime."""
     aliases = {label.casefold(): key for key, (label, _) in PANELS.items()}
     aliases.update(
-        {"motors": "motors", "administration": "admin", "pytrain administration": "admin", "systems": "admin"}
+        {
+            "power districts": "power",
+            "motors": "motors",
+            "administration": "admin",
+            "pytrain administration": "admin",
+            "systems": "admin",
+        }
     )
     result = []
     for item in value.split(","):

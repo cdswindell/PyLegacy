@@ -125,6 +125,7 @@ Rectangle {
     }
 
     onRecordChanged: Qt.callLater(syncAccessoryIdentity)
+    onEditorOpenChanged: if (visible && controller) controller.refresh(editorOpen)
 
     onVisibleChanged: {
         if (!visible) {
@@ -146,6 +147,13 @@ Rectangle {
         running: root.visible
         repeat: true
         onTriggered: root.controller.refresh(root.editorOpen)
+    }
+
+    Connections {
+        target: root.visible ? root.controller : null
+        function onRefreshRequested() {
+            root.controller.refresh(root.editorOpen)
+        }
     }
 
     component InfoButton: Button {

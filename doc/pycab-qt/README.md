@@ -187,6 +187,8 @@ Tap an enabled state tile below the controls to edit its value. Dimmed tiles are
 
 **Engine Information** shows roster fields, live status, and consist details. Tap a field to edit it. On the Pi, **Road Name** opens a touchscreen keyboard with **Save**. **Road Number** opens a numeric editor. **Engine Type**, **Control Type**, and **Sound Type** show selectable choices. Scroll the engine type list as needed. For an existing engine, confirm the field editor to write the change. For a new engine, field edits are staged until you tap **Add Engine**. Its compact panel keeps **Set Address** in the upper-right corner and places equal-size Cancel and Add Engine buttons below the fields. Hold **Clear** for three seconds to clear an existing record. Leaving with pending changes can prompt you to keep editing or discard them.
 
+After Set Address, incoming identity and configuration fill unedited Add Engine fields. Complete discovery opens the cab automatically when no draft edits remain and no field editor is open. Deliberate edits stay in the draft, and late replies for other engines cannot change the panel.
+
 <img src="screens/engine-information-pi.png" width="280" alt="Engine Information and Real Time Status"> <img src="screens/create-engine.png" width="280" alt="Add Engine for an unused address">
 
 <img src="screens/engine-road-name-touch-keyboard.png" width="420" alt="Road Name editor with the on-screen keyboard">
@@ -234,7 +236,7 @@ Tap **Train** to browse the roster or return to the last train you operated. Sel
 
 ## Accessory Operations
 
-Tap **Acc** for **Accessories**. Search by name, road number, or TMCC ID, or use its numeric keypad. The filter tabs are ordered **All**, **Operating**, **Track / BPC2**, **Accessory / ASC2**, **Motors / AMC2**, **Sensor / IRDA**, then **TMCC** when populated. The four hardware types show their device code on a second line. Only module types reported in the layout appear; **Operating** is omitted when no configured operating accessories exist. ASC2 devices operating as switches appear in Switch scope instead.
+Tap **Acc** for **Accessories**. Search by name, road number, or TMCC ID, or use its numeric keypad. The filter tabs are ordered **All**, **Operating**, **Track Power / BPC2**, **Accessory / ASC2**, **Motors / AMC2**, **Sensor / IRDA**, then **TMCC** when populated. The four hardware types show their device code on a second line. Only module types reported in the layout appear; **Operating** is omitted when no configured operating accessories exist. ASC2 devices operating as switches appear in Switch scope instead.
 
 Filters with no entries under the current search and Show Unnamed choice are hidden. If the selected filter becomes empty, the roster returns to All. TMCC contains generic accessories without an LCS device type or a configured operating panel; configured operating accessories appear under Operating and All.
 
@@ -242,9 +244,9 @@ Filters with no entries under the current search and Show Unnamed choice are hid
 
 **Row Height** shares the saved **Small**, **Medium**, or **Large** choice with Switches and Routes. Small preserves the existing accessory row sizes; Medium and Large enlarge the rows, labels, badges, and action buttons. Open the pinned **Options** tab to change these settings. Its panel is centered over the top of the roster, with Show Unnamed above Row Height in separate left-aligned rows. Changes update the roster immediately behind the panel; its tiles stay disabled and dimmed until Options closes.
 
-Operating accessories appear first, alphabetically, under **All**. Each configured instance appears once, with its image as a badge and no road number. Other rows use a rounded address badge with an LCS type or **ACC** prefix. A long name scrolls within its row. TMCC rows omit raw AUX state dumps.
+Operating accessories appear first, alphabetically, under **All**. Each configured instance appears once, with its image as a badge and no road number. Other rows use a rounded address badge with an LCS type or **ACC** prefix. Sensor Tracks retain their thumbnail; other LCS board thumbnails are omitted while device and port labels remain visible. A long name scrolls within its row. TMCC rows omit raw AUX state dumps.
 
-BPC2 and ASC2 tiles use muted green for On and amber for Off across the whole background. An unknown state uses a neutral background.
+BPC2 and ASC2 tiles use muted green for On and amber for Off across the whole background. An unknown state uses a neutral background. Address badge borders and hardware tab sublabels use category colors: purple for Track Power, amber for Accessories, silver for Sensor Tracks, and light teal for Motor Control. Operating accessory badges stay neutral.
 
 Sensor Track summaries show each action with its travel direction, for example **R → L: Crossing Gate · L → R: None**. Long summaries wrap within the tile.
 

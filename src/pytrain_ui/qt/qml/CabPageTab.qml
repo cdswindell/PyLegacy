@@ -5,6 +5,7 @@ TabButton {
     id: root
     property real labelPixelSize: 18
     property string subLabel: ""
+    property color subLabelColor: contentItem.color
     function escapedCaption(value) {
         return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     }
@@ -15,7 +16,7 @@ TabButton {
 
     contentItem: Text {
         text: root.subLabel.length ? root.escapedCaption(root.text)
-            + "<br/><span style='font-size:14px; font-weight:normal'>"
+            + "<br/><span style='font-size:14px; font-weight:normal; color:" + root.subLabelColor + "'>"
             + root.escapedCaption(root.subLabel) + "</span>" : root.text
         textFormat: root.subLabel.length ? Text.RichText : Text.PlainText
         color: root.checked ? "#ffffff" : "#aeb7c2"

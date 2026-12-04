@@ -641,7 +641,7 @@ Rectangle {
 
         RowLayout {
             id: cabHeader
-            visible: !stateInfo.addingRecord
+            visible: !root.stateInfoVisible || !stateInfo.addingRecord
             Layout.fillWidth: true
             Layout.minimumHeight: Layout.preferredHeight
             Layout.preferredHeight: Math.max(titleControls.implicitHeight, root.headerCompact ? 76 : 96)

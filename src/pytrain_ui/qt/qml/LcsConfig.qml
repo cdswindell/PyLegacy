@@ -8,6 +8,7 @@ Popup {
     PanelMetrics { id: metrics }
     required property var controller
     property real editorTop: 72
+    property bool showBoardImage: true
     objectName: "lcsDeviceManager"
 
     // Popup coordinates are relative to the item that owns the popup. Using
@@ -167,10 +168,12 @@ Popup {
                 spacing: 10
 
             Image {
+                objectName: "lcsDeviceImage"
                 Layout.alignment: Qt.AlignHCenter
                 Layout.preferredWidth: Math.min(480, root.width - 80)
                 Layout.preferredHeight: Layout.preferredWidth / 3
-                source: root.controller ? root.controller.deviceImage : ""
+                source: root.controller && (root.showBoardImage || root.controller.deviceKey === "sensor_track")
+                    ? root.controller.deviceImage : ""
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true
                 visible: source.toString().length > 0

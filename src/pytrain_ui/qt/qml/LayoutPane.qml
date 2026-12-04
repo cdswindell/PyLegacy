@@ -64,7 +64,7 @@ Rectangle {
             }
         }
     }
-    LcsConfig { id: lcs; parent: root; controller: root.controller.lcs; editorTop: 112 }
+    LcsConfig { id: lcs; parent: root; controller: root.controller.lcs; editorTop: 112; showBoardImage: false }
     Dialog {
         id: discard
         objectName: "layoutDiscardChanges"

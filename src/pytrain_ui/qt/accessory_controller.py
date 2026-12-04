@@ -43,6 +43,7 @@ from ..accessory_contracts import (
     AnimationPolicy,
     animation_policy,
 )
+from .layout_config import PANELS
 from .presentation import format_road_number
 
 
@@ -125,6 +126,19 @@ class AccessoryDescriptor:
 
     def as_row(self) -> dict:
         uncoupler = bool(AccessoryCatalogController._uncoupler_address(self))
+        accent = {
+            "BPC2": PANELS["power"][1],
+            "AMC2": PANELS["motors"][1],
+            "SENSOR": "#c1ccd8",
+            "OPERATING": "",
+        }.get(self.kind, PANELS["accessories"][1])
+        image = (
+            self.configured_accessory.image_path
+            if self.configured_accessory
+            else _DEVICE_IMAGES.get(self.kind)
+            if self.kind == "SENSOR"
+            else None
+        )
         return {
             "key": self.key,
             "tmccIds": list(self.tmcc_ids),
@@ -142,9 +156,8 @@ class AccessoryDescriptor:
             "uncoupler": uncoupler,
             "quickActions": AccessoryCatalogController._quick_actions(self),
             "kind": self.kind,
-            "imageSource": AccessoryCatalogController._image_source(
-                self.configured_accessory.image_path if self.configured_accessory else _DEVICE_IMAGES.get(self.kind)
-            ),
+            "categoryAccent": accent,
+            "imageSource": AccessoryCatalogController._image_source(image),
         }
 
 

@@ -225,6 +225,7 @@ def _run(
         admin = AdminController(network)
         admin.exitRequested.connect(app.quit)
         state_info = StateInfoController()
+        state_bridge.changesReady.connect(state_info.applyStateChanges)
         bundle = {
             "cabController": cab,
             "managePyTrainController": admin,
