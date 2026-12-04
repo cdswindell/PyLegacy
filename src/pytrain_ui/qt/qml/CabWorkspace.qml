@@ -366,6 +366,7 @@ Rectangle {
     readonly property bool engineScope: activeScope === "ENGINE" || activeScope === "TRAIN"
     readonly property bool previewControlsAvailable: !deckPane && Qt.platform.os === "osx"
     readonly property bool devicePreviewActive: previewControlsAvailable && previewProfile.length > 0
+    readonly property bool compactRosterTabs: deckPane || (devicePreviewActive && previewProfile === "deck")
     readonly property int enginePreviewFooterHeight: previewControlsAvailable ? 44 : 0
     readonly property int previewFooterHeight: enginePreviewFooterHeight
     readonly property real previewScale: devicePreviewActive ?
@@ -415,6 +416,7 @@ Rectangle {
                 Item {
                     EngineCatalog {
                         id: engineCatalog
+                        compactTabs: window.compactRosterTabs
                         contentEdgeInset: operatingCabView.operatingEdgeInset
                         contentTopInset: window.compactHeader ? 8 : 12
                         headerHeight: operatingCabView.headerHeight
@@ -475,6 +477,7 @@ Rectangle {
 
                 OpsView {
                     id: switchOpsView
+                    compactTabs: window.compactRosterTabs
                     contentEdgeInset: operatingCabView.operatingEdgeInset
                     contentTopInset: window.compactHeader ? 8 : 12
                     headerHeight: operatingCabView.headerHeight
@@ -487,6 +490,7 @@ Rectangle {
 
                 OpsView {
                     id: routeOpsView
+                    compactTabs: window.compactRosterTabs
                     contentEdgeInset: operatingCabView.operatingEdgeInset
                     contentTopInset: window.compactHeader ? 8 : 12
                     headerHeight: operatingCabView.headerHeight
@@ -501,6 +505,7 @@ Rectangle {
                 Item {
                     AccessoryCatalog {
                         id: accessoryCatalog
+                        compactTabs: window.compactRosterTabs
                         contentEdgeInset: operatingCabView.operatingEdgeInset
                         contentTopInset: window.compactHeader ? 8 : 12
                         headerHeight: operatingCabView.headerHeight

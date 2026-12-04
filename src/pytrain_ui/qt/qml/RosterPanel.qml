@@ -5,6 +5,7 @@ Rectangle {
     property real contentTopInset: 12
     property real headerHeight: 0
     property bool compactHeader: height < 850
+    property bool compactTabs: false
     property real rowEdgeExpansion: 6
     gradient: Gradient {
         GradientStop { position: 0; color: "#173775" }

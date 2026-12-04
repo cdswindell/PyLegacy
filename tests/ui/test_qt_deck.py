@@ -66,10 +66,23 @@ def factory(argv):
             assert left is not right
             assert left.width() == right.width()
             assert left.width() < 640
+            assert left.property("compactRosterTabs") and right.property("compactRosterTabs")
             # The controller is held by QML's host context, not by a cab.
             from PySide6.QtQml import QQmlEngine
             deck = QQmlEngine.contextForObject(window).contextProperty("deckController")
             assert deck.focusedPane == "right"
+            for pane in (deck.left, deck.right):
+                for roster_name in ("engineCatalog", "switchOpsView", "routeOpsView", "accessoryCatalog"):
+                    assert pane.evaluate(roster_name + ".compactTabs"), "Both Deck panes must compact every roster"
+            left.setProperty("deckPane", False)
+            assert not left.property("compactRosterTabs"), "Regular cab tabs must keep their original spacing"
+            if left.property("previewControlsAvailable"):
+                for profile, compact in (("deck", True), ("pi", False), ("pycab", False)):
+                    left.setProperty("previewProfile", profile)
+                    for roster_name in ("engineCatalog", "switchOpsView", "routeOpsView", "accessoryCatalog"):
+                        assert deck.left.evaluate(roster_name + ".compactTabs") == compact
+                left.setProperty("previewProfile", "")
+            left.setProperty("deckPane", True)
             assert deck.left.cab is not deck.right.cab
             assert deck.left.cab.selectAddress("ENGINE", 1)
             assert deck.right.cab.selectAddress("ENGINE", 2)

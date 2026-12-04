@@ -235,6 +235,7 @@ RosterPanel {
 
         RosterFilterTabs {
             objectName: "engineFilterTabs"
+            compact: root.compactTabs
             visible: root.typeFilters.length > 0
             selectedKey: root.typeFilter
             model: root.typeFilters

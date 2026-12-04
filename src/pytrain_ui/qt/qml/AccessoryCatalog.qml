@@ -311,9 +311,10 @@ RosterPanel {
         }
         RowLayout {
             Layout.fillWidth: true
-            spacing: 8
+            spacing: root.compactTabs ? 4 : 8
             RosterFilterTabs {
                 objectName: "accessoryFilterTabs"
+                compact: root.compactTabs
                 visible: root.typeFilters.length > 0
                 selectedKey: root.typeFilter
                 model: root.typeFilters
@@ -324,6 +325,7 @@ RosterPanel {
                 id: rosterOptions
                 roster: listView
                 objectPrefix: "accessory"
+                compact: root.compactTabs
                 preferences: root.rowPreferences
                 showUnnamed: root.showUnnamedAccessories
                 onShowUnnamedToggled: checked => root.showUnnamedAccessories = checked

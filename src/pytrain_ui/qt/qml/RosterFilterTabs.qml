@@ -5,6 +5,7 @@ RosterFilterList {
     id: root
 
     readonly property int tabHeight: 60
+    property bool compact: false
     property ListView roster: null
 
     signal selected(string key)
@@ -22,11 +23,13 @@ RosterFilterList {
 
     Layout.fillWidth: true
     Layout.preferredHeight: tabHeight + (contentWidth > width ? 12 : 0)
-    spacing: 8
+    spacing: compact ? 4 : 8
 
     delegate: CabPageTab {
         required property var modelData
-        width: Math.max(150, labelMetrics.advanceWidth + 24, subLabelMetrics.advanceWidth + 24)
+        width: Math.max(root.compact ? 84 : 150,
+            labelMetrics.advanceWidth + (root.compact ? 16 : 24),
+            subLabelMetrics.advanceWidth + (root.compact ? 16 : 24))
         height: root.tabHeight
         text: modelData.label
         subLabel: modelData.subLabel || ""

@@ -26,6 +26,7 @@ TabButton {
         minimumPixelSize: 12
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
+        onWidthChanged: forceLayout()
     }
     background: Item {
         Rectangle {

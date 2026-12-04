@@ -10,6 +10,8 @@ CabPageTab {
     property string objectPrefix: "roster"
     property bool showUnnamedVisible: true
     property bool showUnnamed: false
+    property bool compact: false
+    readonly property int tabWidth: compact ? 92 : 112
     readonly property bool optionsOpen: options.visible
     signal showUnnamedToggled(bool checked)
     function closeOptions() { options.close() }
@@ -19,9 +21,9 @@ CabPageTab {
     checkable: false
     autoExclusive: false
     checked: options.visible
-    Layout.preferredWidth: 112
-    Layout.minimumWidth: 112
-    Layout.maximumWidth: 112
+    Layout.preferredWidth: tabWidth
+    Layout.minimumWidth: tabWidth
+    Layout.maximumWidth: tabWidth
     Layout.preferredHeight: 60
     Layout.minimumHeight: 60
     Layout.maximumHeight: 60

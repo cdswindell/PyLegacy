@@ -656,9 +656,10 @@ RosterPanel {
         }
         RowLayout {
             Layout.fillWidth: true
-            spacing: 8
+            spacing: root.compactTabs ? 4 : 8
             RosterFilterTabs {
                 objectName: controller && controller.scope === "SWITCH" ? "switchFilterTabs" : "routeFilterTabs"
+                compact: root.compactTabs
                 visible: !!controller
                 roster: roster
                 selectedKey: controller && controller.scope === "SWITCH" ? root.switchStateFilter : root.routeStateFilter
@@ -676,6 +677,7 @@ RosterPanel {
                 id: rosterOptions
                 roster: roster
                 objectPrefix: "operations"
+                compact: root.compactTabs
                 preferences: root.rowPreferences
                 showUnnamedVisible: !!root.controller && root.controller.scope === "SWITCH"
                 showUnnamed: root.showInactiveSwitches

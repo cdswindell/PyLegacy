@@ -399,6 +399,8 @@ Review and Configure uses larger manual-step text, status feedback, and action b
 
 A Steam Deck installation opens a single 1280 × 800 Qt window with two independent cab panes. Each pane uses the same rosters, controls, Info pages, and tools described above. The focused pane has a cyan border, starts on the right, and changes when a pane is touched or a profile focus binding is used. Keyboard shortcuts apply to the focused pane.
 
+Roster filter tabs use narrower widths and gaps on Steam Deck, including its Mac preview, so more categories fit at once. Captions and touch height retain their normal size, and Options stays pinned beside the filters.
+
 The Qt adapter uses the existing Steam Deck controller profile and input provider/router. Left/right stick targets, focused controls, repeating actions, catalog navigation, and profile help are supported. Changing focus, scope, or selection, disconnecting, or exiting releases held/repeating actions. Admin chords retain the normal hold guard. Deep choosers, Route Builder, and LCS wizard navigation currently use the touchscreen; these editors block engine commands.
 
 The primary Deck deployment is Flatpak. That external package must include the Qt extra/platform plugins, preserve controller/device access, and set `PYTRAIN_PLATFORM=steamdeck` or launch with `-deck`. This checkout does not contain its Flatpak manifest, so these captures and Python tests do not verify the installed Flatpak. Physical controller, Gamescope, font, and touch behavior still need a Deck test. The legacy frontend remains available with `-legacy` or `PYTRAIN_LEGACY_GUI=1`.

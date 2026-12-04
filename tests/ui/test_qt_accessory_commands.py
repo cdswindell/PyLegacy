@@ -688,6 +688,7 @@ ApplicationWindow {
     visible: true
     property string calls: ""
     property bool cover: false
+    property bool compactTabs: false
     property string relayFilter: ""
     property string recalledRow: ""
     property int feedbackRevision: 0
@@ -722,6 +723,7 @@ ApplicationWindow {
         id: roster
         width: parent.width
         height: parent.height - 106
+        compactTabs: win.compactTabs
         visible: win.relayFilter.length > 0
         controller: backend
         onAccessoryRequested: key => win.openedAccessory = key
@@ -901,6 +903,36 @@ for width in (720, 480):
         QTest.qWait(40)
         assert window.property("selectedFilter") == key, "Tapping the sublabel must select its device type"
 window.resize(639, 800)
+window.setProperty("relayFilter", "ALL")
+tab_widths = {}
+visible_tab_counts = {}
+for compact in (False, True):
+    window.setProperty("compactTabs", compact)
+    QTest.qWait(40)
+    tab_widths[compact] = filter_tabs.property("contentWidth")
+    for index, (_, label, subtitle) in enumerate(expected_tabs):
+        evaluate(f"positionViewAtIndex({index}, ListView.Contain)", filter_tabs)
+        QTest.qWait(20)
+        control = evaluate(f"itemAtIndex({index})", filter_tabs)
+        caption = control.property("contentItem")
+        assert caption.property("contentWidth") <= caption.width() + 1, label + " must remain fully readable"
+        assert caption.property("contentHeight") <= caption.height() + 1
+        assert control.width() >= 84 and control.height() == 60, "Compact tabs must retain usable touch targets"
+        assert control.property("labelPixelSize") == 18, "Compaction must preserve caption size"
+    evaluate("positionViewAtBeginning()", filter_tabs)
+    QTest.qWait(30)
+    visible_tab_counts[compact] = sum(
+        bool(evaluate(f"itemAtIndex({index}) && itemAtIndex({index}).x - contentX >= -1 "
+                      f"&& itemAtIndex({index}).x - contentX + itemAtIndex({index}).width <= width + 1", filter_tabs))
+        for index in range(len(expected_tabs))
+    )
+    options_tab = window.findChild(QQuickItem, "accessoryOptionsTab")
+    assert options_tab.width() == (92 if compact else 112)
+    assert options_tab.isVisible(), "Options must remain available beside the compact tabs"
+assert tab_widths[True] < tab_widths[False] * 0.8, "Steam Deck must reclaim the unused tab width"
+assert visible_tab_counts[True] >= 4 and visible_tab_counts[True] > visible_tab_counts[False]
+window.setProperty("compactTabs", False)
+QTest.qWait(30)
 viewport = window.findChild(QQuickItem, "accessoryRoster")
 assert viewport is not None
 for kind, state_property in (("BPC2", "powerDistrictState"), ("ASC2", "relayPowerState")):
