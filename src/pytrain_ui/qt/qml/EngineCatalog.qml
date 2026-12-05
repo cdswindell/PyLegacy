@@ -5,6 +5,23 @@ import QtQuick.Layouts
 RosterPanel {
     id: root
     readonly property Item inputRoster: listView
+    property bool deckLayout: false
+    readonly property bool searchSortOpen: deckSearchSort.visible
+    readonly property bool hasSearch: directTmccId > 0 || searchText.trim().length > 0
+    readonly property string sortCaption: sortMode === "name" ? "Name" : sortMode === "road" ? "Road #" : "TMCC ID"
+
+    function openSearchSort() {
+        if (deckLayout)
+            deckSearchSort.open()
+    }
+
+    function clearSearch() {
+        directTmccId = 0
+        searchText = ""
+    }
+
+    onDeckLayoutChanged: if (!deckLayout) cancelTransientPanels()
+    onVisibleChanged: if (!visible) cancelTransientPanels()
 
 
     required property var cab
@@ -23,11 +40,13 @@ RosterPanel {
     }
 
     function cancelTransientPanels() {
+        deckSearchSort.close()
         tmccKeypad.close()
         searchField.closeTouchKeyboard()
     }
 
     function requestAddress(tmccId) {
+        deckSearchSort.close()
         if (scope === "ENGINE" && infoController && infoController.needsEngineRecord(tmccId))
             stateInfoRequested(scope, tmccId)
         else
@@ -57,7 +76,7 @@ RosterPanel {
     onScopeChanged: {
         searchText = ""
         directTmccId = 0
-        tmccKeypad.close()
+        cancelTransientPanels()
         if (rosterModel) {
             rosterModel.clear()
             syncRoster()
@@ -159,14 +178,17 @@ RosterPanel {
         anchors.leftMargin: root.contentEdgeInset
         anchors.rightMargin: root.contentEdgeInset
         anchors.topMargin: root.contentTopInset
+        anchors.bottomMargin: 0
         spacing: 10
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.minimumHeight: root.headerHeight
+            id: rosterHeader
+            readonly property real fixedHeight: root.deckLayout ? Math.max(76, root.headerHeight) : root.headerHeight
+            Layout.minimumHeight: fixedHeight
             Layout.fillHeight: false
-            Layout.preferredHeight: root.headerHeight > 0 ? root.headerHeight : -1
-            Layout.maximumHeight: root.headerHeight > 0 ? root.headerHeight : Infinity
+            Layout.preferredHeight: fixedHeight > 0 ? fixedHeight : -1
+            Layout.maximumHeight: fixedHeight > 0 ? fixedHeight : Infinity
             spacing: 10
             CabButton {
                 objectName: "rosterCabButton"
@@ -178,59 +200,85 @@ RosterPanel {
                 font.pixelSize: 24
                 onClicked: root.closeRequested()
             }
-            CabMenuTitle {
-                rosterTitle: true
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
+            RosterSearchTitle {
+                Layout.leftMargin: root.deckLayout ? deckToolsKey.width + rosterHeader.spacing : 0
                 compact: pageAllStop.compact
+                deckLayout: root.deckLayout
                 title: root.scope === "TRAIN" ? "Trains" : "Engines"
                 identity: root.filteredTargets().length + (root.scope === "TRAIN" ? " trains" : " engines")
+                hasSearch: root.hasSearch
+                searchText: root.directTmccId > 0 ? "TMCC ID " + root.directTmccId : root.searchText.trim()
                 onActivated: root.cabMenuRequested()
+                onSearchRequested: root.openSearchSort()
+                onClearRequested: root.clearSearch()
+            }
+            RosterSearchSortKey {
+                id: deckToolsKey
+                visible: root.deckLayout
+                Layout.preferredWidth: pageAllStop.width
+                Layout.minimumWidth: pageAllStop.width
+                Layout.preferredHeight: pageAllStop.height
+                sortCaption: root.sortCaption
+                onClicked: root.openSearchSort()
             }
             AllStopButton { id: pageAllStop; compact: root.compactHeader; onClicked: cab.halt() }
         }
 
-        RowLayout {
+        ColumnLayout {
+            id: inlineControls
+            visible: !root.deckLayout
             Layout.fillWidth: true
-            spacing: 8
-            TouchSearchField {
-                id: searchField
+            spacing: 10
+            ColumnLayout { id: inlineSearchSlot; Layout.fillWidth: true }
+            ColumnLayout { id: inlineSortSlot; Layout.fillWidth: true }
+            RowLayout {
+                parent: root.deckLayout ? deckSearchSort.searchSlot : inlineSearchSlot
+                objectName: "engineRosterSearchControls"
                 Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                Layout.minimumHeight: 54
-                Layout.maximumHeight: 54
-                Layout.preferredHeight: 54
-                Layout.alignment: Qt.AlignVCenter
-                placeholderText: "Name, road #, or TMCC ID"
-                font.pixelSize: 26
-                selectByMouse: true
-                text: root.searchText
-                onTextEdited: { root.directTmccId = 0; root.searchText = text }
-                onAccepted: {
-                    if (/^[0-9]{1,4}$/.test(text) && Number(text) > 0)
-                        root.requestAddress(Number(text))
+                spacing: 8
+                TouchSearchField {
+                    id: searchField
+                    objectName: "engineRosterSearchField"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.minimumHeight: 54
+                    Layout.maximumHeight: 54
+                    Layout.preferredHeight: 54
+                    Layout.alignment: Qt.AlignVCenter
+                    placeholderText: "Name, road #, or TMCC ID"
+                    font.pixelSize: 26
+                    selectByMouse: true
+                    text: root.searchText
+                    onTextEdited: { root.directTmccId = 0; root.searchText = text }
+                    onAccepted: {
+                        if (/^[0-9]{1,4}$/.test(text) && Number(text) > 0)
+                            root.requestAddress(Number(text))
+                    }
+                }
+                RosterBackspaceButton { field: searchField }
+                KeypadButton {
+                    Layout.preferredWidth: 84
+                    Layout.preferredHeight: 84
+                    onClicked: root.openTmccKeypad()
+                }
+                RosterSetButton {
+                    showButton: root.scope === "ENGINE"
+                    entryText: searchField.text
+                    maximumId: 9999
+                    onClicked: root.requestAddress(Number(searchField.text))
                 }
             }
-            RosterBackspaceButton { field: searchField }
-            KeypadButton {
-                Layout.preferredWidth: 84
-                Layout.preferredHeight: 84
-                onClicked: root.openTmccKeypad()
-            }
-            RosterSetButton {
-                showButton: root.scope === "ENGINE"
-                entryText: searchField.text
-                maximumId: 9999
-                onClicked: root.requestAddress(Number(searchField.text))
-            }
-        }
 
-        RosterSortBar {
-            roster: listView
-            compact: root.height < 850
-            keys: ["tmcc", "name", "road"]
-            selectedKey: root.sortMode
-            onSelected: key => root.sortMode = key
+            RosterSortBar {
+                parent: root.deckLayout ? deckSearchSort.sortSlot : inlineSortSlot
+                objectName: "engineRosterSortControls"
+                roster: listView
+                compact: root.height < 850
+                keys: ["tmcc", "name", "road"]
+                selectedKey: root.sortMode
+                onSelected: key => root.sortMode = key
+            }
+
         }
 
         RosterFilterTabs {
@@ -249,6 +297,7 @@ RosterPanel {
 
         ListView {
             id: listView
+            Layout.topMargin: -5
             objectName: "engineRoster"
             Layout.leftMargin: -root.rowEdgeExpansion
             Layout.rightMargin: Layout.leftMargin
@@ -270,7 +319,7 @@ RosterPanel {
                 readonly property var operatingState: root.catalog && root.catalog.operatingStates
                     ? root.catalog.operatingStates[root.scope + ":" + rowData.tmccId] || ({}) : ({})
                 width: listView.width - rosterScrollBar.gutterWidth
-                height: 108
+                height: root.deckLayout ? 64 : 94
                 radius: 8
                 color: activeEntry ? (tapHandler.pressed ? "#356451" : "#264c40")
                     : tapHandler.pressed ? "#354150" : "#23303d"
@@ -279,12 +328,14 @@ RosterPanel {
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 14
-                    anchors.rightMargin: 14
-                    spacing: 14
+                    anchors.leftMargin: root.deckLayout ? 8 : 14
+                    anchors.rightMargin: root.deckLayout ? 8 : 14
+                    spacing: root.deckLayout ? 10 : 14
                     RosterIdBadge {
-                        Layout.preferredWidth: 132
-                        Layout.preferredHeight: 92
+                        objectName: "engineRosterIdBadge"
+                        Layout.preferredWidth: root.deckLayout ? 76 : 132
+                        Layout.preferredHeight: root.deckLayout ? 52 : 78
+                        numberSize: root.deckLayout ? 24 : 36
                         abbreviation: root.scope === "TRAIN" ? "TRN" : "ENG"
                         tmccId: row.rowData.tmccId
                     }
@@ -296,7 +347,7 @@ RosterPanel {
                             Layout.minimumWidth: 0
                             text: (row.rowData.roadName || (root.scope === "TRAIN" ? "Train" : "Engine")) + (row.rowData.roadNumber ? "  #" + row.rowData.roadNumber : "")
                             color: "#f3f5f7"
-                            font.pixelSize: 28
+                            font.pixelSize: root.deckLayout ? 24 : 28
                             font.bold: false
                         }
                         Label {
@@ -320,6 +371,24 @@ RosterPanel {
                     onTapped: root.engineRequested(row.rowData.tmccId)
                 }
             }
+        }
+    }
+
+    RosterSearchSortPanel {
+        id: deckSearchSort
+        parent: root
+        headerItem: rosterHeader
+        searchInput: searchField
+        addressKeypad: tmccKeypad
+        edgeInset: root.contentEdgeInset
+        matchCount: root.filteredTargets().length
+        onResetRequested: {
+            root.clearSearch()
+            root.sortMode = "tmcc"
+            if (root.scope === "TRAIN")
+                root.trainTypeFilter = "ALL"
+            else
+                root.engineTypeFilter = "ALL"
         }
     }
 

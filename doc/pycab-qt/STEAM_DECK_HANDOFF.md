@@ -1,10 +1,12 @@
 # Steam Deck GUI handoff
 
-Updated December 3, 2026. Working branch: `qt-ui-rearchitecture`.
+Updated December 4, 2026. Working branch: `qt-ui-rearchitecture`.
 
 ## Preserve the approved Pi GUI
 
-The user is satisfied with the current Raspberry Pi GUI. Treat its layout as the approved baseline. Further layout experiments belong to Steam Deck mode and the Mac's Steam Deck preview. Do not change the Pi's layout, spacing, button sizes, roster presentation, or control placement to solve a Deck problem without a new explicit request.
+The user is satisfied with the Raspberry Pi operating GUI. Treat its control layout as the approved baseline. Further operating-layout experiments belong to Steam Deck mode and the Mac's Steam Deck preview. Do not change the Pi's control placement, button sizes, or operating geometry to solve a Deck problem without a new explicit request.
+
+On December 4, the user explicitly approved the roster whitespace, Engine/Train tile padding, Info Close-button changes, and beveled scope-key appearance described below for Pi and Mac as well as Deck where applicable. Those changes are now part of the approved baseline. They do not authorize replacing the Pi/Mac inline search and sort controls with the Deck popup.
 
 The Pi baseline uses a 720 × 1280 portrait display. Its Engine cab keeps controls on the left, the throttle on the right, the six state readouts below them, and the horizontal Active Engines and Trains bar above the scope keys. Train scope keeps its horizontal Train-linked Cars bar. Existing PyCab desktop and Raspberry Pi preview layouts also retain their current geometry.
 
@@ -19,7 +21,7 @@ The Deck profile and the Mac's Steam Deck preview use:
 - A vertical target list to the right of the throttle, replacing the lower horizontal target bar.
 - More vertical space for the operating keys and sliders, with a shorter scope bar.
 - Larger throttle and secondary-slider thumbs and full-lane pointer interaction.
-- Beveled action keys and scope keys. Existing key gestures and command semantics remain in place.
+- Beveled action keys and scope keys, with larger Deck action-key captions. Existing key gestures and command semantics remain in place.
 - Compact state readouts under the controls and throttle. Train-linked cars remain selectable from the target column when operating a train.
 
 The target column scrolls when necessary. It is separate from the full roster; it does not replace roster search, sorting, filters, or address selection. Current target tiles favor identity, road name/number, direction, and speed. Do not interpret the compact tiles as approval of a final Deck roster design.
@@ -35,31 +37,45 @@ Relevant files:
 - `src/pytrain_ui/qt/qml/VerticalCabControl.qml`: optional wider thumb for Deck secondary sliders.
 - `tests/ui/test_qt_deck.py`: real Qt two-pane routing, geometry, slider interaction, and profile isolation checks.
 
-## Next priority: Deck rosters
+## Approved roster layout and Info navigation
 
-Revisit the Engine, Train, Switch, Accessory, and Route rosters on the physical Deck. The user liked the existing active-state roster, but it may not be practical in a narrow pane. **Available height may be the limiting factor.** A design that displays only a few large tiles is inefficient even when every label fits horizontally.
+The user approved and reviewed the new roster model on December 4. Keep these profile boundaries:
 
-Before choosing a roster design, compare how many complete, readable, tappable rows fit after the header, search, sorting, filter tabs, and scope bar consume their space. Consider both width and height, long road names, multiple active targets, and the cost of scrolling. Use realistic populated records rather than an empty roster. Preserve access to search, address entry, operating actions, and the selected item.
+- Deck and the explicit Mac Deck preview use a dedicated full-size beveled Search/Sort key in Engine, Train, Switch, Accessory, and Route rosters. Its lower bevel shows the selected sort order. The key opens a panel containing the existing search, address, Set, and sort controls; preserve each scope's original command semantics and address limits.
+- An active search and its clear key appear below the roster title. The clear key must not activate the title menu. Closing Search/Sort retains the query and sort order. Done, Escape, and outside-tap dismissal work; opening a touch keyboard or address keypad must not dismiss the underlying panel.
+- Center Deck roster titles across the pane, accounting for the keys on each side. Preserve Add, LCS, All Stop, filter tabs, and Options where present. Pi/Mac keep their inline search and sort controls.
+- Deck filter tabs use two lines for long multiword labels when useful. Existing hardware labels keep their device-code second lines.
+- Deck Engine/Train rows are 64 pixels tall with a 76 × 52 TMCC ID badge, 24-pixel title and ID text, and the original 6-pixel gaps between tiles.
+- Pi/Mac Engine/Train rows are 94 pixels tall with a 132 × 78 TMCC ID badge. Keep their existing 28-pixel title, 36-pixel ID, and 20-pixel subtitle text. The user approved reducing internal vertical whitespace, not the gaps between tiles; those remain 6 pixels.
+- Scope keys use the approved beveled appearance on every display. Preserve their 64-pixel Deck bar height and 84-pixel Pi/Mac bar height, and keep tap, double-tap, and hold semantics unchanged.
+- All five roster scopes use 6-pixel gaps between tiles on every display.
+- On every display, rosters have a 5-pixel gap below the tabs and extend down to the scope-button frame. Remove the former bottom padding and stack-to-scope gap only while a roster is showing. Operating-screen spacing stays unchanged.
+- With realistic populated data, the 639 × 800 Deck pane and 720 × 1280 Pi / 800 × 1280 PyCab previews fit eight complete Engine/Train rows. The count still depends on actual window dimensions; do not claim eight rows for arbitrary smaller Mac windows.
+- All Engine/Train Info screens include Close beside Clear. Close returns to Controls, including when Info was opened from Speed/Volume. Keep Editing preserves drafts; Discard permits navigation. New Engine-record forms retain Cancel and return to their roster. Accessory Info behavior is unchanged.
 
-The existing narrower Deck filter tabs are already implemented. Additional Deck roster changes remain open; the user has not approved a replacement design. Mock up meaningful alternatives at the actual one-pane size before implementing them. Possible experiments include compact rows, smaller identity/state areas, and moving infrequent row actions into a selected-row view. These are ideas to evaluate, not requirements or permission to redesign the Pi.
+The shared roster components are `RosterSearchSortKey.qml`, `RosterSearchSortPanel.qml`, and `RosterSearchTitle.qml`. `CabWorkspace.steamDeckLayout` still selects Deck-only presentation; screen height alone must not select it. `CabWorkspace.rosterLayoutVisible` controls the shared roster-only space reclamation.
 
 “Active” on Engine and Train roster backgrounds means started up and/or reported speed greater than zero. There is no recent-activity timeout. Do not add activity tracking to `EngineState`. Use the existing `ComponentState.is_user_defined` helper for Show Unnamed filtering; do not introduce another helper to work around server data.
 
+Physical Deck validation of the new roster model remains necessary. The user compared the legacy GUI on a physical Deck with the new previews and approved the new model; that is not verification of touch precision or controller behavior in the new GUI.
+
 ## Verification and remaining manual checks
 
-This handoff's implementation passed all 11,207 unit tests and all 53 native Qt scenarios. Ruff formatting passed, and a fresh PyCharm inspection of the modified test file reported no findings. Rendered two-pane Engine and Train screens were also reviewed. Physical Deck testing remains outstanding.
+The approved December 4 implementation passed all 11,207 unit tests and all 53 native Qt scenarios, with eight affected scenarios rerun after the final gap and scope-key refinements. Ruff formatting passed. PyCharm inspections of both modified test files were clean, including warnings and weak warnings. Populated two-pane renders and the Pi/PyCab previews were reviewed. Physical Deck testing remains outstanding.
 
 The user already verified the engine-discovery timing fix on the Pi and Mac, cross-app switch renaming, route updates after firing, hold/touch cancellation, live roster updates, and AMC2 motor synchronization. Keep those behaviors intact.
 
 Before declaring further work ready, run the full unit suite, the changed native Qt scenarios, and PyCharm inspections on every changed test file, including warnings and weak warnings. The standard commands are:
 
 ```sh
-../bin/python -m ruff format --check tests/ui/test_qt_deck.py
+../bin/python -m ruff format --check tests/ui/test_qt_deck.py tests/ui/test_qt_state_info.py
 ../bin/python -m pytest
-../bin/python -m pytest -m qt_gui tests/ui/test_qt_deck.py
+../bin/python -m pytest -m qt_gui
 ```
 
-For this operating-layout change, verify the two-pane Deck layout and the Mac preview, switch back to Pi/PyCab preview, and confirm that only Deck receives the new geometry. Check Engine and Train navigation from target tiles, target dismissal and overflow, linked-car selection, long titles, all six action rows, Speed/Volume and Info, and pointer drag/release/cancellation on both sliders. Scope keys must still support normal tap, double-tap, and hold despite their shorter height.
+Verify Search/Sort in every Deck roster, centered titles, retained queries and sort order, search clearing, address keypads, touch keyboards, dismissal, and profile switching. Confirm the shared roster gaps, unchanged inter-tile gaps, and eight-row density at the reference sizes. Check Close from Engine/Train Info, including unsaved edits and entry from Speed/Volume.
+
+For the operating layout, verify the two-pane Deck layout and the Mac preview, switch back to Pi/PyCab preview, and confirm that only Deck receives its operating geometry. Check Engine and Train navigation from target tiles, target dismissal and overflow, linked-car selection, long titles, all six action rows, Speed/Volume and Info, and pointer drag/release/cancellation on both sliders. Scope keys must still support normal tap, double-tap, and hold despite their shorter height.
 
 Physical Deck testing is still required for touch precision, controller bindings, Gamescope/Flatpak behavior, and practical tile density. Native Qt tests on a Mac do not verify those device-specific behaviors. The external Flatpak manifest is outside this checkout.
 

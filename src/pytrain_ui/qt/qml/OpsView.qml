@@ -5,6 +5,29 @@ import QtQuick.Layouts
 RosterPanel {
     id: root
     readonly property Item inputRoster: roster
+    property bool deckLayout: false
+    readonly property string deckObjectPrefix: (controller && controller.scope === "SWITCH" ? "deckSwitchRoster" : "deckRouteRoster")
+    readonly property bool hasSearch: directTmccId > 0 || searchField.text.trim().length > 0
+    readonly property string sortCaption: root.sortKey === "roadName" ? "Name" : root.sortKey === "roadNumber" ? "Road #" : "TMCC ID"
+
+    function openSearchSort() {
+        if (deckLayout) {
+            rosterOptions.closeOptions()
+            deckSearchSort.open()
+        }
+    }
+
+    function clearSearch() {
+        directTmccId = 0
+        searchField.clear()
+    }
+
+    onDeckLayoutChanged: if (!deckLayout) {
+        deckSearchSort.close()
+        tmccKeypad.close()
+        searchField.closeTouchKeyboard()
+    }
+    onVisibleChanged: if (!visible) deckSearchSort.close()
 
 
     PanelMetrics { id: metrics }
@@ -214,6 +237,7 @@ RosterPanel {
         root.directTmccId = tmccId
         searchField.text = String(tmccId)
         controller.select(tmccId)
+        deckSearchSort.close()
         tmccKeypad.close()
         roster.positionViewAtBeginning()
         roster.forceActiveFocus()
@@ -393,6 +417,7 @@ RosterPanel {
     }
 
     function cancelTransientPanels() {
+        deckSearchSort.close()
         rosterOptions.closeOptions()
         tmccKeypad.close()
         searchField.closeTouchKeyboard()
@@ -561,15 +586,17 @@ RosterPanel {
         anchors.leftMargin: root.contentEdgeInset
         anchors.rightMargin: root.contentEdgeInset
         anchors.topMargin: root.contentTopInset
+        anchors.bottomMargin: 0
         spacing: 10
 
         RowLayout {
             id: rosterHeader
             Layout.fillWidth: true
-            Layout.minimumHeight: root.headerHeight
+            readonly property real fixedHeight: root.deckLayout ? Math.max(76, root.headerHeight) : root.headerHeight
+            Layout.minimumHeight: fixedHeight
             Layout.fillHeight: false
-            Layout.preferredHeight: root.headerHeight > 0 ? root.headerHeight : -1
-            Layout.maximumHeight: root.headerHeight > 0 ? root.headerHeight : Infinity
+            Layout.preferredHeight: fixedHeight > 0 ? fixedHeight : -1
+            Layout.maximumHeight: fixedHeight > 0 ? fixedHeight : Infinity
             spacing: 10
             RosterHeaderActions {
                 id: headerActions
@@ -605,54 +632,84 @@ RosterPanel {
                     onClicked: lcsConfig.open()
                 }
             }
-            CabMenuTitle {
+            RosterSearchTitle {
                 id: rosterTitle
-                rosterTitle: true
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                Layout.rightMargin: headerActions.titleRightMargin
+                Layout.leftMargin: root.deckLayout ? Math.max(0, deckToolsKey.width + pageAllStop.width + rosterHeader.spacing - headerActions.width) : 0
+                Layout.rightMargin: root.deckLayout ? Math.max(0, headerActions.width - deckToolsKey.width - pageAllStop.width - rosterHeader.spacing) : headerActions.titleRightMargin
+                deckLayout: root.deckLayout
+                objectPrefix: root.deckObjectPrefix
+                hasSearch: root.hasSearch
+                searchText: root.directTmccId > 0 ? "TMCC ID " + root.directTmccId : searchField.text.trim()
+                onSearchRequested: root.openSearchSort()
+                onClearRequested: root.clearSearch()
                 compact: root.compactHeader
+                identity: root.deckLayout ? root.rosterRows.length + (root.rosterRows.length === 1 ? " match" : " matches") : ""
                 title: controller && controller.scope === "SWITCH" ? "Switches" : "Routes"
                 onActivated: root.cabMenuRequested()
             }
+            RosterSearchSortKey {
+                id: deckToolsKey
+                objectPrefix: root.deckObjectPrefix
+                visible: root.deckLayout
+                Layout.preferredWidth: pageAllStop.width
+                Layout.minimumWidth: pageAllStop.width
+                Layout.preferredHeight: pageAllStop.height
+                sortCaption: root.sortCaption
+                onClicked: root.openSearchSort()
+            }
             AllStopButton { id: pageAllStop; compact: root.compactHeader; onClicked: controller.halt() }
         }
-        RowLayout {
+        ColumnLayout {
+            id: inlineControls
+            visible: !root.deckLayout
             Layout.fillWidth: true
-            spacing: 8
-            TouchSearchField {
-                id: searchField
+            spacing: 10
+            ColumnLayout { id: inlineSearchSlot; Layout.fillWidth: true }
+            ColumnLayout { id: inlineSortSlot; Layout.fillWidth: true }
+            RowLayout {
+                parent: root.deckLayout ? deckSearchSort.searchSlot : inlineSearchSlot
+                objectName: root.deckObjectPrefix + "SearchControls"
                 Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                Layout.minimumHeight: 54
-                Layout.maximumHeight: 54
-                Layout.preferredHeight: 54
-                Layout.alignment: Qt.AlignVCenter
-                placeholderText: "Name, road #, or TMCC ID"
-                font.pixelSize: 26
-                selectByMouse: true
-                onTextEdited: root.directTmccId = 0
-                onAccepted: if (/^[0-9]+$/.test(text) && Number(text) > 0 && Number(text) <= 98) root.submitTmccId(true)
+                spacing: 8
+                TouchSearchField {
+                    id: searchField
+                    objectName: root.deckObjectPrefix + "SearchField"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.minimumHeight: 54
+                    Layout.maximumHeight: 54
+                    Layout.preferredHeight: 54
+                    Layout.alignment: Qt.AlignVCenter
+                    placeholderText: "Name, road #, or TMCC ID"
+                    font.pixelSize: 26
+                    selectByMouse: true
+                    onTextEdited: root.directTmccId = 0
+                    onAccepted: if (/^[0-9]+$/.test(text) && Number(text) > 0 && Number(text) <= 98) root.submitTmccId(true)
+                }
+                RosterBackspaceButton { field: searchField }
+                KeypadButton {
+                    Layout.preferredWidth: 84
+                    Layout.preferredHeight: 84
+                    onClicked: root.openTmccKeypad()
+                }
+                RosterSetButton {
+                    showButton: !!controller && controller.scope === "SWITCH"
+                    addressAllowed: root.canSetSwitchAddress(entryText)
+                    entryText: searchField.text
+                    maximumId: 98
+                    onClicked: root.submitTmccId(true)
+                }
             }
-            RosterBackspaceButton { field: searchField }
-            KeypadButton {
-                Layout.preferredWidth: 84
-                Layout.preferredHeight: 84
-                onClicked: root.openTmccKeypad()
+            RosterSortBar {
+                parent: root.deckLayout ? deckSearchSort.sortSlot : inlineSortSlot
+                objectName: root.deckObjectPrefix + "SortControls"
+                roster: roster
+                compact: root.height < 850
+                selectedKey: root.sortKey
+                onSelected: key => root.sortKey = key
             }
-            RosterSetButton {
-                showButton: !!controller && controller.scope === "SWITCH"
-                addressAllowed: root.canSetSwitchAddress(entryText)
-                entryText: searchField.text
-                maximumId: 98
-                onClicked: root.submitTmccId(true)
-            }
-        }
-        RosterSortBar {
-            roster: roster
-            compact: root.height < 850
-            selectedKey: root.sortKey
-            onSelected: key => root.sortKey = key
         }
         RowLayout {
             Layout.fillWidth: true
@@ -686,6 +743,7 @@ RosterPanel {
         }
         ListView {
             id: roster
+            Layout.topMargin: -5
             objectName: "operationsRoster"
             Label {
                 objectName: "operationsNoneFound"
@@ -704,7 +762,7 @@ RosterPanel {
             Layout.fillHeight: true
             Layout.minimumHeight: 0
             clip: true
-            spacing: 10
+            spacing: 6
             model: rosterModel
             ScrollBar.vertical: ListScrollBar { id: rosterScrollBar }
 
@@ -872,6 +930,23 @@ RosterPanel {
                     }
                 }
             }
+        }
+    }
+
+    RosterSearchSortPanel {
+        id: deckSearchSort
+        parent: root
+        objectPrefix: root.deckObjectPrefix
+        headerItem: rosterHeader
+        searchInput: searchField
+        addressKeypad: tmccKeypad
+        edgeInset: root.contentEdgeInset
+        matchCount: root.rosterRows.length
+        onResetRequested: {
+            root.clearSearch()
+            root.sortKey = "tmccId"
+            root.switchStateFilter = "ALL"
+            root.routeStateFilter = "ALL"
         }
     }
 

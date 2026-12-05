@@ -895,8 +895,13 @@ def app_factory(argv):
                     panel = details.parentItem().parentItem()
                     check_clear_geometry(panel, scope, width, height)
                     clear = visible("stateInfoClearButton")
-                    center = clear.mapToItem(panel, clear.boundingRect().center()).x()
-                    assert abs(center - panel.width() / 2) <= 1, (scope, width, height, center, panel.width())
+                    close = visible("closeStateInfoButton")
+                    assert abs(clear.width() - close.width()) <= 1
+                    assert clear.height() == close.height()
+                    left_edge = clear.mapToItem(panel, QPointF(0, 0)).x()
+                    right_edge = close.mapToItem(panel, QPointF(close.width(), 0)).x()
+                    assert abs((left_edge + right_edge) / 2 - panel.width() / 2) <= 1
+                    assert close.mapToItem(panel, QPointF(0, close.height())).y() <= panel.height()
                     membership = visible("consistDetails")
                     bottom = membership.mapToItem(details, membership.boundingRect().bottomLeft()).y()
                     assert bottom <= details.height() + 1, (scope, width, height, bottom, details.height())
@@ -911,8 +916,11 @@ def app_factory(argv):
                 expected_title = "PyTrain — " + ("Train" if scope == "TRAIN" else "Engine") + " Information"
                 assert window.property("title") == expected_title
                 assert visible("cabInfoTab").property("checked")
-                assert not any(item.isVisible() for item in descendants(window.contentItem())
-                               if item.objectName() == "closeStateInfoButton")
+                assert visible("closeStateInfoButton").property("text") == "Close"
+                click(visible("closeStateInfoButton"))
+                assert not evaluate("window.stateInfoVisible")
+                assert visible("driveTab").property("checked")
+                click(visible("cabInfoTab"))
                 assert visible("driveTab").isVisible() and visible("speedTab").isVisible()
                 details = visible("stateInfoDetails")
                 membership = visible("consistDetails")
@@ -928,13 +936,29 @@ def app_factory(argv):
                 click(visible("driveTab"))
                 assert not evaluate("window.stateInfoVisible")
                 assert visible("driveTab").property("checked")
+                click(visible("speedTab"))
+                click(visible("cabInfoTab"))
+                click(visible("closeStateInfoButton"))
+                assert visible("driveTab").property("checked"), "Close must always return to Controls"
+                evaluate('window.engineCatalogVisible = true; window.openStateInfo("' + scope + '", 1, true)')
+                QTest.qWait(60)
+                if scope == "ENGINE":
+                    assert visible("closeStateInfoButton").property("text") == "Cancel"
+                    click(visible("closeStateInfoButton"))
+                    assert not evaluate("window.stateInfoVisible")
+                    assert evaluate("window.engineCatalogVisible"), "Canceling record creation must retain the roster"
+                    evaluate('window.engineCatalogVisible = false')
+                else:
+                    click(visible("closeStateInfoButton"))
+                    assert not evaluate("window.stateInfoVisible || window.engineCatalogVisible")
+                assert visible("driveTab").property("checked")
 
                 evaluate('window.openStateInfo("' + scope + '", 1, false)')
                 QTest.qWait(60)
                 click(visible("closeStateInfoButton"))
                 assert not evaluate("window.stateInfoVisible")
 
-                for destination in ("tab", "menu"):
+                for destination in ("tab", "menu", "close"):
                     click(visible("cabInfoTab"))
                     editor = next(obj for obj in window.findChildren(QObject)
                                   if obj.objectName() == "stateInfoFieldEditor")
@@ -944,6 +968,10 @@ def app_factory(argv):
                     entry.setProperty("text", "1234")
                     if destination == "tab":
                         click(visible("driveTab"))
+                    elif destination == "close":
+                        # Exercise the footer Close signal while retaining the open editor draft.
+                        evaluate("clicked()", visible("closeStateInfoButton"))
+                        QTest.qWait(60)
                     else:
                         evaluate('window.navigateFromMenu("Manage PyTrain")')
                     confirmation = next(obj for obj in window.findChildren(QObject)
@@ -955,11 +983,15 @@ def app_factory(argv):
                     assert evaluate("window.stateInfoVisible") and entry.property("text") == "1234"
                     if destination == "tab":
                         click(visible("driveTab"))
+                    elif destination == "close":
+                        # Exercise the footer Close signal while retaining the open editor draft.
+                        evaluate("clicked()", visible("closeStateInfoButton"))
+                        QTest.qWait(60)
                     else:
                         evaluate('window.navigateFromMenu("Manage PyTrain")')
                     click_label("Discard")
                     assert not evaluate("window.stateInfoVisible")
-                    if destination == "tab":
+                    if destination in ("tab", "close"):
                         assert visible("driveTab").property("checked")
                     else:
                         assert evaluate("window.manageVisible")

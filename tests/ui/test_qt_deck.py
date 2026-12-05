@@ -58,6 +58,10 @@ train.comp_data.road_name = "Deck train"
 train.comp_data.control_type = 1
 train.comp_data.engine_type = 0
 train.comp_data.consist_comps = [ConsistComponent(1, 1), ConsistComponent(8, 10)]
+for roster_scope in (CommandScope.SWITCH, CommandScope.ROUTE, CommandScope.ACC):
+    state = store.get_state(roster_scope, 12)
+    state.initialize(roster_scope, 12)
+    state.comp_data.road_name = "Deck roster target"
 failures = []
 
 def visual_named(parent, name):
@@ -88,18 +92,204 @@ def factory(argv):
             from PySide6.QtQml import QQmlEngine
             deck = QQmlEngine.contextForObject(window).contextProperty("deckController")
             assert deck.focusedPane == "right"
+            # The Deck keeps search and sorting in a pane-sized popup and remembers edits on close.
+            def click_control(control):
+                point = control.mapToScene(control.boundingRect().center()).toPoint()
+                QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point)
+                QTest.qWait(50)
+
+            def check_roster_gaps(workspace, roster, tabs):
+                viewport = workspace.findChild(QObject, "cabPreviewViewport")
+                scope_bar = workspace.findChild(QObject, "cabScopeBar")
+                tabs_bottom = tabs.mapToItem(viewport, QPointF(0, tabs.height())).y()
+                roster_top = roster.mapToItem(viewport, QPointF(0, 0)).y()
+                roster_bottom = roster.mapToItem(viewport, QPointF(0, roster.height())).y()
+                scope_top = scope_bar.mapToItem(viewport, QPointF(0, 0)).y()
+                assert abs(roster_top - tabs_bottom - 5) <= 1, "Keep a five-pixel gap below the roster tabs"
+                assert abs(scope_top - roster_bottom) <= 1, "Use the roster space down to the scope-button frame"
+
+            for pane, workspace in ((deck.left, left), (deck.right, right)):
+                workspace.setProperty("engineCatalogVisible", True)
+                QTest.qWait(40)
+                roster = workspace.findChild(QObject, "engineRoster")
+                tools_key = workspace.findChild(QObject, "deckRosterSearchSortKey")
+                tools = workspace.findChild(QObject, "deckRosterSearchSortPopup")
+                search_controls = workspace.findChild(QObject, "engineRosterSearchControls")
+                sort_controls = workspace.findChild(QObject, "engineRosterSortControls")
+                assert tools_key.isVisible() and tools_key.height() == 72
+                roster_layout = roster.parentItem()
+                roster_root = roster_layout.parentItem()
+                title = roster_root.findChild(QObject, "cabMenuTitleLabel")
+                title_center = title.mapToItem(workspace, QPointF(title.width() / 2, 0)).x()
+                assert abs(title_center - workspace.width() / 2) <= 1, "The roster title must stay centered in its pane"
+                assert not search_controls.isVisible() and not sort_controls.isVisible()
+                assert roster.height() >= 8 * 64 + 7 * 6, "Closed tools must leave eight complete rows"
+                check_roster_gaps(workspace, roster, workspace.findChild(QObject, "engineFilterTabs"))
+                click_control(tools_key)
+                assert tools.property("visible") and search_controls.isVisible() and sort_controls.isVisible()
+                popup_left = tools.property("contentItem").mapToScene(QPointF(0, 0)).x()
+                pane_left = workspace.mapToScene(QPointF(0, 0)).x()
+                assert pane_left <= popup_left < pane_left + workspace.width()
+                assert tools.property("width") <= workspace.width()
+                search_field = workspace.findChild(QObject, "engineRosterSearchField")
+                search_field.forceActiveFocus()
+                QTest.keyClick(window, Qt.Key_8)
+                name_sort = next(item for item in sort_controls.childItems() if item.property("text") == "Name")
+                click_control(name_sort)
+                QTest.qWait(430)
+                assert pane.evaluate('engineCatalog.sortMode') == "name"
+                assert pane.evaluate('engineCatalog.filteredTargets().length') == 1
+                done = tools.findChild(QObject, "deckRosterSearchSortDone")
+                click_control(done)
+                assert not tools.property("visible")
+                filter_key = workspace.findChild(QObject, "deckRosterSearchFilter")
+                clear_key = workspace.findChild(QObject, "deckRosterClearSearch")
+                assert filter_key.isVisible() and filter_key.property("text") == "8"
+                assert workspace.findChild(QObject, "deckRosterSortCaption").property("text") == "Name"
+                click_control(filter_key)
+                assert tools.property("visible")
+                assert pane.evaluate('engineCatalog.searchText') == "8"
+                search_field.setProperty("touchKeyboardEnabled", True)
+                click_control(search_field)
+                assert search_field.property("keyboardOpen"), "Deck search must retain its touch keyboard"
+                assert tools.property("visible"), "The touch keyboard must not dismiss Search/Sort"
+                pane.evaluate('engineCatalog.cancelTransientPanels()')
+                assert not search_field.property("keyboardOpen")
+                search_field.setProperty("touchKeyboardEnabled", False)
+                click_control(filter_key)
+                pane.evaluate('engineCatalog.openTmccKeypad()')
+                QTest.qWait(30)
+                assert tools.property("visible"), "The address keypad must not dismiss Search/Sort"
+                pane.evaluate('engineCatalog.cancelTransientPanels()')
+                assert not tools.property("visible")
+                click_control(clear_key)
+                assert not clear_key.isVisible() and pane.evaluate('engineCatalog.searchText') == ""
+                assert not pane.evaluate('cabMenu.visible'), "The clear key must not activate the title menu"
+                assert pane.evaluate('engineCatalog.sortMode') == "name", "Clearing search must retain sorting"
+                click_control(tools_key)
+                QTest.keyClick(window, Qt.Key_Escape)
+                QTest.qWait(30)
+                assert not tools.property("visible")
+                click_control(tools_key)
+                outside = roster.mapToScene(QPointF(roster.width() / 2, roster.height() - 10)).toPoint()
+                QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, outside)
+                QTest.qWait(30)
+                assert not tools.property("visible") and workspace.property("engineCatalogVisible")
+                pane.evaluate('engineCatalog.sortMode = "tmcc"')
+                for info_scope, address in (("ENGINE", 1), ("TRAIN", 41)):
+                    pane.evaluate('window.changeScope("' + info_scope + '", false); window.engineCatalogVisible = false')
+                    pane.evaluate('operatingCabView.selectControlPage(1); window.openStateInfo("' + info_scope + '", ' + str(address) + ', false, "", true)')
+                    QTest.qWait(50)
+                    info_view = workspace.findChild(QObject, "operatingCabView")
+                    close_info = info_view.findChild(QObject, "closeStateInfoButton")
+                    assert close_info.isVisible() and close_info.property("text") == "Close"
+                    click_control(close_info)
+                    assert not workspace.property("stateInfoVisible")
+                    assert not workspace.property("engineCatalogVisible")
+                    assert info_view.property("currentPageIndex") == 0, "Close must return to Controls on Deck"
+                pane.evaluate('window.changeScope("TRAIN", false); window.engineCatalogVisible = true')
+                QTest.qWait(40)
+                click_control(tools_key)
+                assert tools.property("visible") and pane.evaluate('engineCatalog.scope') == "TRAIN"
+                pane.evaluate('window.changeScope("ENGINE", false)')
+                assert not tools.property("visible"), "Scope navigation must close Search/Sort"
+                workspace.setProperty("engineCatalogVisible", False)
+            # Every roster uses the same key, search summary, and pane-sized popup on Deck.
+            roster_scopes = (
+                ("SWITCH", "switchOpsView", "deckSwitchRoster"),
+                ("ROUTE", "routeOpsView", "deckRouteRoster"),
+                ("ACCESSORY", "accessoryCatalog", "deckAccessoryRoster"),
+            )
+            for pane, workspace in ((deck.left, left), (deck.right, right)):
+                for scope, view_name, prefix in roster_scopes:
+                    pane.evaluate('window.changeScope("' + scope + '", false)')
+                    QTest.qWait(50)
+                    tools_key = workspace.findChild(QObject, prefix + "SearchSortKey")
+                    tools = workspace.findChild(QObject, prefix + "SearchSortPopup")
+                    search_controls = workspace.findChild(QObject, prefix + "SearchControls")
+                    sort_controls = workspace.findChild(QObject, prefix + "SortControls")
+                    roster_root = tools.property("parent")
+                    title = roster_root.findChild(QObject, "cabMenuTitleLabel")
+                    title_center = title.mapToItem(workspace, QPointF(title.width() / 2, 0)).x()
+                    assert abs(title_center - workspace.width() / 2) <= 1, scope + " title must remain centered"
+                    assert title.property("contentWidth") <= title.width() + 1
+                    assert tools_key.isVisible() and not search_controls.isVisible() and not sort_controls.isVisible()
+                    roster = roster_root.property("inputRoster")
+                    tabs_name = "accessoryFilterTabs" if scope == "ACCESSORY" else "switchFilterTabs" if scope == "SWITCH" else "routeFilterTabs"
+                    check_roster_gaps(workspace, roster, roster_root.findChild(QObject, tabs_name))
+                    click_control(tools_key)
+                    assert tools.property("visible") and tools.property("width") <= workspace.width()
+                    field = workspace.findChild(QObject, prefix + "SearchField")
+                    field.forceActiveFocus()
+                    QTest.keyClick(window, Qt.Key_1)
+                    QTest.keyClick(window, Qt.Key_2)
+                    assert pane.evaluate(view_name + '.rosterRows.length') == 1, scope
+                    name_sort = next(item for item in sort_controls.childItems() if item.property("text") == "Name")
+                    click_control(name_sort)
+                    QTest.qWait(430)
+                    click_control(tools.findChild(QObject, prefix + "SearchSortDone"))
+                    assert not tools.property("visible")
+                    assert workspace.findChild(QObject, prefix + "SortCaption").property("text") == "Name"
+                    filter_key = workspace.findChild(QObject, prefix + "SearchFilter")
+                    assert filter_key.isVisible() and filter_key.property("text") == "12"
+                    click_control(filter_key)
+                    pane.evaluate(view_name + '.openTmccKeypad()')
+                    QTest.qWait(30)
+                    assert tools.property("visible"), scope + " keypad must retain Search/Sort"
+                    pane.evaluate(view_name + '.cancelTransientPanels()')
+                    click_control(workspace.findChild(QObject, prefix + "ClearSearch"))
+                    assert not filter_key.isVisible()
+                    click_control(tools_key)
+                    QTest.keyClick(window, Qt.Key_Escape)
+                    QTest.qWait(30)
+                    assert not tools.property("visible")
+                pane.evaluate('window.changeScope("ENGINE", false)')
+            deck.focusPane("right")
             for pane in (deck.left, deck.right):
                 for roster_name in ("engineCatalog", "switchOpsView", "routeOpsView", "accessoryCatalog"):
                     assert pane.evaluate(roster_name + ".compactTabs"), "Both Deck panes must compact every roster"
+            left.setProperty("engineCatalogVisible", True)
             left.setProperty("deckPane", False)
             assert not left.property("compactRosterTabs"), "Regular cab tabs must keep their original spacing"
             if left.property("previewControlsAvailable"):
                 for profile, compact in (("deck", True), ("pi", False), ("pycab", False)):
                     left.setProperty("previewProfile", profile)
+                    QTest.qWait(30)
+                    check_roster_gaps(left, left.findChild(QObject, "engineRoster"), left.findChild(QObject, "engineFilterTabs"))
                     for roster_name in ("engineCatalog", "switchOpsView", "routeOpsView", "accessoryCatalog"):
                         assert deck.left.evaluate(roster_name + ".compactTabs") == compact
+                    assert left.findChild(QObject, "deckRosterSearchSortKey").isVisible() == compact
+                    assert left.findChild(QObject, "engineRosterSearchControls").isVisible() != compact
+                    assert left.findChild(QObject, "engineRosterSortControls").isVisible() != compact
+                    scope_face = visual_named(left, "scopeButtonFace-ENGINE")
+                    assert scope_face.isVisible() and scope_face.property("beveled")
+                    assert left.findChild(QObject, "cabScopeBar").height() == (64 if compact else 84)
+                    roster = left.findChild(QObject, "engineRoster")
+                    assert roster.property("spacing") == 6
+                    row = next(item for item in roster.property("contentItem").childItems()
+                               if item.objectName() == "engineRosterRow")
+                    assert row.height() == (64 if compact else 94)
+                    badge = row.findChild(QObject, "engineRosterIdBadge")
+                    assert badge.height() == (52 if compact else 78)
+                    assert badge.property("numberSize") == (24 if compact else 36)
+                for scope, view_name, prefix in roster_scopes:
+                    deck.left.evaluate('window.changeScope("' + scope + '", false)')
+                    for profile, compact in (("deck", True), ("pi", False), ("pycab", False)):
+                        left.setProperty("previewProfile", profile)
+                        QTest.qWait(30)
+                        assert left.findChild(QObject, prefix + "SearchSortKey").isVisible() == compact
+                        assert left.findChild(QObject, prefix + "SearchControls").isVisible() != compact
+                        assert left.findChild(QObject, prefix + "SortControls").isVisible() != compact
+                        tools = left.findChild(QObject, prefix + "SearchSortPopup")
+                        roster_root = tools.property("parent")
+                        roster = roster_root.property("inputRoster")
+                        tabs_name = "accessoryFilterTabs" if scope == "ACCESSORY" else "switchFilterTabs" if scope == "SWITCH" else "routeFilterTabs"
+                        check_roster_gaps(left, roster, roster_root.findChild(QObject, tabs_name))
+                deck.left.evaluate('window.changeScope("ENGINE", false)')
                 left.setProperty("previewProfile", "")
             left.setProperty("deckPane", True)
+            QTest.qWait(30)
+            left.setProperty("engineCatalogVisible", False)
             assert deck.left.cab is not deck.right.cab
             assert deck.left.cab.selectAddress("ENGINE", 1)
             assert deck.right.cab.selectAddress("ENGINE", 2)

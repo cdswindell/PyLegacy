@@ -173,6 +173,22 @@ Rectangle {
         if (stateInfoScope === "ACC") accessoryCatalogController.reload()
     }
 
+    function closeEngineTrainInfo() {
+        const creating = !!stateInfoController.model.creating
+        if (!creating && stateInfoFromRoster) {
+            if (!cabController.selectAddress(stateInfoScope, stateInfoId))
+                return
+            activeScope = stateInfoScope
+            if (stateInfoScope === "ENGINE")
+                selectedEngineController.selectEngine(stateInfoId)
+        }
+        closeStateInfo()
+        if (!creating) {
+            engineCatalogVisible = false
+            operatingCabView.selectControlPage(0)
+        }
+    }
+
     function requestEditorExit(action) {
         if (discardChanges.pendingAction)
             return
@@ -368,6 +384,9 @@ Rectangle {
     readonly property bool devicePreviewActive: previewControlsAvailable && previewProfile.length > 0
     readonly property bool steamDeckLayout: deckPane || (devicePreviewActive && previewProfile === "deck")
     readonly property bool compactRosterTabs: steamDeckLayout
+    readonly property bool rosterLayoutVisible: !manageVisible && !stateInfoVisible &&
+        (engineScope ? engineCatalogVisible : activeScope === "ACCESSORY" ? !accessoryOperatingVisible :
+            activeScope === "SWITCH" || activeScope === "ROUTE")
     readonly property int enginePreviewFooterHeight: previewControlsAvailable ? 44 : 0
     readonly property int previewFooterHeight: enginePreviewFooterHeight
     readonly property real previewScale: devicePreviewActive ?
@@ -404,7 +423,7 @@ Rectangle {
             id: viewportLayout
             anchors.fill: parent
             anchors.margins: 8
-            spacing: 6
+            spacing: window.rosterLayoutVisible ? 0 : 6
 
             StackLayout {
                 Layout.fillWidth: true
@@ -417,6 +436,7 @@ Rectangle {
                 Item {
                     EngineCatalog {
                         id: engineCatalog
+                        deckLayout: window.steamDeckLayout
                         compactTabs: window.compactRosterTabs
                         contentEdgeInset: operatingCabView.operatingEdgeInset
                         contentTopInset: window.compactHeader ? 8 : 12
@@ -493,13 +513,14 @@ Rectangle {
                                 window.closeStateInfo()
                             operatingCabView.selectControlPage(index)
                         })
-                        onStateInfoClosed: window.requestEditorExit(window.closeStateInfo)
+                        onStateInfoClosed: window.requestEditorExit(window.closeEngineTrainInfo)
                         onCabMenuRequested: cabMenu.open()
                     }
                 }
 
                 OpsView {
                     id: switchOpsView
+                    deckLayout: window.steamDeckLayout
                     compactTabs: window.compactRosterTabs
                     contentEdgeInset: operatingCabView.operatingEdgeInset
                     contentTopInset: window.compactHeader ? 8 : 12
@@ -513,6 +534,7 @@ Rectangle {
 
                 OpsView {
                     id: routeOpsView
+                    deckLayout: window.steamDeckLayout
                     compactTabs: window.compactRosterTabs
                     contentEdgeInset: operatingCabView.operatingEdgeInset
                     contentTopInset: window.compactHeader ? 8 : 12
@@ -528,6 +550,7 @@ Rectangle {
                 Item {
                     AccessoryCatalog {
                         id: accessoryCatalog
+                        deckLayout: window.steamDeckLayout
                         compactTabs: window.compactRosterTabs
                         contentEdgeInset: operatingCabView.operatingEdgeInset
                         contentTopInset: window.compactHeader ? 8 : 12
@@ -882,7 +905,7 @@ Rectangle {
 
     Shortcut {
         sequence: "Escape"
-        enabled: window.inputActive && !window.manageVisible && !cabMenu.visible && !window.stateInfoVisible && (window.activeScope === "ENGINE" || window.activeScope === "TRAIN") && window.engineCatalogVisible && engineCatalog.canOpenCab
+        enabled: window.inputActive && !window.manageVisible && !cabMenu.visible && !window.stateInfoVisible && (window.activeScope === "ENGINE" || window.activeScope === "TRAIN") && window.engineCatalogVisible && engineCatalog.canOpenCab && !engineCatalog.searchSortOpen
         onActivated: engineCatalog.closeRequested()
     }
     Shortcut {

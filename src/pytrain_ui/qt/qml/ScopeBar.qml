@@ -46,9 +46,9 @@ Rectangle {
                 border.color: activeScope ? "#78bff0" : "#718a9c"
 
                 ButtonFace {
-                    id: deckFace
+                    id: scopeFace
+                    objectName: "scopeButtonFace-" + scopeButton.modelData
                     anchors.fill: parent
-                    visible: root.compactHeight
                     beveled: true
                     selected: scopeButton.activeScope
                     depressed: scopeTap.pressed
@@ -56,7 +56,7 @@ Rectangle {
 
                 Label {
                     anchors.centerIn: parent
-                    anchors.verticalCenterOffset: root.compactHeight ? -deckFace.lowerDepth / 2 : 0
+                    anchors.verticalCenterOffset: -scopeFace.lowerDepth / 2
                     width: parent.width - 6
                     text: scopeButton.modelData === "ACCESSORY" ? "Acc" : scopeButton.modelData.charAt(0) + scopeButton.modelData.slice(1).toLowerCase()
                     color: "#ffffff"

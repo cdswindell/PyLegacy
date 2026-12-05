@@ -544,6 +544,7 @@ Rectangle {
         topPadding: Math.min(8, height / 10) + 2
         wideArtwork: action.key === "car_lights_on" || action.key === "car_lights_off"
         captionBandHeight: metrics.cabActionBevelHeight(height, root.compact)
+        captionVerticalInset: root.deckLayout ? 1 : 5
         iconSize: Math.max(12, Math.min(metrics.cabActionIconSize(availableTileHeight, root.compact), availableHeight - 2))
         compact: auxiliary
         text: showGauge ? action.label + " " + (gaugeLevel >= 0 ? gaugeLevel + "%" : "—")
@@ -570,7 +571,7 @@ Rectangle {
         enabled: !action.disabled && (!action.speedPreset || root.speedPresetsEnabled)
         textColor: emergencyStop ? "#ff9499" : "#f5f7fa"
         pressedColor: emergencyStop ? "#ab1c29" : "#5c9fc6"
-        font.pixelSize: metrics.cabActionLabelSize(root.compact)
+        font.pixelSize: root.deckLayout ? 18 : metrics.cabActionLabelSize(root.compact)
         font.bold: auxFace || largeLabel
         deferForHold: action.hold || false
         holdThreshold: action.holdThreshold || 1000
@@ -1266,7 +1267,7 @@ Rectangle {
             id: stateInfo
             editorHeightBudget: addingRecord ? cabLayout.height - 2 * cabLayout.spacing : height
             visible: root.stateInfoVisible
-            showCloseButton: !root.stateInfoFromTab
+            showCloseButton: true
             Layout.fillWidth: true
             Layout.fillHeight: !addingRecord
             Layout.alignment: Qt.AlignHCenter

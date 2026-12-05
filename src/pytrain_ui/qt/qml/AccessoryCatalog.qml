@@ -5,6 +5,30 @@ import QtQuick.Layouts
 RosterPanel {
     id: root
     readonly property Item inputRoster: listView
+    property bool deckLayout: false
+    readonly property string deckObjectPrefix: "deckAccessoryRoster"
+    readonly property bool hasSearch: directTmccId > 0 || root.searchText.trim().length > 0
+    readonly property string sortCaption: root.sortMode === "NAME" ? "Name" : root.sortMode === "ROAD" ? "Road #" : "TMCC ID"
+
+    function openSearchSort() {
+        if (deckLayout) {
+            rosterOptions.closeOptions()
+            deckSearchSort.open()
+        }
+    }
+
+    function clearSearch() {
+        directTmccId = 0
+        searchText = ""
+        searchField.clear()
+    }
+
+    onDeckLayoutChanged: if (!deckLayout) {
+        deckSearchSort.close()
+        tmccKeypad.close()
+        searchField.closeTouchKeyboard()
+    }
+    onVisibleChanged: if (!visible) deckSearchSort.close()
 
     readonly property real editorTop: pageLayout.y + pageAllStop.parent.y + pageAllStop.y + pageAllStop.height + 8
 
@@ -83,6 +107,7 @@ RosterPanel {
         root.searchText = ""
         searchField.clear()
         tmccKeypad.close()
+        deckSearchSort.close()
         root.accessoryRequested(control.key)
         return true
     }
@@ -102,6 +127,7 @@ RosterPanel {
         root.typeFilter = "ALL"
         root.directTmccId = tmccId
         root.searchText = String(tmccId)
+        deckSearchSort.close()
         tmccKeypad.close()
     }
 
@@ -148,6 +174,7 @@ RosterPanel {
     }
 
     function cancelTransientPanels() {
+        deckSearchSort.close()
         rosterOptions.closeOptions()
         tmccKeypad.close()
         searchField.closeTouchKeyboard()
@@ -230,14 +257,16 @@ RosterPanel {
         anchors.leftMargin: root.contentEdgeInset
         anchors.rightMargin: root.contentEdgeInset
         anchors.topMargin: root.contentTopInset
+        anchors.bottomMargin: 0
         spacing: 10
         RowLayout {
             id: rosterHeader
             Layout.fillWidth: true
-            Layout.minimumHeight: root.headerHeight
+            readonly property real fixedHeight: root.deckLayout ? Math.max(76, root.headerHeight) : root.headerHeight
+            Layout.minimumHeight: fixedHeight
             Layout.fillHeight: false
-            Layout.preferredHeight: root.headerHeight > 0 ? root.headerHeight : -1
-            Layout.maximumHeight: root.headerHeight > 0 ? root.headerHeight : Infinity
+            Layout.preferredHeight: fixedHeight > 0 ? fixedHeight : -1
+            Layout.maximumHeight: fixedHeight > 0 ? fixedHeight : Infinity
             spacing: 10
             RosterHeaderActions {
                 id: headerActions
@@ -259,55 +288,85 @@ RosterPanel {
                     onClicked: root.lcsRequested()
                 }
             }
-            CabMenuTitle {
+            RosterSearchTitle {
                 id: rosterTitle
-                rosterTitle: true
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                Layout.rightMargin: headerActions.titleRightMargin
+                Layout.leftMargin: root.deckLayout ? Math.max(0, deckToolsKey.width + pageAllStop.width + rosterHeader.spacing - headerActions.width) : 0
+                Layout.rightMargin: root.deckLayout ? Math.max(0, headerActions.width - deckToolsKey.width - pageAllStop.width - rosterHeader.spacing) : headerActions.titleRightMargin
+                deckLayout: root.deckLayout
+                objectPrefix: root.deckObjectPrefix
+                hasSearch: root.hasSearch
+                searchText: root.directTmccId > 0 ? "TMCC ID " + root.directTmccId : root.searchText.trim()
+                onSearchRequested: root.openSearchSort()
+                onClearRequested: root.clearSearch()
                 compact: root.compactHeader
+                identity: root.deckLayout ? root.rosterRows.length + (root.rosterRows.length === 1 ? " match" : " matches") : ""
                 title: "Accessories"
                 onActivated: root.cabMenuRequested()
             }
+            RosterSearchSortKey {
+                id: deckToolsKey
+                objectPrefix: root.deckObjectPrefix
+                visible: root.deckLayout
+                Layout.preferredWidth: pageAllStop.width
+                Layout.minimumWidth: pageAllStop.width
+                Layout.preferredHeight: pageAllStop.height
+                sortCaption: root.sortCaption
+                onClicked: root.openSearchSort()
+            }
             AllStopButton { id: pageAllStop; compact: root.compactHeader; onClicked: root.controller.halt() }
         }
-        RowLayout {
+        ColumnLayout {
+            id: inlineControls
+            visible: !root.deckLayout
             Layout.fillWidth: true
-            spacing: 8
-            TouchSearchField {
-                id: searchField
+            spacing: 10
+            ColumnLayout { id: inlineSearchSlot; Layout.fillWidth: true }
+            ColumnLayout { id: inlineSortSlot; Layout.fillWidth: true }
+            RowLayout {
+                parent: root.deckLayout ? deckSearchSort.searchSlot : inlineSearchSlot
+                objectName: root.deckObjectPrefix + "SearchControls"
                 Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                Layout.minimumHeight: 54
-                Layout.maximumHeight: 54
-                Layout.preferredHeight: 54
-                Layout.alignment: Qt.AlignVCenter
-                placeholderText: "Name, road #, or TMCC ID"
-                font.pixelSize: 26
-                selectByMouse: true
-                text: root.searchText
-                onTextEdited: { root.directTmccId = 0; root.searchText = text }
-                onTouchKeyboardFinished: if (/^[0-9]+$/.test(text)) root.selectTmccId(Number(text), true, false)
-                onAccepted: if (/^[0-9]+$/.test(text) && Number(text) > 0 && Number(text) <= 98) root.selectTmccId(Number(text), true)
+                spacing: 8
+                TouchSearchField {
+                    id: searchField
+                    objectName: root.deckObjectPrefix + "SearchField"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.minimumHeight: 54
+                    Layout.maximumHeight: 54
+                    Layout.preferredHeight: 54
+                    Layout.alignment: Qt.AlignVCenter
+                    placeholderText: "Name, road #, or TMCC ID"
+                    font.pixelSize: 26
+                    selectByMouse: true
+                    text: root.searchText
+                    onTextEdited: { root.directTmccId = 0; root.searchText = text }
+                    onTouchKeyboardFinished: if (/^[0-9]+$/.test(text)) root.selectTmccId(Number(text), true, false)
+                    onAccepted: if (/^[0-9]+$/.test(text) && Number(text) > 0 && Number(text) <= 98) root.selectTmccId(Number(text), true)
+                }
+                RosterBackspaceButton { field: searchField }
+                KeypadButton {
+                    Layout.preferredWidth: 84
+                    Layout.preferredHeight: 84
+                    onClicked: root.openTmccKeypad()
+                }
+                RosterSetButton {
+                    entryText: searchField.text
+                    maximumId: 98
+                    onClicked: root.selectTmccId(Number(searchField.text), true)
+                }
             }
-            RosterBackspaceButton { field: searchField }
-            KeypadButton {
-                Layout.preferredWidth: 84
-                Layout.preferredHeight: 84
-                onClicked: root.openTmccKeypad()
+            RosterSortBar {
+                parent: root.deckLayout ? deckSearchSort.sortSlot : inlineSortSlot
+                objectName: root.deckObjectPrefix + "SortControls"
+                roster: listView
+                compact: root.compact
+                keys: ["TMCC", "NAME", "ROAD"]
+                selectedKey: root.sortMode
+                onSelected: key => root.sortMode = key
             }
-            RosterSetButton {
-                entryText: searchField.text
-                maximumId: 98
-                onClicked: root.selectTmccId(Number(searchField.text), true)
-            }
-        }
-        RosterSortBar {
-            roster: listView
-            compact: root.compact
-            keys: ["TMCC", "NAME", "ROAD"]
-            selectedKey: root.sortMode
-            onSelected: key => root.sortMode = key
         }
         RowLayout {
             Layout.fillWidth: true
@@ -333,6 +392,7 @@ RosterPanel {
         }
         ListView {
             id: listView
+            Layout.topMargin: -5
             enabled: (!lcsConfig || !lcsConfig.visible) && !rosterOptions.optionsOpen
             opacity: enabled ? 1 : 0.42
             objectName: "accessoryRoster"
@@ -344,7 +404,7 @@ RosterPanel {
             Layout.fillHeight: true
             Layout.minimumHeight: 0
             clip: true
-            spacing: 10
+            spacing: 6
             boundsBehavior: Flickable.StopAtBounds
             flickDeceleration: 1800
             // Refresh after the release click so command feedback cannot replace its delegate mid-gesture.
@@ -560,6 +620,22 @@ RosterPanel {
             }
         }
     }
+    RosterSearchSortPanel {
+        id: deckSearchSort
+        parent: root
+        objectPrefix: root.deckObjectPrefix
+        headerItem: rosterHeader
+        searchInput: searchField
+        addressKeypad: tmccKeypad
+        edgeInset: root.contentEdgeInset
+        matchCount: root.rosterRows.length
+        onResetRequested: {
+            root.clearSearch()
+            root.sortMode = "TMCC"
+            root.typeFilter = "ALL"
+        }
+    }
+
     TmccKeypad {
         id: tmccKeypad
         title: "Accessory TMCC ID"

@@ -100,6 +100,7 @@ Control {
     readonly property bool captionOnBevel: beveled && (auxFace || hasFaceArtwork && stacked)
     FontMetrics { id: captionMetrics; font: root.font }
     property real captionBandHeight: 0
+    property real captionVerticalInset: 5
     readonly property int bevelCaptionLines: wrapLabel && /\s/.test(displayLabel) ? 2 : 1
     readonly property real lowerBevelHeight: !beveled ? 0 : captionBandHeight > 0 ? captionBandHeight
         : captionOnBevel ? Math.min(height * 0.48,
@@ -437,8 +438,8 @@ Control {
         anchors.bottom: parent.bottom
         anchors.leftMargin: root.labelSideInset + 8
         anchors.rightMargin: anchors.leftMargin
-        anchors.bottomMargin: 5
-        height: Math.max(0,root.lowerBevelHeight - 10)
+        anchors.bottomMargin: root.captionVerticalInset
+        height: Math.max(0,root.lowerBevelHeight - 2 * root.captionVerticalInset)
         text: root.auxFace ? root.subtitle : root.labelChevron < 0 ? "‹ " + root.displayLabel
             : root.labelChevron > 0 ? root.displayLabel + " ›" : root.displayLabel
         font.family: root.font.family

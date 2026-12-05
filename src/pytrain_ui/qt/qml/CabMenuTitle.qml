@@ -9,6 +9,7 @@ ColumnLayout {
     property string identity: ""
     property string identityObjectName: ""
     property bool compact: false
+    property bool fitTitleToWidth: false
     property bool rosterTitle: false
     property bool menuEnabled: true
     readonly property font titleFont: titleLabel.font
@@ -50,7 +51,9 @@ ColumnLayout {
         color: "#f4f6f8"
         horizontalAlignment: Text.AlignHCenter
         elide: Text.ElideRight
-        wrapMode: Text.WordWrap
+        wrapMode: root.fitTitleToWidth ? Text.NoWrap : Text.WordWrap
+        fontSizeMode: root.fitTitleToWidth ? Text.HorizontalFit : Text.FixedSize
+        minimumPixelSize: 18
         maximumLineCount: 2
         font.pixelSize: (root.compact ? 20 : 24) + (root.rosterTitle ? 4 : 0)
         font.bold: true
