@@ -27,6 +27,7 @@ class QtDeckPane:
         self.controllers = controllers
         self.workspace = None
         self._pending_speed = None
+        self._roster_scroll_pixels = 0
         self._sensor_choice = None
         self._held_relay = None
         self.host = None
@@ -192,6 +193,31 @@ class QtDeckPane:
     def hide_scope_catalog(self):
         self.evaluate("window.controllerHideRoster()")
 
+    @property
+    def list_scroll_panel(self):
+        state = self.input_state
+        return self if state.get("catalog") and not state.get("blocked") else None
+
+    @property
+    def scroll_view(self):
+        return self
+
+    def scroll_by_pixels(self, delta):
+        # Accumulate the router's continuous stick/pad travel into whole roster rows.
+        stride = self.evaluate(
+            "window.controllerRoster.inputRoster.currentItem "
+            "? window.controllerRoster.inputRoster.currentItem.height + window.controllerRoster.inputRoster.spacing : 70"
+        )
+        if not stride or stride <= 0:
+            return
+        if delta * self._roster_scroll_pixels < 0:
+            self._roster_scroll_pixels = 0
+        self._roster_scroll_pixels += delta
+        steps = int(self._roster_scroll_pixels / stride)
+        if steps:
+            self._roster_scroll_pixels -= steps * stride
+            self.scroll_catalog(steps)
+
     def scroll_catalog(self, delta):
         self.evaluate(f"window.controllerNavigate({int(delta)})")
 
@@ -274,6 +300,7 @@ class QtDeckPane:
         self._sensor_choice = None
 
     def release(self):
+        self._roster_scroll_pixels = 0
         self._release_admin_press()
         self.on_asc2_momentary(False)
         self.controllers["accessoryCatalogController"].releaseConfiguredHolds(self.accessory.get("key", ""))

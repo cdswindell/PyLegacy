@@ -5,6 +5,7 @@ import QtQuick.Layouts
 RosterPanel {
     id: root
     readonly property Item inputRoster: roster
+    readonly property bool searchSortOpen: deckSearchSort.visible
     property bool deckLayout: false
     readonly property string deckObjectPrefix: (controller && controller.scope === "SWITCH" ? "deckSwitchRoster" : "deckRouteRoster")
     readonly property bool hasSearch: directTmccId > 0 || searchField.text.trim().length > 0
@@ -769,6 +770,7 @@ RosterPanel {
             delegate: Rectangle {
                 id: row
                 objectName: "operationsRosterRow"
+                readonly property bool controllerHighlighted: root.deckLayout && ListView.isCurrentItem
                 required property var rowData
                 readonly property bool isRoute: root.controller.scope === "ROUTE"
                 readonly property bool aligned: rowData.stateText === "THRU" || rowData.stateText === "Aligned"
@@ -777,8 +779,8 @@ RosterPanel {
                 height: root.rosterRowHeight
                 radius: 8
                 color: aligned ? "#264c40" : unaligned ? "#51442f" : "#27343f"
-                border.width: 1
-                border.color: aligned ? "#567d69" : unaligned ? "#8b7652" : "#5b6c7d"
+                border.width: controllerHighlighted ? 3 : 1
+                border.color: controllerHighlighted ? "#55c7ff" : aligned ? "#567d69" : unaligned ? "#8b7652" : "#5b6c7d"
                 ControlTapHandler {
                     enabled: roster.enabled && !roster.moving
                     acceptsTap: position => !rowActions.contains(rowActions.mapFromItem(row, position))

@@ -125,8 +125,34 @@ def factory(argv):
                 assert not search_controls.isVisible() and not sort_controls.isVisible()
                 assert roster.height() >= 8 * 64 + 7 * 6, "Closed tools must leave eight complete rows"
                 check_roster_gaps(workspace, roster, workspace.findChild(QObject, "engineFilterTabs"))
+                deck._timer.stop()
+                # Exercise the real router: each stick navigates its own roster without commands.
+                pane.evaluate('window.controllerRoster.inputRoster.currentIndex = 0')
+                deck._router.clear()
+                target = "left" if pane is deck.left else "right"
+                other = deck.right if pane is deck.left else deck.left
+                other_index = other.evaluate('window.controllerRoster.inputRoster.currentIndex')
+                deck._router.handle(DeckAction("throttle", target, -1.0, "changed"))
+                deck._router.tick(100.0)
+                deck._router.tick(100.25)
+                QTest.qWait(20)
+                assert pane.evaluate('window.controllerRoster.inputRoster.currentIndex') == 1
+                assert other.evaluate('window.controllerRoster.inputRoster.currentIndex') == other_index
+                assert pane.evaluate('window.controllerRoster.inputRoster.currentItem.controllerHighlighted')
+                assert pane.evaluate('window.controllerRoster.inputRoster.currentItem.border.width') == 3
+                deck._router.handle(DeckAction("throttle", target, 0.0, "changed"))
+                deck._router.tick(100.5)
+                assert pane.evaluate('window.controllerRoster.inputRoster.currentIndex') == 1
+                deck._router.clear()
+                deck._router.handle(DeckAction("dpad_up", target, 1.0, "pressed"))
+                deck._router.handle(DeckAction("dpad_up", target, 0.0, "released"))
+                QTest.qWait(20)
+                assert pane.evaluate('window.controllerRoster.inputRoster.currentIndex') == 0
+                assert pane.evaluate('window.controllerRoster.inputRoster.currentItem.controllerHighlighted')
+                deck._timer.start()
                 click_control(tools_key)
                 assert tools.property("visible") and search_controls.isVisible() and sort_controls.isVisible()
+                assert pane.list_scroll_panel is None, "Search/Sort must block analog roster navigation"
                 popup_left = tools.property("contentItem").mapToScene(QPointF(0, 0)).x()
                 pane_left = workspace.mapToScene(QPointF(0, 0)).x()
                 assert pane_left <= popup_left < pane_left + workspace.width()
@@ -215,6 +241,11 @@ def factory(argv):
                     assert title.property("contentWidth") <= title.width() + 1
                     assert tools_key.isVisible() and not search_controls.isVisible() and not sort_controls.isVisible()
                     roster = roster_root.property("inputRoster")
+                    pane.evaluate('window.controllerNavigate(0, -1)')
+                    QTest.qWait(20)
+                    assert pane.list_scroll_panel is pane
+                    assert pane.evaluate('window.controllerRoster.inputRoster.currentItem.controllerHighlighted'), scope
+                    assert pane.evaluate('window.controllerRoster.inputRoster.currentItem.border.width') == 3, scope
                     tabs_name = "accessoryFilterTabs" if scope == "ACCESSORY" else "switchFilterTabs" if scope == "SWITCH" else "routeFilterTabs"
                     check_roster_gaps(workspace, roster, roster_root.findChild(QObject, tabs_name))
                     click_control(tools_key)

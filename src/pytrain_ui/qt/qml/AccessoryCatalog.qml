@@ -5,6 +5,7 @@ import QtQuick.Layouts
 RosterPanel {
     id: root
     readonly property Item inputRoster: listView
+    readonly property bool searchSortOpen: deckSearchSort.visible
     property bool deckLayout: false
     readonly property string deckObjectPrefix: "deckAccessoryRoster"
     readonly property bool hasSearch: directTmccId > 0 || root.searchText.trim().length > 0
@@ -440,6 +441,7 @@ RosterPanel {
                 id: row
                 required property var modelData
                 objectName: "accessoryRosterRow-" + modelData.key
+                readonly property bool controllerHighlighted: root.deckLayout && ListView.isCurrentItem
                 width: listView.width - rosterScrollBar.gutterWidth
                 height: Math.max(root.rosterRowHeight(modelData),
                     modelData.kind === "SENSOR" ? rowContent.implicitHeight + 24 : 0)
@@ -449,8 +451,8 @@ RosterPanel {
                 readonly property bool stateOff: statefulAccessory && modelData.quickActions.some(action => action.key === "OFF" && action.selected)
                 color: statefulAccessory ? (stateOn ? "#264c40" : stateOff ? "#51442f" : "#27343f")
                     : tapHandler.pressed || quickActionTap.pressed ? "#354150" : "#23303d"
-                border.width: 1
-                border.color: statefulAccessory ? (stateOn ? "#567d69" : stateOff ? "#8b7652" : "#5b6c7d") : "#4b5664"
+                border.width: controllerHighlighted ? 3 : 1
+                border.color: controllerHighlighted ? "#55c7ff" : statefulAccessory ? (stateOn ? "#567d69" : stateOff ? "#8b7652" : "#5b6c7d") : "#4b5664"
                 property int heldAddress: 0
                 readonly property bool canHold: modelData.kind === "ASC2" &&
                     modelData.quickActions.some(action => action.key === "HOLD" && action.enabled !== false)

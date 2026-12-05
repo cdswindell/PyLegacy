@@ -314,6 +314,7 @@ RosterPanel {
             delegate: Rectangle {
                 id: row
                 objectName: "engineRosterRow"
+                readonly property bool controllerHighlighted: root.deckLayout && ListView.isCurrentItem
                 required property var rowData
                 readonly property bool activeEntry: rowData.isActive === true
                 readonly property var operatingState: root.catalog && root.catalog.operatingStates
@@ -323,8 +324,8 @@ RosterPanel {
                 radius: 8
                 color: activeEntry ? (tapHandler.pressed ? "#356451" : "#264c40")
                     : tapHandler.pressed ? "#354150" : "#23303d"
-                border.width: 1
-                border.color: activeEntry ? "#567d69" : "#4b5664"
+                border.width: controllerHighlighted ? 3 : 1
+                border.color: controllerHighlighted ? "#55c7ff" : activeEntry ? "#567d69" : "#4b5664"
 
                 RowLayout {
                     anchors.fill: parent

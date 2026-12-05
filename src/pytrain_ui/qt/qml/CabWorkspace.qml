@@ -111,7 +111,7 @@ Rectangle {
     readonly property var controllerInputState: ({
         scope: activeScope, catalog: controllerCatalogVisible, manage: manageVisible,
         blocked: manageVisible || stateInfoVisible || cabMenu.visible || discardChanges.visible || operatingCabView.editorOpen ||
-            (controllerRoster && controllerRoster.optionsOpen === true) ||
+            (controllerRoster && (controllerRoster.optionsOpen === true || controllerRoster.searchSortOpen === true)) ||
             switchOpsView.activePanelTitle !== "Switches" || routeOpsView.activePanelTitle !== "Routes",
         accessory: accessoryOperatingVisible ? activeAccessory : controllerRow,
         row: controllerRow
