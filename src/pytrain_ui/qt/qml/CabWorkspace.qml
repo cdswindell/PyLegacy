@@ -111,7 +111,7 @@ Rectangle {
     readonly property var controllerInputState: ({
         scope: activeScope, catalog: controllerCatalogVisible, manage: manageVisible,
         blocked: manageVisible || stateInfoVisible || cabMenu.visible || discardChanges.visible || operatingCabView.editorOpen ||
-            (controllerRoster && (controllerRoster.optionsOpen === true || controllerRoster.searchSortOpen === true)) ||
+            (controllerRoster && controllerRoster.controllerPopupOpen === true) || accessoryLcsConfig.visible ||
             switchOpsView.activePanelTitle !== "Switches" || routeOpsView.activePanelTitle !== "Routes",
         accessory: accessoryOperatingVisible ? activeAccessory : controllerRow,
         row: controllerRow
@@ -119,7 +119,7 @@ Rectangle {
 
     function controllerNavigate(delta, edge = 0) {
         const list = controllerRoster ? controllerRoster.inputRoster : null
-        if (!controllerCatalogVisible || !list || !list.count)
+        if (controllerInputState.blocked || !controllerCatalogVisible || !list || !list.count)
             return
         list.currentIndex = edge < 0 ? 0 : edge > 0 ? list.count - 1 :
             Math.max(0, Math.min(list.count - 1, list.currentIndex + delta))
@@ -128,16 +128,64 @@ Rectangle {
 
     function controllerSelect() {
         const row = controllerRow
-        if (!controllerCatalogVisible || !row)
+        if (controllerInputState.blocked || !controllerCatalogVisible || !row)
             return
         if (engineScope && row.tmccId)
             engineCatalog.requestAddress(row.tmccId)
         else if (activeScope === "ACCESSORY" && row.key)
             accessoryCatalog.accessoryRequested(row.key)
         else if (activeScope === "SWITCH" && row.tmccId)
-            switchOpsController.select(row.tmccId)
+            switchOpsController.operateSwitch(row.tmccId, "THRU")
         else if (activeScope === "ROUTE" && row.tmccId)
-            routeOpsController.select(row.tmccId)
+            routeOpsController.fireRoute(row.tmccId)
+    }
+
+    function controllerClosePopup() {
+        if (discardChanges.visible) {
+            discardChanges.close()
+            return
+        }
+        if (controllerRoster && controllerRoster.controllerPopupOpen) {
+            controllerRoster.controllerClosePopup()
+            return
+        }
+        requestEditorExit(function() { closeOpenPanels(); cabMenu.close(); })
+    }
+
+    property int controllerSensorChoice: -1
+    property int controllerSensorPrevious: -1
+    property int controllerSensorApplied: -1
+    readonly property string controllerSensorKey: accessoryOperatingVisible && activeAccessory.kind === "SENSOR"
+        ? activeAccessoryKey : ""
+    onControllerSensorKeyChanged: controllerResetSensor()
+
+    function controllerResetSensor() {
+        controllerSensorChoice = -1
+        controllerSensorPrevious = -1
+        controllerSensorApplied = -1
+    }
+
+    function controllerStepSensor(delta) {
+        if (controllerInputState.blocked || !controllerSensorKey) return
+        const values = (activeAccessory.sequences || []).map(option => option.value)
+        if (!values.length) return
+        const current = controllerSensorChoice >= 0 ? controllerSensorChoice : activeAccessory.sequence
+        const index = values.indexOf(current)
+        controllerSensorChoice = values[index < 0 ? 0 : Math.max(0, Math.min(values.length - 1, index + delta))]
+    }
+
+    function controllerSelectSensor() {
+        if (controllerInputState.blocked || !controllerSensorKey || controllerSensorChoice < 0) return
+        controllerSensorPrevious = controllerSensorApplied >= 0 ? controllerSensorApplied : activeAccessory.sequence
+        controllerSensorApplied = controllerSensorChoice
+        accessoryCatalogController.setSensorSequence(controllerSensorKey, controllerSensorChoice)
+    }
+
+    function controllerRevertSensor() {
+        if (controllerInputState.blocked || !controllerSensorKey) return
+        if (controllerSensorPrevious >= 0)
+            accessoryCatalogController.setSensorSequence(controllerSensorKey, controllerSensorPrevious)
+        controllerResetSensor()
     }
 
     function controllerShowRoster() {
@@ -149,6 +197,7 @@ Rectangle {
     }
 
     function controllerHideRoster() {
+        if (controllerInputState.blocked) return
         if (engineScope && cabController.restoreScope(activeScope))
             engineCatalogVisible = false
         else if (activeScope === "ACCESSORY" && activeAccessoryKey) {
@@ -581,6 +630,8 @@ Rectangle {
                         infoController: stateInfoController
                         infoSelected: window.stateInfoVisible && window.stateInfoFromTab && window.stateInfoScope === "ACC"
                         accessory: window.activeAccessory
+                        sensorChoice: window.controllerSensorChoice
+                        onSensorSequenceChosen: window.controllerResetSensor()
                         controlBottomInset: {
                             const barSpacing = selectedEngineBar.Layout.topMargin + viewportLayout.spacing
                             const cabHeight = height

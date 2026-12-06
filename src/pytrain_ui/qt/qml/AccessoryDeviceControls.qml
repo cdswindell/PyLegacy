@@ -7,6 +7,8 @@ Item {
 
     PanelMetrics { id: metrics }
     required property var controller
+    property int sensorChoice: -1
+    signal sensorSequenceChosen()
     required property var accessory
     required property bool compact
     property bool showTmccTab: true
@@ -118,6 +120,17 @@ Item {
     }
 
     ListView {
+        id: sensorActions
+        objectName: "sensorSequenceList"
+        readonly property int sequenceIndex: (root.accessory.sequences || []).findIndex(option => option.value ===
+            (root.sensorChoice >= 0 ? root.sensorChoice : root.accessory.sequence))
+        function syncSelection() {
+            currentIndex = sequenceIndex
+            if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
+        }
+        onSequenceIndexChanged: syncSelection()
+        onModelChanged: Qt.callLater(syncSelection)
+        onVisibleChanged: if (visible) Qt.callLater(syncSelection)
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
@@ -170,9 +183,13 @@ Item {
                     }
                 }
             }
-            selected: root.accessory.sequence === modelData.value
+            objectName: "sensorSequence-" + modelData.value
+            selected: (root.sensorChoice >= 0 ? root.sensorChoice : root.accessory.sequence) === modelData.value
             activateOnRelease: true
-            onClicked: root.controller.setSensorSequence(root.accessory.key, modelData.value)
+            onClicked: {
+                root.controller.setSensorSequence(root.accessory.key, modelData.value)
+                root.sensorSequenceChosen()
+            }
         }
     }
 

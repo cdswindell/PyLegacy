@@ -7,6 +7,15 @@ RosterPanel {
     readonly property Item inputRoster: listView
     property bool deckLayout: false
     readonly property bool searchSortOpen: deckSearchSort.visible
+    readonly property bool controllerPopupOpen: searchSortOpen || tmccKeypad.visible || searchField.keyboardOpen
+
+    function controllerClosePopup() {
+        if (searchField.keyboardOpen) searchField.closeTouchKeyboard()
+        else if (tmccKeypad.visible) tmccKeypad.close()
+        else if (deckSearchSort.visible) deckSearchSort.close()
+        else return false
+        return true
+    }
     readonly property bool hasSearch: directTmccId > 0 || searchText.trim().length > 0
     readonly property string sortCaption: sortMode === "name" ? "Name" : sortMode === "road" ? "Road #" : "TMCC ID"
 

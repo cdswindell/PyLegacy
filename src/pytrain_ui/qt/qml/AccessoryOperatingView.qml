@@ -9,6 +9,8 @@ Rectangle {
 
     property var controller
     property var accessory: ({})
+    property int sensorChoice: -1
+    signal sensorSequenceChosen()
     property bool configurationVisible: false
     property bool controlsOnly: false
     readonly property bool shortControls: controlsOnly && height < 400
@@ -218,6 +220,8 @@ Rectangle {
             visible: root.kind !== "" && root.kind !== "OPERATING"
             controller: root.controller
             accessory: root.accessory
+            sensorChoice: root.sensorChoice
+            onSensorSequenceChosen: root.sensorSequenceChosen()
             compact: root.compact
             infoController: root.infoController
             infoSelected: root.infoSelected

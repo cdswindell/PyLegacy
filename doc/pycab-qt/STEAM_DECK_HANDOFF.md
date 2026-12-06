@@ -1,6 +1,6 @@
 # Steam Deck GUI handoff
 
-Updated December 4, 2026. Working branch: `qt-ui-rearchitecture`.
+Updated December 6, 2026. Working branch: `qt-ui-rearchitecture`.
 
 ## Preserve the approved Pi GUI
 
@@ -86,3 +86,25 @@ During investigation of an ACC record/name discrepancy, the user found an empty 
 The Pi later reported 21 empty Git objects. The user replaced that damaged checkout with a fresh clone and confirmed it runs again. This was local repository corruption; do not turn the recovery investigation into application changes.
 
 Commit and push enhancements on `qt-ui-rearchitecture` after they are complete and verified. Keep temporary scripts, inspection reports, and exploratory mockups out of the implementation commit. When continuing at the user's next location, read this handoff and check the current Git status before editing.
+
+## December 6 controller audit fixes
+
+The controller audit findings and repaired manual cases are in
+`STEAM_DECK_CONTROLLER_TEST_PLAN.md`. Modal roster overlays now block controller
+navigation and operations; X dismisses nested keypads/keyboards before their
+Search/Sort parent. Switch/Route face keys operate the highlighted row while
+sticks and D-pad Up/Down navigate. Sensor Track Sequence preview is visible,
+select writes explicitly, revert restores the last applied choice's predecessor,
+and leaving the track clears its pending/undo state. BPC2/ASC2 triggers act on
+squeeze; Engine/Train retains short/long-trigger behavior. Help now lists physical
+controls, all chords, and context overrides. Accessory-roster highlight changes
+no longer cancel a held scrolling gesture.
+
+See `STEAM_DECK_HAPTICS.md` for the pygame/SDL feasibility investigation and a
+physical capability check. Haptic output is not enabled in this change.
+
+December 6 verification: all 11,207 unit tests, 1,206 controller tests (part of
+the unit suite), and 54 native Qt scenarios passed. The final expanded button
+scenario was also rerun. Ruff formatting, patch whitespace checks, and PyCharm
+inspections of the modified test file (including warnings and weak warnings)
+were clean. Physical Deck acceptance remains in the manual plan.

@@ -14,6 +14,14 @@ from PySide6.QtCore import QCoreApplication, QEvent, QObject, Property, Qt, QTim
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtQml import QQmlEngine, QQmlExpression
 
+from pytrain.gui.controller.control_labels import (
+    action_label,
+    action_note,
+    axis_label,
+    button_label,
+    chord_label,
+    touchpad_label,
+)
 from pytrain.gui.controller.steam_deck_input import ControlProfile, DeckInputRouter, SteamDeckInputProvider
 from pytrain.protocol.command_req import CommandReq
 
@@ -28,7 +36,6 @@ class QtDeckPane:
         self.workspace = None
         self._pending_speed = None
         self._roster_scroll_pixels = 0
-        self._sensor_choice = None
         self._held_relay = None
         self.host = None
         self._admin_press = None
@@ -60,7 +67,7 @@ class QtDeckPane:
         return self.input_state.get("blocked", False)
 
     def close_popup(self):
-        self.evaluate("window.requestEditorExit(function() { window.closeOpenPanels(); cabMenu.close(); })")
+        self.evaluate("window.controllerClosePopup()")
 
     @property
     def admin_visible(self):
@@ -113,7 +120,20 @@ class QtDeckPane:
 
     @property
     def catalog_visible(self):
-        return self.input_state.get("catalog", False)
+        state = self.input_state
+        return state.get("catalog", False) and not state.get("blocked", False)
+
+    @property
+    def catalog_operates_selection(self):
+        return self.catalog_visible and self.input_state.get("scope") in {"SWITCH", "ROUTE"}
+
+    @property
+    def trigger_commands_immediate(self):
+        state = self.input_state
+        return not state.get("blocked") and (
+            state.get("scope") in {"SWITCH", "ROUTE"}
+            or (not state.get("catalog") and state.get("accessory", {}).get("kind") in {"BPC2", "ASC2"})
+        )
 
     @property
     def input_contexts(self):
@@ -287,17 +307,13 @@ class QtDeckPane:
                 controller.holdQuickAction(address, True)
 
     def on_sensor_track_step(self, delta):
-        current = self.accessory.get("sequence", 0) if self._sensor_choice is None else self._sensor_choice
-        self._sensor_choice = max(0, min(9, current + delta))
+        self.evaluate(f"window.controllerStepSensor({int(delta)})")
 
     def on_sensor_track_select(self):
-        if self._sensor_choice is not None and not self.input_state.get("blocked"):
-            self.controllers["accessoryCatalogController"].setSensorSequence(
-                self.accessory.get("key", ""), self._sensor_choice
-            )
+        self.evaluate("window.controllerSelectSensor()")
 
     def on_sensor_track_revert(self):
-        self._sensor_choice = None
+        self.evaluate("window.controllerRevertSensor()")
 
     def release(self):
         self._roster_scroll_pixels = 0
@@ -373,15 +389,51 @@ class QtDeckController(QObject):
 
     @Property(str, constant=True)
     def controlsText(self):
-        rows = ["Steam Deck controls", "Touch either pane to focus it. HALT always affects the layout."]
-        for index, binding in self._profile.axes.items():
-            rows.append(f"Axis {index}: {binding.action.replace('_', ' ')} ({binding.target})")
-        for index, binding in self._profile.buttons.items():
-            rows.append(f"Button {index}: {binding.action.replace('_', ' ')} ({binding.target})")
+        rows = ["Steam Deck controls", "Touch a pane to focus it. HALT affects the entire layout."]
+        for title, bindings, label in (
+            ("Sticks and triggers", self._profile.axes, axis_label),
+            ("Trackpads", self._profile.touchpads, touchpad_label),
+            ("Buttons", self._profile.buttons, button_label),
+        ):
+            rows.extend(["", title])
+            for index, binding in bindings.items():
+                note = action_note(binding.action, self._profile)
+                if getattr(binding, "repeat", False):
+                    interval = binding.repeat_interval or self._profile.repeat_interval
+                    note = f"{note}; repeats every {interval:g} seconds".strip("; ")
+                rows.append(
+                    f"{label(index)}: {action_label(binding.action)} ({binding.target})"
+                    + (f" — {note}" if note else "")
+                )
+        rows.extend(["", "D-pad (operating controls)"])
+        for direction, binding in self._profile.dpad.items():
+            rows.append(f"{direction.removeprefix('dpad_').title()}: {action_label(binding.action)} ({binding.target})")
+        rows.extend(["", "Button chords"])
+        for chord in self._profile.chords:
+            rows.append(f"{chord_label(chord.buttons)}: {action_label(chord.action)} ({chord.target})")
         rows.extend(
             [
-                "D-pad: roster navigation or the active panel's operations.",
-                "X closes this help. Both stick clicks open it.",
+                "Maintenance chords work only in Manage PyTrain; hold for three seconds. Release early to cancel.",
+                "",
+                "Rosters",
+                "D-pad Up/Down: move highlight. R1 + Up/Down: first/last entry.",
+                "Each vertical stick and trackpad navigates its own pane, regardless of focus.",
+                "A or Right: open Engine/Train/Accessory; operate highlighted Switch/Route.",
+                "Switch: sequence-control key = Thru; horn key = Out; L2/R2 = Thru/Out.",
+                "Route: sequence-control key or either trigger = Fire; horn key does nothing.",
+                "Left: return to retained cab/accessory where available.",
+                "",
+                "Accessory controls",
+                "TMCC: stick = relative speed/direction; coupler keys and Boost/Brake retain their meanings.",
+                "BPC2/ASC2: R2 or Right = On; L2 or Left = Off, immediately on squeeze/press.",
+                "ASC2: A, Up, or vertical stick holds the output; release turns it off.",
+                "Sensor Track: Up/Down previews a Sequence; A/Right applies; X/Left restores the previous choice.",
+                "AMC2: use the touch controls; no dedicated motor/light bindings.",
+                "",
+                "Popups and help",
+                "X closes the top popup. Other pane commands are blocked while an overlay is open.",
+                "D-pad Up/Down scrolls this help; X closes it. Both stick clicks toggle help.",
+                "Steam, Quick Access, hardware volume, Power, and trackpad clicks have no PyCab assignment.",
             ]
         )
         return "\n".join(rows)
@@ -412,7 +464,7 @@ class QtDeckController(QObject):
                     pane.input_state.get("scope"),
                     pane.input_state.get("blocked"),
                     pane.input_state.get("catalog"),
-                    pane.accessory.get("key"),
+                    pane.accessory.get("key") if not pane.input_state.get("catalog") else None,
                 )
                 for pane in (self.left, self.right)
             )

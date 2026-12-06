@@ -6,6 +6,16 @@ RosterPanel {
     id: root
     readonly property Item inputRoster: listView
     readonly property bool searchSortOpen: deckSearchSort.visible
+    readonly property bool controllerPopupOpen: searchSortOpen || tmccKeypad.visible || searchField.keyboardOpen || rosterOptions.optionsOpen
+
+    function controllerClosePopup() {
+        if (searchField.keyboardOpen) searchField.closeTouchKeyboard()
+        else if (tmccKeypad.visible) tmccKeypad.close()
+        else if (deckSearchSort.visible) deckSearchSort.close()
+        else if (rosterOptions.optionsOpen) rosterOptions.closeOptions()
+        else return false
+        return true
+    }
     property bool deckLayout: false
     readonly property string deckObjectPrefix: "deckAccessoryRoster"
     readonly property bool hasSearch: directTmccId > 0 || root.searchText.trim().length > 0

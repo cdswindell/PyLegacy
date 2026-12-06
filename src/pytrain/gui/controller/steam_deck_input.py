@@ -3161,6 +3161,8 @@ class DeckInputRouter:
         """
         if not getattr(gui, "catalog_visible", False):
             return False
+        if getattr(gui, "catalog_operates_selection", False) and action_name in {"sequence_control", "horn"}:
+            return False
         if spec is None:
             chain = self._context_chain(gui)
             if not chain:
@@ -3352,6 +3354,9 @@ class DeckInputRouter:
         gui = self._target_gui(target)
         if gui is None:
             return False
+        immediate = getattr(gui, "trigger_commands_immediate", None)
+        if immediate is not None:
+            return bool(immediate)
         return bool(getattr(gui, "switch_active", False) or getattr(gui, "route_active", False))
 
     def _target_gui(self, target: Target):

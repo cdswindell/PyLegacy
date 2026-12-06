@@ -526,13 +526,221 @@ sys.exit(1 if failures else 0)
 """
 
 
+# Reuse hardware-isolated setup and teardown, with separate native scenarios for button behavior.
+# noinspection SpellCheckingInspection
+BUTTON_CHILD = (
+    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    + r"""
+from pytrain.pdi.pdi_state_store import PdiStateStore
+from pytrain.pdi.pdi_req import PdiReq
+pdi_store = PdiStateStore()
+for scope, packet in (
+    (CommandScope.ACC, "d1461903190000000202020303010100000000000000000077df"),
+    (CommandScope.IRDA, "d13232033200000005ffff64df"),
+    (CommandScope.ACC, "d13e14031400000001197ddf"),
+):
+    request = PdiReq.from_bytes(bytes.fromhex(packet))
+    pdi_store.register_pdi_device(request)
+    store.get_state(scope, request.tmcc_id).update(request)
+from pytrain.pdi.bpc2_req import Bpc2Req
+from pytrain.pdi.constants import PdiCommand, Bpc2Action
+power_config = Bpc2Req(60, PdiCommand.BPC2_SET, Bpc2Action.CONFIG, mode=2)
+pdi_store.register_pdi_device(power_config)
+store.get_state(CommandScope.ACC, 60).update(power_config)
+for address in (20, 25, 50, 60):
+    state = store.get_state(CommandScope.ACC, address)
+    state.initialize(CommandScope.ACC, address)
+    state.comp_data.road_name = "Accessory " + str(address)
+store.get_state(CommandScope.ACC, 50)._parent = store.get_state(CommandScope.IRDA, 50)
+def factory(argv):
+    app = QGuiApplication(argv)
+    def checks():
+        try:
+            from contextlib import ExitStack
+            from types import SimpleNamespace
+            from pytrain.gui.controller.steam_deck_input import SteamDeckInputProvider
+            from PySide6.QtQml import QQmlEngine
+            window = next(w for w in app.allWindows() if w.isVisible())
+            deck = QQmlEngine.contextForObject(window).contextProperty("deckController")
+            deck._timer.stop()
+            for target, pane in (("left", deck.left), ("right", deck.right)):
+                deck.focusPane(target)
+                for scope, view in (("ENGINE", "engineCatalog"), ("TRAIN", "engineCatalog"),
+                                    ("SWITCH", "switchOpsView"), ("ROUTE", "routeOpsView"),
+                                    ("ACCESSORY", "accessoryCatalog")):
+                    pane.evaluate('window.changeScope("' + scope + '", false); window.engineCatalogVisible = true; window.controllerNavigate(0, -1)')
+                    QTest.qWait(30)
+                    pane.evaluate(view + '.openSearchSort()')
+                    QTest.qWait(30)
+                    assert pane.popup_visible and not pane.catalog_visible, scope
+                    before = pane.evaluate('window.controllerRoster.inputRoster.currentIndex')
+                    with ExitStack() as mocks:
+                        operations = [mocks.enter_context(patch.object(controller, name)) for controller, name in (
+                            (pane.cab, "selectAddress"),
+                            (pane.controllers["switchOpsController"], "operateSwitch"),
+                            (pane.controllers["routeOpsController"], "fireRoute"),
+                            (pane.controllers["accessoryCatalogController"], "quickAction"),
+                            (pane.controllers["accessoryCatalogController"], "setSensorSequence"),
+                        )]
+                        for name, button in (("dpad_down", None), ("dpad_right", None), ("dpad_left", None),
+                                             ("sequence_control", 0), ("horn", 3), ("startup", None), ("shutdown", None)):
+                            deck._router.handle(DeckAction(name, target, 1.0, "pressed", button))
+                            deck._router.handle(DeckAction(name, target, 0.0, "released", button))
+                        pane.evaluate('window.controllerNavigate(1); window.controllerSelect()')
+                        assert pane.evaluate('window.controllerRoster.inputRoster.currentIndex') == before, scope
+                        assert pane.evaluate(view + '.searchSortOpen'), scope
+                        for operation in operations:
+                            operation.assert_not_called()
+                    # X dismisses the nested address keypad, then its Search/Sort parent.
+                    pane.evaluate(view + '.openTmccKeypad()')
+                    QTest.qWait(20)
+                    assert pane.popup_visible
+                    for remaining in (True, False):
+                        deck._router.handle(DeckAction("reset", target, 1.0, "pressed", 2))
+                        deck._router.handle(DeckAction("reset", target, 0.0, "released", 2))
+                        QTest.qWait(20)
+                        assert pane.evaluate(view + '.searchSortOpen') == remaining, scope
+                    assert not pane.popup_visible, scope
+                    # A standalone address keypad is also modal and closes with X.
+                    pane.evaluate(view + '.openTmccKeypad()')
+                    assert pane.popup_visible and not pane.catalog_visible
+                    deck._router.handle(DeckAction("reset", target, 1.0, "pressed", 2))
+                    deck._router.handle(DeckAction("reset", target, 0.0, "released", 2))
+                    assert not pane.popup_visible
+                    pane.evaluate(view + '.openSearchSort()')
+                    QTest.qWait(20)
+                    field_name = "engineRosterSearchField" if scope in ("ENGINE", "TRAIN") else "deck" + {"SWITCH": "Switch", "ROUTE": "Route", "ACCESSORY": "Accessory"}[scope] + "RosterSearchField"
+                    field = pane.workspace.findChild(QObject, field_name)
+                    field.setProperty("touchKeyboardEnabled", True)
+                    QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, field.mapToScene(field.boundingRect().center()).toPoint())
+                    QTest.qWait(30)
+                    assert field.property("keyboardOpen"), scope
+                    deck._router.handle(DeckAction("reset", target, 1.0, "pressed", 2))
+                    deck._router.handle(DeckAction("reset", target, 0.0, "released", 2))
+                    assert not field.property("keyboardOpen") and pane.evaluate(view + '.searchSortOpen'), scope
+                    deck._router.handle(DeckAction("reset", target, 1.0, "pressed", 2))
+                    deck._router.handle(DeckAction("reset", target, 0.0, "released", 2))
+                    assert not pane.popup_visible
+                    deck._router.clear()
+                # Highlight changes must not cancel a held accessory-roster stick.
+                pane.evaluate('window.changeScope("ACCESSORY", false); window.controllerNavigate(0, -1)')
+                deck._router.clear()
+                deck._tokens = None
+                with patch.object(deck._provider, "poll", return_value=[]), patch("pytrain_ui.qt.deck.time.monotonic", side_effect=[100.0 + 0.25 * index for index in range(9)]):
+                    deck.poll()
+                    deck._router.handle(DeckAction("throttle", target, -1.0, "changed"))
+                    for _ in range(4): deck.poll()
+                    first = pane.evaluate('window.controllerRoster.inputRoster.currentIndex')
+                    for _ in range(4): deck.poll()
+                    assert first > 0
+                    assert pane.evaluate('window.controllerRoster.inputRoster.currentIndex') > first
+                deck._router.clear()
+                # The face keys operate the highlighted switch/route; sticks still navigate.
+                for scope, controller_name, method in (("SWITCH", "switchOpsController", "operateSwitch"),
+                                                        ("ROUTE", "routeOpsController", "fireRoute")):
+                    pane.evaluate('window.changeScope("' + scope + '", false); window.controllerNavigate(0, -1)')
+                    QTest.qWait(20)
+                    with patch.object(pane.controllers[controller_name], method) as operate:
+                        deck._router.handle(DeckAction("sequence_control", target, 1.0, "pressed", 0))
+                        deck._router.handle(DeckAction("sequence_control", target, 0.0, "released", 0))
+                        if scope == "SWITCH":
+                            operate.assert_called_once_with(12, "THRU")
+                        else:
+                            operate.assert_called_once_with(12)
+                        operate.reset_mock()
+                        deck._router.handle(DeckAction("horn", target, 1.0, "pressed", 3))
+                        deck._router.handle(DeckAction("horn", target, 0.0, "released", 3))
+                        if scope == "SWITCH":
+                            operate.assert_called_once_with(12, "OUT")
+                        else:
+                            operate.assert_not_called()
+                        operate.reset_mock()
+                        deck._router.handle(DeckAction("dpad_right", target, 1.0, "pressed"))
+                        if scope == "SWITCH":
+                            operate.assert_called_once_with(12, "THRU")
+                        else:
+                            operate.assert_called_once_with(12)
+                    deck._router.clear()
+                # Real LCS metadata supplies Sensor Track sequence options and initial state.
+                pane.evaluate('window.changeScope("ACCESSORY", false); window.activeAccessoryKey = "irda:50"; window.accessoryOperatingVisible = true')
+                QTest.qWait(40)
+                assert pane.accessory["kind"] == "SENSOR"
+                assert pane.accessory["sequence"] == 5
+                sensor_list = visual_named(pane.workspace, "sensorSequenceList")
+                with patch.object(pane.controllers["accessoryCatalogController"], "setSensorSequence") as write:
+                    deck._router.handle(DeckAction("dpad_down", target, 1.0, "pressed"))
+                    deck._router.handle(DeckAction("dpad_down", target, 0.0, "released"))
+                    QTest.qWait(30)
+                    assert sensor_list.property("currentIndex") == 6
+                    assert visual_named(pane.workspace, "sensorSequence-6").property("selected")
+                    write.assert_not_called()
+                    deck._router.handle(DeckAction("sequence_control", target, 1.0, "pressed", 0))
+                    write.assert_called_once_with("irda:50", 6)
+                    deck._router.handle(DeckAction("dpad_down", target, 1.0, "pressed"))
+                    deck._router.handle(DeckAction("dpad_right", target, 1.0, "pressed"))
+                    assert write.call_args.args == ("irda:50", 7)
+                    deck._router.handle(DeckAction("reset", target, 1.0, "pressed", 2))
+                    assert write.call_args.args == ("irda:50", 6)
+                    count = write.call_count
+                    deck._router.handle(DeckAction("reset", target, 1.0, "pressed", 2))
+                    assert write.call_count == count, "Undo is one-shot"
+                    pane.on_sensor_track_step(1)
+                    pane.evaluate('window.accessoryOperatingVisible = false')
+                    assert pane.evaluate('window.controllerSensorChoice') == -1
+                    pane.evaluate('window.accessoryOperatingVisible = true')
+                    QTest.qWait(30)
+                    assert pane.evaluate('window.controllerSensorPrevious') == -1
+                    assert sensor_list.property("currentIndex") == 5
+                # Trigger timing uses the same real router callback as the physical provider.
+                for kind in ("BPC2", "ASC2"):
+                    rows = pane.controllers["accessoryCatalogController"].rows
+                    assert any(row["kind"] == kind for row in rows), (kind, rows)
+                    key = next(row["key"] for row in rows if row["kind"] == kind)
+                    pane.workspace.setProperty("activeAccessoryKey", key)
+                    QTest.qWait(20)
+                    assert pane.trigger_commands_immediate
+                    events = []
+                    pygame = SimpleNamespace(JOYAXISMOTION=1, JOYBUTTONDOWN=2, JOYBUTTONUP=3, JOYDEVICEADDED=4, JOYDEVICEREMOVED=5)
+                    pygame.event = SimpleNamespace(get=lambda: list(events))
+                    provider = SteamDeckInputProvider(deck._profile, pygame_module=pygame, fires_on_press=deck._router.fires_on_press)
+                    with patch.object(pane.controllers["accessoryCatalogController"], "quickAction") as operate:
+                        for axis, expected in ((2, "OFF"), (5, "ON")):
+                            events[:] = [SimpleNamespace(type=1, axis=axis, value=1.0)]
+                            for action in provider.poll(): deck._router.handle(action)
+                            assert operate.call_args.args[0] == expected
+                            count = operate.call_count
+                            events[:] = [SimpleNamespace(type=1, axis=axis, value=-1.0)]
+                            for action in provider.poll(): deck._router.handle(action)
+                            assert operate.call_count == count, "Release must not duplicate On/Off"
+                pane.evaluate('window.changeScope("ENGINE", false); window.engineCatalogVisible = false')
+                assert not pane.trigger_commands_immediate, "Engine triggers retain short/long behavior"
+                deck._router.clear()
+            help_text = deck.controlsText
+            for label in ("A:", "B:", "X:", "Y:", "L1:", "R1:", "L2:", "R2:", "R4:", "L4:", "R5:", "L5:",
+                          "View:", "Menu:", "L3:", "R3:", "L1 + R1", "L3 + R3", "L1 + X", "L1 + Y", "L1 + B", "L1 + A",
+                          "HALT", "Sensor Track", "BPC2/ASC2", "Rosters", "Up:", "Down:"):
+                assert label in help_text, label
+        except BaseException:
+            traceback.print_exc()
+            failures.append(True)
+        finally:
+            app.quit()
+    QTimer.singleShot(250, checks)
+    return app
+
+"""
+    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+)
+
+
 # Keep native Qt application ownership and child-process diagnostics isolated for this scenario.
 # noinspection DuplicatedCode
 @pytest.mark.qt_gui
-def test_deck_workspaces_and_profile_targets_are_independent() -> None:
+@pytest.mark.parametrize("scenario", [DECK_CHILD, BUTTON_CHILD], ids=["workspaces", "buttons"])
+def test_deck_workspaces_and_profile_targets_are_independent(scenario: str) -> None:
     pytest.importorskip("PySide6")
     result = subprocess.run(
-        [sys.executable, "-c", DECK_CHILD],
+        [sys.executable, "-c", scenario],
         env=dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"),
         capture_output=True,
         text=True,
