@@ -108,3 +108,52 @@ the unit suite), and 54 native Qt scenarios passed. The final expanded button
 scenario was also rerun. Ruff formatting, patch whitespace checks, and PyCharm
 inspections of the modified test file (including warnings and weak warnings)
 were clean. Physical Deck acceptance remains in the manual plan.
+
+## Admin scrolling follow-up
+
+Admin retains its existing ScrollView and fixed header/footer. Deck mode adds
+a mouse-only DragHandler to bypass mouse-style drag filtering; normal touch
+scrolling and scroll/hold guards remain. Non-Deck profiles retain their original
+input handling.
+The Qt Deck adapter also exposes Admin as a scroll destination for its pane's
+vertical stick and trackpad; Admin remains blocked for layout commands. Cases
+M07–M09 in the manual plan cover the physical check. The native Deck regression
+includes touch/mouse drags over buttons, stick reversal/release, trackpads, and
+pane isolation. Shared Pi/Mac Admin geometry remains covered by the full native
+suite, including fixed behavior when the contents fit.
+
+The user subsequently requested that Menu toggle from an open Engine/Train
+roster back to its retained cab (and from an Accessory roster to its retained
+operating accessory when available). A panel is closed through the guarded exit
+flow before toggling. Joystick horizontal travel remains inert in a roster;
+A or D-pad Right confirms the entry. Switch/Route has no separate operating page.
+
+The user also approved reducing both Deck slider thumbs by 25%: the throttle is
+44.25 logical pixels high (previously 59), and the secondary thumb is 43.5
+(previously 58). Their widths and full-lane interaction stay unchanged. A separate
+height scale preserves Pi/Mac and other component users' existing dimensions.
+
+## Joystick throttle follow-up
+
+The user reported six-unit TMCC taps, immediate full speed on a hold, and skipped
+Legacy values. Qt Deck now uses display-only joystick updates at its 20 ms poll
+cadence, with a one-unit-per-update cap and range-scaled travel (approximately
+5.5 seconds across either 0–31 or 0–199). The default Qt policy previews while
+held and sends one target through the existing ramp path on release. Explicit
+custom profiles retain their commit policy; the shared legacy default is not
+changed. A live Qt preview and brief committed-value protection prevent stale
+database targets from moving the thumb or seeding a new gesture. Finger dragging
+and non-Deck behavior remain unchanged. The manual plan now starts with six
+short checks instead of requiring the user to work through every table.
+
+The user confirmed smoke semantics: TMCC uses SMOKE_ON/SMOKE_OFF; Legacy uses
+the next explicit smoke-level command based on the current reported level.
+The Qt Deck bridge now calls the existing smoke-step adapter action rather than
+looking up the nonexistent Legacy SMOKE_ON name. Both directions and all Legacy
+levels are covered in the native Deck throttle/command scenario.
+
+Final morning-fix verification: 11,207 unit tests and all 56 native Qt scenarios
+passed; all four affected Deck scenarios were rerun against the final source.
+Ruff formatting and PyCharm inspections of the final modified test file,
+including warnings and weak warnings, were clean. Physical behavior still needs
+the short six-step check at the top of the manual plan.

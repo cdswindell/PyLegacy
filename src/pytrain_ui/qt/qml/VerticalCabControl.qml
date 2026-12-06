@@ -12,6 +12,7 @@ Item {
     property bool springReturn: false
     property bool largeTouch: false
     property bool fullWidthThumb: false
+    property real thumbHeightScale: 1
     property bool momentumMode: false
     property bool presetMomentum: false
     readonly property int scaleFontSize: largeTouch ? 14 : 11
@@ -156,7 +157,7 @@ Item {
         id: handle
         objectName: "variableControlThumb"
         width: Math.round(Math.min(root.largeTouch ? 68 : 53, root.fullWidthThumb ? root.width - 4 : root.width * 0.60))
-        height: Math.round(0.8 * (root.largeTouch ? 72 : 46))
+        height: Math.round(0.8 * (root.largeTouch ? 72 : 46)) * root.thumbHeightScale
         anchors.right: parent.right
         y: root.valueToY(root.displayValue())
         depressed: pointer.pressed

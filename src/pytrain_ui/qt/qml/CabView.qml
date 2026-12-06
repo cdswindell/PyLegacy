@@ -1125,6 +1125,7 @@ Rectangle {
                                 enabled: !root.drivingStandaloneCar || cab.isLegacy
                                 largeTouch: root.deckLayout || !root.compact
                                 fullWidthThumb: root.deckLayout
+                                thumbHeightScale: root.deckLayout ? 0.75 : 1
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 Layout.minimumHeight: 80
@@ -1178,6 +1179,8 @@ Rectangle {
                             VerticalThrottle {
                                 id: throttle
                                 objectName: "targetSpeedThrottle"
+                                smoothValueChanges: root.deckLayout
+                                thumbHeightScale: root.deckLayout ? 0.75 : 1
                                 Accessible.name: root.linkedCarSelected ? "Train " + cab.tmccId + " throttle" : "Throttle"
                                 enabled: cab.isCab1 || !root.drivingStandaloneCar
                                 largeTouch: root.deckLayout || !root.compact
@@ -1187,7 +1190,7 @@ Rectangle {
                                 scaleStep: cab.isCab1 ? 1 : cab.isLegacy || cab.isTransformer ? 20 : 5
                                 minimumValue: cab.isCab1 ? -5 : 0
                                 maximumValue: cab.isCab1 ? 5 : cab.isTransformer ? cab.commandSpeedMax : Math.max(1, cab.speedMax)
-                                value: cab.isCab1 ? cab.relativeThrottleSpeed : cab.targetSpeed
+                                value: cab.isCab1 ? cab.relativeThrottleSpeed : root.deckLayout ? cab.controllerThrottleSpeed : cab.targetSpeed
                                 currentSpeed: cab.speed
                                 springReturn: cab.isCab1
                                 onGestureStarted: cab.beginRelativeThrottle(throttle)

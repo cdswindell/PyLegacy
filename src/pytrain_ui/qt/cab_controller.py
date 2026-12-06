@@ -59,6 +59,7 @@ class CabController(QObject):
     stateChanged = Signal()
     rosterChanged = Signal()
     relativeThrottleChanged = Signal()
+    controllerThrottleChanged = Signal()
     relativeSpeedReceived = Signal(int, int)
     stateUpdateReceived = Signal(int, object)
 
@@ -66,10 +67,16 @@ class CabController(QObject):
         self, scope: CommandScope, tmcc_id: int, parent: QObject | None = None, *, remember_initial: bool = True
     ) -> None:
         super().__init__(parent)
+        self.stateChanged.connect(self.controllerThrottleChanged.emit)
         self._artwork_loader = ArtworkLoader(self)
         self._artwork_loader.artworkReady.connect(self._on_artwork_ready)
         self._target_generation = 0
         self._transformer_full_on = False
+        self._controller_throttle_preview = None
+        self._controller_throttle_preview_timer = QTimer(self)
+        self._controller_throttle_preview_timer.setSingleShot(True)
+        self._controller_throttle_preview_timer.setInterval(1500)
+        self._controller_throttle_preview_timer.timeout.connect(lambda: self.previewControllerThrottle(None))
         self.stateUpdateReceived.connect(self._on_state)
         self._state_port = None
         self._command_port = None
@@ -112,6 +119,8 @@ class CabController(QObject):
             self.stateChanged.emit()
 
     def _release_target(self) -> None:
+        self._controller_throttle_preview_timer.stop()
+        self._controller_throttle_preview = None
         self._transformer_full_on = False
         self.cancelRelativeThrottle()
         self._target_generation += 1
@@ -181,6 +190,15 @@ class CabController(QObject):
         state = self._state_port.state
         if (snapshot.scope, snapshot.tmcc_id) != (state.scope.name, state.tmcc_id):
             return
+        ramp = getattr(state, "ramp", None)
+        local_target = ramp.requested_speed if ramp is not None and ramp.is_active else None
+        if self._controller_throttle_preview_timer.isActive() and (
+            snapshot.speed == self._controller_throttle_preview
+            or local_target == self._controller_throttle_preview
+            or getattr(state, "is_remote_ramping", False)
+        ):
+            self._controller_throttle_preview_timer.stop()
+            self._controller_throttle_preview = None
         if snapshot.target_speed != self._snapshot.target_speed:
             self._transformer_full_on = False
         self._snapshot = snapshot
@@ -625,6 +643,24 @@ class CabController(QObject):
     @Property(int, notify=stateChanged)
     def targetSpeed(self) -> int:
         return 199 if self._transformer_full_on else self._snapshot.target_speed
+
+    @Property(int, notify=controllerThrottleChanged)
+    def controllerThrottleSpeed(self) -> int:
+        if self._controller_throttle_preview is not None:
+            return self._controller_throttle_preview
+        state = self._state_port.state if self._state_port is not None else None
+        ramp = getattr(state, "ramp", None)
+        return ramp.requested_speed if ramp is not None and ramp.is_active else self.speed
+
+    def previewControllerThrottle(self, value: float | None, *, committed: bool = False) -> None:
+        self._controller_throttle_preview_timer.stop()
+        preview = None if value is None else round(value)
+        changed = preview != self._controller_throttle_preview
+        self._controller_throttle_preview = preview
+        if committed:
+            self._controller_throttle_preview_timer.start()
+        if changed:
+            self.controllerThrottleChanged.emit()
 
     @Property(int, notify=stateChanged)
     def speedMax(self) -> int:

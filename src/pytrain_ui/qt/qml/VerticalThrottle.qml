@@ -13,6 +13,8 @@ Item {
     property bool awaitingConfirmation: false
     property bool largeTouch: false
     property real thumbScale: 1
+    property real thumbHeightScale: 1
+    property bool smoothValueChanges: false
     property real scaleLabelSize: largeTouch ? 14 : 11
     property bool springReturn: false
     property int scaleStep: 20
@@ -187,9 +189,13 @@ Item {
         id: handle
         objectName: "throttleThumb"
         width: Math.max(0, Math.min((root.largeTouch ? 144 : 96) * root.thumbScale, root.width - (root.largeTouch ? 31 : 24)))
-        height: Math.round((root.largeTouch ? 74 : 54) * 0.8) * root.thumbScale
+        height: Math.round((root.largeTouch ? 74 : 54) * 0.8) * root.thumbScale * root.thumbHeightScale
         x: 2
         y: root.valueToY(root.displayValue())
+        Behavior on y {
+            enabled: root.smoothValueChanges && !root.dragging
+            NumberAnimation { duration: 100; easing.type: Easing.Linear }
+        }
         valueText: root.displayValue() + root.valueSuffix
         caption: root.handleCaption
         largeTouch: root.largeTouch

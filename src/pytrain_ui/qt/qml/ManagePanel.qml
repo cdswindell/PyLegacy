@@ -9,6 +9,7 @@ Rectangle {
     required property var admin
     required property var cab
     property bool layoutMode: false
+    property bool deckLayout: false
     property real controlScale: 1
     property bool allNodes: false
     property int revision: 0
@@ -37,6 +38,12 @@ Rectangle {
             refreshStatus = ""
             refreshStatusTimer.stop()
         }
+    }
+
+    function scrollByPixels(delta) {
+        const view = scroll.contentItem
+        view.cancelFlick()
+        view.contentY = Math.max(0, Math.min(Math.max(0, view.contentHeight - view.height), view.contentY + delta))
     }
 
     function showRefreshStatus(message) {
@@ -223,6 +230,18 @@ Rectangle {
                 target: scroll.contentItem
                 property: "boundsBehavior"
                 value: Flickable.StopAtBounds
+            }
+
+            DragHandler {
+                enabled: root.deckLayout && root.contentOverflows
+                target: null
+                acceptedDevices: PointerDevice.Mouse
+                acceptedButtons: Qt.LeftButton
+                xAxis.enabled: false
+                property real initialContentY: 0
+                onActiveChanged: if (active) initialContentY = scroll.contentItem.contentY
+                onActiveTranslationChanged: if (active)
+                    root.scrollByPixels(initialContentY - activeTranslation.y - scroll.contentItem.contentY)
             }
 
             ColumnLayout {

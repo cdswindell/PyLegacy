@@ -1980,6 +1980,7 @@ class ThrottleLever:
     # The deflection the dwell clock started at. What "held still" is measured against, so
     # the wobble of a thumb resting on a stick is not read as the thumb moving.
     steady_value: float | None = None
+    last_update: float | None = None
     settling: bool = False
 
 
@@ -2217,6 +2218,19 @@ class DeckInputRouter:
             ):
                 self._boosts.pop(target, None)
                 self._boost_generations.pop(target, None)
+        # Qt opts into display-only lever updates at its 20 ms poll cadence. Commands
+        # and every legacy frontend keep the existing profile repeat interval.
+        for target, lever in tuple(self._levers.items()):
+            gui = self._target_gui(target)
+            state = getattr(gui, "throttle_state", None) if gui is not None else None
+            if getattr(gui, "smooth_throttle", False) is not True or state is None or getattr(state, "is_cab1", False):
+                continue
+            if lever.last_update is None:
+                lever.last_update = self._last_tick if self._last_tick is not None else now
+            lever_elapsed = now - lever.last_update
+            if lever_elapsed > 0:
+                lever.last_update = now
+                self._tick_throttle_lever(target, gui, state, lever, now, min(lever_elapsed, 0.25))
         if self._last_tick is None:
             self._last_tick = now
             return
@@ -2247,35 +2261,9 @@ class DeckInputRouter:
             state = getattr(gui, "throttle_state", None) if gui is not None else None
             if state is None:
                 continue
-            if getattr(state, "is_cab1", False):
-                # A Cab-1 engine has no ramp to aim at and so no lever: the stick asks for a
-                # relative step every interval for as long as it is held, and its return to
-                # center simply stops the asking.
-                if lever.settling:
-                    self._levers.pop(target, None)
-                    continue
-                relative_speed = int(math.copysign(max(1, round(abs(lever.value) * 5)), lever.value))
-                gui.on_speed_command(relative_speed)
+            if getattr(gui, "smooth_throttle", False) is True and not getattr(state, "is_cab1", False):
                 continue
-            if lever.settling:
-                # The thumb has come off: one command for where the lever came to rest, and
-                # the record goes with it. The lever is dropped as well as committed, so the
-                # pane's Speed slider is free to follow the engine again.
-                self._levers.pop(target, None)
-                self._commit_lever(gui)
-                continue
-            position = self._nudge_lever(gui, lever.value * self.profile.throttle_rate * elapsed)
-            if position is not None:
-                lever.lever = float(position)
-            if lever.steady_since is None:
-                # The thumb has just arrived where it is (_record_deflection clears this on
-                # every change), so the hold the dwell policy measures starts now.
-                lever.steady_since = now
-            policy = self.profile.throttle_commit
-            if policy is ThrottleCommit.LEAD:
-                self._lead(gui, lever, state, now)
-            elif policy is ThrottleCommit.DWELL:
-                self._dwell(gui, lever, now)
+            self._tick_throttle_lever(target, gui, state, lever, now, elapsed)
         for target, fraction in tuple(self._quills.items()):
             gui = self._target_gui(target)
             if gui is None:
@@ -2381,6 +2369,37 @@ class DeckInputRouter:
                 self._sequences.pop(target, None)
             else:
                 self._sequences[target] = remaining - 1
+
+    def _tick_throttle_lever(self, target, gui, state, lever, now, elapsed):
+        if getattr(state, "is_cab1", False):
+            # A Cab-1 engine has no ramp to aim at and so no lever: the stick asks for a
+            # relative step every interval for as long as it is held, and its return to
+            # center simply stops the asking.
+            if lever.settling:
+                self._levers.pop(target, None)
+                return
+            relative_speed = int(math.copysign(max(1, round(abs(lever.value) * 5)), lever.value))
+            gui.on_speed_command(relative_speed)
+            return
+        if lever.settling:
+            # The thumb has come off: one command for where the lever came to rest, and
+            # the record goes with it. The lever is dropped as well as committed, so the
+            # pane's Speed slider is free to follow the engine again.
+            self._levers.pop(target, None)
+            self._commit_lever(gui)
+            return
+        position = self._nudge_lever(gui, lever.value * self.profile.throttle_rate * elapsed)
+        if position is not None:
+            lever.lever = float(position)
+        if lever.steady_since is None:
+            # The thumb has just arrived where it is (_record_deflection clears this on
+            # every change), so the hold the dwell policy measures starts now.
+            lever.steady_since = now
+        policy = self.profile.throttle_commit
+        if policy is ThrottleCommit.LEAD:
+            self._lead(gui, lever, state, now)
+        elif policy is ThrottleCommit.DWELL:
+            self._dwell(gui, lever, now)
 
     def clear(self) -> None:
         # Dropped rather than committed: a pad that disconnects mid-gesture has said nothing

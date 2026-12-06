@@ -5,6 +5,28 @@ Updated December 6, 2026 after fixing the December 5 audit findings. Application
 `07c320e02`). This is the source/Conda installation, not the legacy Tk GUI or
 Flatpak launcher. Record the actual pulled commit when running the plan.
 
+## Start here: a short check
+
+After pulling the committed fixes and restarting PyCab, select a stationary
+engine and use these six checks.
+The detailed tables below are reference material for later testing.
+
+1. **Admin:** swipe the body, then scroll using that pane's vertical joystick.
+   Try a swipe starting on a button; it must not run a maintenance action.
+2. **Roster:** press Menu to open it. Use Up/Down to navigate and A to select.
+   From the cab, Menu opens the roster and a second Menu returns to the cab.
+3. **Joystick preview:** hold Up gently. The number should progress without
+   skipping units. The locomotive should wait while the stick is held.
+4. **Release:** let the stick center. The selected target is sent once, and the
+   locomotive ramps to it. Check both TMCC and Legacy when available.
+5. **Finger drag:** verify the throttle still drags and commits normally.
+6. **Smoke, on Controls:** Right raises/on and Left lowers/off. TMCC sends
+   `SMOKE_ON`/`SMOKE_OFF`; Legacy selects the next level from current reported
+   Off/Low/Medium/High. In a roster, Right selects the entry instead.
+
+Report the step number, Engine/Train ID and control type, and what differed.
+You do not need to finish every detailed case before reporting a problem.
+
 ## Verification status
 
 The bundled profile is the assignment authority:
@@ -49,7 +71,8 @@ for a change of operating target.
    PYTRAIN_PLATFORM=steamdeck pycab-qt -client -deck
    ```
 
-2. Record the commit, SteamOS version, Desktop or Gaming Mode, Steam Input
+2. Start with Admin scrolling cases **M07–M09** before the longer operating
+   checks. Record the commit, SteamOS version, Desktop or Gaming Mode, Steam Input
    setting, launch method, PyTrain server, and any custom controller profile.
    This plan assumes the bundled profile, with no `--controller-profile` override.
 3. Select two different stationary locomotives, one per pane. Note their TMCC
@@ -101,13 +124,26 @@ record Not available and verify the UI remains responsive.
 | E19 | Left / right stick Left / Right | Its own pane | Request Reverse / Forward near 75% travel. One request per deflection; return near center to rearm. Test stationary first. |
 | E20 | Left / right trackpad, touch and slide downward | Its own pane | Quilling horn intensity increases toward the bottom; top is off/soft. Lifting the last finger stops requests. Non-Legacy horn support may be less expressive. |
 
-Stick dead zone is 15%, with hysteresis. Neutral sticks must not creep. The
-configured throttle policy is dwell (0.35 seconds), with lead requests during
-movement. Do not expect every UI frame or stick movement to send a command.
-Record separately whether the target thumb/readout follows the stick, whether
-the server receives speed requests, and whether the locomotive responds.
-The Qt adapter currently keeps intermediate stick speed in a private pending
-value; visual feedback during a gesture needs particular attention.
+In Steam Deck mode and its Mac Deck preview, both slider thumbs are 25% shorter
+than the preceding version: throttle 59 to 44.25 logical pixels, secondary 58 to
+43.5. Their widths and full-lane pointer interaction stay intact. Pi and normal
+Mac profiles retain their existing thumb heights. Verify drag/release at the
+center and both ends of each slider.
+
+Stick dead zone is 15%, with hysteresis. Default Qt Deck joystick updates use
+its approximately 20 ms polling cadence, capped at one visible speed unit per
+update. The range-scaled rate gives TMCC (31 steps) and Legacy (199 steps) roughly
+the same 5.5-second full-deflection travel time. Partial deflection is slower.
+
+While held, the joystick updates a visible local preview and sends no speed
+target. Centering/releasing sends the final target once through the existing
+ramp command. A new gesture starts from current speed, an active local ramp, or
+a recent unacknowledged selection rather than a stale database target. A short
+TMCC tap should change approximately zero or one unit, rather than six.
+
+These defaults apply to PyCab Qt on the Deck. An explicit custom controller
+profile keeps its configured commit policy. The shared legacy GUI policy and
+Pi/normal Mac interaction are unchanged. Finger dragging remains unchanged.
 
 ### Navigation, global actions, and reserved controls
 
@@ -115,7 +151,7 @@ value; visual feedback during a gesture needs particular attention.
 | --- | --- | --- |
 | N01 | View (two rectangles) | Toggle focus left/right; do not change the selected locomotive. |
 | N02 | L3 / R3, individual stick clicks | Focus left / right respectively. |
-| N03 | Menu (three lines) | Open the focused scope's roster; close current panels through the existing unsaved-edit flow. It is not a generic toggle back to Controls. |
+| N03 | Menu (three lines) | Open the focused scope's roster. Press again in an unobstructed Engine/Train roster to return to its retained cab; Accessory returns to its retained operating accessory when available. An open panel closes through the unsaved-edit flow first. Switch/Route remains in its roster because it has no separate operating page. |
 | N04 | L1 + R1 | Global HALT regardless of focused scope, help, roster, or popup. Release/repress to rearm. Verify both targets stop, not just the focused one. |
 | N05 | L3 + R3 | Toggle controller help. D-pad Up/Down scrolls help; X closes it. Engine/accessory controls must not operate hardware while help is open. HALT remains available. |
 | N06 | Steam | No PyCab assignment; Steam/system behavior depends on launch mode. |
@@ -141,12 +177,16 @@ Use two different selected rows so misrouting is obvious.
 | R04 | Left/right vertical stick | Navigate that stick's own roster, independent of focus; larger deflection scrolls faster. Horizontal/diagonal motion must not change locomotive direction. |
 | R05 | Left/right trackpad vertical stroke | Navigate that pad's own roster; no horn. Lift and repeat strokes, including reversal. |
 | R06 | A or D-pad Right | Engine/Train opens the highlighted target's cab; Accessory opens its controls. Switch sets the highlighted row Thru; Route fires it. Switch/Route stays in its roster. |
-| R07 | D-pad Left | Engine/Train returns to its retained cab when available. Accessory returns to its retained operating accessory when available. Switch/Route has no separate operating page to return to. |
+| R07 | D-pad Left or Menu again | Engine/Train returns to its retained cab when available. Accessory returns to its retained operating accessory when available. Switch/Route has no separate operating page to return to. |
 | R08 | Open Search/Sort, operate sticks and D-pad | No underlying roster movement, confirmation, or operation. Repeat with A, Right, Y, triggers, and sticks. Search/Sort stays open; X closes it. |
 | R09 | Open address keypad; press X | Close the keypad without resetting, selecting, or operating a target. If Search/Sort is underneath, leave it open. A second X closes Search/Sort. Repeat with the touch keyboard. |
 | R10 | Open Options or title menu; try A, D-pad, sticks, triggers | No operation or navigation behind the overlay. X should dismiss through the panel-exit flow. Test unsaved edits with Keep Editing and Discard separately. |
 | R11 | Change scope or focus while holding a scrolling control | No stale movement in the newly shown pane/scope. Return to neutral before starting another gesture. |
 | R12 | Empty roster / one row / filtered roster / live rename or refresh | Clamp selection, retain a visible valid highlight, and confirm the highlighted displayed target rather than a stale row. |
+
+Joystick Left/Right is intentionally ignored while navigating a roster.
+**A or D-pad Right confirms the highlighted entry**; joystick Right does not.
+Menu is a separate roster/cab toggle as described in N03.
 
 There are no dedicated hardware keys for changing scope, opening Search/Sort,
 entering text, or changing the sort order. Use the visible controls for those.
@@ -204,6 +244,10 @@ operation; do Quit, Reboot, and Shutdown last.
 | M04 | L1 + A | Shutdown hold-progress begins; early release cancels. Completing it requests Shutdown. |
 | M05 | Any maintenance chord outside Manage | No maintenance action. A first button may already perform its normal action; test with stationary equipment. |
 | M06 | Begin a maintenance hold; change focus or lose application focus | Hold cancels and cannot complete later in the background. |
+| M07 | Swipe the Admin body up/down with a finger, starting on blank space and on buttons | The body scrolls to all controls; swiping across buttons must not run maintenance or start a lasting hold. Header, ALL STOP, and Close remain reachable. Repeat after using a mouse or hardware chord. |
+| M08 | Move each vertical stick while Admin is open | Its own pane scrolls continuously; reverse travel scrolls back. Neutral stops scrolling. The other pane remains still. No engine or maintenance command is sent by scrolling. |
+| M09 | Stroke each trackpad while Admin is open, then lift | Its own pane scrolls; lifting stops further scroll input. No horn or maintenance action. |
+
 
 Use L1 first for maintenance chords so a face button does not fire its normal
 command before the chord forms. Test both early release and full hold. On a
@@ -272,3 +316,34 @@ Button-press haptics were investigated separately; see
 [Steam Deck haptic feedback](STEAM_DECK_HAPTICS.md). Haptics are not enabled by
 these controller fixes. Physical rumble support must be checked on the installed
 Deck SDL device before enabling application feedback.
+
+### Admin scrolling follow-up
+
+The December 6 follow-up adds Deck-only mouse-style drag handling alongside
+Admin's existing touch scroller. The normal Pi/Mac scroller remains unchanged.
+The controller adapter routes each pane's vertical stick and trackpad to its
+Admin scroller while continuing to block layout commands. A native regression
+checks both input styles, drags beginning on buttons, continuous/reverse joystick
+scrolling, trackpad scrolling, pane isolation, neutral release, and absence of
+maintenance operations. The Admin-only follow-up passed 55 native scenarios and all 11,207 unit tests.
+Menu toggle and Deck thumb-height checks also passed. Joystick preview/rate/release and smoke routing are included in the final
+verification below.
+
+### Smoke command follow-up
+
+The Qt Deck command bridge now uses the same smoke-step action as the visible
+keys: TMCC sends `SMOKE_ON`/`SMOKE_OFF`, while Legacy chooses the next explicit
+smoke-level command from its current reported value. The native regression
+checks both directions at every Legacy level, including clamping, and TMCC
+On/Off. This does not change roster Right-confirm behavior.
+
+## Final morning-fix verification
+
+All 11,207 unit tests passed (35 skipped; 56 native scenarios deselected). The
+full native suite passed all 56 scenarios. The four affected Deck scenarios were
+then rerun against the final source and all passed, including the single-unit
+throttle progression, release-only command, current-speed seeding, both smoke
+directions, Menu toggle, thumb/profile sizing, and Admin touch/mouse/analog
+scrolling checks. Ruff formatting, patch whitespace checks, and PyCharm
+inspections of the final test file (including warnings and weak warnings) were
+clean. Hardware validation starts with the six short checks at the top.

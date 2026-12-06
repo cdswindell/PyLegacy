@@ -110,12 +110,17 @@ Rectangle {
     }
     readonly property var controllerInputState: ({
         scope: activeScope, catalog: controllerCatalogVisible, manage: manageVisible,
+        manageScroll: manageVisible && !cabMenu.visible && !discardChanges.visible && !stateInfoVisible,
         blocked: manageVisible || stateInfoVisible || cabMenu.visible || discardChanges.visible || operatingCabView.editorOpen ||
             (controllerRoster && controllerRoster.controllerPopupOpen === true) || accessoryLcsConfig.visible ||
             switchOpsView.activePanelTitle !== "Switches" || routeOpsView.activePanelTitle !== "Routes",
         accessory: accessoryOperatingVisible ? activeAccessory : controllerRow,
         row: controllerRow
     })
+
+    function controllerScrollAdmin(delta) {
+        if (controllerInputState.manageScroll) adminPanel.scrollByPixels(delta)
+    }
 
     function controllerNavigate(delta, edge = 0) {
         const list = controllerRoster ? controllerRoster.inputRoster : null
@@ -188,9 +193,17 @@ Rectangle {
         controllerResetSensor()
     }
 
+    function controllerToggleRoster() {
+        if (controllerCatalogVisible && !controllerInputState.blocked)
+            controllerHideRoster()
+        else
+            controllerShowRoster()
+    }
+
     function controllerShowRoster() {
         requestEditorExit(function() {
             closeOpenPanels()
+            cabMenu.close()
             if (engineScope)
                 engineCatalogVisible = true
         })
@@ -745,6 +758,8 @@ Rectangle {
 
 
                 ManagePanel {
+                    id: adminPanel
+                    deckLayout: window.steamDeckLayout
                     admin: managePyTrainController
                     cab: cabController
                     onCloseRequested: window.manageVisible = false

@@ -6,6 +6,7 @@ No Tk application or accessory GUI classes are constructed here.
 
 from __future__ import annotations
 
+from dataclasses import replace
 import json
 import logging
 import time
@@ -22,7 +23,12 @@ from pytrain.gui.controller.control_labels import (
     chord_label,
     touchpad_label,
 )
-from pytrain.gui.controller.steam_deck_input import ControlProfile, DeckInputRouter, SteamDeckInputProvider
+from pytrain.gui.controller.steam_deck_input import (
+    ControlProfile,
+    DeckInputRouter,
+    SteamDeckInputProvider,
+    ThrottleCommit,
+)
 from pytrain.protocol.command_req import CommandReq
 
 log = logging.getLogger(__name__)
@@ -31,10 +37,15 @@ log = logging.getLogger(__name__)
 class QtDeckPane:
     """Translate the existing semantic Deck bindings into Qt controllers."""
 
+    smooth_throttle = True
+
     def __init__(self, controllers: dict) -> None:
         self.controllers = controllers
         self.workspace = None
         self._pending_speed = None
+        self._committed_speed = None
+        self._committed_at = 0.0
+        self._committed_generation = None
         self._roster_scroll_pixels = 0
         self._held_relay = None
         self.host = None
@@ -173,21 +184,55 @@ class QtDeckPane:
     def throttle_generation(self):
         return self.cab._target_generation
 
+    def _committed_throttle_valid(self):
+        state = self.throttle_state
+        return (
+            self._committed_speed is not None
+            and self._committed_generation == self.throttle_generation
+            and time.monotonic() - self._committed_at < 1.5
+            and not getattr(state, "is_remote_ramping", False)
+        )
+
     def nudge_throttle(self, delta):
         if self.input_state.get("blocked") or self.catalog_visible:
             return None
-        current = self.cab.targetSpeed if self._pending_speed is None else self._pending_speed
-        self._pending_speed = max(0, min(self.cab.speedMax, current + delta))
+        if self._pending_speed is None:
+            state = self.throttle_state
+            ramp = getattr(state, "ramp", None)
+            if ramp is not None and ramp.is_active:
+                current = ramp.requested_speed
+            elif self._committed_throttle_valid():
+                current = self._committed_speed
+            else:
+                current = getattr(state, "speed", None) or 0
+            self._pending_speed = float(current)
+        # Equal full-range travel time for TMCC (31 steps) and Legacy (199 steps).
+        delta = max(-1.0, min(1.0, delta * self.cab.speedMax / 199))
+        self._pending_speed = max(0, min(self.cab.speedMax, self._pending_speed + delta))
+        self.cab.previewControllerThrottle(self._pending_speed)
         return self._pending_speed
 
     def commit_throttle(self, target=None):
         if not self.input_state.get("blocked") and not self.catalog_visible:
             value = self._pending_speed if target is None else target
             if value is not None:
-                self.cab.setSpeed(round(value))
+                value = round(value)
+                state = self.throttle_state
+                ramp = getattr(state, "ramp", None)
+                current = ramp.requested_speed if ramp is not None and ramp.is_active else getattr(state, "speed", None)
+                if value != current:
+                    self.cab.setSpeed(value)
+                self._committed_speed = value
+                self._committed_at = time.monotonic()
+                self._committed_generation = self.throttle_generation
+                self.cab.previewControllerThrottle(value, committed=True)
 
     def clear_throttle(self):
         self._pending_speed = None
+        if self._committed_throttle_valid():
+            self.cab.previewControllerThrottle(self._committed_speed, committed=True)
+        else:
+            self.cab.previewControllerThrottle(None)
 
     def on_speed_command(self, value):
         if not self.input_contexts and not self.catalog_visible:
@@ -200,6 +245,12 @@ class QtDeckPane:
         if adapter is None:
             return
         for name in [commands] if isinstance(commands, str) else commands:
+            if name in {"SMOKE_ON", "SMOKE_OFF"}:
+                if name == "SMOKE_ON":
+                    adapter.smoke_up()
+                else:
+                    adapter.smoke_down()
+                return
             command = adapter._command_enum_for(name).by_name(name)
             if command is not None:
                 CommandReq.build(command, self.cab.tmccId, data=data, scope=adapter.state.scope).send()
@@ -208,7 +259,7 @@ class QtDeckPane:
                 return
 
     def show_scope_catalog(self):
-        self.evaluate("window.controllerShowRoster()")
+        self.evaluate("window.controllerToggleRoster()")
 
     def hide_scope_catalog(self):
         self.evaluate("window.controllerHideRoster()")
@@ -216,13 +267,16 @@ class QtDeckPane:
     @property
     def list_scroll_panel(self):
         state = self.input_state
-        return self if state.get("catalog") and not state.get("blocked") else None
+        return self if state.get("manageScroll") or (state.get("catalog") and not state.get("blocked")) else None
 
     @property
     def scroll_view(self):
         return self
 
     def scroll_by_pixels(self, delta):
+        if self.input_state.get("manageScroll"):
+            self.evaluate(f"window.controllerScrollAdmin({int(delta)})")
+            return
         # Accumulate the router's continuous stick/pad travel into whole roster rows.
         stride = self.evaluate(
             "window.controllerRoster.inputRoster.currentItem "
@@ -316,6 +370,7 @@ class QtDeckPane:
         self.evaluate("window.controllerRevertSensor()")
 
     def release(self):
+        self._committed_speed = None
         self._roster_scroll_pixels = 0
         self._release_admin_press()
         self.on_asc2_momentary(False)
@@ -339,6 +394,8 @@ class QtDeckController(QObject):
         self._controls_visible = False
         self._focused = "right"
         self._profile = ControlProfile.load(profile_path)
+        if profile_path is None:
+            self._profile = replace(self._profile, throttle_commit=ThrottleCommit.RELEASE)
         self._router = DeckInputRouter(
             self._profile,
             left=lambda: self.left,
@@ -421,7 +478,7 @@ class QtDeckController(QObject):
                 "A or Right: open Engine/Train/Accessory; operate highlighted Switch/Route.",
                 "Switch: sequence-control key = Thru; horn key = Out; L2/R2 = Thru/Out.",
                 "Route: sequence-control key or either trigger = Fire; horn key does nothing.",
-                "Left: return to retained cab/accessory where available.",
+                "Left or Menu again: return to retained cab/accessory where available.",
                 "",
                 "Accessory controls",
                 "TMCC: stick = relative speed/direction; coupler keys and Boost/Brake retain their meanings.",
@@ -463,6 +520,7 @@ class QtDeckController(QObject):
                     pane.throttle_generation,
                     pane.input_state.get("scope"),
                     pane.input_state.get("blocked"),
+                    pane.input_state.get("manage"),
                     pane.input_state.get("catalog"),
                     pane.accessory.get("key") if not pane.input_state.get("catalog") else None,
                 )
