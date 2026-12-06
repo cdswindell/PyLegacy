@@ -6,6 +6,7 @@ Rectangle {
     required property string valueText
     property string caption: ""
     property bool largeTouch: false
+    property bool compactLabel: false
     property bool muted: false
     property bool pressed: false
 
@@ -18,6 +19,7 @@ Rectangle {
     border.color: thumb.muted ? "#969da5" : thumb.pressed ? "#5fb7f2" : "#8ba9bb"
 
     Rectangle {
+        objectName: "throttleValueInset"
         anchors.centerIn: parent
         width: parent.width * 0.57
         height: parent.height - 10
@@ -26,8 +28,8 @@ Rectangle {
         border.color: "#698492"
 
         Column {
+            visible: !thumb.compactLabel
             anchors.centerIn: parent
-
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: text.length > 0
@@ -40,6 +42,37 @@ Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: thumb.valueText
                 font.pixelSize: thumb.largeTouch ? 23 : 17
+                font.bold: true
+                color: "#ffffff"
+            }
+        }
+        Column {
+            visible: thumb.compactLabel
+            anchors.fill: parent
+            anchors.margins: 1
+            Text {
+                objectName: "throttleTargetCaption"
+                width: parent.width
+                height: parent.height * .3
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                fontSizeMode: Text.Fit
+                minimumPixelSize: 6
+                text: thumb.caption
+                font.pixelSize: 10
+                font.bold: true
+                color: "#d9edf9"
+            }
+            Text {
+                objectName: "throttleTargetValue"
+                width: parent.width
+                height: parent.height * .7
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                fontSizeMode: Text.Fit
+                minimumPixelSize: 12
+                text: thumb.valueText
+                font.pixelSize: 23
                 font.bold: true
                 color: "#ffffff"
             }

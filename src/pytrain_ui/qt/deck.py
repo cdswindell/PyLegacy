@@ -12,7 +12,7 @@ import logging
 import time
 
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, Property, Qt, QTimer, Signal, Slot
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtGui import QEventPoint, QMouseEvent
 from PySide6.QtQml import QQmlEngine, QQmlExpression
 
 from pytrain.gui.controller.control_labels import (
@@ -199,10 +199,10 @@ class QtDeckPane:
         if self._pending_speed is None:
             state = self.throttle_state
             ramp = getattr(state, "ramp", None)
-            if ramp is not None and ramp.is_active:
-                current = ramp.requested_speed
-            elif self._committed_throttle_valid():
+            if self._committed_throttle_valid():
                 current = self._committed_speed
+            elif ramp is not None and ramp.is_active:
+                current = ramp.requested_speed
             else:
                 current = getattr(state, "speed", None) or 0
             self._pending_speed = float(current)
@@ -220,8 +220,15 @@ class QtDeckPane:
                 state = self.throttle_state
                 ramp = getattr(state, "ramp", None)
                 current = ramp.requested_speed if ramp is not None and ramp.is_active else getattr(state, "speed", None)
-                if value != current:
-                    self.cab.setSpeed(value)
+                log.info(
+                    "Deck joystick %s %s release target=%s reported=%s ramp=%s",
+                    self.cab.scope,
+                    self.cab.tmccId,
+                    value,
+                    getattr(state, "speed", None),
+                    current,
+                )
+                self.cab.setControllerTargetSpeed(value)
                 self._committed_speed = value
                 self._committed_at = time.monotonic()
                 self._committed_generation = self.throttle_generation
@@ -402,7 +409,7 @@ class QtDeckController(QObject):
             right=lambda: self.right,
             focused=lambda: self.left if self._focused == "left" else self.right,
             global_actions={
-                "halt": self.right.cab.halt,
+                "halt": self.halt,
                 "focus_left": lambda: self.focusPane("left"),
                 "focus_right": lambda: self.focusPane("right"),
                 "focus_toggle": self.toggleFocus,
@@ -414,12 +421,15 @@ class QtDeckController(QObject):
         self._timer.setInterval(20)
         self._timer.timeout.connect(self.poll)
         self._tokens = None
+        self._window = None
 
     @Property(str, notify=focusChanged)
     def focusedPane(self):
         return self._focused
 
     def attach(self, window):
+        self._window = window
+        window.installEventFilter(self)
         self.left.workspace = window.property("leftPane")
         self.right.workspace = window.property("rightPane")
         try:
@@ -427,6 +437,36 @@ class QtDeckController(QObject):
             self._timer.start()
         except Exception as exc:
             log.warning("Steam Deck controller unavailable; touchscreen remains active: %s", exc)
+
+    def eventFilter(self, watched, event):
+        if watched is self._window:
+            points = []
+            if event.type() == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+                points = [event.position()]
+            elif event.type() in (QEvent.Type.TouchBegin, QEvent.Type.TouchUpdate):
+                points = [point.position() for point in event.points() if point.state() == QEventPoint.State.Pressed]
+            if points:
+
+                def stops(item):
+                    if item.objectName() == "allStopButton" and item.isVisible():
+                        yield item
+                    for child in item.childItems():
+                        yield from stops(child)
+
+                for pane in (self.left, self.right):
+                    for button in stops(pane.workspace):
+                        if any(button.contains(button.mapFromScene(point)) for point in points):
+                            self.halt()
+                            return True
+        return super().eventFilter(watched, event)
+
+    @Slot()
+    def halt(self):
+        self.right.cab.halt()
+        self._router.cancel_throttles_until_neutral()
+        for pane in (self.left, self.right):
+            pane.release()
+            pane.evaluate("operatingCabView.cancelHeldControls()")
 
     @Slot(str)
     def focusPane(self, pane):
@@ -540,6 +580,8 @@ class QtDeckController(QObject):
             log.warning("Steam Deck input poll failed: %s", exc)
 
     def close(self):
+        if self._window is not None:
+            self._window.removeEventFilter(self)
         self._timer.stop()
         self.release()
         self._provider.stop()

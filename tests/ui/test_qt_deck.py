@@ -919,7 +919,7 @@ def factory(argv):
 
                 deck._router.clear()
                 throttle = pane.workspace.findChild(QObject, "targetSpeedThrottle")
-                with patch.object(pane.cab, "setSpeed") as send:
+                with patch.object(pane.cab, "setControllerTargetSpeed") as send:
                     deck._router.tick(0.0)
                     deck._router.handle(DeckAction("throttle", target, 1.0, "changed"))
                     positions = []
@@ -976,13 +976,143 @@ def factory(argv):
 )
 
 
+# Verify actual release packets, immediate reversal, modal emergency stop, and compact labels.
+# noinspection SpellCheckingInspection
+RELEASE_STOP_CHILD = (
+    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    + r"""
+from pytrain.db.comp_data import encode_tmcc_speed
+from pytrain.protocol.constants import LEGACY_CONTROL_TYPE
+state = store.get_state(CommandScope.ENGINE, 3233)
+state.initialize(CommandScope.ENGINE, 3233)
+state.comp_data.road_name = "Release target regression"
+state.comp_data.control_type = LEGACY_CONTROL_TYPE
+state.comp_data.engine_type = 0
+state.comp_data.speed = 3
+state.comp_data.target_speed = 3
+state.comp_data.max_speed = 255
+state.comp_data.speed_limit = 255
+
+def factory(argv):
+    app = QGuiApplication(argv)
+    def checks():
+        try:
+            from types import SimpleNamespace
+            from unittest.mock import PropertyMock
+            from PySide6.QtQml import QQmlEngine
+            from pytrain.protocol.command_req import CommandReq
+            from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1HaltCommandEnum
+            from pytrain.protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum
+            window = next(w for w in app.allWindows() if w.isVisible())
+            deck = QQmlEngine.contextForObject(window).contextProperty("deckController")
+            deck._timer.stop()
+            pane = deck.right
+            assert pane.cab.selectAddress("ENGINE", 3233)
+            pane.evaluate('window.engineCatalogVisible = false')
+            QTest.qWait(40)
+            sent = []
+            def capture(request, *args, **kwargs):
+                sent.append(request)
+            with patch.object(CommandReq, "send", capture), patch("pytrain_ui.adapters.commands.RampSpeedReq", side_effect=AssertionError("Joystick must not create a software ramp")):
+                deck._router.clear()
+                deck._router.tick(0)
+                deck._router.handle(DeckAction("throttle", "right", 1., "changed"))
+                for index in range(1, 21): deck._router.tick(index / 50)
+                assert pane.cab.controllerThrottleSpeed == 17
+                assert not sent
+                deck._router.handle(DeckAction("throttle", "right", 0., "changed"))
+                deck._router.tick(.42)
+                assert len(sent) == 1
+                request = sent[-1]
+                assert request.command == TMCC2EngineCommandEnum.ABSOLUTE_SPEED
+                assert request.address == 3233 and request.data == 17
+                assert CommandReq.from_bytes(request.as_bytes).data == 17, "The actual four-digit wire command must carry 17"
+                assert pane.cab.speed == 3 and pane.cab.controllerThrottleSpeed == 17
+                # Even a lagging previous ramp must not seed a fresh gesture at 3.
+                with patch.object(type(state), "ramp", new_callable=PropertyMock,
+                                  return_value=SimpleNamespace(is_active=True, requested_speed=3)):
+                    deck._router.handle(DeckAction("throttle", "right", -1., "changed"))
+                    deck._router.tick(.44)
+                    assert pane.cab.controllerThrottleSpeed == 16
+                    deck._router.handle(DeckAction("throttle", "right", 0., "changed"))
+                    deck._router.tick(.46)
+                    assert sent[-1].data == 16 and len(sent) == 2
+                # Caption and value must both stay inside the shortened thumb's inset.
+                thumb = pane.workspace.findChild(QObject, "throttleThumb")
+                inset = thumb.findChild(QObject, "throttleValueInset")
+                caption = thumb.findChild(QObject, "throttleTargetCaption")
+                value = thumb.findChild(QObject, "throttleTargetValue")
+                QTest.qWait(40)
+                caption_top = caption.mapToItem(inset, QPointF(0, 0)).y()
+                value_top = value.mapToItem(inset, QPointF(0, 0)).y()
+                assert 0 <= caption_top and caption_top + caption.height() <= value_top + .01
+                assert value_top + value.height() <= inset.height()
+                assert caption.property("contentHeight") <= caption.height() + .5
+                assert value.property("contentHeight") <= value.height() + .5
+                # A press must reach ALL STOP while every kind of modal overlay is open.
+                stop = next(item for item in pane.workspace.findChildren(QObject, "allStopButton") if item.isVisible())
+                point = stop.mapToScene(stop.boundingRect().center()).toPoint()
+                for open_panel, close_panel in (
+                    ('cabMenu.open()', 'cabMenu.close()'),
+                    ('engineCatalog.openSearchSort()', 'engineCatalog.cancelTransientPanels()'),
+                    ('discardChanges.open()', 'discardChanges.close()'),
+                    ('window.openStateInfo("ENGINE", 3233, false)', 'window.closeStateInfo()'),
+                ):
+                    pane.evaluate(open_panel)
+                    QTest.qWait(30)
+                    before = sum(request.command == TMCC1HaltCommandEnum.HALT for request in sent)
+                    QTest.mousePress(window, Qt.LeftButton, Qt.NoModifier, point)
+                    assert sum(request.command == TMCC1HaltCommandEnum.HALT for request in sent) == before + 1
+                    QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, point)
+                    pane.evaluate(close_panel)
+                deck.showControls()
+                QTest.qWait(30)
+                before = len(sent)
+                QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point)
+                assert len(sent) == before + 1 and sent[-1].command == TMCC1HaltCommandEnum.HALT
+                deck.closeControls()
+                # A second touch on ALL STOP cancels a slider held by the first finger.
+                touch = QTest.createTouchDevice()
+                throttle = pane.workspace.findChild(QObject, "targetSpeedThrottle")
+                grip_point = throttle.mapToScene(QPointF(throttle.width()/2, throttle.height()/2)).toPoint()
+                with patch.object(pane.cab, "setSpeed") as finger_speed:
+                    QTest.touchEvent(window, touch).press(0, grip_point, window).commit()
+                    QTest.qWait(20)
+                    before = len(sent)
+                    QTest.touchEvent(window, touch).stationary(0).press(1, point, window).commit()
+                    assert len(sent) == before + 1 and sent[-1].command == TMCC1HaltCommandEnum.HALT
+                    QTest.touchEvent(window, touch).release(0, grip_point, window).release(1, point, window).commit()
+                    finger_speed.assert_not_called()
+                # A held joystick cannot restart the engine after emergency stop.
+                deck._router.handle(DeckAction("throttle", "right", 1., "changed"))
+                deck._router.tick(1.)
+                deck.halt()
+                before = len(sent)
+                deck._router.handle(DeckAction("throttle", "right", .9, "changed"))
+                deck._router.tick(1.02)
+                deck._router.handle(DeckAction("throttle", "right", 0., "changed"))
+                deck._router.tick(1.04)
+                assert len(sent) == before, "Neutral after HALT must not commit the canceled target"
+        except BaseException:
+            traceback.print_exc()
+            failures.append(True)
+        finally:
+            app.quit()
+    QTimer.singleShot(250, checks)
+    return app
+
+"""
+    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+)
+
+
 # Keep native Qt application ownership and child-process diagnostics isolated for this scenario.
 # noinspection DuplicatedCode
 @pytest.mark.qt_gui
 @pytest.mark.parametrize(
     "scenario",
-    [DECK_CHILD, BUTTON_CHILD, ADMIN_SCROLL_CHILD, THROTTLE_CHILD],
-    ids=["workspaces", "buttons", "admin-scroll", "throttle"],
+    [DECK_CHILD, BUTTON_CHILD, ADMIN_SCROLL_CHILD, THROTTLE_CHILD, RELEASE_STOP_CHILD],
+    ids=["workspaces", "buttons", "admin-scroll", "throttle", "release-stop"],
 )
 def test_deck_workspaces_and_profile_targets_are_independent(scenario: str) -> None:
     pytest.importorskip("PySide6")

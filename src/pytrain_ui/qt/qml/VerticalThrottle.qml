@@ -188,6 +188,7 @@ Item {
     ThrottleGrip {
         id: handle
         objectName: "throttleThumb"
+        compactLabel: root.thumbHeightScale < 1
         width: Math.max(0, Math.min((root.largeTouch ? 144 : 96) * root.thumbScale, root.width - (root.largeTouch ? 31 : 24)))
         height: Math.round((root.largeTouch ? 74 : 54) * 0.8) * root.thumbScale * root.thumbHeightScale
         x: 2

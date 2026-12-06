@@ -13,8 +13,10 @@ from PySide6.QtCore import Property, QObject, QSettings, Qt, QTimer, QUrl, Signa
 from pytrain.comm.command_listener import CommandDispatcher
 from pytrain.db.component_state_store import ComponentStateStore
 from pytrain.db.prod_info import ENGINE_IMAGES_CACHE_DIR, ENGINE_INFO_CACHE_DIR
+from pytrain.protocol.command_req import CommandReq
 from pytrain.protocol.constants import DEFAULT_DURATION_INTERVAL_MSEC, CommandScope
 from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1EngineCommandEnum
+from pytrain.protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum
 from pytrain.utils.path_utils import find_file
 
 from ..actions import (
@@ -852,6 +854,23 @@ class CabController(QObject):
     def toggleDirection(self) -> None:
         if self._command_port is not None:
             self._command_port.toggle_direction()
+
+    def setControllerTargetSpeed(self, speed: int) -> None:
+        """Send the Deck's released absolute selection without creating a ramp owner."""
+        if (
+            self._command_port is not None
+            and not self.isCab1
+            and not (self.isStandalonePassenger or self.isStandaloneFreight)
+        ):
+            self._clear_full_on_display()
+            command = (
+                TMCC2EngineCommandEnum.ABSOLUTE_SPEED
+                if self.isLegacy or self.isTransformer
+                else TMCC1EngineCommandEnum.ABSOLUTE_SPEED
+            )
+            CommandReq.build(
+                command, self.tmccId, data=max(0, min(self.speedMax, int(speed))), scope=self._command_port.state.scope
+            ).send()
 
     @Slot(int)
     def setSpeed(self, speed: int) -> None:

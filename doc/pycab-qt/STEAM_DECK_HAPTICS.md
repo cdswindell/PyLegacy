@@ -40,10 +40,12 @@ path alone does not prove that its SDL device supports output.
 Close PyCab and activate its Conda environment. Run this from the source
 checkout in Konsole. It initializes pygame without opening a graphical window,
 opens the SDL controller subsystem in the same order used for input, then asks
-you which enumerated device to pulse. It sends no PyTrain/layout commands.
+you which enumerated device to pulse. Save the script first so its prompt can
+read the keyboard; running it with `python -` consumes standard input and makes
+`input()` fail with EOF. It sends no PyTrain/layout commands.
 
 ```sh
-python - <<'PY'
+cat > /tmp/pycab-rumble-check.py <<'PY'
 import importlib
 import os
 import time
@@ -83,6 +85,7 @@ finally:
         controller.quit()
     pygame.quit()
 PY
+python /tmp/pycab-rumble-check.py
 ```
 
 Record the device name, GUID, pygame/SDL versions, returned boolean, and whether

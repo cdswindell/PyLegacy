@@ -8,7 +8,7 @@ Flatpak launcher. Record the actual pulled commit when running the plan.
 ## Start here: a short check
 
 After pulling the committed fixes and restarting PyCab, select a stationary
-engine and use these six checks.
+engine and use these seven checks.
 The detailed tables below are reference material for later testing.
 
 1. **Admin:** swipe the body, then scroll using that pane's vertical joystick.
@@ -17,12 +17,19 @@ The detailed tables below are reference material for later testing.
    From the cab, Menu opens the roster and a second Menu returns to the cab.
 3. **Joystick preview:** hold Up gently. The number should progress without
    skipping units. The locomotive should wait while the stick is held.
-4. **Release:** let the stick center. The selected target is sent once, and the
-   locomotive ramps to it. Check both TMCC and Legacy when available.
+4. **Release and reverse:** select a modest target such as 17, then let the
+   stick center. The engine must receive 17, not the intermediate reported
+   speed. Immediately move Down; the target must decrease from 17 and take
+   effect on release without a long pause. Check TMCC and Legacy when available.
+   Confirm TARGET stays inside the thumb, directly above the number.
 5. **Finger drag:** verify the throttle still drags and commits normally.
 6. **Smoke, on Controls:** Right raises/on and Left lowers/off. TMCC sends
    `SMOKE_ON`/`SMOKE_OFF`; Legacy selects the next level from current reported
    Off/Low/Medium/High. In a roster, Right selects the entry instead.
+7. **All Stop:** press once from the cab, then with Search/Sort or Help open.
+   It must act on the first press. Repeat while holding a throttle gesture;
+   releasing that gesture must not restart the engine. Center the stick before
+   beginning a fresh gesture. Also check the L1 + R1 emergency-stop chord.
 
 Report the step number, Engine/Train ID and control type, and what differed.
 You do not need to finish every detailed case before reporting a problem.
@@ -136,9 +143,10 @@ update. The range-scaled rate gives TMCC (31 steps) and Legacy (199 steps) rough
 the same 5.5-second full-deflection travel time. Partial deflection is slower.
 
 While held, the joystick updates a visible local preview and sends no speed
-target. Centering/releasing sends the final target once through the existing
-ramp command. A new gesture starts from current speed, an active local ramp, or
-a recent unacknowledged selection rather than a stale database target. A short
+target. Centering/releasing sends the final absolute-speed target once, without a new
+software ramp or ownership claim. A recent unacknowledged selection seeds the
+next gesture before a lagging local ramp; otherwise it starts from an active
+local ramp or current speed rather than a stale database target. A short
 TMCC tap should change approximately zero or one unit, rather than six.
 
 These defaults apply to PyCab Qt on the Deck. An explicit custom controller
@@ -346,4 +354,14 @@ throttle progression, release-only command, current-speed seeding, both smoke
 directions, Menu toggle, thumb/profile sizing, and Admin touch/mouse/analog
 scrolling checks. Ruff formatting, patch whitespace checks, and PyCharm
 inspections of the final test file (including warnings and weak warnings) were
-clean. Hardware validation starts with the six short checks at the top.
+clean. Hardware validation starts with the short checks at the top.
+
+## Release/stop verification, December 6
+
+All 11,207 unit tests passed (35 skipped; 57 native scenarios deselected), and
+all 57 native Qt scenarios passed. Ruff formatting and patch whitespace checks
+passed. PyCharm inspections of the changed test file were clean, including
+warnings and weak warnings. The complete Deck test file ran in the native suite.
+The haptic diagnostic now saves its script before running so the interactive
+device prompt has standard input available. No application haptics are enabled.
+Physical Deck joystick, stop, and haptic acceptance remains outstanding.

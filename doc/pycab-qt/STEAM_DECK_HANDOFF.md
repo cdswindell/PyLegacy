@@ -139,7 +139,8 @@ The user reported six-unit TMCC taps, immediate full speed on a hold, and skippe
 Legacy values. Qt Deck now uses display-only joystick updates at its 20 ms poll
 cadence, with a one-unit-per-update cap and range-scaled travel (approximately
 5.5 seconds across either 0–31 or 0–199). The default Qt policy previews while
-held and sends one target through the existing ramp path on release. Explicit
+held and sends the selected absolute-speed command on release, without creating
+a software ramp or ramp-ownership claim. Explicit
 custom profiles retain their commit policy; the shared legacy default is not
 changed. A live Qt preview and brief committed-value protection prevent stale
 database targets from moving the thumb or seeding a new gesture. Finger dragging
@@ -157,3 +158,47 @@ passed; all four affected Deck scenarios were rerun against the final source.
 Ruff formatting and PyCharm inspections of the final modified test file,
 including warnings and weak warnings, were clean. Physical behavior still needs
 the short six-step check at the top of the manual plan.
+
+## Joystick release and emergency-stop follow-up
+
+The user reported that a Legacy selection of 17 stopped at the intermediate
+speed 3, followed by delayed response to another joystick gesture. The Qt Deck
+joystick now sends its final absolute-speed selection directly on release.
+A recent unacknowledged selection takes precedence over a lagging local ramp
+when starting the next gesture. Touch throttle commands retain their existing
+ramp path, and Pi/Mac and legacy GUI behavior remain unchanged. Release logging
+records the selected target and reported speed for device diagnosis.
+
+Deck ALL STOP presses are intercepted at the window before modal overlays can
+consume them, including a second finger while a slider is held. HALT is sent
+before canceling held controls in both panes. A held joystick must return to
+neutral before it can issue another speed command. The physical HALT chord
+uses the same cancellation path. The shortened Deck throttle thumb now fits
+TARGET directly above its value inside the inset; other profiles retain their
+original label layout.
+
+The native release/stop regression checks the serialized four-digit Legacy
+speed packet (17), an immediate lower selection (16) despite lagging ramp state,
+caption bounds, emergency stop through modal overlays and help, a second-touch
+stop, and prevention of a canceled gesture committing after HALT. Physical Deck
+acceptance is still required; see the short checks in the manual test plan.
+
+The legacy reference is `ControllerView.throttle_intent_base`,
+`nudge_throttle_intent`, and `commit_throttle_intent`, reached through
+`EngineGui`'s throttle facade. Its useful invariants are display-only pending
+intent, a recent-commit seed before local-ramp/reported speed, and explicit
+cancellation on HALT or target changes. Qt retains the shared
+`SteamDeckInputProvider` and `DeckInputRouter`; its adapter implements those
+intent/commit boundaries for QML. The legacy path still uses `RampSpeedReq`;
+the direct Qt Deck release is a deliberate response to the reported release
+failure, not a claim that the old implementation sent direct speed packets.
+
+## Release/stop verification, December 6
+
+All 11,207 unit tests passed (35 skipped; 57 native scenarios deselected), and
+all 57 native Qt scenarios passed. Ruff formatting and patch whitespace checks
+passed. PyCharm inspections of the changed test file were clean, including
+warnings and weak warnings. The complete Deck test file ran in the native suite.
+The haptic diagnostic now saves its script before running so the interactive
+device prompt has standard input available. No application haptics are enabled.
+Physical Deck joystick, stop, and haptic acceptance remains outstanding.
