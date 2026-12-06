@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Item {
     id: root
+    property alias controllerInfo: deviceInfo
 
     PanelMetrics { id: metrics }
     required property var controller

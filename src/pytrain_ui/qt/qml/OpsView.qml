@@ -4,11 +4,50 @@ import QtQuick.Layouts
 
 RosterPanel {
     id: root
+    property alias controllerLcs: lcsConfig
+    readonly property bool controllerRoutePicker: routePicker.visible && !routeCandidateSearchField.keyboardOpen
+    readonly property bool controllerRouteList: (routePicker.visible || routeBuilder.visible)
+        && !routeCandidateSearchField.keyboardOpen && !routeNameField.keyboardOpen
+        && !routeIdField.keypadOpen && !routeNumberField.keypadOpen
+    property bool controllerPickerActive: false
+    function controllerPickerMove(delta) {
+        if (!controllerRoutePicker || !routeCandidateList.count) return false
+        controllerPickerActive = true
+        routeCandidateList.currentIndex = Math.max(0, Math.min(routeCandidateList.count - 1,
+            routeCandidateList.currentIndex + delta))
+        routeCandidateList.positionViewAtIndex(routeCandidateList.currentIndex, ListView.Contain)
+        return true
+    }
+    function controllerPickerAdd() {
+        if (!controllerRoutePicker || routeCandidateList.currentIndex < 0) return
+        const row = routeCandidateList.model[routeCandidateList.currentIndex]
+        if (!row) return
+        const error = controller.addRouteComponent(row.scope, row.tmccId)
+        routePickerError.text = error
+        if (!error) routePicker.close()
+    }
+    function controllerPickerClear() {
+        if (controllerRoutePicker) controllerPickerActive = false
+    }
+    function controllerPickerCancel() { routePicker.close() }
+    function controllerRouteScroll(delta) {
+        if (!controllerRouteList) return
+        if (routePicker.visible) {
+            routeCandidateList.contentY = Math.max(0, Math.min(
+                Math.max(0, routeCandidateList.contentHeight - routeCandidateList.height),
+                routeCandidateList.contentY + delta))
+        } else {
+            routeComponentList.contentX = Math.max(0, Math.min(
+                Math.max(0, routeComponentList.contentWidth - routeComponentList.width),
+                routeComponentList.contentX + delta))
+        }
+    }
     readonly property Item inputRoster: roster
     readonly property bool searchSortOpen: deckSearchSort.visible
     readonly property bool controllerPopupOpen: searchSortOpen || tmccKeypad.visible || searchField.keyboardOpen || rosterOptions.optionsOpen
 
     function controllerClosePopup() {
+        if (routePicker.visible) { routePicker.close(); return true }
         if (searchField.keyboardOpen) searchField.closeTouchKeyboard()
         else if (tmccKeypad.visible) tmccKeypad.close()
         else if (deckSearchSort.visible) deckSearchSort.close()
@@ -126,6 +165,7 @@ RosterPanel {
 
         required property string keypadTitle
         property bool address: false
+        readonly property bool keypadOpen: keypad.visible
         signal keypadAccepted()
 
         maximumLength: address ? 2 : 4
@@ -391,7 +431,9 @@ RosterPanel {
         showUnnamedRouteSwitches = false
         routeCandidateSearchField.text = ""
         routePickerError.text = ""
+        controllerPickerActive = false
         routePicker.open()
+        routeCandidateList.currentIndex = routeCandidateList.count ? 0 : -1
     }
 
     function openLcsConfiguration() {
@@ -1446,6 +1488,7 @@ RosterPanel {
             }
             TouchSearchField {
                 id: routeCandidateSearchField
+                objectName: "routeCandidateSearch"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 44
                 placeholderText: "Search name, road number, or TMCC ID"
@@ -1454,6 +1497,7 @@ RosterPanel {
             }
             ListView {
                 id: routeCandidateList
+                objectName: "routeCandidateList"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumHeight: 0
@@ -1465,12 +1509,13 @@ RosterPanel {
 
                 delegate: Rectangle {
                     required property var modelData
+                    required property int index
                     width: routeCandidateList.width
                     height: 62
                     radius: 8
                     color: "#262b32"
-                    border.width: 1
-                    border.color: "#444c57"
+                    border.width: root.controllerPickerActive && routeCandidateList.currentIndex === index ? 2 : 1
+                    border.color: root.controllerPickerActive && routeCandidateList.currentIndex === index ? "#55c7ff" : "#444c57"
 
                     ControlTapHandler {
                         onTappedTwice: {
@@ -1910,6 +1955,7 @@ RosterPanel {
     }
     LcsConfig {
         id: lcsConfig
+        steamDeckLayout: root.deckLayout
         controller: root.lcsController
         editorTop: root.editorTop
     }

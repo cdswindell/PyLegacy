@@ -7,6 +7,7 @@ Popup {
 
     PanelMetrics { id: metrics }
     required property var controller
+    property bool steamDeckLayout: false
     property real editorTop: 72
     property bool showBoardImage: true
     objectName: "lcsDeviceManager"
@@ -37,6 +38,121 @@ Popup {
     ]) : ""
     readonly property bool hasUnsavedChanges: visible && draftConfiguration !== originalConfiguration
 
+    property bool controllerActive: false
+    property int controllerIndex: 0
+    property Item controllerHighlight: null
+    property var controllerUndo: null
+    property int controllerGeometryRevision: 0
+
+    function controllerChoices() {
+        const result = []
+        function collect(item) {
+            if (!item.visible || !item.enabled) return
+            if (item.controllerChoice === true) result.push(item)
+            for (const child of item.children || []) collect(child)
+        }
+        collect(contentItem)
+        return result
+    }
+    function controllerReveal() {
+        const rows = controllerChoices()
+        controllerIndex = Math.max(0, Math.min(Math.max(0, rows.length - 1), controllerIndex))
+        controllerHighlight = rows.length ? rows[controllerIndex] : null
+        const scroll = page === 1 ? detailsScroll : page === 2 ? optionsScroll : null
+        if (controllerHighlight && scroll) {
+            const point = controllerHighlight.mapToItem(scroll.contentItem, 0, 0)
+            const view = scroll.contentItem
+            view.contentY = Math.max(0, Math.min(Math.max(0, view.contentHeight - view.height),
+                view.contentY + point.y - view.height / 2))
+        }
+        controllerGeometryRevision++
+    }
+    function controllerMove(delta) {
+        controllerActive = true
+        if (showingModules) {
+            moduleRoster.currentIndex = Math.max(0, Math.min(moduleRoster.count - 1, moduleRoster.currentIndex + delta))
+            moduleRoster.positionViewAtIndex(moduleRoster.currentIndex, ListView.Contain)
+        } else {
+            controllerIndex += delta
+            controllerReveal()
+        }
+    }
+    function controllerSnapshot() {
+        return JSON.parse(JSON.stringify({device: controller.deviceKey, mode: controller.modeKey,
+            base: controller.baseId, options: controller.options, page: page}))
+    }
+    function controllerMark() {
+        controllerActive = true
+        if (showingModules) {
+            const row = moduleRoster.model[moduleRoster.currentIndex]
+            if (row) {
+                controller.selectConfiguredModule(row.deviceKey, row.tmccId, row.scope)
+                showDeviceDetails()
+                originalConfiguration = draftConfiguration
+            }
+            return
+        }
+        controllerReveal()
+        if (!controllerHighlight) return
+        controllerUndo = controllerSnapshot()
+        if (controllerHighlight.controllerToggle === true) controllerHighlight.toggle()
+        if (typeof controllerHighlight.clicked === "function") controllerHighlight.clicked()
+        else controllerHighlight.forceActiveFocus()
+        if (page === 0 && controller.deviceKey.length) nextButton.clicked()
+        Qt.callLater(controllerReveal)
+    }
+    function controllerRevert() {
+        if (!controllerUndo) return
+        const previous = controllerUndo
+        controllerUndo = null
+        controller.selectDevice(previous.device)
+        controller.selectMode(previous.mode)
+        controller.setBaseId(previous.base)
+        for (const option of previous.options) {
+            if (option.kind === "CHECKBOX") controller.setOptionChecked(option.key, option.checked)
+            else for (const choice of option.choices) {
+                if (choice.selected) controller.selectOption(option.key, choice.index)
+            }
+        }
+        page = previous.page
+        Qt.callLater(controllerReveal)
+    }
+    function controllerAdvance() {
+        if (showingModules || page === 0) controllerMark()
+        else if (nextButton.enabled) { controllerMark(); nextButton.clicked() }
+    }
+    function controllerBack() {
+        if (showingModules) showingModules = false
+        else if (page > 0) backButton.clicked()
+    }
+    function controllerScroll(delta) {
+        controllerActive = true
+        const view = showingModules ? moduleRoster : page === 1 ? detailsScroll.contentItem
+            : page === 2 ? optionsScroll.contentItem : page === 3 ? reviewScroll.contentItem : null
+        if (view) view.contentY = Math.max(0, Math.min(Math.max(0, view.contentHeight - view.height), view.contentY + delta))
+        controllerGeometryRevision++
+    }
+    onPageChanged: { controllerIndex = 0; Qt.callLater(controllerReveal) }
+    Rectangle {
+        parent: root.contentItem.parent
+        objectName: "lcsControllerHighlight"
+        readonly property point location: {
+            root.controllerGeometryRevision
+            root.width; root.height
+            return root.controllerHighlight ? root.controllerHighlight.mapToItem(parent, 0, 0) : Qt.point(0, 0)
+        }
+        x: location.x
+        y: location.y
+        width: root.controllerHighlight ? root.controllerHighlight.width : 0
+        height: root.controllerHighlight ? root.controllerHighlight.height : 0
+        visible: root.controllerActive && !!root.controllerHighlight && !root.showingModules
+        color: "transparent"
+        border.color: "#55c7ff"
+        border.width: 2
+        radius: 6
+        z: 100
+    }
+
     function openForModule(key, baseId, scope) {
         initialModule = {key: key, baseId: baseId, scope: scope}
         open()
@@ -51,6 +167,9 @@ Popup {
     }
 
     onOpened: {
+        controllerActive = false
+        controllerHighlight = null
+        controllerUndo = null
         showingModules = false
         page = 0
         controller.reset()
@@ -63,7 +182,7 @@ Popup {
         controller.refreshModules()
         originalConfiguration = draftConfiguration
     }
-    onClosed: initialModule = null
+    onClosed: { initialModule = null; controllerActive = false; controllerHighlight = null }
 
     background: Rectangle {
         color: "#102858"
@@ -116,6 +235,7 @@ Popup {
             model: root.showingModules || root.page !== 0 || !root.controller ? [] : root.controller.devices
 
             delegate: CabButton {
+                property bool controllerChoice: true
                 required property var modelData
                 Layout.fillWidth: true
                 Layout.preferredHeight: 70
@@ -188,6 +308,7 @@ Popup {
 
             TextField {
                 id: baseIdField
+                    property bool controllerChoice: true
                 objectName: "lcsBaseTmccId"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 54
@@ -216,6 +337,7 @@ Popup {
             Repeater {
                 model: root.controller ? root.controller.modes : []
                 delegate: CabButton {
+                    property bool controllerChoice: true
                     required property var modelData
                     Layout.fillWidth: true
                     Layout.preferredHeight: 52
@@ -297,6 +419,7 @@ Popup {
                         Repeater {
                             model: modelData.choices
                             delegate: CabButton {
+                                property bool controllerChoice: true
                                 required property var modelData
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 48
@@ -313,6 +436,8 @@ Popup {
                             spacing: 10
 
                             CheckBox {
+                                property bool controllerChoice: true
+                                property bool controllerToggle: true
                                 id: inlineOptionCheck
                                 checked: modelData.checked
                                 onClicked: root.controller.setOptionChecked(modelData.key, checked)
@@ -386,211 +511,237 @@ Popup {
             }
         }
 
-        ColumnLayout {
+        ScrollView {
+            id: optionsScroll
             Layout.fillWidth: true
+            Layout.fillHeight: root.steamDeckLayout
+            Layout.minimumHeight: root.steamDeckLayout ? 0 : optionsPage.implicitHeight
+            Layout.preferredHeight: optionsPage.implicitHeight
+            Layout.maximumHeight: optionsPage.implicitHeight
             visible: !root.showingModules && root.page === 2
-            spacing: 10
-
-            Label {
-                Layout.topMargin: metrics.sectionGap
-                objectName: "lcsOptionsHeading"
-                text: "Options"
-                color: "#f4f6f8"
-                font.pixelSize: 22
-                font.bold: true
-            }
-
-            Repeater {
-                model: root.controller ? root.controller.options : []
-
-                delegate: ColumnLayout {
-                    id: optionRow
-                    required property var modelData
-                    Layout.fillWidth: true
-                    Layout.topMargin: modelData.key === "motor2_mode" ? metrics.sectionGap : 0
-                    spacing: 6
-
-                    Label {
-                        Layout.fillWidth: true
-                        visible: modelData.kind !== "CHECKBOX"
-                        text: modelData.label
-                        color: "#f4f6f8"
-                        font.pixelSize: 18
-                        font.bold: true
-                        wrapMode: Text.WordWrap
-                    }
-
-                    Repeater {
-                        model: modelData.choices
-                        delegate: CabButton {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 48
-                            text: modelData.label
-                            font.pixelSize: 22
-                            selected: modelData.selected
-                            onClicked: root.controller.selectOption(optionRow.modelData.key, modelData.index)
-                        }
-                    }
-
-                    CheckBox {
-                        Layout.fillWidth: true
-                        visible: modelData.kind === "CHECKBOX"
-                        text: modelData.label
-                        font.pixelSize: 18
-                        font.bold: true
-                        checked: modelData.checked
-                        onClicked: root.controller.setOptionChecked(modelData.key, checked)
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        visible: modelData.note.length > 0
-                        text: modelData.note
-                        color: "#aeb5bf"
-                        font.pixelSize: 16
-                        wrapMode: Text.WordWrap
-                    }
-                }
-            }
-
-            Label {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                visible: root.controller && root.controller.options.length === 0
-                text: "No additional options are required for this module."
-                color: "#aeb5bf"
-                font.pixelSize: 18
-            }
-        }
-
-        ColumnLayout {
-            Layout.fillWidth: true
-            visible: !root.showingModules && root.page === 3
-            spacing: root.roomyReview ? 16 : 10
-
-            Label {
-                objectName: "lcsReviewTitle"
-                text: "Review and Configure"
-                color: "#f4f6f8"
-                font.pixelSize: root.roomyReview ? 28 : 24
-                font.bold: true
-            }
-
-            Label {
-                objectName: "lcsProgramInstruction"
-                Layout.fillWidth: true
-                Layout.topMargin: 8
-                Layout.bottomMargin: 10
-                horizontalAlignment: Text.AlignHCenter
-                text: root.controller && root.controller.programInstruction.length > 0
-                      ? root.controller.programInstruction + " then press CONFIGURE below"
-                      : ""
-                color: "#f0c36a"
-                font.pixelSize: root.roomyReview ? 26 : 22
-                font.bold: true
-                lineHeight: 1.15
-                wrapMode: Text.WordWrap
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: manualSteps.implicitHeight + (root.roomyReview ? 52 : 42)
-                color: "transparent"
-                radius: 8
-                border.width: 1
-                border.color: "#59616c"
+            contentHeight: optionsPage.implicitHeight
+            clip: true
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ColumnLayout {
+                id: optionsPage
+                width: optionsScroll.availableWidth
+                spacing: 10
 
                 Label {
-                    anchors.left: parent.left
-                    anchors.leftMargin: root.roomyReview ? 20 : 14
-                    anchors.top: parent.top
-                    anchors.topMargin: -implicitHeight / 2
                     Layout.topMargin: metrics.sectionGap
-                    text: "Manual Configuration"
+                    objectName: "lcsOptionsHeading"
+                    text: "Options"
                     color: "#f4f6f8"
-                    font.pixelSize: root.roomyReview ? 24 : 20
+                    font.pixelSize: 22
                     font.bold: true
-
-                    background: Rectangle {
-                        color: "#102858"
-                    }
                 }
 
-                ColumnLayout {
-                    id: manualSteps
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: root.roomyReview ? 20 : 14
-                    anchors.topMargin: root.roomyReview ? 32 : 28
-                    spacing: root.roomyReview ? 12 : 8
+                Repeater {
+                    model: root.controller ? root.controller.options : []
 
-                    Label {
-                        objectName: "lcsManualIntroduction"
+                    delegate: ColumnLayout {
+                        id: optionRow
+                        required property var modelData
                         Layout.fillWidth: true
-                        text: "These are the Cab-remote steps you would perform manually. Configure sends them automatically."
-                        color: "#aeb5bf"
-                        font.pixelSize: root.roomyReview ? 22 : 18
-                        wrapMode: Text.WordWrap
-                    }
+                        Layout.topMargin: modelData.key === "motor2_mode" ? metrics.sectionGap : 0
+                        spacing: 6
 
-                    Repeater {
-                        model: root.controller ? root.controller.review : []
-                        delegate: Label {
-                            objectName: "lcsManualStep"
-                            required property var modelData
+                        Label {
                             Layout.fillWidth: true
-                            text: modelData
+                            visible: modelData.kind !== "CHECKBOX"
+                            text: modelData.label
                             color: "#f4f6f8"
-                            font.pixelSize: root.roomyReview ? 24 : 20
+                            font.pixelSize: 18
+                            font.bold: true
+                            wrapMode: Text.WordWrap
+                        }
+
+                        Repeater {
+                            model: modelData.choices
+                            delegate: CabButton {
+                                property bool controllerChoice: true
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 48
+                                text: modelData.label
+                                font.pixelSize: 22
+                                selected: modelData.selected
+                                onClicked: root.controller.selectOption(optionRow.modelData.key, modelData.index)
+                            }
+                        }
+
+                        CheckBox {
+                            property bool controllerChoice: true
+                            property bool controllerToggle: true
+                            Layout.fillWidth: true
+                            visible: modelData.kind === "CHECKBOX"
+                            text: modelData.label
+                            font.pixelSize: 18
+                            font.bold: true
+                            checked: modelData.checked
+                            onClicked: root.controller.setOptionChecked(modelData.key, checked)
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            visible: modelData.note.length > 0
+                            text: modelData.note
+                            color: "#aeb5bf"
+                            font.pixelSize: 16
                             wrapMode: Text.WordWrap
                         }
                     }
                 }
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                visible: root.controller && root.controller.configureStatus.length > 0
-                implicitHeight: configureStatusLabel.implicitHeight + 24
-                radius: 8
-                color: "transparent"
-                border.width: 1
-                border.color: root.controller && root.controller.configureState === "success"
-                              ? "#62d98b"
-                              : (root.controller && root.controller.configureState === "error" ? "#ff9b78" : "#59616c")
 
                 Label {
-                    id: configureStatusLabel
-                    objectName: "lcsConfigureStatus"
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.margins: 12
-                    text: root.controller ? root.controller.configureStatus : ""
-                    textFormat: Text.PlainText
-                    color: root.controller && root.controller.configureState === "success"
-                           ? "#62d98b"
-                           : (root.controller && root.controller.configureState === "error" ? "#ff9b78" : "#f0c36a")
-                    font.pixelSize: root.roomyReview ? 22 : 18
-                    font.bold: root.controller && root.controller.configureState !== "polling"
-                    wrapMode: Text.Wrap
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: root.controller && root.controller.options.length === 0
+                    text: "No additional options are required for this module."
+                    color: "#aeb5bf"
+                    font.pixelSize: 18
                 }
             }
+        }
 
-            Label {
-                Layout.fillWidth: true
-                visible: root.configureError.length > 0
-                text: root.configureError
-                color: "#ff9b78"
-                font.pixelSize: root.roomyReview ? 22 : 18
-                wrapMode: Text.WordWrap
+        ScrollView {
+            id: reviewScroll
+            Layout.fillWidth: true
+            Layout.fillHeight: root.steamDeckLayout
+            Layout.minimumHeight: root.steamDeckLayout ? 0 : reviewPage.implicitHeight
+            Layout.preferredHeight: reviewPage.implicitHeight
+            Layout.maximumHeight: reviewPage.implicitHeight
+            visible: !root.showingModules && root.page === 3
+            contentHeight: reviewPage.implicitHeight
+            clip: true
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ColumnLayout {
+                id: reviewPage
+                width: reviewScroll.availableWidth
+                spacing: root.roomyReview ? 16 : 10
+
+                Label {
+                    objectName: "lcsReviewTitle"
+                    text: "Review and Configure"
+                    color: "#f4f6f8"
+                    font.pixelSize: root.roomyReview ? 28 : 24
+                    font.bold: true
+                }
+
+                Label {
+                    objectName: "lcsProgramInstruction"
+                    Layout.fillWidth: true
+                    Layout.topMargin: 8
+                    Layout.bottomMargin: 10
+                    horizontalAlignment: Text.AlignHCenter
+                    text: root.controller && root.controller.programInstruction.length > 0
+                          ? root.controller.programInstruction + " then press CONFIGURE below"
+                          : ""
+                    color: "#f0c36a"
+                    font.pixelSize: root.roomyReview ? 26 : 22
+                    font.bold: true
+                    lineHeight: 1.15
+                    wrapMode: Text.WordWrap
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: manualSteps.implicitHeight + (root.roomyReview ? 52 : 42)
+                    color: "transparent"
+                    radius: 8
+                    border.width: 1
+                    border.color: "#59616c"
+
+                    Label {
+                        anchors.left: parent.left
+                        anchors.leftMargin: root.roomyReview ? 20 : 14
+                        anchors.top: parent.top
+                        anchors.topMargin: -implicitHeight / 2
+                        Layout.topMargin: metrics.sectionGap
+                        text: "Manual Configuration"
+                        color: "#f4f6f8"
+                        font.pixelSize: root.roomyReview ? 24 : 20
+                        font.bold: true
+
+                        background: Rectangle {
+                            color: "#102858"
+                        }
+                    }
+
+                    ColumnLayout {
+                        id: manualSteps
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: root.roomyReview ? 20 : 14
+                        anchors.topMargin: root.roomyReview ? 32 : 28
+                        spacing: root.roomyReview ? 12 : 8
+
+                        Label {
+                            objectName: "lcsManualIntroduction"
+                            Layout.fillWidth: true
+                            text: "These are the Cab-remote steps you would perform manually. Configure sends them automatically."
+                            color: "#aeb5bf"
+                            font.pixelSize: root.roomyReview ? 22 : 18
+                            wrapMode: Text.WordWrap
+                        }
+
+                        Repeater {
+                            model: root.controller ? root.controller.review : []
+                            delegate: Label {
+                                objectName: "lcsManualStep"
+                                required property var modelData
+                                Layout.fillWidth: true
+                                text: modelData
+                                color: "#f4f6f8"
+                                font.pixelSize: root.roomyReview ? 24 : 20
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    visible: root.controller && root.controller.configureStatus.length > 0
+                    implicitHeight: configureStatusLabel.implicitHeight + 24
+                    radius: 8
+                    color: "transparent"
+                    border.width: 1
+                    border.color: root.controller && root.controller.configureState === "success"
+                                  ? "#62d98b"
+                                  : (root.controller && root.controller.configureState === "error" ? "#ff9b78" : "#59616c")
+
+                    Label {
+                        id: configureStatusLabel
+                        objectName: "lcsConfigureStatus"
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.margins: 12
+                        text: root.controller ? root.controller.configureStatus : ""
+                        textFormat: Text.PlainText
+                        color: root.controller && root.controller.configureState === "success"
+                               ? "#62d98b"
+                               : (root.controller && root.controller.configureState === "error" ? "#ff9b78" : "#f0c36a")
+                        font.pixelSize: root.roomyReview ? 22 : 18
+                        font.bold: root.controller && root.controller.configureState !== "polling"
+                        wrapMode: Text.Wrap
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: root.configureError.length > 0
+                    text: root.configureError
+                    color: "#ff9b78"
+                    font.pixelSize: root.roomyReview ? 22 : 18
+                    wrapMode: Text.WordWrap
+                }
             }
-
         }
 
         RowLayout {
@@ -655,13 +806,14 @@ Popup {
             delegate: Rectangle {
                 required property var modelData
                 objectName: "lcsModuleRow"
+                required property int index
                 width: ListView.view.width
                 height: root.rowPreferences ? root.rowPreferences.rowHeight : 76
                 readonly property bool compact: moduleRoster.width < 520
                 radius: 8
                 color: "#242b33"
                 border.width: 1
-                border.color: "#4d5966"
+                border.color: root.controllerActive && root.showingModules && moduleRoster.currentIndex === index ? "#55c7ff" : "#4d5966"
 
                 GridLayout {
                     anchors.fill: parent
@@ -751,6 +903,7 @@ Popup {
                 Layout.preferredWidth: 0
                 Layout.preferredHeight: metrics.footerActionHeight(font.pixelSize)
                 font.pixelSize: root.page === 3 ? 24 : 20
+                id: backButton
                 text: "Back"
                 onClicked: {
                     if (root.page === 3 && root.controller && root.controller.options.length <= 2)
@@ -785,6 +938,7 @@ Popup {
                 Layout.preferredWidth: 0
                 Layout.preferredHeight: metrics.footerActionHeight(font.pixelSize)
                 font.pixelSize: root.page === 3 ? 24 : 20
+                id: nextButton
                 activateOnRelease: true
                 text: root.showingModules ? "Close" : (root.page === 3 ? "Configure" : "Next")
                 font.bold: true

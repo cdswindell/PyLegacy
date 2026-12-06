@@ -6,7 +6,6 @@ No Tk application or accessory GUI classes are constructed here.
 
 from __future__ import annotations
 
-from dataclasses import replace
 import json
 import logging
 import time
@@ -27,9 +26,9 @@ from pytrain.gui.controller.steam_deck_input import (
     ControlProfile,
     DeckInputRouter,
     SteamDeckInputProvider,
-    ThrottleCommit,
 )
 from pytrain.protocol.command_req import CommandReq
+from pytrain.protocol.multibyte.multibyte_constants import TMCC2EffectsControl
 
 log = logging.getLogger(__name__)
 
@@ -130,6 +129,61 @@ class QtDeckPane:
         self.host.helpPageRequested.emit(1 if forward else -1)
 
     @property
+    def chooser_visible(self):
+        return self.input_state.get("chooser", False)
+
+    def move_chooser(self, forward=True):
+        self.evaluate(f"window.controllerInfo.controllerMoveChoice({1 if forward else -1})")
+
+    def select_chooser(self):
+        self.evaluate("window.controllerInfo.controllerSelectChoice()")
+
+    def cancel_chooser(self):
+        self.evaluate("window.controllerInfo.controllerCancelChoice()")
+
+    @property
+    def lcs_config_visible(self):
+        return self.input_state.get("lcs", False)
+
+    def move_lcs_config(self, forward=True):
+        self.evaluate(f"window.controllerLcs.controllerMove({1 if forward else -1})")
+
+    def mark_lcs_config(self):
+        self.evaluate("window.controllerLcs.controllerMark()")
+
+    def revert_lcs_config(self):
+        self.evaluate("window.controllerLcs.controllerRevert()")
+
+    def advance_lcs_config(self):
+        self.evaluate("window.controllerLcs.controllerAdvance()")
+
+    def back_lcs_config(self):
+        self.evaluate("window.controllerLcs.controllerBack()")
+
+    def scroll_lcs_config(self, pixels):
+        self.evaluate(f"window.controllerLcs.controllerScroll({int(pixels)})")
+
+    @property
+    def route_picker(self):
+        return self if self.input_state.get("routePicker") else None
+
+    @property
+    def pad_ready(self):
+        return self.input_state.get("routePicker", False)
+
+    def pad_step(self, delta):
+        return self.evaluate(f"routeOpsView.controllerPickerMove({int(delta)})")
+
+    def pad_add(self):
+        self.evaluate("routeOpsView.controllerPickerAdd()")
+
+    def pad_clear(self):
+        self.evaluate("routeOpsView.controllerPickerClear()")
+
+    def cancel(self):
+        self.evaluate("routeOpsView.controllerPickerCancel()")
+
+    @property
     def catalog_visible(self):
         state = self.input_state
         return state.get("catalog", False) and not state.get("blocked", False)
@@ -182,7 +236,7 @@ class QtDeckPane:
 
     @property
     def throttle_generation(self):
-        return self.cab._target_generation
+        return (self.cab._target_generation, self.cab._controller_throttle_generation)
 
     def _committed_throttle_valid(self):
         state = self.throttle_state
@@ -206,9 +260,10 @@ class QtDeckPane:
             else:
                 current = getattr(state, "speed", None) or 0
             self._pending_speed = float(current)
-        # Equal full-range travel time for TMCC (31 steps) and Legacy (199 steps).
-        delta = max(-1.0, min(1.0, delta * self.cab.speedMax / 199))
+        # Preserve the legacy profile rate, with single-unit visual updates.
+        delta = max(-1.0, min(1.0, delta))
         self._pending_speed = max(0, min(self.cab.speedMax, self._pending_speed + delta))
+        self.cab._controller_throttle_engaged = True
         self.cab.previewControllerThrottle(self._pending_speed)
         return self._pending_speed
 
@@ -235,6 +290,7 @@ class QtDeckPane:
                 self.cab.previewControllerThrottle(value, committed=True)
 
     def clear_throttle(self):
+        self.cab._controller_throttle_engaged = False
         self._pending_speed = None
         if self._committed_throttle_valid():
             self.cab.previewControllerThrottle(self._committed_speed, committed=True)
@@ -251,10 +307,32 @@ class QtDeckPane:
         adapter = self.cab._command_port
         if adapter is None:
             return
-        for name in [commands] if isinstance(commands, str) else commands:
+        names = [commands] if isinstance(commands, str) else commands
+        if any(
+            name
+            in {
+                "RESET",
+                "FORWARD_DIRECTION",
+                "REVERSE_DIRECTION",
+                "TOGGLE_DIRECTION",
+                "STOP_IMMEDIATE",
+                "EMERGENCY_STOP",
+            }
+            for name in names
+        ):
+            self.cab.cancelControllerThrottle()
+            self._committed_speed = None
+            self.clear_throttle()
+        for name in names:
             if name in {"SMOKE_ON", "SMOKE_OFF"}:
                 if name == "SMOKE_ON":
-                    adapter.smoke_up()
+                    if adapter.state.is_legacy:
+                        if adapter.state.smoke_level == TMCC2EffectsControl.SMOKE_HIGH:
+                            adapter.set_smoke(1)
+                        else:
+                            adapter.smoke_up()
+                    else:
+                        adapter.smoke_up()
                 else:
                     adapter.smoke_down()
                 return
@@ -274,13 +352,22 @@ class QtDeckPane:
     @property
     def list_scroll_panel(self):
         state = self.input_state
-        return self if state.get("manageScroll") or (state.get("catalog") and not state.get("blocked")) else None
+        return (
+            self
+            if state.get("manageScroll")
+            or state.get("routeList")
+            or (state.get("catalog") and not state.get("blocked"))
+            else None
+        )
 
     @property
     def scroll_view(self):
         return self
 
     def scroll_by_pixels(self, delta):
+        if self.input_state.get("routeList"):
+            self.evaluate(f"routeOpsView.controllerRouteScroll({int(delta)})")
+            return
         if self.input_state.get("manageScroll"):
             self.evaluate(f"window.controllerScrollAdmin({int(delta)})")
             return
@@ -401,8 +488,6 @@ class QtDeckController(QObject):
         self._controls_visible = False
         self._focused = "right"
         self._profile = ControlProfile.load(profile_path)
-        if profile_path is None:
-            self._profile = replace(self._profile, throttle_commit=ThrottleCommit.RELEASE)
         self._router = DeckInputRouter(
             self._profile,
             left=lambda: self.left,
@@ -526,6 +611,10 @@ class QtDeckController(QObject):
                 "ASC2: A, Up, or vertical stick holds the output; release turns it off.",
                 "Sensor Track: Up/Down previews a Sequence; A/Right applies; X/Left restores the previous choice.",
                 "AMC2: use the touch controls; no dedicated motor/light bindings.",
+                "Info choices: Up/Down highlights; A/Right saves; Left cancels.",
+                "LCS: Up/Down highlights; Right marks; Left undoes; A Next/Configure; B Back.",
+                "LCS sticks/trackpads scroll. Route picker: Up/Down highlights; A/Right adds; B clears; Left/X cancels.",
+                "Joystick throttle ramps while held; centering settles at the selected speed.",
                 "",
                 "Popups and help",
                 "X closes the top popup. Other pane commands are blocked while an overlay is open.",

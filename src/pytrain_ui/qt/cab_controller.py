@@ -13,10 +13,8 @@ from PySide6.QtCore import Property, QObject, QSettings, Qt, QTimer, QUrl, Signa
 from pytrain.comm.command_listener import CommandDispatcher
 from pytrain.db.component_state_store import ComponentStateStore
 from pytrain.db.prod_info import ENGINE_IMAGES_CACHE_DIR, ENGINE_INFO_CACHE_DIR
-from pytrain.protocol.command_req import CommandReq
 from pytrain.protocol.constants import DEFAULT_DURATION_INTERVAL_MSEC, CommandScope
 from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1EngineCommandEnum
-from pytrain.protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum
 from pytrain.utils.path_utils import find_file
 
 from ..actions import (
@@ -73,6 +71,8 @@ class CabController(QObject):
         self._artwork_loader = ArtworkLoader(self)
         self._artwork_loader.artworkReady.connect(self._on_artwork_ready)
         self._target_generation = 0
+        self._controller_throttle_generation = 0
+        self._controller_throttle_engaged = False
         self._transformer_full_on = False
         self._controller_throttle_preview = None
         self._controller_throttle_preview_timer = QTimer(self)
@@ -852,25 +852,20 @@ class CabController(QObject):
 
     @Slot()
     def toggleDirection(self) -> None:
+        self.cancelControllerThrottle()
         if self._command_port is not None:
             self._command_port.toggle_direction()
 
+    def cancelControllerThrottle(self) -> None:
+        """Invalidate only an active Deck joystick gesture, including its pending release."""
+        if self._controller_throttle_engaged or self._controller_throttle_preview is not None:
+            self._controller_throttle_generation += 1
+            self._controller_throttle_engaged = False
+            self.previewControllerThrottle(None)
+
     def setControllerTargetSpeed(self, speed: int) -> None:
-        """Send the Deck's released absolute selection without creating a ramp owner."""
-        if (
-            self._command_port is not None
-            and not self.isCab1
-            and not (self.isStandalonePassenger or self.isStandaloneFreight)
-        ):
-            self._clear_full_on_display()
-            command = (
-                TMCC2EngineCommandEnum.ABSOLUTE_SPEED
-                if self.isLegacy or self.isTransformer
-                else TMCC1EngineCommandEnum.ABSOLUTE_SPEED
-            )
-            CommandReq.build(
-                command, self.tmccId, data=max(0, min(self.speedMax, int(speed))), scope=self._command_port.state.scope
-            ).send()
+        """Retarget the same software ramp used by the legacy Deck joystick."""
+        self.setSpeed(speed)
 
     @Slot(int)
     def setSpeed(self, speed: int) -> None:
@@ -950,10 +945,21 @@ class CabController(QObject):
 
     @Slot(str)
     def setDirection(self, direction: str) -> None:
+        self.cancelControllerThrottle()
         self._command_port.set_direction(direction)
 
     @Slot(str)
     def triggerAction(self, key: str) -> None:
+        action = cab_action(key)
+        if action is not None and action.command in {
+            "RESET",
+            "FORWARD_DIRECTION",
+            "REVERSE_DIRECTION",
+            "TOGGLE_DIRECTION",
+            "STOP_IMMEDIATE",
+            "EMERGENCY_STOP",
+        }:
+            self.cancelControllerThrottle()
         if self._command_port is None or not self._command_port.perform(key):
             return
         if key == "transformer_on":
@@ -995,12 +1001,14 @@ class CabController(QObject):
 
     @Slot()
     def stop(self) -> None:
+        self.cancelControllerThrottle()
         self.cancelRelativeThrottle()
         if self._command_port is not None:
             self._command_port.stop()
 
     @Slot()
     def halt(self) -> None:
+        self.cancelControllerThrottle()
         self.cancelRelativeThrottle()
         if self._command_port is None:
             PyTrainCabCommandAdapter.halt()
@@ -1009,6 +1017,7 @@ class CabController(QObject):
 
     @Slot()
     def reset(self) -> None:
+        self.cancelControllerThrottle()
         self._command_port.reset()
 
     @Slot()

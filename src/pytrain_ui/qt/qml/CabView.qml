@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Rectangle {
     id: root
+    property alias controllerInfo: stateInfo
     objectName: "operatingCabView"
     PanelMetrics { id: metrics }
     required property var cab

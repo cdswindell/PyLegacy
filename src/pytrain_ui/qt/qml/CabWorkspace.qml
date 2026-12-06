@@ -108,7 +108,17 @@ Rectangle {
         const index = list ? list.currentIndex : -1
         return index >= 0 && index < controllerRows.length ? controllerRows[index] : ({})
     }
+    readonly property var controllerInfo: stateInfoScope === "ACC"
+        ? (stateInfoFromTab ? accessoryOperatingView.controllerInfo : accessoryInfo)
+        : operatingCabView.controllerInfo
+    readonly property var controllerLcs: activeScope === "SWITCH" ? switchOpsView.controllerLcs
+        : activeScope === "ROUTE" ? routeOpsView.controllerLcs : accessoryLcsConfig
+    readonly property bool controllerPanelAvailable: !cabMenu.visible && !discardChanges.visible && !manageVisible
     readonly property var controllerInputState: ({
+        chooser: controllerPanelAvailable && stateInfoVisible && controllerInfo.controllerChoiceVisible,
+        lcs: controllerPanelAvailable && controllerLcs.visible,
+        routePicker: controllerPanelAvailable && activeScope === "ROUTE" && routeOpsView.controllerRoutePicker,
+        routeList: controllerPanelAvailable && activeScope === "ROUTE" && routeOpsView.controllerRouteList,
         scope: activeScope, catalog: controllerCatalogVisible, manage: manageVisible,
         manageScroll: manageVisible && !cabMenu.visible && !discardChanges.visible && !stateInfoVisible,
         blocked: manageVisible || stateInfoVisible || cabMenu.visible || discardChanges.visible || operatingCabView.editorOpen ||
@@ -146,6 +156,10 @@ Rectangle {
     }
 
     function controllerClosePopup() {
+        if (activeScope === "ROUTE" && routeOpsView.controllerRoutePicker) {
+            routeOpsView.controllerPickerCancel()
+            return
+        }
         if (discardChanges.visible) {
             discardChanges.close()
             return
@@ -682,6 +696,7 @@ Rectangle {
 
                     LcsConfig {
                         id: accessoryLcsConfig
+                        steamDeckLayout: window.steamDeckLayout
                         controller: lcsConfigController
                         editorTop: window.accessoryOperatingVisible ? accessoryOperatingView.editorTop : accessoryCatalog.editorTop
                     }

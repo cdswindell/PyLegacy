@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Rectangle {
     id: root
+    readonly property var controllerInfo: deviceControls.controllerInfo
 
     PanelMetrics { id: metrics }
 

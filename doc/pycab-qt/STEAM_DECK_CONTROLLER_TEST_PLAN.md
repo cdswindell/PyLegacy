@@ -8,28 +8,37 @@ Flatpak launcher. Record the actual pulled commit when running the plan.
 ## Start here: a short check
 
 After pulling the committed fixes and restarting PyCab, select a stationary
-engine and use these seven checks.
+engine and start with the joystick checks below. The panel checks follow when those pass.
 The detailed tables below are reference material for later testing.
 
-1. **Admin:** swipe the body, then scroll using that pane's vertical joystick.
-   Try a swipe starting on a button; it must not run a maintenance action.
-2. **Roster:** press Menu to open it. Use Up/Down to navigate and A to select.
-   From the cab, Menu opens the roster and a second Menu returns to the cab.
-3. **Joystick preview:** hold Up gently. The number should progress without
-   skipping units. The locomotive should wait while the stick is held.
-4. **Release and reverse:** select a modest target such as 17, then let the
-   stick center. The engine must receive 17, not the intermediate reported
-   speed. Immediately move Down; the target must decrease from 17 and take
-   effect on release without a long pause. Check TMCC and Legacy when available.
-   Confirm TARGET stays inside the thumb, directly above the number.
-5. **Finger drag:** verify the throttle still drags and commits normally.
-6. **Smoke, on Controls:** Right raises/on and Left lowers/off. TMCC sends
-   `SMOKE_ON`/`SMOKE_OFF`; Legacy selects the next level from current reported
-   Off/Low/Medium/High. In a roster, Right selects the entry instead.
-7. **All Stop:** press once from the cab, then with Search/Sort or Help open.
-   It must act on the first press. Repeat while holding a throttle gesture;
-   releasing that gesture must not restart the engine. Center the stick before
-   beginning a fresh gesture. Also check the L1 + R1 emergency-stop chord.
+1. **Joystick while held:** from a stationary engine, hold Up steadily. The
+   selected number should increase smoothly, and the engine should begin moving
+   while the stick is still held (after roughly 0.35 seconds of steady deflection).
+   Hold Down and confirm deceleration starts before release too.
+2. **Release and reverse:** select a modest target such as 17, then let the
+   stick center. The ramp must finish at 17, not its intermediate speed.
+   Immediately move Down; selection should decrease from 17 and the ramp should
+   respond without a long pause. Repeat with TMCC and Legacy when available.
+   TARGET stays inside the thumb directly above the number.
+3. **Cancel and stop:** while moving the joystick, press Reset or change
+   direction, then center it. The canceled selection must not be sent on release.
+   All Stop must act on its first press, including with Search/Sort or Help open
+   and while a finger holds a slider. Releasing that gesture must not restart
+   the engine. Also check L1 + R1. Center the stick before a fresh gesture.
+4. **Info choices:** open an Engine/Train choice field. Up/Down highlights,
+   A/Right saves, and Left cancels. Check the same controls in each pane.
+5. **LCS configuration:** Up/Down highlights a row, Right marks, Left restores
+   the previous choice, A selects and advances (Configure on Review), and B goes
+   back. Stick/trackpad scrolls the current page. Configure should use the
+   existing programming/readback flow; use a module you intend to configure.
+6. **Route Builder:** in Add to Route, Up/Down highlights candidates, A/Right
+   adds the highlighted one, B clears the selection highlight, and Left/X
+   cancels back to the builder. Stick/trackpad scrolls candidates and the builder
+   component list. Search and its keyboard must retain input priority.
+7. **Other controls:** confirm Admin swipe/stick scrolling, Menu roster/cab
+   toggling, and finger throttle behavior remain intact. Smoke Left lowers/off
+   and Right raises/on; Legacy Smoke Up at High cycles to Low, matching the old
+   GUI. TMCC still sends SMOKE_ON/SMOKE_OFF.
 
 Report the step number, Engine/Train ID and control type, and what differed.
 You do not need to finish every detailed case before reporting a problem.
@@ -137,17 +146,17 @@ than the preceding version: throttle 59 to 44.25 logical pixels, secondary 58 to
 Mac profiles retain their existing thumb heights. Verify drag/release at the
 center and both ends of each slider.
 
-Stick dead zone is 15%, with hysteresis. Default Qt Deck joystick updates use
-its approximately 20 ms polling cadence, capped at one visible speed unit per
-update. The range-scaled rate gives TMCC (31 steps) and Legacy (199 steps) roughly
-the same 5.5-second full-deflection travel time. Partial deflection is slower.
+Stick dead zone is 15%, with hysteresis. The Qt Deck joystick preserves the
+legacy profile's 36-speed-step-per-second rate at full deflection; partial
+travel is slower. Its preview updates every approximately 20 ms and is capped
+at one visible unit per update to avoid skipped target values.
 
-While held, the joystick updates a visible local preview and sends no speed
-target. Centering/releasing sends the final absolute-speed target once, without a new
-software ramp or ownership claim. A recent unacknowledged selection seeds the
-next gesture before a lagging local ramp; otherwise it starts from an active
-local ramp or current speed rather than a stale database target. A short
-TMCC tap should change approximately zero or one unit, rather than six.
+The default dwell policy sends a software-ramp target after approximately
+0.35 seconds of steady stick deflection and refreshes it while held. The engine
+therefore accelerates/decelerates before release. Centering sends the final
+selected target to the same ramp. A recent unacknowledged selection seeds the
+next gesture before lagging feedback. The software ramp handles physical speed
+progression; its internal step size need not equal the preview's one-unit steps.
 
 These defaults apply to PyCab Qt on the Deck. An explicit custom controller
 profile keeps its configured commit policy. The shared legacy GUI policy and
@@ -365,3 +374,25 @@ warnings and weak warnings. The complete Deck test file ran in the native suite.
 The haptic diagnostic now saves its script before running so the interactive
 device prompt has standard input available. No application haptics are enabled.
 Physical Deck joystick, stop, and haptic acceptance remains outstanding.
+
+## Restored legacy controller behavior
+
+The current Deck default is the shared legacy dwell policy, replacing the
+previous release-only/direct-speed workaround. Existing custom profiles retain
+their chosen policy. Reset/direction/stop invalidate joystick intent without
+replacing the live state subscription. Info choice lists, LCS configuration,
+and Route Builder candidates now expose the existing router's modal contracts.
+The native Deck scenarios exercise these paths in both panes. The real-ramp
+regression verifies motion before release, final settling, immediate reversal,
+and cancellation; ordinary finger and Pi/Mac behavior remains separate.
+
+## Restored-controller verification, December 6
+
+All 11,207 unit tests passed (35 skipped; 58 native scenarios deselected).
+All 58 native Qt scenarios passed. All six Deck scenarios were rerun against
+the final source and passed, including real ramp acceleration/deceleration
+while held, final settling, immediate reversal, cancellation after preview
+feedback, preserved state subscriptions, and modal navigation in both panes.
+Ruff formatting, patch whitespace checks, and PyCharm inspections of the final
+modified test file (including warnings and weak warnings) passed. Physical
+Deck acceptance remains necessary; begin with the short joystick checks.

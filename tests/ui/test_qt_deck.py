@@ -882,7 +882,7 @@ def factory(argv):
             window = next(w for w in app.allWindows() if w.isVisible())
             deck = QQmlEngine.contextForObject(window).contextProperty("deckController")
             deck._timer.stop()
-            assert deck._profile.throttle_commit is ThrottleCommit.RELEASE
+            assert deck._profile.throttle_commit is ThrottleCommit.DWELL
             fractions = []
             for target, pane, address, maximum in (("left", deck.left, 1, 31), ("right", deck.right, 2, 199)):
                 assert pane.cab.selectAddress("ENGINE", address)
@@ -899,7 +899,7 @@ def factory(argv):
                               TMCC2EffectsControl.SMOKE_MEDIUM, TMCC2EffectsControl.SMOKE_HIGH)
                     for index, level in enumerate(levels):
                         with patch.object(type(pane.throttle_state), "smoke_level", new_callable=PropertyMock, return_value=level):
-                            for direction, expected_level in (("dpad_right", levels[min(3, index+1)]),
+                            for direction, expected_level in (("dpad_right", levels[index+1] if index < 3 else levels[1]),
                                                                ("dpad_left", levels[max(0, index-1)])):
                                 with patch.object(CommandReq, "build") as build:
                                     deck._router.handle(DeckAction(direction, target, 1.0, "pressed"))
@@ -926,21 +926,20 @@ def factory(argv):
                     for index in range(1, 51):
                         deck._router.tick(index / 50)
                         positions.append(throttle.property("value"))
-                    send.assert_not_called()  # Holding previews; only release commands the engine.
-                    expected = 3 + 36 * maximum / 199
+                    assert send.call_count >= 2, "Held joystick must retarget the ramp before release"
+                    expected = min(maximum, 3 + 36)
                     assert abs(pane._pending_speed - expected) < .01
                     assert positions == sorted(positions) and len(set(positions)) > 3
                     assert all(0 <= after - before <= 1 for before, after in zip([3] + positions, positions)), "Joystick display must never skip speed units"
                     assert throttle.property("value") == round(expected)
-                    assert throttle.property("value") < maximum, "One second must not reach full TMCC speed"
-                    fractions.append((pane._pending_speed - 3) / maximum)
+                    fractions.append(pane._pending_speed)
                     deck._router.handle(DeckAction("throttle", target, 0.0, "changed"))
                     deck._router.tick(1.1)
-                    send.assert_called_once_with(round(expected))
+                    assert send.call_args.args == (round(expected),)
                     assert throttle.property("value") == round(expected), "Release must not snap to stale database target"
                     # A second gesture uses the pending commit, not an old database target.
                     pane.nudge_throttle(3.6)
-                    assert abs(pane._pending_speed - (round(expected) + min(1, 3.6 * maximum / 199))) < .01
+                    assert abs(pane._pending_speed - min(maximum, round(expected) + 1)) < .01
                     pane.release()
                     # A short tap on a TMCC target requests at most one extra unit.
                     if maximum == 31:
@@ -959,10 +958,10 @@ def factory(argv):
                     with patch.object(type(state), "ramp", new_callable=PropertyMock,
                                       return_value=SimpleNamespace(is_active=True, requested_speed=12)):
                         position = pane.nudge_throttle(3.6)
-                        assert abs(position - (12 + min(1, 3.6 * maximum / 199))) < .01
+                        assert abs(position - 13) < .01
                     pane.release()
                 deck._router.clear()
-            assert abs(fractions[0] - fractions[1]) < .0001, "TMCC and Legacy must have equal full-range travel time"
+            assert [round(value) for value in fractions] == [31, 39], "Preserve the legacy 36-step-per-second profile rate"
         except BaseException:
             traceback.print_exc()
             failures.append(True)
@@ -981,7 +980,8 @@ def factory(argv):
 RELEASE_STOP_CHILD = (
     DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
     + r"""
-from pytrain.db.comp_data import encode_tmcc_speed
+from pytrain.protocol.sequence.ramp_speed_req import RampSpeedReq
+real_ramp_send = RampSpeedReq.send
 from pytrain.protocol.constants import LEGACY_CONTROL_TYPE
 state = store.get_state(CommandScope.ENGINE, 3233)
 state.initialize(CommandScope.ENGINE, 3233)
@@ -1013,30 +1013,83 @@ def factory(argv):
             sent = []
             def capture(request, *args, **kwargs):
                 sent.append(request)
-            with patch.object(CommandReq, "send", capture), patch("pytrain_ui.adapters.commands.RampSpeedReq", side_effect=AssertionError("Joystick must not create a software ramp")):
+            from pytrain.protocol.sequence.speed_ramp import RampRegistry
+            from pytrain.protocol.sequence.ramp_peer import RampPeer
+            from contextlib import ExitStack
+            peer = RampPeer("127.0.0.1", publisher=lambda request: None)
+            registry = RampRegistry.build()
+            original_ramp_to = registry.ramp_to
+            targets = []
+            def ramp_sender(command, address, data, scope):
+                request = CommandReq.build(command, address, data, scope)
+                sent.append(request)
+                if command == TMCC2EngineCommandEnum.ABSOLUTE_SPEED:
+                    state.update(request)
+            def ramp_to(component, speed, **kwargs):
+                targets.append(speed)
+                return original_ramp_to(component, speed, sender=ramp_sender, peer=peer, delay_scale=.3)
+            with ExitStack() as stack:
+                stack.callback(peer.close)
+                stack.callback(lambda: registry.abort_all(reason="Deck regression cleanup"))
+                stack.enter_context(patch.object(CommandReq, "send", capture))
+                stack.enter_context(patch.object(registry, "ramp_to", side_effect=ramp_to))
+                stack.enter_context(patch("pytrain.protocol.sequence.ramp_speed_req.RampSpeedReq.send", real_ramp_send))
+                stack.enter_context(patch("pytrain.pdi.base_req.BaseReq.do_update_field"))
+                stack.enter_context(patch("pytrain.protocol.sequence.speed_ramp.Base3DbRefreshManager.flush"))
                 deck._router.clear()
                 deck._router.tick(0)
                 deck._router.handle(DeckAction("throttle", "right", 1., "changed"))
                 for index in range(1, 21): deck._router.tick(index / 50)
                 assert pane.cab.controllerThrottleSpeed == 17
-                assert not sent
+                assert targets == [17], "Dwell must start a real ramp while the stick is held"
+                QTest.qWait(100)
+                assert state.speed > 3, "The locomotive must begin accelerating before release"
                 deck._router.handle(DeckAction("throttle", "right", 0., "changed"))
                 deck._router.tick(.42)
-                assert len(sent) == 1
-                request = sent[-1]
-                assert request.command == TMCC2EngineCommandEnum.ABSOLUTE_SPEED
-                assert request.address == 3233 and request.data == 17
-                assert CommandReq.from_bytes(request.as_bytes).data == 17, "The actual four-digit wire command must carry 17"
-                assert pane.cab.speed == 3 and pane.cab.controllerThrottleSpeed == 17
-                # Even a lagging previous ramp must not seed a fresh gesture at 3.
-                with patch.object(type(state), "ramp", new_callable=PropertyMock,
-                                  return_value=SimpleNamespace(is_active=True, requested_speed=3)):
-                    deck._router.handle(DeckAction("throttle", "right", -1., "changed"))
-                    deck._router.tick(.44)
-                    assert pane.cab.controllerThrottleSpeed == 16
+                assert targets[-1] == 17
+                for _ in range(50):
+                    if state.speed == 17: break
+                    QTest.qWait(20)
+                assert state.speed == 17, "Release must settle at 17, not an intermediate ramp step"
+                assert any(request.command == TMCC2EngineCommandEnum.ABSOLUTE_SPEED
+                           and request.address == 3233 and CommandReq.from_bytes(request.as_bytes).data == 17
+                           for request in sent)
+                # An immediate downward gesture starts at the last selection.
+                deck._router.handle(DeckAction("throttle", "right", -1., "changed"))
+                deck._router.tick(.44)
+                assert pane.cab.controllerThrottleSpeed == 16
+                deck._router.handle(DeckAction("throttle", "right", 0., "changed"))
+                deck._router.tick(.46)
+                assert targets[-1] == 16
+                for _ in range(50):
+                    if state.speed == 16: break
+                    QTest.qWait(20)
+                assert state.speed == 16
+                # Deceleration also begins while held and settles on the selected value.
+                deck._router.tick(2.)
+                deck._router.handle(DeckAction("throttle", "right", -1., "changed"))
+                for index in range(1, 21): deck._router.tick(2. + index / 50)
+                assert targets[-1] == 2
+                QTest.qWait(100)
+                assert state.speed < 16
+                deck._router.handle(DeckAction("throttle", "right", 0., "changed"))
+                deck._router.tick(2.42)
+                for _ in range(50):
+                    if state.speed == 2: break
+                    QTest.qWait(20)
+                assert state.speed == 2
+                # Reset or direction changes must discard a held target before release.
+                for command in ("RESET", "FORWARD_DIRECTION", "REVERSE_DIRECTION"):
+                    deck._router.handle(DeckAction("throttle", "right", 1., "changed"))
+                    deck._router.tick(.48)
+                    pane.cab.previewControllerThrottle(None)  # Feedback may have caught the displayed target.
+                    subscription_generation = pane.cab._target_generation
+                    pane.on_engine_command(command)
+                    assert pane.cab._target_generation == subscription_generation, "Canceling a gesture must preserve the live state subscription"
+                    before = len(targets)
                     deck._router.handle(DeckAction("throttle", "right", 0., "changed"))
-                    deck._router.tick(.46)
-                    assert sent[-1].data == 16 and len(sent) == 2
+                    deck._router.tick(.50)
+                    assert len(targets) == before, "A cleared joystick must not submit its old target"
                 # Caption and value must both stay inside the shortened thumb's inset.
                 thumb = pane.workspace.findChild(QObject, "throttleThumb")
                 inset = thumb.findChild(QObject, "throttleValueInset")
@@ -1106,13 +1159,116 @@ def factory(argv):
 )
 
 
+# Exercise modal controller navigation through real QML controls, isolated from layout I/O.
+# noinspection SpellCheckingInspection
+PANEL_CHILD = (
+    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    + r"""
+def factory(argv):
+    app = QGuiApplication(argv)
+    def checks():
+        try:
+            from PySide6.QtQml import QQmlEngine, QQmlExpression
+            window = next(w for w in app.allWindows() if w.isVisible())
+            deck = QQmlEngine.contextForObject(window).contextProperty("deckController")
+            deck._timer.stop()
+            def command(name, target="right", button=None):
+                deck._router.handle(DeckAction(name, target, 1., "pressed", button=button))
+                deck._router.handle(DeckAction(name, target, 0., "released", button=button))
+                QTest.qWait(20)
+            for target, pane in (("left", deck.left), ("right", deck.right)):
+                pane.evaluate('window.changeScope("ENGINE", false); window.engineCatalogVisible = false; window.openStateInfo("ENGINE", 1, false)')
+                QTest.qWait(40)
+                editor = next(item for item in pane.workspace.findChildren(QObject, "stateInfoFieldEditor") if item.parent().property("visible") or item.isVisible())
+                expression = QQmlExpression(QQmlEngine.contextForObject(editor), editor,
+                    'openFor(root.record.identity.find(field => field.key === "type"))')
+                expression.evaluate()
+                assert not expression.hasError(), expression.error().toString()
+                QTest.qWait(30)
+                assert pane.chooser_visible
+                before = pane.evaluate('window.controllerInfo.controllerChoiceVisible')
+                assert before
+                with patch.object(pane.controllers["stateInfoController"], "edit", return_value=True) as edit:
+                    command("dpad_down", target)
+                    command("sequence_control", target, 0)
+                    edit.assert_called_once()
+                    assert edit.call_args.args[0] == "type"
+                assert not pane.chooser_visible
+                expression.evaluate()
+                command("dpad_left", target)
+                assert not pane.chooser_visible, "Left must cancel the choice without closing Info"
+                assert pane.evaluate('window.stateInfoVisible')
+                pane.evaluate('window.closeStateInfo(); accessoryLcsConfig.open()')
+                QTest.qWait(40)
+                assert pane.lcs_config_visible
+                command("dpad_down", target)
+                assert pane.evaluate('window.controllerLcs.controllerHighlight !== null')
+                command("dpad_right", target)
+                assert pane.evaluate('window.controllerLcs.page') == 1
+                focus = next(item for item in pane.workspace.findChildren(QObject, "lcsControllerHighlight") if item.isVisible())
+                assert focus.width() > 0 and focus.height() > 0
+                device = pane.evaluate('window.controllerLcs.controller.deviceKey')
+                assert device
+                previous_mode = pane.evaluate('window.controllerLcs.controller.modeKey')
+                command("dpad_down", target)
+                command("dpad_right", target)
+                command("dpad_left", target)
+                assert pane.evaluate('window.controllerLcs.controller.deviceKey') == device
+                assert pane.evaluate('window.controllerLcs.controller.modeKey') == previous_mode
+                # Analog input scrolls the LCS panel, never the retained engine.
+                with patch.object(pane.cab, "setControllerTargetSpeed") as speed:
+                    deck._router.handle(DeckAction("throttle", target, 1., "changed"))
+                    deck._router.tick(1.)
+                    deck._router.tick(1.2)
+                    deck._router.handle(DeckAction("throttle", target, 0., "changed"))
+                    deck._router.tick(1.3)
+                    speed.assert_not_called()
+                command("sequence_control", target, 0)
+                assert pane.evaluate('window.controllerLcs.page') in (2, 3)
+                command("bell", target, 1)
+                assert pane.evaluate('window.controllerLcs.page') in (0, 1, 2)
+                pane.evaluate('window.controllerLcs.close(); window.changeScope("ROUTE", false); routeOpsView.openAddRoute(); routeOpsView.openRoutePicker()')
+                QTest.qWait(50)
+                assert pane.route_picker is pane and pane.pad_ready
+                command("dpad_down", target)
+                assert pane.evaluate('routeOpsView.controllerPickerActive')
+                candidates = next(item for item in pane.workspace.findChildren(QObject, "routeCandidateList") if item.isVisible())
+                assert candidates.property("currentIndex") >= 0
+                with patch.object(pane.controllers["routeOpsController"], "addRouteComponent", return_value="") as add:
+                    command("sequence_control", target, 0)
+                    add.assert_called_once()
+                    assert add.call_args.args == ("SWITCH", 12)
+                assert pane.route_picker is None, "Adding returns to the Route Builder"
+                pane.evaluate('routeOpsView.openRoutePicker()')
+                search = next(item for item in pane.workspace.findChildren(QObject, "routeCandidateSearch") if item.isVisible())
+                search.setProperty("text", "xyz")
+                command("bell", target, 1)
+                assert pane.evaluate('routeOpsView.routeCandidateSearch') == "xyz"
+                assert not pane.evaluate('routeOpsView.controllerPickerActive')
+                command("dpad_left", target)
+                assert pane.route_picker is None
+                assert pane.evaluate('routeOpsView.activePanelTitle') == "Route Builder"
+                pane.evaluate('routeOpsView.discardRouteBuilder()')
+                deck.release()
+        except BaseException:
+            traceback.print_exc()
+            failures.append(True)
+        finally:
+            app.quit()
+    QTimer.singleShot(250, checks)
+    return app
+"""
+    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+)
+
+
 # Keep native Qt application ownership and child-process diagnostics isolated for this scenario.
 # noinspection DuplicatedCode
 @pytest.mark.qt_gui
 @pytest.mark.parametrize(
     "scenario",
-    [DECK_CHILD, BUTTON_CHILD, ADMIN_SCROLL_CHILD, THROTTLE_CHILD, RELEASE_STOP_CHILD],
-    ids=["workspaces", "buttons", "admin-scroll", "throttle", "release-stop"],
+    [DECK_CHILD, BUTTON_CHILD, ADMIN_SCROLL_CHILD, THROTTLE_CHILD, RELEASE_STOP_CHILD, PANEL_CHILD],
+    ids=["workspaces", "buttons", "admin-scroll", "throttle", "release-stop", "panel-navigation"],
 )
 def test_deck_workspaces_and_profile_targets_are_independent(scenario: str) -> None:
     pytest.importorskip("PySide6")

@@ -133,7 +133,7 @@ The user also approved reducing both Deck slider thumbs by 25%: the throttle is
 (previously 58). Their widths and full-lane interaction stay unchanged. A separate
 height scale preserves Pi/Mac and other component users' existing dimensions.
 
-## Joystick throttle follow-up
+## Superseded joystick throttle follow-up
 
 The user reported six-unit TMCC taps, immediate full speed on a hold, and skipped
 Legacy values. Qt Deck now uses display-only joystick updates at its 20 ms poll
@@ -159,7 +159,7 @@ Ruff formatting and PyCharm inspections of the final modified test file,
 including warnings and weak warnings, were clean. Physical behavior still needs
 the short six-step check at the top of the manual plan.
 
-## Joystick release and emergency-stop follow-up
+## Superseded joystick release workaround and retained emergency-stop fixes
 
 The user reported that a Legacy selection of 17 stopped at the intermediate
 speed 3, followed by delayed response to another joystick gesture. The Qt Deck
@@ -202,3 +202,41 @@ warnings and weak warnings. The complete Deck test file ran in the native suite.
 The haptic diagnostic now saves its script before running so the interactive
 device prompt has standard input available. No application haptics are enabled.
 Physical Deck joystick, stop, and haptic acceptance remains outstanding.
+
+## Current joystick and panel controller behavior
+
+The user prefers the legacy GUI's ramp-while-held operation. Qt Deck now uses
+the shared profile unchanged: default dwell commits roughly every 0.35 seconds
+of steady deflection and final release retargets the same software ramp. The
+preview keeps its 20 ms cadence and one-unit cap, with the legacy 36-step/second
+rate for both protocols. This supersedes the normalized-range and release-only
+absolute-speed workarounds above. Recent committed intent remains the next
+seed while feedback is in flight. Reset/direction/stop discard pending intent;
+a separate controller-gesture generation preserves live snapshot subscriptions.
+All Stop's first-press interception and held-input cancellation remain intact.
+
+Qt now exposes Info chooser, LCS configuration, and Route Builder picker hooks
+to the shared router. Info uses Up/Down, A/Right to save, Left to cancel. LCS
+uses Up/Down, Right mark, Left undo, A Next/Configure, B Back, and stick/trackpad
+scrolling, with visible controller focus. Long Options/Review pages have bounded
+scrolling only in Deck layout; other profiles retain their existing size.
+Route candidates use Up/Down, A/Right Add, B clear highlight, Left/X cancel;
+analog scrolling also covers the builder's component list. Existing touch
+handlers and validation perform saves/programming, rather than duplicate logic.
+Deck Legacy smoke now matches the old GUI's High-to-Low cycle on Smoke Up.
+
+No haptic application output is enabled. The user confirmed a felt pulse and
+Rumble=True in the standalone physical capability test; haptics are deferred
+until the rest of the interface works. Follow the short manual plan, beginning
+with held acceleration/deceleration and final release, on the physical Deck.
+
+## Restored-controller verification, December 6
+
+All 11,207 unit tests passed (35 skipped; 58 native scenarios deselected).
+All 58 native Qt scenarios passed. All six Deck scenarios were rerun against
+the final source and passed, including real ramp acceleration/deceleration
+while held, final settling, immediate reversal, cancellation after preview
+feedback, preserved state subscriptions, and modal navigation in both panes.
+Ruff formatting, patch whitespace checks, and PyCharm inspections of the final
+modified test file (including warnings and weak warnings) passed. Physical
+Deck acceptance remains necessary; begin with the short joystick checks.

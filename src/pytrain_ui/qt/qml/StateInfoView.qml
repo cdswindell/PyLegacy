@@ -7,6 +7,18 @@ Rectangle {
 
     PanelMetrics { id: metrics }
     required property var controller
+    readonly property bool controllerChoiceVisible: fieldEditor.visible && fieldEditor.choice
+        && !roadNameKeyboard.visible
+    function controllerMoveChoice(delta) {
+        if (!controllerChoiceVisible || !picker.count) return
+        picker.currentIndex = Math.max(0, Math.min(picker.count - 1, picker.currentIndex + delta))
+        if (fieldEditor.scrollChoices) {
+            engineTypes.currentIndex = picker.currentIndex
+            engineTypes.positionViewAtIndex(picker.currentIndex, ListView.Contain)
+        }
+    }
+    function controllerSelectChoice() { if (controllerChoiceVisible) fieldEditor.submit() }
+    function controllerCancelChoice() { if (controllerChoiceVisible) fieldEditor.close() }
     signal closeRequested()
     property bool showCloseButton: true
     property bool readOnly: false
