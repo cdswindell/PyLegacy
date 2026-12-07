@@ -422,8 +422,9 @@ def factory(argv):
             switch_key = visual_named(left, "scopeButton-SWITCH")
             point = switch_key.mapToScene(switch_key.boundingRect().center()).toPoint()
             QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point)
+            assert scope_events[-1] == ("SWITCH", False), "Deck scope switches on release without a tap-window delay"
             QTest.qWait(430)
-            assert scope_events[-1] == ("SWITCH", False)
+            assert len(scope_events) == 1, "The tap timer must not repeat navigation"
             engine_key = visual_named(left, "scopeButton-ENGINE")
             first = engine_key.mapToScene(QPointF(10, engine_key.height() / 2)).toPoint()
             second = engine_key.mapToScene(QPointF(engine_key.width() - 10, engine_key.height() / 2)).toPoint()
@@ -437,7 +438,7 @@ def factory(argv):
             QTest.qWait(650)
             QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, first)
             assert scope_events[-1] == ("ENGINE", True)
-            assert len(scope_events) == 3, "Shorter scope keys must preserve tap, double-tap, and hold"
+            assert len(scope_events) == 4, "Immediate singles must retain double-tap and hold keypad gestures"
             deck.left.evaluate('engineCatalog.cancelTransientPanels()')
             left.setProperty("engineCatalogVisible", False)
             deck.left.evaluate('window.changeScope("SWITCH", false)')
@@ -1262,13 +1263,332 @@ def factory(argv):
 )
 
 
+# Exercise sustained real-time polling across completed ramps, delayed local releases,
+# final settle, foreign takeover, and HALT. The publisher and sender never reach hardware.
+# noinspection SpellCheckingInspection
+SUSTAINED_CHILD = (
+    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    + r"""
+from contextlib import ExitStack
+from threading import Event
+import time
+from pytrain.db.comp_data import encode_tmcc_speed
+from pytrain.protocol.constants import LEGACY_CONTROL_TYPE
+from pytrain.protocol.command_req import CommandReq
+from pytrain.protocol.sequence.ramp_speed_req import RampSpeedReq
+real_ramp_send = RampSpeedReq.send
+for address, legacy in ((1, False), (2, True)):
+    state = store.get_state(CommandScope.ENGINE, address)
+    state.comp_data.control_type = LEGACY_CONTROL_TYPE if legacy else 1
+    state.comp_data.speed = encode_tmcc_speed(3, legacy)
+    state.comp_data.target_speed = encode_tmcc_speed(3, legacy)
+    state.comp_data.max_speed = 255
+    state.comp_data.speed_limit = 255
+
+def factory(argv):
+    app = QGuiApplication(argv)
+    def checks():
+        try:
+            from PySide6.QtQml import QQmlEngine
+            from pytrain.protocol.sequence.speed_ramp import RampRegistry
+            from pytrain.protocol.sequence.ramp_peer import RampPeer, RampClaim
+            from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1EngineCommandEnum
+            from pytrain.protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum
+            window = next(w for w in app.allWindows() if w.isVisible())
+            deck = QQmlEngine.contextForObject(window).contextProperty("deckController")
+            deck._timer.stop()
+            registry = RampRegistry.build()
+            start_ramp = registry.ramp_to
+            targets, packets = [], []
+            peer = RampPeer("127.0.0.1", publisher=lambda request: None)
+            release_claim = peer._release_claim
+            allow_release = Event()
+            finished = Event()
+            queue = []
+            def delayed_release(session):
+                if allow_release.is_set(): release_claim(session)
+                else: finished.set()
+            def sender(command, address, data, scope):
+                request = CommandReq.build(command, address, data, scope)
+                packets.append(request)
+                if command in (TMCC1EngineCommandEnum.ABSOLUTE_SPEED, TMCC2EngineCommandEnum.ABSOLUTE_SPEED):
+                    store.get_state(scope, address).update(request)
+            def ramp_to(state, speed, **kwargs):
+                targets.append((state.tmcc_id, speed))
+                return start_ramp(state, speed, sender=sender, peer=peer, delay_scale=.01)
+            def poll_for(milliseconds):
+                end = time.monotonic() + milliseconds / 1000
+                while time.monotonic() < end:
+                    deck.poll()
+                    QTest.qWait(20)
+            def stick(target, value):
+                queue.append(DeckAction("throttle", target, value, "changed"))
+                deck.poll()
+            with ExitStack() as stack:
+                stack.callback(peer.close)
+                stack.callback(lambda: registry.abort_all(reason="Sustained Deck regression cleanup"))
+                stack.callback(allow_release.set)
+                stack.enter_context(patch.object(peer, "_release_claim", side_effect=delayed_release))
+                stack.enter_context(patch.object(registry, "ramp_to", side_effect=ramp_to))
+                stack.enter_context(patch("pytrain.protocol.sequence.ramp_speed_req.RampSpeedReq.send", real_ramp_send))
+                stack.enter_context(patch("pytrain.pdi.base_req.BaseReq.do_update_field"))
+                stack.enter_context(patch("pytrain.protocol.sequence.speed_ramp.Base3DbRefreshManager.request_refresh"))
+                stack.enter_context(patch.object(deck._provider, "poll", side_effect=lambda: [queue.pop(0)] if queue else []))
+                for target, pane, address in (("left", deck.left, 1), ("right", deck.right, 2)):
+                    assert pane.cab.selectAddress("ENGINE", address)
+                    pane.evaluate('window.changeScope("ENGINE", false); window.engineCatalogVisible = false')
+                    deck.release()
+                    state = pane.throttle_state
+                    allow_release.clear()
+                    finished.clear()
+                    stick(target, 1.)
+                    poll_for(1100)
+                    assert finished.is_set(), "Force a completed local ramp whose release is still pending"
+                    assert state.is_remote_ramping, "The unchanged core guard must remain locked until release"
+                    assert not pane.throttle_remote_owner
+                    assert pane._pending_speed is not None and target not in deck._router._blocked_throttles
+                    if address == 2:
+                        poll_for(1800)  # Cross both reported Legacy freeze points during one hold.
+                    selected = pane.cab.controllerThrottleSpeed
+                    assert selected > targets[-1][1], "Intent must advance beyond the completed ramp"
+                    if address == 2:
+                        assert selected > 50, "A sustained Legacy hold must continue beyond both 19 and 50"
+                    before = len(targets)
+                    stick(target, 0.)
+                    assert pane._queued_throttle[0] == selected
+                    assert len(targets) == before, "Do not send a new ramp through a pending claim"
+                    assert pane.cab.controllerThrottleSpeed == selected
+                    allow_release.set()
+                    peer._work.set()
+                    poll_for(300)
+                    assert pane._queued_throttle is None
+                    assert state.speed == selected
+                    assert any(request.address == address and request.data == selected
+                               for request in packets if request.command in
+                               (TMCC1EngineCommandEnum.ABSOLUTE_SPEED, TMCC2EngineCommandEnum.ABSOLUTE_SPEED))
+                    # Repeated fast completions during deceleration must not latch out input.
+                    stick(target, -1.)
+                    poll_for(550)
+                    assert pane._pending_speed is not None and target not in deck._router._blocked_throttles
+                    lower = pane.cab.controllerThrottleSpeed
+                    assert lower < selected
+                    stick(target, 0.)
+                    poll_for(300)
+                    assert state.speed == lower
+                    # A genuinely foreign owner still cancels input until neutral/release.
+                    foreign = RampClaim(state.scope, address, "127.0.0.2", 5110, 42)
+                    state.update(foreign.request())
+                    assert pane.throttle_remote_owner
+                    before = len(targets)
+                    stick(target, 1.)
+                    poll_for(100)
+                    assert target in deck._router._blocked_throttles and len(targets) == before
+                    state.update(foreign.request(release=True))
+                    stick(target, .9)
+                    poll_for(100)
+                    assert len(targets) == before
+                    stick(target, 0.)
+                    # HALT must drop the deferred settle rather than restart after release.
+                    allow_release.clear()
+                    finished.clear()
+                    stick(target, 1.)
+                    poll_for(800)
+                    assert finished.is_set()
+                    stick(target, 0.)
+                    assert pane._queued_throttle is not None
+                    deck.halt()
+                    before = len(targets)
+                    allow_release.set()
+                    peer._work.set()
+                    poll_for(200)
+                    assert pane._queued_throttle is None and len(targets) == before
+                    deck.release()
+        except BaseException:
+            traceback.print_exc()
+            failures.append(True)
+        finally:
+            app.quit()
+    QTimer.singleShot(250, checks)
+    return app
+"""
+    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+)
+
+
+# Passenger cars have no drive throttle. Verify disabled appearance and actual touch
+# rejection across all display profiles, then confirm engines still accept thumb drags.
+# noinspection SpellCheckingInspection
+DISABLED_THROTTLE_CHILD = (
+    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    + r"""
+from pytrain.protocol.constants import CAB1_CONTROL_TYPE, EngineType, LEGACY_CONTROL_TYPE
+for address, control in ((8, LEGACY_CONTROL_TYPE), (9, CAB1_CONTROL_TYPE)):
+    car = store.get_state(CommandScope.ENGINE, address)
+    car.initialize(CommandScope.ENGINE, address)
+    car.comp_data.engine_type = EngineType.PASSENGER_CAR
+    car.comp_data.control_type = control
+
+def factory(argv):
+    app = QGuiApplication(argv)
+    def checks():
+        try:
+            from PySide6.QtQml import QQmlEngine
+            from PySide6.QtCore import QPoint
+            window = next(w for w in app.allWindows() if w.isVisible())
+            deck = QQmlEngine.contextForObject(window).contextProperty("deckController")
+            deck._timer.stop()
+            pane = deck.left
+            pane.workspace.setProperty("deckPane", False)
+            touch = QTest.createTouchDevice()
+            for profile, address in ((profile, address) for profile in ("pi", "pycab", "deck") for address in (8, 9)):
+                pane.workspace.setProperty("previewProfile", profile)
+                assert pane.cab.selectAddress("ENGINE", address)
+                pane.evaluate('window.changeScope("ENGINE", false); window.engineCatalogVisible = false')
+                QTest.qWait(80)
+                throttle = pane.workspace.findChild(QObject, "targetSpeedThrottle")
+                thumb = throttle.findChild(QObject, "throttleThumb")
+                assert pane.cab.isStandalonePassenger
+                assert not throttle.isEnabled() and throttle.property("muted")
+                assert thumb.property("muted") and throttle.opacity() < .5
+                assert not pane.workspace.findChild(QObject, "speedStepUp").isEnabled()
+                assert not pane.workspace.findChild(QObject, "speedStepDown").isEnabled()
+                point = thumb.mapToScene(thumb.boundingRect().center()).toPoint()
+                moved = point - QPoint(0, 80)
+                with patch.object(pane.cab, "setSpeed") as speed:
+                    QTest.touchEvent(window, touch).press(0, point, window).commit()
+                    QTest.touchEvent(window, touch).move(0, moved, window).commit()
+                    QTest.touchEvent(window, touch).release(0, moved, window).commit()
+                    QTest.qWait(20)
+                    assert not throttle.property("dragging")
+                    speed.assert_not_called()
+                assert pane.cab.selectAddress("ENGINE", 1)
+                QTest.qWait(120)
+                assert throttle.isEnabled() and not thumb.property("muted") and throttle.opacity() == 1
+                point = thumb.mapToScene(thumb.boundingRect().center()).toPoint()
+                moved = point - QPoint(0, 80)
+                with patch.object(pane.cab, "setSpeed") as speed:
+                    QTest.touchEvent(window, touch).press(0, point, window).commit()
+                    QTest.qWait(20)
+                    QTest.touchEvent(window, touch).move(0, moved, window).commit()
+                    QTest.qWait(20)
+                    assert throttle.property("dragging")
+                    QTest.touchEvent(window, touch).release(0, moved, window).commit()
+                    speed.assert_called_once()
+                    assert speed.call_args.args[0] > 0
+        except BaseException:
+            traceback.print_exc()
+            failures.append(True)
+        finally:
+            app.quit()
+    QTimer.singleShot(250, checks)
+    return app
+"""
+    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+)
+
+
+# Deliberately hold a server acknowledgment while exercising real touchscreen controls.
+# noinspection SpellCheckingInspection
+RESPONSIVE_CHILD = (
+    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    + r"""
+from threading import Event
+from pytrain_ui.qt.command_sender import QueuedCommandSender
+from pytrain.protocol.command_req import CommandReq
+from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1EngineCommandEnum, TMCC1HaltCommandEnum
+
+def factory(argv):
+    app = QGuiApplication(argv)
+    def checks():
+        sender = QueuedCommandSender()
+        reset_started, unblock, halted, stale = (Event() for _ in range(4))
+        try:
+            from PySide6.QtQml import QQmlEngine
+            window = next(w for w in app.allWindows() if w.isVisible())
+            deck = QQmlEngine.contextForObject(window).contextProperty("deckController")
+            deck._timer.stop()
+            pane = deck.right
+            pane.cab.request_sender = sender.submit
+            pane.cab._command_port._request_sender = sender.submit
+            pane.evaluate('window.changeScope("ENGINE", false); window.engineCatalogVisible = false')
+            QTest.qWait(80)
+            reset = pane.workspace.findChild(QObject, "cabResetButton")
+            stop = next(item for item in pane.workspace.findChildren(QObject, "allStopButton") if item.isVisible())
+            reset_point = reset.mapToScene(reset.boundingRect().center()).toPoint()
+            stop_point = stop.mapToScene(stop.boundingRect().center()).toPoint()
+            touch = QTest.createTouchDevice()
+            def slow_transport(request, *args, **kwargs):
+                if request.command == TMCC1EngineCommandEnum.RESET:
+                    reset_started.set()
+                    assert unblock.wait(2)
+                elif request.command == TMCC1HaltCommandEnum.HALT:
+                    halted.set()
+                elif request.command == TMCC1EngineCommandEnum.RING_BELL:
+                    stale.set()
+            with patch.object(CommandReq, "send", slow_transport):
+                QTest.touchEvent(window, touch).press(0, reset_point, window).commit()
+                assert reset_started.wait(1)
+                assert reset.property("visualPressed")
+                QTest.touchEvent(window, touch).release(0, reset_point, window).commit()
+                assert not reset.property("visualPressed"), "Reset must release while its server reply is blocked"
+                sender.submit(CommandReq.build(TMCC1EngineCommandEnum.RING_BELL, pane.cab.tmccId))
+                QTest.touchEvent(window, touch).press(0, stop_point, window).commit()
+                assert stop.property("visualPressed"), "Intercepted ALL STOP must visibly depress"
+                assert stop.findChild(QObject, "buttonBevel").property("depressed")
+                assert halted.wait(1), "HALT must reach its own sender before Reset unblocks"
+                assert not unblock.is_set()
+                QTest.touchEvent(window, touch).release(0, stop_point, window).commit()
+                assert not stop.property("visualPressed"), "ALL STOP must release without a flash delay"
+                assert not stop.findChild(QObject, "buttonBevel").property("depressed")
+                scope = visual_named(pane.workspace, "scopeButton-ROUTE")
+                point = scope.mapToScene(scope.boundingRect().center()).toPoint()
+                QTest.touchEvent(window, touch).press(0, point, window).commit()
+                QTest.touchEvent(window, touch).release(0, point, window).commit()
+                assert pane.evaluate('window.activeScope') == "ROUTE", "Scope navigation must finish on release, even during a blocked send"
+                unblock.set()
+                QTest.qWait(80)
+                assert not stale.is_set(), "HALT must discard the queued bell request"
+        except BaseException:
+            traceback.print_exc()
+            failures.append(True)
+        finally:
+            unblock.set()
+            sender.close()
+            app.quit()
+    QTimer.singleShot(250, checks)
+    return app
+"""
+    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+)
+
+
 # Keep native Qt application ownership and child-process diagnostics isolated for this scenario.
 # noinspection DuplicatedCode
 @pytest.mark.qt_gui
 @pytest.mark.parametrize(
     "scenario",
-    [DECK_CHILD, BUTTON_CHILD, ADMIN_SCROLL_CHILD, THROTTLE_CHILD, RELEASE_STOP_CHILD, PANEL_CHILD],
-    ids=["workspaces", "buttons", "admin-scroll", "throttle", "release-stop", "panel-navigation"],
+    [
+        DECK_CHILD,
+        BUTTON_CHILD,
+        ADMIN_SCROLL_CHILD,
+        THROTTLE_CHILD,
+        RELEASE_STOP_CHILD,
+        PANEL_CHILD,
+        SUSTAINED_CHILD,
+        DISABLED_THROTTLE_CHILD,
+        RESPONSIVE_CHILD,
+    ],
+    ids=[
+        "workspaces",
+        "buttons",
+        "admin-scroll",
+        "throttle",
+        "release-stop",
+        "panel-navigation",
+        "sustained-throttle",
+        "disabled-throttle",
+        "responsive-keys",
+    ],
 )
 def test_deck_workspaces_and_profile_targets_are_independent(scenario: str) -> None:
     pytest.importorskip("PySide6")

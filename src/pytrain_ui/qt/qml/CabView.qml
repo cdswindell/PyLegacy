@@ -108,8 +108,8 @@ Rectangle {
         Layout.preferredHeight: root.sliderButtonHeight
         text: delta > 0 ? "+" : "−"
         font.pixelSize: root.compact ? 32 : 38
-        enabled: cab.isCab1 || ((delta > 0 ? cab.speed < cab.speedMax : cab.speed > 0)
-                 && !root.drivingStandaloneCar && !cab.isCrane && !cab.rampActive)
+        enabled: !root.drivingStandaloneCar && (cab.isCab1 ||
+                 ((delta > 0 ? cab.speed < cab.speedMax : cab.speed > 0) && !cab.isCrane && !cab.rampActive))
         repeatWhileHeld: !cab.isCab1
         onClicked: {
             if (cab.isCab1)
@@ -658,6 +658,7 @@ Rectangle {
             CabButton {
                 Layout.preferredWidth: root.headerCompact ? 106 : 132
                 Layout.preferredHeight: root.headerCompact ? 72 : 88
+                objectName: "cabResetButton"
                 text: "Reset"
                 beveled: true
                 enabled: !bellHornPanel.visible && (!root.stateInfoVisible || !root.stateInfoFromRoster)
@@ -1183,7 +1184,9 @@ Rectangle {
                                 smoothValueChanges: root.deckLayout
                                 thumbHeightScale: root.deckLayout ? 0.75 : 1
                                 Accessible.name: root.linkedCarSelected ? "Train " + cab.tmccId + " throttle" : "Throttle"
-                                enabled: cab.isCab1 || !root.drivingStandaloneCar
+                                enabled: !root.drivingStandaloneCar
+                                muted: !enabled
+                                opacity: enabled ? 1 : 0.45
                                 largeTouch: root.deckLayout || !root.compact
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true

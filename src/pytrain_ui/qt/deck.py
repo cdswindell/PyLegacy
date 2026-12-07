@@ -42,6 +42,7 @@ class QtDeckPane:
         self.controllers = controllers
         self.workspace = None
         self._pending_speed = None
+        self._queued_throttle = None
         self._committed_speed = None
         self._committed_at = 0.0
         self._committed_generation = None
@@ -238,13 +239,71 @@ class QtDeckPane:
     def throttle_generation(self):
         return (self.cab._target_generation, self.cab._controller_throttle_generation)
 
-    def _committed_throttle_valid(self):
+    @property
+    def _own_claim_finishing(self):
         state = self.throttle_state
+        claim = getattr(state, "ramp_claim", None)
+        ramp = getattr(state, "ramp", None)
+        return (
+            claim is not None
+            and ramp is not None
+            and getattr(ramp, "claim", None) == claim
+            and ramp.is_active is False
+            and ramp.abort_reason is None
+        )
+
+    @property
+    def throttle_remote_owner(self):
+        state = self.throttle_state
+        claim = getattr(state, "ramp_claim", None)
+        ramp = getattr(state, "ramp", None)
+        # Classify the captured claim first. Reading the core flag before the claim
+        # could mistake our own release between those reads for a foreign takeover.
+        if claim is not None and ramp is not None and getattr(ramp, "claim", None) == claim:
+            if ramp.is_active is True or ramp.abort_reason is None:
+                return False
+        return getattr(state, "is_remote_ramping", False) is True
+
+    def _submit_throttle(self, value):
+        if self.throttle_remote_owner:
+            self._queued_throttle = None
+            return False
+        if self._own_claim_finishing:
+            self._queued_throttle = (value, self.throttle_generation)
+            return True
+        state = self.throttle_state
+        ramp = getattr(state, "ramp", None)
+        current = getattr(state, "speed", None)
+        ramp_speed = ramp.requested_speed if ramp is not None and ramp.is_active else None
+        try:
+            # Match the legacy facade: no new request when both speed and ramp agree.
+            if current != value or (ramp_speed is not None and ramp_speed != value):
+                self.cab.setControllerTargetSpeed(value)
+        except ValueError:
+            # Completion can race the check above. Preserve intent until the existing
+            # claim is released; never send through the core ownership guard.
+            if not self._own_claim_finishing:
+                raise
+            self._queued_throttle = (value, self.throttle_generation)
+        else:
+            self._queued_throttle = None
+        return True
+
+    def flush_throttle(self):
+        if self._queued_throttle is None:
+            return
+        value, generation = self._queued_throttle
+        if generation != self.throttle_generation or self.input_state.get("blocked") or self.catalog_visible:
+            self._queued_throttle = None
+            return
+        self._submit_throttle(value)
+
+    def _committed_throttle_valid(self):
         return (
             self._committed_speed is not None
             and self._committed_generation == self.throttle_generation
             and time.monotonic() - self._committed_at < 1.5
-            and not getattr(state, "is_remote_ramping", False)
+            and not self.throttle_remote_owner
         )
 
     def nudge_throttle(self, delta):
@@ -276,20 +335,23 @@ class QtDeckPane:
                 ramp = getattr(state, "ramp", None)
                 current = ramp.requested_speed if ramp is not None and ramp.is_active else getattr(state, "speed", None)
                 log.info(
-                    "Deck joystick %s %s release target=%s reported=%s ramp=%s",
+                    "Deck joystick %s %s target=%s reported=%s ramp=%s",
                     self.cab.scope,
                     self.cab.tmccId,
                     value,
                     getattr(state, "speed", None),
                     current,
                 )
-                self.cab.setControllerTargetSpeed(value)
+                if not self._submit_throttle(value):
+                    return
                 self._committed_speed = value
                 self._committed_at = time.monotonic()
                 self._committed_generation = self.throttle_generation
                 self.cab.previewControllerThrottle(value, committed=True)
 
     def clear_throttle(self):
+        if self.throttle_remote_owner:
+            self._queued_throttle = None
         self.cab._controller_throttle_engaged = False
         self._pending_speed = None
         if self._committed_throttle_valid():
@@ -321,6 +383,7 @@ class QtDeckPane:
             for name in names
         ):
             self.cab.cancelControllerThrottle()
+            self._queued_throttle = None
             self._committed_speed = None
             self.clear_throttle()
         for name in names:
@@ -338,7 +401,9 @@ class QtDeckPane:
                 return
             command = adapter._command_enum_for(name).by_name(name)
             if command is not None:
-                CommandReq.build(command, self.cab.tmccId, data=data, scope=adapter.state.scope).send()
+                self.cab.sendControllerCommand(
+                    CommandReq.build(command, self.cab.tmccId, data=data, scope=adapter.state.scope)
+                )
                 return
             if adapter.send_panel_command(name):
                 return
@@ -464,6 +529,7 @@ class QtDeckPane:
         self.evaluate("window.controllerRevertSensor()")
 
     def release(self):
+        self._queued_throttle = None
         self._committed_speed = None
         self._roster_scroll_pixels = 0
         self._release_admin_press()
@@ -507,6 +573,7 @@ class QtDeckController(QObject):
         self._timer.timeout.connect(self.poll)
         self._tokens = None
         self._window = None
+        self._stop_feedback = {}
 
     @Property(str, notify=focusChanged)
     def focusedPane(self):
@@ -523,14 +590,33 @@ class QtDeckController(QObject):
         except Exception as exc:
             log.warning("Steam Deck controller unavailable; touchscreen remains active: %s", exc)
 
+    def _release_stop_feedback(self, key=None):
+        keys = list(self._stop_feedback) if key is None else [key]
+        for token in keys:
+            button = self._stop_feedback.pop(token, None)
+            if button is not None and button not in self._stop_feedback.values():
+                try:
+                    button.setProperty("externalPressed", False)
+                except RuntimeError:
+                    pass  # The pane may have replaced its header during this press.
+
     def eventFilter(self, watched, event):
         if watched is self._window:
-            points = []
+            presses = []
             if event.type() == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
-                points = [event.position()]
-            elif event.type() in (QEvent.Type.TouchBegin, QEvent.Type.TouchUpdate):
-                points = [point.position() for point in event.points() if point.state() == QEventPoint.State.Pressed]
-            if points:
+                presses = [("mouse", event.position())]
+            elif event.type() == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
+                self._release_stop_feedback("mouse")
+            elif event.type() in (QEvent.Type.TouchBegin, QEvent.Type.TouchUpdate, QEvent.Type.TouchEnd):
+                for point in event.points():
+                    key = ("touch", point.id())
+                    if point.state() == QEventPoint.State.Pressed:
+                        presses.append((key, point.position()))
+                    elif point.state() == QEventPoint.State.Released:
+                        self._release_stop_feedback(key)
+            elif event.type() in (QEvent.Type.TouchCancel, QEvent.Type.WindowDeactivate):
+                self._release_stop_feedback()
+            if presses:
 
                 def stops(item):
                     if item.objectName() == "allStopButton" and item.isVisible():
@@ -538,11 +624,18 @@ class QtDeckController(QObject):
                     for child in item.childItems():
                         yield from stops(child)
 
-                for pane in (self.left, self.right):
-                    for button in stops(pane.workspace):
-                        if any(button.contains(button.mapFromScene(point)) for point in points):
-                            self.halt()
-                            return True
+                acted = False
+                for key, point in presses:
+                    for pane in (self.left, self.right):
+                        for button in stops(pane.workspace):
+                            if button.contains(button.mapFromScene(point)):
+                                self._stop_feedback[key] = button
+                                button.setProperty("externalPressed", True)
+                                self.halt()
+                                acted = True
+                                break
+                if acted:
+                    return True
         return super().eventFilter(watched, event)
 
     @Slot()
@@ -663,12 +756,15 @@ class QtDeckController(QObject):
                     self.release()
                 else:
                     self._router.handle(action)
+            self.left.flush_throttle()
+            self.right.flush_throttle()
             self._router.tick(time.monotonic())
         except Exception as exc:
             self.release()
             log.warning("Steam Deck input poll failed: %s", exc)
 
     def close(self):
+        self._release_stop_feedback()
         if self._window is not None:
             self._window.removeEventFilter(self)
         self._timer.stop()

@@ -64,9 +64,16 @@ class CabController(QObject):
     stateUpdateReceived = Signal(int, object)
 
     def __init__(
-        self, scope: CommandScope, tmcc_id: int, parent: QObject | None = None, *, remember_initial: bool = True
+        self,
+        scope: CommandScope,
+        tmcc_id: int,
+        parent: QObject | None = None,
+        *,
+        remember_initial: bool = True,
+        request_sender=None,
     ) -> None:
         super().__init__(parent)
+        self.request_sender = request_sender
         self.stateChanged.connect(self.controllerThrottleChanged.emit)
         self._artwork_loader = ArtworkLoader(self)
         self._artwork_loader.artworkReady.connect(self._on_artwork_ready)
@@ -159,7 +166,7 @@ class CabController(QObject):
     def _switch_target(self, scope: CommandScope, tmcc_id: int, *, remember: bool = True) -> None:
         self._release_target()
         self._state_port = PyTrainCabStateAdapter(scope, tmcc_id)
-        self._command_port = PyTrainCabCommandAdapter(self._state_port)
+        self._command_port = PyTrainCabCommandAdapter(self._state_port, request_sender=self.request_sender)
         self._snapshot = self._state_port.current()
         if remember and tmcc_id > 0:
             self._last_targets[scope] = tmcc_id
@@ -194,10 +201,14 @@ class CabController(QObject):
             return
         ramp = getattr(state, "ramp", None)
         local_target = ramp.requested_speed if ramp is not None and ramp.is_active else None
-        if self._controller_throttle_preview_timer.isActive() and (
-            snapshot.speed == self._controller_throttle_preview
-            or local_target == self._controller_throttle_preview
-            or getattr(state, "is_remote_ramping", False)
+        if (
+            self._controller_throttle_preview_timer.isActive()
+            and not self._controller_throttle_engaged
+            and (
+                snapshot.speed == self._controller_throttle_preview
+                or local_target == self._controller_throttle_preview
+                or getattr(state, "is_remote_ramping", False)
+            )
         ):
             self._controller_throttle_preview_timer.stop()
             self._controller_throttle_preview = None
@@ -863,6 +874,12 @@ class CabController(QObject):
             self._controller_throttle_engaged = False
             self.previewControllerThrottle(None)
 
+    def sendControllerCommand(self, request) -> None:
+        if self.request_sender is None:
+            request.send()
+        else:
+            self.request_sender(request)
+
     def setControllerTargetSpeed(self, speed: int) -> None:
         """Retarget the same software ramp used by the legacy Deck joystick."""
         self.setSpeed(speed)
@@ -1010,7 +1027,9 @@ class CabController(QObject):
     def halt(self) -> None:
         self.cancelControllerThrottle()
         self.cancelRelativeThrottle()
-        if self._command_port is None:
+        if self.request_sender is not None:
+            PyTrainCabCommandAdapter.halt(request_sender=self.request_sender)
+        elif self._command_port is None:
             PyTrainCabCommandAdapter.halt()
         else:
             self._command_port.halt()

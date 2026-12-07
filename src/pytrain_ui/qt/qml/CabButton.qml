@@ -43,7 +43,7 @@ Control {
     function cancelInteraction() {
         interactionCanceled = true
         doubleTapTimer.stop()
-        pressFlash.stop()
+        keyboardPressed = false
         pressGuard.cancel()
         if (commandPressed) {
             commandPressed = false
@@ -55,10 +55,11 @@ Control {
     function isPointerPressed() {
         return tapHandler.pressed || touchHandler.pressed
     }
-    readonly property bool visualPressed: pressed || pressFlash.running
+    property bool keyboardPressed: false
+    property bool externalPressed: false
+    readonly property bool visualPressed: pressed || keyboardPressed || externalPressed
 
-    Timer { id: pressFlash; interval: 140 }
-    onClicked: pressFlash.restart()
+    onActiveFocusChanged: if (!activeFocus) keyboardPressed = false
     onEnabledChanged: if (!enabled) cancelInteraction()
     onVisibleChanged: if (!visible) cancelInteraction()
     Component.onDestruction: {
@@ -179,8 +180,16 @@ Control {
         if (!root.enabled || event.isAutoRepeat)
             return
         if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            root.keyboardPressed = true
             root.clicked()
             event.accepted = true
         }
     }
+    Keys.onReleased: function(event) {
+        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            root.keyboardPressed = false
+            event.accepted = true
+        }
+    }
+
 }

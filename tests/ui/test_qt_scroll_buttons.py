@@ -184,8 +184,11 @@ for name in ("cab", "repeatCab", "function", "repeatFunction", "longHold", "hold
 for name in ("cab", "function", "repeatCab", "repeatFunction", "release"):
     button, point = reset(name)
     press(point)
+    assert button.property("visualPressed"), name + " must show the physical press"
     release(point)
+    assert not button.property("visualPressed"), name + " must release visually without a flash timer"
     QTest.qWait(30)
+    assert not button.property("visualPressed")
     assert window.property("calls") == name + ";", name + " lost its short tap"
 
 button, point = reset("hold")
@@ -257,6 +260,14 @@ QTest.qWait(240)
 assert not bar.isVisible(), "The progress bar must finish when the hold action fires"
 release(point)
 assert window.property("calls") == "held;", "The long-hold action must fire once without a short action"
+
+button, point = reset("double")
+press(point)
+release(point)
+assert not button.property("visualPressed")
+QTest.qWait(430)
+assert window.property("calls") == "single;"
+assert not button.property("visualPressed"), "A delayed tap action must not flash a released key"
 
 button, point = reset("double")
 press(point)

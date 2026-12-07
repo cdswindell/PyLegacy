@@ -1,6 +1,6 @@
 # Steam Deck controller verification and manual test plan
 
-Updated December 6, 2026 after fixing the December 5 audit findings. Application:
+Updated December 7, 2026 with sustained-hold and responsiveness fixes. Application:
 **PyCab Qt**, branch `qt-ui-rearchitecture` (controller fixes following
 `07c320e02`). This is the source/Conda installation, not the legacy Tk GUI or
 Flatpak launcher. Record the actual pulled commit when running the plan.
@@ -14,7 +14,10 @@ The detailed tables below are reference material for later testing.
 1. **Joystick while held:** from a stationary engine, hold Up steadily. The
    selected number should increase smoothly, and the engine should begin moving
    while the stick is still held (after roughly 0.35 seconds of steady deflection).
-   Hold Down and confirm deceleration starts before release too.
+   Keep holding through several ramp updates; on Legacy, pass the previously
+   reported 19 and 50 points when within your normal operating range. TARGET
+   must keep moving without needing a pause or a fresh gesture. Hold Down and
+   confirm deceleration starts before release too.
 2. **Release and reverse:** select a modest target such as 17, then let the
    stick center. The ramp must finish at 17, not its intermediate speed.
    Immediately move Down; selection should decrease from 17 and the ramp should
@@ -39,6 +42,17 @@ The detailed tables below are reference material for later testing.
    toggling, and finger throttle behavior remain intact. Smoke Left lowers/off
    and Right raises/on; Legacy Smoke Up at High cycles to Low, matching the old
    GUI. TMCC still sends SMOKE_ON/SMOKE_OFF.
+
+
+8. **Key feedback and response:** press/release Reset. Its face must release
+   when your finger lifts, even if the engine response takes longer. All Stop
+   must visibly depress while pressed and release immediately, including with
+   a popup open. Verify that it still fires while another command is waiting.
+9. **Scope and car state:** a Deck scope key changes scope on the first release;
+   double-tap still opens its keypad and hold retains the shortcut. Select a
+   standalone passenger car: its throttle is visibly gray and the +/- keys are
+   disabled. Selecting an engine restores touch dragging. Check this appearance
+   in Pi, PyCab/Mac, and Deck profiles.
 
 Report the step number, Engine/Train ID and control type, and what differed.
 You do not need to finish every detailed case before reporting a problem.
@@ -396,3 +410,39 @@ feedback, preserved state subscriptions, and modal navigation in both panes.
 Ruff formatting, patch whitespace checks, and PyCharm inspections of the final
 modified test file (including warnings and weak warnings) passed. Physical
 Deck acceptance remains necessary; begin with the short joystick checks.
+
+## December 7 sustained-hold follow-up
+
+The Deck adapter preserves held intent through its own completed ramp's pending
+claim release. It waits for the core ownership guard to clear before sending
+the newest target. Final release settles at the selection; HALT/reset/navigation
+cancel deferred commands. A real foreign claim still cancels the gesture and
+requires neutral before rearming. The old GUI command route, dwell timing, and
+ramp behavior remain the reference; Qt's smoother preview cadence is retained.
+
+### Key responsiveness follow-up
+
+Deck engine-command socket waits run off the UI thread, following the old GUI's
+queued-send model. HALT has an independent lane and drops older queued ordinary
+requests. The key face follows pointer/keyboard state without a post-action
+flash. Intercepted All Stop presses have explicit press/release feedback. Deck
+scope single taps navigate immediately; double-tap/hold keypad shortcuts remain.
+Normal Pi/Mac scope timing and transport dispatch are unchanged. Disabled car
+throttle appearance and immediate key-face release apply across profiles.
+
+## December 7 final verification
+
+All 11,209 unit tests passed (35 skipped; 61 native scenarios deselected).
+All 61 native Qt scenarios passed, including sustained real-time holds,
+delayed local claim release, foreign takeover, deferred-settle cancellation,
+passenger-car throttle disabling across profiles, and blocked-server key/scope
+responsiveness with independent HALT and visible press/release feedback.
+The mouse/touch scroll-button scenarios verify immediate visual release while
+retaining delayed tap, double-tap, hold, repeat, and scroll-cancellation actions.
+Ruff formatting and patch whitespace checks passed. PyCharm inspections of
+all three changed/new test files were clean, including warnings and weak
+warnings. Physical Deck confirmation of this build remains necessary.
+
+The user confirmed that All Stop's existing visual feedback worked on Pi/Mac,
+while the missing feedback was on Deck. The explicit feedback covers the Deck
+interception path; the normal Pi/Mac button handler remains in use.

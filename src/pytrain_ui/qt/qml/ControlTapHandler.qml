@@ -4,6 +4,7 @@ TapHandler {
     id: root
 
     property bool holdEnabled: false
+    property bool immediateSingleTap: false
     property var acceptsTap: null
     property bool holdTriggered: false
     signal tappedOnce()
@@ -14,6 +15,7 @@ TapHandler {
     gesturePolicy: TapHandler.DragThreshold
 
     property DoubleTapWindow tapWindow: DoubleTapWindow {
+        immediateSingleTap: root.immediateSingleTap
         onSingleTap: root.tappedOnce()
         onDoubleTap: root.tappedTwice()
     }

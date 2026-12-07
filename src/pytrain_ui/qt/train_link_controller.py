@@ -53,7 +53,9 @@ class TrainLinkController(QObject):
         from .cab_controller import CabController
 
         self.clearSelection()
-        self._selected_cab = CabController(CommandScope.ENGINE, address, self, remember_initial=False)
+        sender = getattr(self._cab, "request_sender", None)
+        options = {} if sender is None else {"request_sender": sender}
+        self._selected_cab = CabController(CommandScope.ENGINE, address, self, remember_initial=False, **options)
         self.changed.emit()
         return True
 

@@ -186,6 +186,13 @@ def _run(
     engine = QQmlApplicationEngine()
     network = NetworkMonitor(app)
     bundles = []
+    request_sender = None
+    if deck:
+        from pytrain.comm.comm_buffer import CommBuffer
+        from .command_sender import QueuedCommandSender
+
+        if CommBuffer.is_built():
+            request_sender = QueuedCommandSender()
     sides = (
         tuple(f"pane{index}" for index in range(len(layout_panels)))
         if layout_panels
@@ -208,7 +215,12 @@ def _run(
             row_preferences.setPreferredSize(row_height)
         engine.rootContext().setContextProperty("rowHeightPreferences", row_preferences)
     for pane_index, side in enumerate(sides):
-        cab = CabController(scope, tmcc_id, remember_initial=not show_catalog)
+        cab = CabController(
+            scope,
+            tmcc_id,
+            remember_initial=not show_catalog,
+            request_sender=request_sender.submit if request_sender is not None else None,
+        )
         accessories = AccessoryCatalogController()
         catalog = EngineCatalogController()
         state_bridge.changesReady.connect(catalog.applyStateChanges)
@@ -362,6 +374,8 @@ def _run(
                         lambda callback=callback: pdi_dispatcher.unsubscribe(callback, DELETE_TOPIC),
                     ),
                 )
+        if request_sender is not None:
+            cleanup.append(("Deck command sender", request_sender.close))
         for name, close in cleanup:
             try:
                 close()

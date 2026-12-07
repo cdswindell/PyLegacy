@@ -63,13 +63,15 @@ Control {
     function cancelInteraction() {
         interactionCanceled = true
         holdTimer.stop()
-        pressFlash.stop()
+        keyboardPressed = false
         pressGuard.cancel()
     }
     onVisibleChanged: if (!visible) cancelInteraction()
     onEnabledChanged: if (!enabled) cancelInteraction()
     readonly property bool pressed: tapHandler.pressed && !interactionCanceled
-    readonly property bool visualPressed: pressed || pressFlash.running
+    property bool keyboardPressed: false
+    property bool externalPressed: false
+    readonly property bool visualPressed: pressed || keyboardPressed || externalPressed
 
     ToolTip.text: holdHint
     ToolTip.delay: 500
@@ -80,8 +82,7 @@ Control {
         control: root
         onActivated: root.clicked()
     }
-    Timer { id: pressFlash; interval: 140 }
-    onClicked: pressFlash.restart()
+    onActiveFocusChanged: if (!activeFocus) keyboardPressed = false
 
     signal clicked()
     signal held()
@@ -585,8 +586,16 @@ Control {
         if (!root.enabled || event.isAutoRepeat)
             return
         if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            root.keyboardPressed = true
             root.clicked()
             event.accepted = true
         }
     }
+    Keys.onReleased: function(event) {
+        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            root.keyboardPressed = false
+            event.accepted = true
+        }
+    }
+
 }

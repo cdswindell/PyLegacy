@@ -71,6 +71,7 @@ Rectangle {
 
                 ControlTapHandler {
                     id: scopeTap
+                    immediateSingleTap: root.compactHeight
                     longPressThreshold: 0.45
                     holdEnabled: true
                     onPressedChanged: {

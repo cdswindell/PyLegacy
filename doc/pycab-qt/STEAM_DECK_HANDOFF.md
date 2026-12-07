@@ -1,6 +1,6 @@
 # Steam Deck GUI handoff
 
-Updated December 6, 2026. Working branch: `qt-ui-rearchitecture`.
+Updated December 7, 2026. Working branch: `qt-ui-rearchitecture`.
 
 ## Preserve the approved Pi GUI
 
@@ -240,3 +240,77 @@ feedback, preserved state subscriptions, and modal navigation in both panes.
 Ruff formatting, patch whitespace checks, and PyCharm inspections of the final
 modified test file (including warnings and weak warnings) passed. Physical
 Deck acceptance remains necessary; begin with the short joystick checks.
+
+## December 7 sustained-hold freeze
+
+The user reported TARGET freezing at 19 and later 50, not merely a locomotive
+lagging its preview. A real-time Qt poll/ramp probe reproduced the held-input
+lockout. The same harness using the old 100 ms intent cadence reproduced it at
+50 too; this comparison did not run the complete Tk GUI. A short ramp can finish
+before the next dwell commit, leaving a matching local claim briefly installed
+while its asynchronous release runs. The shared router interpreted that as a
+foreign owner, discarded the lever, and required neutral before accepting input.
+
+The Qt adapter now distinguishes its own normally finished ramp from a foreign
+claim using the captured claim identity. A finishing local claim preserves
+joystick intent and defers the newest speed command until the existing core
+claim guard unlocks. Release preserves the final selection; reset, context exit,
+HALT, or foreign takeover discard it. No command bypasses core ownership. The
+router's optional owner-classification hook defaults to the original behavior
+for legacy frontends; Pi/Mac touch and the core ramp/claim implementation are
+unchanged. Held previews are retained across intermediate state feedback. The
+adapter now also skips unchanged speed requests, matching the old facade.
+
+The native sustained-hold regression forces delayed release on actual local
+ramps in both panes/protocols, crosses 19 and 50 on Legacy, verifies final
+settling and continued deceleration, and checks foreign takeover and HALT.
+Haptics remain deferred.
+
+## December 7 key responsiveness and disabled car throttle
+
+The user clarified that the ungrabbable throttle belonged to a passenger car;
+engine touch dragging worked. On every profile, standalone car throttles now
+use a muted grip and dimmed lane, and their +/- keys remain disabled even for
+CAB-1/RailSounds records. Selecting an engine restores enabled appearance.
+
+The user then reported Reset release lag, missing All Stop press feedback, and
+scope-switch lag. The old GUI's `GuiZeroBase.submit_request` queues transport
+work; Qt's direct engine sends could wait for a client socket acknowledgment on
+the GUI thread. Real Deck startup now supplies a queued sender to cab adapters
+and linked-car controllers. Ordinary requests stay ordered on a worker; HALT
+uses an independent worker and invalidates pending ordinary requests. Pure
+local ramp startup remains synchronous for ownership validation; its existing
+ramp worker sends the speed packets. Core transport and non-Deck dispatch are
+unchanged. Shutdown discards pending work without joining a blocked worker.
+
+Shared CabButton/FunctionButton faces now follow physical pointer/keyboard
+state rather than an artificial 140 ms post-click flash. Delayed single-tap
+callbacks no longer redepress an already released key. The Deck's intercepted
+All Stop press sets explicit visual feedback until its matching release,
+including mouse, touch, and modal-overlay cases. Its command dispatch still
+bypasses the overlay and ordinary command queue.
+
+Deck scope keys navigate on the first completed release. A second completed tap
+within the same 400 ms window opens the existing keypad; hold behavior remains.
+The normal Pi/Mac scope tap timing is unchanged. This immediate-single option
+is restricted to the scope bar, leaving row/editor double-tap semantics intact.
+A native regression blocks Reset's server reply while checking immediate Reset
+release, visibly depressed All Stop and independent HALT, cancellation of an
+older queued command, and immediate scope navigation.
+
+## December 7 final verification
+
+All 11,209 unit tests passed (35 skipped; 61 native scenarios deselected).
+All 61 native Qt scenarios passed, including sustained real-time holds,
+delayed local claim release, foreign takeover, deferred-settle cancellation,
+passenger-car throttle disabling across profiles, and blocked-server key/scope
+responsiveness with independent HALT and visible press/release feedback.
+The mouse/touch scroll-button scenarios verify immediate visual release while
+retaining delayed tap, double-tap, hold, repeat, and scroll-cancellation actions.
+Ruff formatting and patch whitespace checks passed. PyCharm inspections of
+all three changed/new test files were clean, including warnings and weak
+warnings. Physical Deck confirmation of this build remains necessary.
+
+The user confirmed that All Stop's existing visual feedback worked on Pi/Mac,
+while the missing feedback was on Deck. The explicit feedback covers the Deck
+interception path; the normal Pi/Mac button handler remains in use.

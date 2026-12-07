@@ -2206,7 +2206,7 @@ class DeckInputRouter:
         for target in ("left", "right", "focused"):
             self._sync_list_scrolling(target)
             gui = self._target_gui(target)
-            remote_ramp = getattr(getattr(gui, "throttle_state", None), "is_remote_ramping", False) is True
+            remote_ramp = self._remote_throttle_owner(gui)
             generation = getattr(gui, "throttle_generation", 0)
             lever = self._levers.get(target)
             if lever is not None and (remote_ramp or lever.generation != generation):
@@ -2754,6 +2754,15 @@ class DeckInputRouter:
         self._config_scrolls.pop(target, None)
         self._config_pads.pop(target, None)
 
+    @staticmethod
+    def _remote_throttle_owner(gui) -> bool:
+        # Qt distinguishes its own finishing claim from a foreign takeover. Legacy
+        # frontends keep the existing state-based guard unless they explicitly opt in.
+        owner = getattr(gui, "throttle_remote_owner", None)
+        if isinstance(owner, bool):
+            return owner
+        return getattr(getattr(gui, "throttle_state", None), "is_remote_ramping", False) is True
+
     def _record_deflection(self, target: Target, value: float) -> None:
         """Note where a pane's throttle stick is, without sending anything.
 
@@ -2762,7 +2771,7 @@ class DeckInputRouter:
         the gesture has arrived at. A stick already at center that has no lever says nothing.
         """
         gui = self._target_gui(target)
-        if getattr(getattr(gui, "throttle_state", None), "is_remote_ramping", False) is True:
+        if self._remote_throttle_owner(gui):
             self._clear_lever(target)
             if value:
                 self._blocked_throttles.add(target)

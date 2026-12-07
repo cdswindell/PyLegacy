@@ -31,8 +31,15 @@ _TMCC1_TONE_COMMANDS = {
 class PyTrainCabCommandAdapter:
     """Translate presentation-level cab actions into PyTrain commands."""
 
-    def __init__(self, state_adapter: PyTrainCabStateAdapter) -> None:
+    def __init__(self, state_adapter: PyTrainCabStateAdapter, *, request_sender=None) -> None:
         self._state_adapter = state_adapter
+        self._request_sender = request_sender
+
+    def _send(self, request, **kwargs) -> None:
+        if self._request_sender is None:
+            request.send(**kwargs)
+        else:
+            self._request_sender(request, **kwargs)
 
     @property
     def state(self):
@@ -57,7 +64,7 @@ class PyTrainCabCommandAdapter:
         if not self.is_accessory_engine or not 1 <= state.tmcc_id <= 98:
             return
         if name == "NUMERIC" and 0 <= value <= 9:
-            CommandReq.build(TMCC1EngineCommandEnum.NUMERIC, state.tmcc_id, value).send()
+            self._send(CommandReq.build(TMCC1EngineCommandEnum.NUMERIC, state.tmcc_id, value))
             return
         command_names = {
             "SET_ADDRESS": "SET_ADDRESS",
@@ -74,7 +81,7 @@ class PyTrainCabCommandAdapter:
             "BELL": "RING_BELL",
         }
         if name in command_names:
-            CommandReq.build(TMCC1EngineCommandEnum[command_names[name]], state.tmcc_id).send()
+            self._send(CommandReq.build(TMCC1EngineCommandEnum[command_names[name]], state.tmcc_id))
 
     @property
     def _enum_type(self):
@@ -123,7 +130,9 @@ class PyTrainCabCommandAdapter:
     def set_relative_speed(self, speed: int) -> None:
         speed = max(-5, min(5, int(speed)))
         state = self.state
-        CommandReq.build(TMCC1EngineCommandEnum.RELATIVE_SPEED, state.tmcc_id, data=speed, scope=state.scope).send()
+        self._send(
+            CommandReq.build(TMCC1EngineCommandEnum.RELATIVE_SPEED, state.tmcc_id, data=speed, scope=state.scope)
+        )
 
     def set_speed(self, speed: int) -> None:
         if self.is_cab1:
@@ -135,9 +144,11 @@ class PyTrainCabCommandAdapter:
         if self.is_transformer:
             if state.is_legacy:
                 speed = min(speed, int(state.speed_max or maximum))
-            CommandReq.build(TMCC2EngineCommandEnum.ABSOLUTE_SPEED, state.tmcc_id, data=speed, scope=state.scope).send()
+            self._send(
+                CommandReq.build(TMCC2EngineCommandEnum.ABSOLUTE_SPEED, state.tmcc_id, data=speed, scope=state.scope)
+            )
         else:
-            RampSpeedReq(state.tmcc_id, speed, state.scope).send()
+            self._send(RampSpeedReq(state.tmcc_id, speed, state.scope))
 
     def set_speed_preset(self, name: str, with_dialog: bool = False) -> None:
         state = self.state
@@ -150,11 +161,11 @@ class PyTrainCabCommandAdapter:
                 emergency_dialog = CommandReq.build(
                     TMCC2RailSoundsDialogControl.EMERGENCY_CONTEXT_DEPENDENT, state.tmcc_id, scope=state.scope
                 )
-                emergency_dialog.send()
+                self._send(emergency_dialog)
             state.cancel_ramps(0, reason="Emergency stop", hard_stop=True, yield_speed=0)
-            CommandReq.build(self._enum_type.ABSOLUTE_SPEED, state.tmcc_id, data=0, scope=state.scope).send()
+            self._send(CommandReq.build(self._enum_type.ABSOLUTE_SPEED, state.tmcc_id, data=0, scope=state.scope))
             if emergency_dialog is not None:
-                emergency_dialog.send(delay=0.2)
+                self._send(emergency_dialog, delay=0.2)
             return
         if state.is_remote_ramping:
             return
@@ -163,7 +174,7 @@ class PyTrainCabCommandAdapter:
         if preset is None:
             return
         if with_dialog and not self.is_transformer:
-            RampSpeedDialogReq(state.tmcc_id, preset, state.scope).send()
+            self._send(RampSpeedDialogReq(state.tmcc_id, preset, state.scope))
         else:
             self.set_speed(preset.speed)
 
@@ -181,7 +192,7 @@ class PyTrainCabCommandAdapter:
         speed = max(0, min(maximum, int(state.speed) + int(delta)))
         if speed == state.speed:
             return False
-        CommandReq.build(self._enum_type.ABSOLUTE_SPEED, state.tmcc_id, data=speed, scope=state.scope).send()
+        self._send(CommandReq.build(self._enum_type.ABSOLUTE_SPEED, state.tmcc_id, data=speed, scope=state.scope))
         return True
 
     def change_speed(self, delta: int) -> None:
@@ -191,12 +202,14 @@ class PyTrainCabCommandAdapter:
         value = max(0, min(7, int(value)))
         if self.supports_named("MOMENTUM"):
             command = self._enum_type.by_name("MOMENTUM", raise_exception=True)
-            CommandReq.build(
-                command,
-                self.state.tmcc_id,
-                data=value,
-                scope=self.state.scope,
-            ).send()
+            self._send(
+                CommandReq.build(
+                    command,
+                    self.state.tmcc_id,
+                    data=value,
+                    scope=self.state.scope,
+                )
+            )
             return
         name = "MOMENTUM_LOW" if value == 0 else "MOMENTUM_HIGH" if value == 7 else "MOMENTUM_MEDIUM"
         self.send_named(name)
@@ -206,12 +219,14 @@ class PyTrainCabCommandAdapter:
             return
         value = max(0, min(7, int(value)))
         command = self._enum_type.by_name("TRAIN_BRAKE", raise_exception=True)
-        CommandReq.build(
-            command,
-            self.state.tmcc_id,
-            data=value,
-            scope=self.state.scope,
-        ).send()
+        self._send(
+            CommandReq.build(
+                command,
+                self.state.tmcc_id,
+                data=value,
+                scope=self.state.scope,
+            )
+        )
 
     def supports_labor(self) -> bool:
         state = self.state
@@ -225,12 +240,16 @@ class PyTrainCabCommandAdapter:
     def set_labor(self, value: int) -> None:
         state = self.state
         if self.supports_labor() and 0 <= value <= 31:
-            CommandReq.build(TMCC2EngineCommandEnum.ENGINE_LABOR, state.tmcc_id, data=value, scope=state.scope).send()
+            self._send(
+                CommandReq.build(TMCC2EngineCommandEnum.ENGINE_LABOR, state.tmcc_id, data=value, scope=state.scope)
+            )
 
     def set_rpm(self, value: int) -> None:
         state = self.state
         if self.supports_rpm() and 0 <= value <= 7:
-            CommandReq.build(TMCC2EngineCommandEnum.DIESEL_RPM, state.tmcc_id, data=value, scope=state.scope).send()
+            self._send(
+                CommandReq.build(TMCC2EngineCommandEnum.DIESEL_RPM, state.tmcc_id, data=value, scope=state.scope)
+            )
 
     def set_quilling_horn(self, value: int) -> None:
         value = max(0, min(15, int(value)))
@@ -238,12 +257,14 @@ class PyTrainCabCommandAdapter:
             return
         if self.supports_named("QUILLING_HORN"):
             command = self._command_enum_for("QUILLING_HORN").by_name("QUILLING_HORN", raise_exception=True)
-            CommandReq.build(
-                command,
-                self.state.tmcc_id,
-                data=value,
-                scope=self.state.scope,
-            ).send()
+            self._send(
+                CommandReq.build(
+                    command,
+                    self.state.tmcc_id,
+                    data=value,
+                    scope=self.state.scope,
+                )
+            )
         else:
             self.horn(True)
 
@@ -295,9 +316,13 @@ class PyTrainCabCommandAdapter:
             self.send_named("STOP_IMMEDIATE")
 
     @staticmethod
-    def halt() -> None:
+    def halt(*, request_sender=None) -> None:
         """Stop the entire layout, independently of the selected engine or train."""
-        CommandReq.build(TMCC1HaltCommandEnum.HALT).send()
+        request = CommandReq.build(TMCC1HaltCommandEnum.HALT)
+        if request_sender is None:
+            request.send()
+        else:
+            request_sender(request)
 
     def reset(self) -> None:
         self.send_named("RESET")
@@ -369,7 +394,7 @@ class PyTrainCabCommandAdapter:
             TMCC2EffectsControl.SMOKE_MEDIUM,
             TMCC2EffectsControl.SMOKE_HIGH,
         )
-        CommandReq.build(levels[max(0, min(3, int(value)))], self.state.tmcc_id, scope=self.state.scope).send()
+        self._send(CommandReq.build(levels[max(0, min(3, int(value)))], self.state.tmcc_id, scope=self.state.scope))
 
     def _step_smoke(self, delta: int) -> bool:
         if not self.state.is_legacy:
@@ -386,7 +411,7 @@ class PyTrainCabCommandAdapter:
         except ValueError:
             index = 0
         index = max(0, min(len(levels) - 1, index + (1 if delta > 0 else -1)))
-        CommandReq.build(levels[index], self.state.tmcc_id, scope=self.state.scope).send()
+        self._send(CommandReq.build(levels[index], self.state.tmcc_id, scope=self.state.scope))
         return True
 
     def supports_action(self, action: CabAction | str) -> bool:
@@ -413,17 +438,17 @@ class PyTrainCabCommandAdapter:
             return False
         if action.command_kind == "sequence":
             if action.command == "LABOR_EFFECT_UP":
-                LaborEffectUpReq(self.state.tmcc_id, scope=self.state.scope).send()
+                self._send(LaborEffectUpReq(self.state.tmcc_id, scope=self.state.scope))
                 return True
             if action.command == "LABOR_EFFECT_DOWN":
-                LaborEffectDownReq(self.state.tmcc_id, scope=self.state.scope).send()
+                self._send(LaborEffectDownReq(self.state.tmcc_id, scope=self.state.scope))
                 return True
             return False
         if action.command_kind == "generic":
             return self.send_panel_command(action.command)
         if action.command_kind == "effects":
             command = TMCC2EffectsControl.by_name(action.command, raise_exception=True)
-            CommandReq.build(command, self.state.tmcc_id, scope=self.state.scope).send()
+            self._send(CommandReq.build(command, self.state.tmcc_id, scope=self.state.scope))
             return True
         if action.command_kind == "smoke":
             return self._step_smoke(1 if action.command == "SMOKE_ON" else -1)
@@ -451,7 +476,7 @@ class PyTrainCabCommandAdapter:
             if not self.supports_effect(action.hold_command):
                 return False
             command = TMCC2EffectsControl.by_name(action.hold_command, raise_exception=True)
-            CommandReq.build(command, self.state.tmcc_id, scope=self.state.scope).send()
+            self._send(CommandReq.build(command, self.state.tmcc_id, scope=self.state.scope))
             return True
         if action.hold_command in {"START_UP_DELAYED", "SHUTDOWN_DELAYED"} and not self.state.is_legacy:
             return self.perform(action)
@@ -480,7 +505,7 @@ class PyTrainCabCommandAdapter:
         command = TMCC2RailSoundsDialogControl.by_name(name)
         if command is None:
             return False
-        CommandReq.build(command, state.tmcc_id, scope=state.scope).send()
+        self._send(CommandReq.build(command, state.tmcc_id, scope=state.scope))
         return True
 
     def send_panel_command(self, name: str) -> bool:
@@ -496,7 +521,7 @@ class PyTrainCabCommandAdapter:
             request.add(_TMCC1_TONE_COMMANDS[command], state.tmcc_id, scope=state.scope, delay=0.2)
         else:
             request = CommandReq.build(command, state.tmcc_id, scope=state.scope)
-        request.send()
+        self._send(request)
         return True
 
     def send_named(self, name: str) -> bool:
@@ -504,5 +529,5 @@ class PyTrainCabCommandAdapter:
             command = self._command_enum_for(name).by_name(name, raise_exception=True)
         except (KeyError, ValueError):
             return False
-        CommandReq.build(command, self.state.tmcc_id, scope=self.state.scope).send()
+        self._send(CommandReq.build(command, self.state.tmcc_id, scope=self.state.scope))
         return True

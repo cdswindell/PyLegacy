@@ -3,12 +3,13 @@ import QtQuick
 Timer {
     id: root
 
+    property bool immediateSingleTap: false
     interval: 400
     property double firstTapTime: 0
     signal singleTap()
     signal doubleTap()
 
-    onTriggered: singleTap()
+    onTriggered: if (!immediateSingleTap) singleTap()
 
     function registerTap() {
         const now = Date.now()
@@ -22,7 +23,7 @@ Timer {
         }
         firstTapTime = now
         restart()
-        if (pending)
+        if (immediateSingleTap || pending)
             singleTap()
     }
 }
