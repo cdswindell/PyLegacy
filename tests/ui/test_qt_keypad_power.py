@@ -118,6 +118,30 @@ def factory(argv):
             if mode == "deck":
                 deck = context.contextProperty("deckController")
                 deck._timer.stop()
+                # Exercise each physical pane's first popup before any preview
+                # profile change can refresh its overlay coordinate mapping.
+                for first_pane in (deck.left, deck.right):
+                    first_pane.evaluate('window.activeScope="ENGINE"; window.engineCatalogVisible=true; '
+                                        'engineCatalog.openTmccKeypad()')
+                    QTest.qWait(70)
+                    first_keypad = first_pane.workspace.findChild(QObject, "engineTmccKeypad")
+                    workspace_top = first_pane.workspace.mapToScene(QPointF(0, 0))
+                    workspace_bottom = first_pane.workspace.mapToScene(
+                        QPointF(first_pane.workspace.width(), first_pane.workspace.height()))
+                    popup_top = first_keypad.property("parent").mapToScene(
+                        QPointF(first_keypad.property("x"), first_keypad.property("y")))
+                    popup_width = first_keypad.property("width")
+                    assert 394 <= popup_width <= workspace_bottom.x() - workspace_top.x() - 20
+                    assert popup_top.x() >= workspace_top.x(), (popup_top, workspace_top)
+                    assert popup_top.y() >= workspace_top.y(), (popup_top, workspace_top)
+                    assert popup_top.x() + popup_width <= workspace_bottom.x()
+                    assert popup_top.y() + first_keypad.property("height") <= workspace_bottom.y()
+                    first_close = first_keypad.findChild(QObject, "tmccKeypadCloseButton")
+                    first_set = first_keypad.findChild(QObject, "tmccKeypadSetAddressButton")
+                    assert first_set.isVisible()
+                    assert first_close.width() == first_set.width() >= 145
+                    first_pane.evaluate('engineCatalog.controllerClosePopup()')
+                    QTest.qWait(40)
                 pane = deck.right
             else:
                 from pytrain_ui.qt.deck import QtDeckPane
@@ -145,12 +169,32 @@ def factory(argv):
                                 keypad.setProperty("entryText", str(address))
                                 QTest.qWait(20)
                                 assert keypad.property("showPowerActions")
-                                assert keypad.property("height") <= window.height() - 20
+                                assert keypad.property("height") <= window.height() - 20, (
+                                    profile, keypad.property("availableBounds"), keypad.property("height"),
+                                    window.height()
+                                )
                                 close_key = keypad.findChild(QObject, "tmccKeypadCloseButton")
                                 set_key = keypad.findChild(QObject, "tmccKeypadSetAddressButton")
                                 if set_key.isVisible():
                                     assert set_key.property("text") == "Set"
                                     assert close_key.width() == set_key.width()
+                                    assert close_key.width() >= 145
+                                    popup_parent = keypad.property("parent")
+                                    popup_right = keypad.property("x") + keypad.property("width")
+                                    for footer_key in (close_key, set_key):
+                                        footer_left = footer_key.mapToItem(popup_parent, QPointF(0, 0)).x()
+                                        assert footer_left >= keypad.property("x")
+                                        assert footer_left + footer_key.width() <= popup_right
+                                if profile == "deck":
+                                    panel = keypad.property("boundsItem")
+                                    panel_top = panel.mapToScene(QPointF(0, 0))
+                                    panel_bottom = panel.mapToScene(QPointF(panel.width(), panel.height()))
+                                    popup_top = keypad.property("parent").mapToScene(
+                                        QPointF(keypad.property("x"), keypad.property("y")))
+                                    assert popup_top.x() >= panel_top.x(), (popup_top, panel_top)
+                                    assert popup_top.y() >= panel_top.y(), (popup_top, panel_top)
+                                    assert popup_top.x() + keypad.property("width") <= panel_bottom.x()
+                                    assert popup_top.y() + keypad.property("height") <= panel_bottom.y()
                                 key = keypad.findChild(QObject, "tmccKeypadStartupButton" if startup
                                                        else "tmccKeypadShutdownButton")
                                 assert key.isVisible() and key.isEnabled() and key.property("beveled")

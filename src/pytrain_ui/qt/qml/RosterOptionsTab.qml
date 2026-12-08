@@ -6,6 +6,8 @@ CabPageTab {
     id: root
     PanelMetrics { id: metrics }
     required property ListView roster
+    required property var filterTabs
+    property string previousFilterKey: ""
     property var preferences: null
     property string objectPrefix: "roster"
     property bool showUnnamedVisible: true
@@ -14,7 +16,12 @@ CabPageTab {
     readonly property int tabWidth: compact ? 92 : 112
     readonly property bool optionsOpen: options.visible
     signal showUnnamedToggled(bool checked)
-    function openOptions() { if (enabled && visible) options.open() }
+    function openOptions() {
+        if (enabled && visible && !options.visible) {
+            previousFilterKey = filterTabs ? filterTabs.selectedKey : ""
+            options.open()
+        }
+    }
     function closeOptions() { options.close() }
 
     objectName: objectPrefix + "OptionsTab"
@@ -34,6 +41,7 @@ CabPageTab {
 
     Popup {
         id: options
+        PanePopupScope { popup: options; owner: root; centerPopup: false }
         objectName: root.objectPrefix + "OptionsPanel"
         parent: root.roster.parent
         x: Math.max(0, (parent.width - width) / 2)
@@ -45,6 +53,14 @@ CabPageTab {
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         onOpened: root.roster.cancelFlick()
+        onClosed: {
+            if (root.filterTabs) {
+                const filters = root.filterTabs.model || []
+                const key = filters.some(filter => filter.key === root.previousFilterKey)
+                    ? root.previousFilterKey : "ALL"
+                root.filterTabs.selected(key)
+            }
+        }
         background: Rectangle {
             color: "#102858"
             radius: 10

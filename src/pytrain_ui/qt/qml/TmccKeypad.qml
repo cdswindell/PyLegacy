@@ -1,9 +1,12 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Window
 
 Popup {
     id: root
+    property Item popupOwner: null
+    PanePopupScope { popup: root; owner: root.popupOwner; boundsOwner: root.boundsItem }
 
     PanelMetrics { id: metrics }
 
@@ -18,14 +21,40 @@ Popup {
     property bool setAddressAllowed: true
     property bool showPowerActions: false
     property bool deckLayout: false
+    property Item boundsItem: null
+    property rect paneBounds: Qt.rect(0, 0, 0, 0)
+    readonly property rect availableBounds: root.deckLayout && root.boundsItem
+        ? paneBounds : Qt.rect(0, 0, parent ? parent.width : 0, parent ? parent.height : 0)
+
+    function refreshPaneBounds() {
+        if (!root.parent || !root.boundsItem)
+            return
+        const origin = root.boundsItem.mapToItem(root.parent, 0, 0)
+        const extent = root.boundsItem.mapToItem(root.parent, root.boundsItem.width, root.boundsItem.height)
+        const bounds = Qt.rect(Math.min(origin.x, extent.x), Math.min(origin.y, extent.y),
+            Math.abs(extent.x - origin.x), Math.abs(extent.y - origin.y))
+        const left = Math.max(0, bounds.x)
+        const top = Math.max(0, bounds.y)
+        paneBounds = Qt.rect(left, top,
+            Math.max(0, Math.min(root.parent.width, bounds.x + bounds.width) - left),
+            Math.max(0, Math.min(root.parent.height, bounds.y + bounds.height) - top))
+    }
+
+    // Popup attachment can change its window mapping after AboutToShow.
+    // Use the settled frame coordinates, as the overlay All Stop key does.
+    onAboutToShow: refreshPaneBounds()
+    Connections {
+        target: root.visible && root.deckLayout && root.parent ? root.parent.Window.window : null
+        function onAfterAnimating() { root.refreshPaneBounds() }
+    }
     property var powerCommand: null
     property var pendingPower: null
     property int powerGeneration: 0
     readonly property int keyRows: showPowerActions ? 5 : 4
-    readonly property real keyHeight: Math.min(93, Math.max(36, Math.floor((parent.height - 72 - 2 * padding
+    readonly property real keyHeight: Math.min(93, Math.max(36, Math.floor((availableBounds.height - 72 - 2 * padding
         - 64 - 76 - metrics.footerActionHeight(28) - 16 - 30 - (keyRows - 1) * 8
         - (errorText.length ? tmccKeypadError.implicitHeight + 10 : 0)) / keyRows)))
-    readonly property real footerButtonWidth: Math.ceil(closeLabelMetrics.advanceWidth) + 32
+    readonly property real footerButtonWidth: Math.max(145, metrics.footerActionWidth, Math.ceil(closeLabelMetrics.advanceWidth) + 56)
     signal powerCompleted(int tmccId, bool startup)
     signal submitted(int tmccId)
     signal setAddressRequested(int tmccId)
@@ -120,9 +149,9 @@ Popup {
     }
 
     parent: Overlay.overlay
-    width: Math.min(parent.width - 24, 692)
-    x: Math.max(0, (parent.width - width) / 2)
-    y: Math.max(0, (parent.height - height) / 2)
+    width: Math.max(0, Math.min(availableBounds.width - 24, 692))
+    x: availableBounds.x + Math.max(0, (availableBounds.width - width) / 2)
+    y: availableBounds.y + Math.max(0, (availableBounds.height - height) / 2)
     modal: true
     focus: true
     padding: 16
@@ -247,7 +276,7 @@ Popup {
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: 16
-            spacing: 72
+            spacing: Math.min(72, Math.max(16, root.availableWidth - 2 * root.footerButtonWidth))
             KeyButton {
                 id: closeButton
                 Layout.preferredWidth: root.footerButtonWidth

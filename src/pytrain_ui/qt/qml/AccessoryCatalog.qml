@@ -82,6 +82,7 @@ RosterPanel {
     readonly property var rosterRows: visibleRows()
     readonly property bool optionsOpen: rosterOptions.optionsOpen
     function openOptions() { rosterOptions.openOptions() }
+    function closeOptions() { rosterOptions.closeOptions() }
     onRosterRowsChanged: {
         if (listView && activeQuickActions === 0)
             listView.refreshRows()
@@ -342,6 +343,7 @@ RosterPanel {
                 Layout.fillWidth: true
                 spacing: 8
                 TouchSearchField {
+                    popupOwner: root
                     id: searchField
                     objectName: root.deckObjectPrefix + "SearchField"
                     Layout.fillWidth: true
@@ -384,6 +386,7 @@ RosterPanel {
             Layout.fillWidth: true
             spacing: root.compactTabs ? 4 : 8
             RosterFilterTabs {
+                id: rosterFilters
                 objectName: "accessoryFilterTabs"
                 compact: root.compactTabs
                 visible: root.typeFilters.length > 0
@@ -394,6 +397,7 @@ RosterPanel {
             Item { Layout.fillWidth: true; visible: root.typeFilters.length === 0 }
             RosterOptionsTab {
                 id: rosterOptions
+                filterTabs: rosterFilters
                 roster: listView
                 objectPrefix: "accessory"
                 compact: root.compactTabs
@@ -636,6 +640,7 @@ RosterPanel {
         }
     }
     RosterSearchSortPanel {
+        popupOwner: root
         id: deckSearchSort
         parent: root
         objectPrefix: root.deckObjectPrefix
@@ -652,7 +657,10 @@ RosterPanel {
     }
 
     TmccKeypad {
+        popupOwner: root
         id: tmccKeypad
+        boundsItem: root
+        deckLayout: root.deckLayout
         title: "Accessory TMCC ID"
         onSubmitted: function(tmccId) { root.selectTmccId(tmccId, false) }
     }

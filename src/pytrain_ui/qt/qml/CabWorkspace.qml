@@ -207,11 +207,17 @@ Rectangle {
         controllerResetSensor()
     }
 
-    function controllerOpenRosterOptions() {
-        if (controllerInputState.blocked || !["SWITCH", "ROUTE", "ACCESSORY"].includes(activeScope))
+    function controllerToggleRosterOptions() {
+        if (!["SWITCH", "ROUTE", "ACCESSORY"].includes(activeScope))
+            return
+        const roster = controllerRoster
+        if (roster.optionsOpen) {
+            roster.closeOptions()
+            return
+        }
+        if (controllerInputState.blocked)
             return
         const scope = activeScope
-        const roster = controllerRoster
         requestEditorExit(function() {
             if (window.activeScope !== scope)
                 return
@@ -516,6 +522,8 @@ Rectangle {
             id: viewportLayout
             anchors.fill: parent
             anchors.margins: 8
+            anchors.topMargin: window.steamDeckLayout ? 3 : 8
+            anchors.bottomMargin: window.steamDeckLayout ? 3 : 8
             spacing: window.rosterLayoutVisible ? 0 : 6
 
             StackLayout {
@@ -718,6 +726,7 @@ Rectangle {
                     }
 
                     LcsConfig {
+                        popupOwner: window
                         id: accessoryLcsConfig
                         steamDeckLayout: window.steamDeckLayout
                         controller: lcsConfigController
@@ -888,6 +897,7 @@ Rectangle {
 
     Popup {
         id: cabMenu
+        PanePopupScope { popup: cabMenu; owner: window }
         objectName: "cabNavigationMenu"
         parent: previewViewport
         x: (parent.width - width) / 2
@@ -936,6 +946,7 @@ Rectangle {
 
     Popup {
         id: discardChanges
+        PanePopupScope { popup: discardChanges; owner: window }
         objectName: "discardChangesConfirmation"
         property var pendingAction: null
 

@@ -937,3 +937,99 @@ checks pass across 649 Python files. Shell syntax and the native probe's Mac
 platform guard passed. The native Qt suite was not repeated for this output-only
 backend change; on-screen gesture code is unchanged. Physical Deck acceptance
 of the sharper pulse remains pending.
+
+
+## Current-source haptic research and comparison, December 8
+
+The user found the new native click much fainter than Steam's touchscreen
+keyboard. Medium to High in Steam made no difference. Their log confirms native
+output on `/dev/hidraw3`, 2,000 us, +6 dB, so this result is not from the older SDL
+fallback. The user requested current web research and background delegation.
+
+Research found a promising distinction between the existing single timed pulse
+and firmware tick/click effects with explicit intensity. In particular,
+[Deck-as-controller PR 12](https://github.com/jmedina21/deck-as-controller/pull/12),
+merged October 6, 2026, reports captured native Deck traffic: tick strengths
+changed with intensity levels 1/3 rather than gain, using a 13-byte command
+payload. Valve's current API and SDL's protocol definitions independently expose
+intensity and effect types; neither establishes Steam's exact keyboard waveform.
+[HAPTICS.md](HAPTICS.md) records source links, the gain/API distinction, and the
+conflicting raw side-selector documentation.
+
+`bash scripts/deck-haptics.sh effects` now compares seven labeled finite samples:
+A is the unchanged app pulse; B–D are tick level 3, click level 3, and click level
+4 with raw selector 2; E–G repeat those firmware effects with raw selector 3.
+Effects use zero gain and zero continuous/tone/script parameters. The comparison
+shares the existing output-only validated descriptor and cleanup/retry path.
+It never grabs or reads input, writes controller settings, or sends train commands.
+The normal app default remains the existing single pulse until physical results
+identify a more prominent effect and resolve selector behavior. Ask which letter
+was strongest and how it compared with the touchscreen keyboard's click.
+
+Haptic comparison validation: all 48 focused haptic tests passed, and all 11,296
+unit tests passed (35 skipped, 76 native scenarios deselected, the same two
+fixture-order warnings). Fresh-index PyCharm inspections of the modified test
+file are clean, including warnings and weak warnings. Repository Ruff checks,
+shell syntax, and the comparison CLI's Mac platform guard passed. Native Qt
+input/gesture scenarios were not repeated for this output-only diagnostic.
+Physical A–G comparison and selection of a new app default remain pending.
+
+
+## Deck control readability and independent editor panes, December 8
+
+The user requested the following GUI batch before investigating the AMC2 motor
+control panel and its reported two-pane freeze. Motor work is explicitly queued
+after this batch is checked in and pushed.
+
+Deck Aux identifiers retain the prior four-point font reduction and now reserve
+14 pixels on the right for hold/repeat decorators, fitting the label if needed.
+At native size their nominal primary label is 14 points on a 96-DPI screen.
+Main engine icons use the available face height with less top padding. The shared
+Deck workspace keeps a three-pixel top/bottom inset instead of eight, recovering
+ten vertical pixels for every scope. At 1280 by 800, control rows now fit at
+72 pixels and main icon canvases at 44 (previously 70/35); engine artwork stays
+76 pixels. Ordinary Pi/Mac geometry, fonts, and eight-pixel insets are preserved.
+
+Railroad-speed key captions use the compact shared 13-pixel base on Deck. Their
+chevrons are centered and scale uniformly within the icon area, avoiding the
+corner decorators. Canvas visibility/availability repaint hooks ensure both
+panes draw their arrows on first display. Deck Set Address uses a smaller bold
+two-line label with width/height fitting within the main face.
+
+Physical Deck Menu toggles roster Options for Route, Switch, and Accessory.
+Closing restores the filter tab captured on opening if it still exists, or All
+when absent/unavailable. Close/Escape use the same restoration. Editors still
+block opening Options; Engine/Train Menu keeps its existing roster toggle.
+The route action caption is now Align on Pi, Deck, and Mac; its command flow
+and route state reporting are preserved.
+
+The address keypad's Close/Set footer keys share a minimum 145-pixel width.
+Deck scope keypads size and position within their calling panel. First-open
+mapping is refreshed after the owning window's animation/layout phase, matching
+the established All Stop positioning technique and handling scaled previews.
+
+The user then clarified that every Deck editor must remain in its originating
+pane and leave the opposite pane operational. Shared PanePopupScope handling
+covers editor dialogs, keypads, keyboards, command panels, LCS/configuration,
+search/options, and confirmations. The Deck uses a local input shield while
+retaining both global All Stop controls above it. Popup ownership is passed
+through reparented search fields/keyboards; ordinary Pi/Mac popup behavior is
+preserved. Options and Search/Sort retain their existing roster/header placement.
+
+Final GUI validation: 11,296 unit tests passed (35 skipped, 78 native scenarios
+deselected, the same two preexisting fixture-order warnings). The complete native
+run passed 75 scenarios and found one scaled-keypad boundary issue plus two
+new-test Qt-anchor converter issues. Those were corrected without weakening the
+boundary assertions; all four affected native keypad/pane scenarios then passed
+in 61.51 seconds. The resulting 78 scenarios are covered by that full run and
+the focused rerun. Whole-repository Ruff lint/format checks pass across 650 Python
+files. Fresh-index PyCharm inspections are clean for all four changed/new test
+files, including warnings and weak warnings.
+
+Actual two-pane window probes verified both calling-panel keypad bounds, wider
+equal footer keys, operation of the opposite pane with the editor still open,
+and both global All Stop controls with command callbacks mocked. Native renders
+verified Aux decorator clearance, centered/fitted speed and Set Address keys,
+expanded Deck vertical space, and preserved 76-pixel engine artwork. Pi/Mac font
+probes preserve their previous values. The haptic comparison is included, while
+the app's selected native pulse remains unchanged pending physical comparison.

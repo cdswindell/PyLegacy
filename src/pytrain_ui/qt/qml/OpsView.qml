@@ -181,6 +181,7 @@ RosterPanel {
         }
 
         TmccKeypad {
+            popupOwner: root
             id: keypad
             title: numberField.keypadTitle
             minimumId: numberField.address ? 1 : 0
@@ -238,6 +239,7 @@ RosterPanel {
     readonly property var rosterRows: visibleRows()
     readonly property bool optionsOpen: rosterOptions.optionsOpen
     function openOptions() { rosterOptions.openOptions() }
+    function closeOptions() { rosterOptions.closeOptions() }
     onRosterRowsChanged: {
         if (rosterModel)
             syncRoster()
@@ -730,6 +732,7 @@ RosterPanel {
                 Layout.fillWidth: true
                 spacing: 8
                 TouchSearchField {
+                    popupOwner: root
                     id: searchField
                     objectName: root.deckObjectPrefix + "SearchField"
                     Layout.fillWidth: true
@@ -771,6 +774,7 @@ RosterPanel {
             Layout.fillWidth: true
             spacing: root.compactTabs ? 4 : 8
             RosterFilterTabs {
+                id: rosterFilters
                 objectName: controller && controller.scope === "SWITCH" ? "switchFilterTabs" : "routeFilterTabs"
                 compact: root.compactTabs
                 visible: !!controller
@@ -788,6 +792,7 @@ RosterPanel {
             }
             RosterOptionsTab {
                 id: rosterOptions
+                filterTabs: rosterFilters
                 roster: roster
                 objectPrefix: "operations"
                 compact: root.compactTabs
@@ -973,7 +978,7 @@ RosterPanel {
                         }
                         RosterActionButton {
                             visible: row.isRoute
-                            text: "Fire"
+                            text: "Align"
                             normalColor: "#a84418"
                             pressedColor: "#d65a20"
                             onClicked: controller.fireRoute(row.rowData.tmccId)
@@ -992,6 +997,7 @@ RosterPanel {
     }
 
     RosterSearchSortPanel {
+        popupOwner: root
         id: deckSearchSort
         parent: root
         objectPrefix: root.deckObjectPrefix
@@ -1009,7 +1015,10 @@ RosterPanel {
     }
 
     TmccKeypad {
+        popupOwner: root
         id: tmccKeypad
+        boundsItem: root
+        deckLayout: root.deckLayout
         title: (controller && controller.scope === "SWITCH" ? "Switch" : "Route") + " TMCC ID"
         showSetAddress: !!controller && controller.scope === "SWITCH"
         setAddressAllowed: root.canSetSwitchAddress(entryText)
@@ -1025,6 +1034,7 @@ RosterPanel {
 
     Popup {
         id: routeBuilder
+        PanePopupScope { popup: routeBuilder; owner: root }
         objectName: "routeBuilder"
         onClosed: root.clearingRouteId = 0
         readonly property bool compact: height < 920
@@ -1114,6 +1124,7 @@ RosterPanel {
                         Layout.fillWidth: true
                         spacing: 8
                         TouchSearchField {
+                            popupOwner: root
                             id: routeNameField
                             titleCaseEnabled: true
                             Layout.minimumWidth: 0
@@ -1413,6 +1424,7 @@ RosterPanel {
 
     Popup {
         id: routePicker
+        PanePopupScope { popup: routePicker; owner: root }
         objectName: "routePicker"
         x: Math.max(0, (root.width - width) / 2)
         y: root.editorTop
@@ -1492,6 +1504,7 @@ RosterPanel {
                 }
             }
             TouchSearchField {
+                popupOwner: root
                 id: routeCandidateSearchField
                 objectName: "routeCandidateSearch"
                 Layout.fillWidth: true
@@ -1603,6 +1616,7 @@ RosterPanel {
 
     Popup {
         id: addSwitchPopup
+        PanePopupScope { popup: addSwitchPopup; owner: root }
         readonly property bool roomyEditor: Overlay.overlay.height >= 900
         objectName: "addSwitchDialog"
         x: Math.max(0, (Overlay.overlay.width - width) / 2)
@@ -1690,6 +1704,7 @@ RosterPanel {
                 Layout.fillWidth: true
                 spacing: 8
                 TouchSearchField {
+                    popupOwner: root
                     id: addRoadName
                     objectName: "addSwitchRoadName"
                     titleCaseEnabled: true
@@ -1764,6 +1779,7 @@ RosterPanel {
 
     Popup {
         id: overwriteSwitchPopup
+        PanePopupScope { popup: overwriteSwitchPopup; owner: root }
         x: Math.max(0, (Overlay.overlay.width - width) / 2)
         y: Math.max(0, Math.min(Math.max(76, (root.height - height) / 2), root.height - height - 8))
         width: Math.min(root.width - 70, 560)
@@ -1821,6 +1837,7 @@ RosterPanel {
 
     Popup {
         id: switchEditor
+        PanePopupScope { popup: switchEditor; owner: root }
         readonly property bool roomyEditor: Overlay.overlay.height >= 900
         objectName: "switchEditor"
         onClosed: root.clearingSwitchId = 0
@@ -1859,6 +1876,7 @@ RosterPanel {
                 Layout.fillWidth: true
                 spacing: 8
                 TouchSearchField {
+                    popupOwner: root
                     id: roadNameField
                     titleCaseEnabled: true
                     Layout.minimumWidth: 0
@@ -1960,6 +1978,7 @@ RosterPanel {
         }
     }
     LcsConfig {
+        popupOwner: root
         id: lcsConfig
         steamDeckLayout: root.deckLayout
         controller: root.lcsController

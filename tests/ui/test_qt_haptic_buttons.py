@@ -243,6 +243,9 @@ def factory(argv):
                     for name, method in (('ROUTE','fireRoute'),('SWITCH','toggleSwitch')):
                         scope(name)
                         row = visible_named('operationsRosterRow')
+                        if name == 'ROUTE':
+                            assert any(item.isVisible() and item.property('text') == 'Align'
+                                       for item in descendants(row)), profile
                         controller = pane.controllers['routeOpsController' if name=='ROUTE' else 'switchOpsController']
                         before = output.calls
                         with patch.object(controller,method) as action:
@@ -266,15 +269,39 @@ def factory(argv):
                     pane = deck.left if side == 'left' else deck.right
                     for name in ('ROUTE','ACCESSORY','SWITCH'):
                         scope(name)
+                        filter_property, previous = {
+                            'ROUTE': ('routeStateFilter', 'Aligned'),
+                            'SWITCH': ('switchStateFilter', 'THRU'),
+                            'ACCESSORY': ('typeFilter', 'TMCC'),
+                        }[name]
+                        expression = 'window.controllerRoster.' + filter_property
+                        pane.evaluate(expression + '="' + previous + '"')
                         before = output.calls
                         with patch.object(pane.cab,'sendControllerCommand') as command:
                             button(7,True)
                             button(7,False)
                             assert pane.evaluate('window.controllerRoster.optionsOpen'), (side,name)
-                            assert output.calls == before, "Physical Menu must not generate pointer feedback"
+                            pane.evaluate(expression + '="ALL"')
+                            button(7,True)
+                            button(7,False)
+                            assert not pane.evaluate('window.controllerRoster.optionsOpen'), (side,name)
+                            assert pane.evaluate(expression) == previous, (side,name)
+                            # Missing or unavailable prior tabs return to All.
+                            for unavailable in ('', 'REMOVED'):
+                                pane.evaluate(expression + '="' + unavailable + '"')
+                                button(7,True)
+                                button(7,False)
+                                assert pane.evaluate('window.controllerRoster.optionsOpen')
+                                button(7,True)
+                                button(7,False)
+                                assert not pane.evaluate('window.controllerRoster.optionsOpen')
+                                assert pane.evaluate(expression) == 'ALL', (side,name,unavailable)
+                            button(7,True)
+                            button(7,False)
                             button(2,True)
                             button(2,False)
                             assert not pane.evaluate('window.controllerRoster.optionsOpen')
+                            assert output.calls == before, "Physical Menu must not generate pointer feedback"
                             command.assert_not_called()
                 scope('ACCESSORY')
                 pane.evaluate(

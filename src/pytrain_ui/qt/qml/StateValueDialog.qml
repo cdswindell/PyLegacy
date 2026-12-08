@@ -4,6 +4,8 @@ import QtQuick.Layouts
 
 Popup {
     id: root
+    property Item popupOwner: null
+    PanePopupScope { popup: root; owner: root.popupOwner }
 
     PanelMetrics { id: metrics }
     objectName: "stateValueDialog"

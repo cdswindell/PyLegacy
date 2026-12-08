@@ -3,6 +3,7 @@ import QtQuick.Controls
 
 TextField {
     id: root
+    property Item popupOwner: null
     signal touchKeyboardFinished()
 
     placeholderTextColor: "#acbfd8"
@@ -23,6 +24,7 @@ TextField {
         onTapped: if (root.touchKeyboardEnabled && !keyboard.visible) keyboard.openFor(root)
     }
     SearchKeyboard {
+        popupOwner: root.popupOwner || root
         id: keyboard
         title: root.keyboardTitle
         titleCaseEnabled: root.titleCaseEnabled

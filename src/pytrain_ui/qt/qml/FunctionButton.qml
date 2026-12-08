@@ -17,6 +17,7 @@ Control {
     property string trialIcon: ""
     property bool auxFace: false
     property real auxFontPointReduction: 0
+    property real auxLabelRightInset: 0
     property bool steelFace: false
     property bool largeLabel: false
     property int labelSideInset: 0
@@ -48,6 +49,8 @@ Control {
     property bool wrapLabel: false
     property bool breakLongWords: false
     property bool fitLabelWidth: false
+    property bool fitLabelHeight: false
+    property bool fitSpeedChevrons: false
     property int minimumLabelPixelSize: 10
     property bool wideArtwork: false
     property int iconSize: compact ? 30 : 42
@@ -147,7 +150,7 @@ Control {
     font.bold: true
     focusPolicy: Qt.StrongFocus
     topPadding: padding + (beveled ? Math.min(8, height / 10) : 0)
-    bottomPadding: (root.captionOnBevel ? 0 : padding) + root.lowerBevelHeight + (beveled ? 2 : 0)
+    bottomPadding: (root.captionOnBevel || root.fitLabelHeight ? 0 : padding) + root.lowerBevelHeight + (beveled ? 2 : 0)
     leftPadding: padding + 8
     rightPadding: leftPadding
 
@@ -438,6 +441,9 @@ Control {
 
         SpeedChevrons {
             Layout.alignment: Qt.AlignCenter
+            Layout.preferredWidth: root.fitSpeedChevrons ? Math.min(implicitWidth, root.iconSize, root.availableWidth) : implicitWidth
+            Layout.minimumWidth: root.fitSpeedChevrons ? 0 : implicitWidth
+            Layout.maximumWidth: Layout.preferredWidth
             count: root.speedChevrons
             ink: "#ffffff"
             opacity: root.iconOpacity
@@ -454,7 +460,9 @@ Control {
             wrapMode: root.wrapLabel ? (root.breakLongWords ? Text.Wrap : Text.WordWrap) : Text.NoWrap
             Layout.leftMargin: root.labelSideInset
             Layout.rightMargin: root.labelSideInset
-            fontSizeMode: root.fitLabelWidth ? Text.HorizontalFit : Text.FixedSize
+            Layout.fillHeight: root.fitLabelHeight
+            Layout.minimumHeight: root.fitLabelHeight ? 0 : implicitHeight
+            fontSizeMode: root.fitLabelHeight ? Text.Fit : root.fitLabelWidth ? Text.HorizontalFit : Text.FixedSize
             minimumPixelSize: root.minimumLabelPixelSize
             color: root.enabled ? (root.trialFace ? "#ffffff" : root.textColor) : "#858c96"
             font: root.largeLabel ? Qt.font({family: root.font.family, pixelSize: root.largeLabelSize, bold: root.font.bold}) : root.font
@@ -473,10 +481,12 @@ Control {
             BevelCaption {
                 objectName: "functionButtonAuxLabel"
                 depressed: root.visualPressed
-                width: parent.width
+                width: Math.max(1, parent.width - root.auxLabelRightInset)
                 text: root.displayLabel
                 color: root.enabled ? "#ffffff" : "#858c96"
                 font.pointSize: root.largeLabelSize * root.pointsPerPixel - root.auxFontPointReduction
+                fontSizeMode: root.auxLabelRightInset > 0 ? Text.HorizontalFit : Text.FixedSize
+                minimumPixelSize: root.minimumLabelPixelSize
                 font.bold: root.font.bold
                 horizontalAlignment: Text.AlignHCenter
             }

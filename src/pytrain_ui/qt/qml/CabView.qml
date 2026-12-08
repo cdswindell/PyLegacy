@@ -486,6 +486,7 @@ Rectangle {
                                              || trialIcon.startsWith("speaker-")
         auxFace: auxiliary && /^Aux ?[123](?:$| · )/.test(action.label)
         auxFontPointReduction: root.deckLayout ? 4 : 0
+        auxLabelRightInset: root.deckLayout ? 14 : 0
         largeLabel: action.key === "set_address"
         subtitle: auxFace ? (action.label.split(" · ")[1] || "") : ""
         trialIcon: ({
@@ -539,15 +540,18 @@ Rectangle {
         Layout.preferredHeight: root.tileHeight
         stacked: true
         wrapLabel: !fitLabelWidth
+        fitLabelHeight: root.deckLayout && largeLabel
+        fitSpeedChevrons: root.deckLayout
         fitLabelWidth: action.key.endsWith("_coupler")
                        || ["water_injector", "option_one_on", "option_one_off"].includes(action.key)
         labelSideInset: fitLabelWidth ? metrics.cabActionLabelInset : 0
         padding: root.compact ? 4 : 6
-        topPadding: Math.min(8, height / 10) + 2
+        topPadding: root.deckLayout && (hasFaceArtwork || largeLabel) ? 4 : Math.min(8, height / 10) + 2
         wideArtwork: action.key === "car_lights_on" || action.key === "car_lights_off"
         captionBandHeight: metrics.cabActionBevelHeight(height, root.compact)
         captionVerticalInset: root.deckLayout ? 1 : 5
-        iconSize: Math.max(12, Math.min(metrics.cabActionIconSize(availableTileHeight, root.compact), availableHeight - 2))
+        iconSize: Math.max(12, root.deckLayout ? availableHeight
+            : Math.min(metrics.cabActionIconSize(availableTileHeight, root.compact), availableHeight - 2))
         compact: auxiliary
         text: showGauge ? action.label + " " + (gaugeLevel >= 0 ? gaugeLevel + "%" : "—")
               : largeLabel ? "Set Address"
@@ -573,7 +577,7 @@ Rectangle {
         enabled: !action.disabled && (!action.speedPreset || root.speedPresetsEnabled)
         textColor: emergencyStop ? "#ff9499" : "#f5f7fa"
         pressedColor: emergencyStop ? "#ab1c29" : "#5c9fc6"
-        font.pixelSize: root.deckLayout ? 18 : metrics.cabActionLabelSize(root.compact)
+        font.pixelSize: root.deckLayout && !action.speedPreset && !largeLabel ? 18 : metrics.cabActionLabelSize(root.compact)
         font.bold: auxFace || largeLabel
         deferForHold: action.hold || false
         holdThreshold: action.holdThreshold || 1000
@@ -1425,6 +1429,7 @@ Rectangle {
     }
 
     BellHornPopup {
+        popupOwner: root
         id: bellHornPanel
         objectName: "cabBellHornPopup"
         parent: Overlay.overlay
@@ -1434,6 +1439,7 @@ Rectangle {
     }
 
     CommandPanelPopup {
+        popupOwner: root
         id: commandPanel
         parent: Overlay.overlay
         cab: root.keyCab
@@ -1444,6 +1450,7 @@ Rectangle {
     }
 
     StateValueDialog {
+        popupOwner: root
         id: stateValueDialog
         onValueSubmitted: function(kind, value) {
             if (kind === "Mom") cab.setMomentumPreset(value)
@@ -1455,6 +1462,7 @@ Rectangle {
     }
 
     SpeedLimitDialog {
+        popupOwner: root
         id: speedLimitDialog
         onLimitSubmitted: function(value) { cab.setSpeedLimit(value) }
         onLimitCleared: cab.clearSpeedLimit()

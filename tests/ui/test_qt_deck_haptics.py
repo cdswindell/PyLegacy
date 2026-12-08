@@ -163,3 +163,93 @@ def test_failed_close_retains_the_descriptor_for_explicit_retry(monkeypatch, nat
             original_close(descriptors[0])
         except OSError as exc:
             assert exc.errno == errno.EBADF
+
+
+@pytest.mark.parametrize(
+    ("kind", "command", "intensity", "selector"),
+    [
+        ("tick", 1, 3, 2),
+        ("click", 2, 3, 2),
+        ("click", 2, 4, 2),
+        ("tick", 1, 3, 3),
+        ("click", 2, 3, 3),
+        ("click", 2, 4, 3),
+    ],
+)
+def test_firmware_effect_reports_use_explicit_intensity_and_no_continuous_parameters(
+    kind, command, intensity, selector
+):
+    report = deck_haptics.effect_report(kind, intensity, selector)
+    assert len(report) == 65
+    assert report[:7] == bytes((0, 0xEA, 13, selector, command, intensity, 0))
+    assert not any(report[7:]), "Tone, duration, modulation, and script fields must stay zero"
+
+
+@pytest.mark.parametrize(
+    ("kind", "intensity", "selector"),
+    [
+        ("tone", 3, 2),
+        ("script", 3, 2),
+        ("click", 0, 2),
+        ("click", 5, 2),
+        ("click", 3, 0),
+    ],
+)
+def test_firmware_comparison_rejects_continuous_effects_and_unknown_levels(kind, intensity, selector):
+    with pytest.raises(ValueError, match="Unsupported native comparison"):
+        deck_haptics.effect_report(kind, intensity, selector)
+
+
+def test_comparison_effect_reuses_identity_validation_without_changing_the_app_pulse(native_device):
+    path, ioctl, requests, descriptors = native_device
+    output = deck_haptics.DeckHaptics(paths=lambda: [path], ioctl=ioctl)
+    try:
+        assert output.effect("click", 3, 2)
+        assert output.press()
+        assert requests == [deck_haptics.RAW_INFO_REQUEST, deck_haptics.FEATURE_REQUEST, deck_haptics.FEATURE_REQUEST]
+        assert bytes(ioctl.call_args_list[1].args[2]) == deck_haptics.effect_report("click", 3, 2)
+        assert bytes(ioctl.call_args_list[2].args[2]) == deck_haptics.pulse_report()
+    finally:
+        assert output.close()
+    assert_closed(descriptors[0])
+
+
+def test_firmware_effect_failure_closes_the_descriptor_and_returns_without_repeating(native_device):
+    path, ioctl, _requests, descriptors = native_device
+    validated = ioctl.side_effect
+
+    def unavailable(fd, request, buffer):
+        if request == deck_haptics.FEATURE_REQUEST:
+            raise OSError(errno.ENODEV, "Controller disconnected")
+        return validated(fd, request, buffer)
+
+    ioctl.side_effect = unavailable
+    output = deck_haptics.DeckHaptics(paths=lambda: [path], ioctl=ioctl)
+    assert not output.effect("click", 4, 2)
+    assert_closed(descriptors[0])
+    calls = ioctl.call_count
+    assert not output.effect("click", 4, 2)
+    assert ioctl.call_count == calls
+    assert output.close()
+
+
+def test_effect_comparison_labels_each_finite_sample_and_preserves_the_current_baseline(capsys):
+    output = Mock(press=Mock(return_value=True), effect=Mock(return_value=True))
+    sleep = Mock()
+    deck_haptics.compare_effects(output, sleep=sleep)
+    output.press.assert_called_once_with()
+    assert [call.args for call in output.effect.call_args_list] == [
+        ("tick", 3, 2),
+        ("click", 3, 2),
+        ("click", 4, 2),
+        ("tick", 3, 3),
+        ("click", 3, 3),
+        ("click", 4, 3),
+    ]
+    assert [call.args for call in sleep.call_args_list] == [(2,), (1,)] * 7
+    text = capsys.readouterr().out
+    for letter in ("A", "B", "C", "D", "E", "F", "G"):
+        assert f"{letter}:" in text
+    assert "keyboard" in text
+    assert "fingers off both trackpads" in text
+    assert "does not confirm the physical effect" in text

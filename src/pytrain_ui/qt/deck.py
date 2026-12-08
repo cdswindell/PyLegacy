@@ -370,7 +370,7 @@ class QtDeckPane:
 
     def show_scope_catalog(self):
         if self.input_state.get("scope") in {"SWITCH", "ROUTE", "ACCESSORY"}:
-            self.evaluate("window.controllerOpenRosterOptions()")
+            self.evaluate("window.controllerToggleRosterOptions()")
         else:
             self.evaluate("window.controllerToggleRoster()")
 
@@ -604,9 +604,9 @@ class QtDeckController(QObject):
                 "Each vertical stick and trackpad navigates its own pane, regardless of focus.",
                 "A or Right: open Engine/Train/Accessory; operate highlighted Switch/Route.",
                 "Switch: sequence-control key = Thru; horn key = Out; L2/R2 = Thru/Out.",
-                "Route: sequence-control key or either trigger = Fire; horn key does nothing.",
+                "Route: sequence-control key or either trigger = Align; horn key does nothing.",
                 "Left returns to a retained cab/accessory where available.",
-                "Menu: Engine/Train roster toggle; Switch/Route/Accessory roster Options.",
+                "Menu: Engine/Train roster toggle; Switch/Route/Accessory roster Options toggle.",
                 "",
                 "Accessory controls",
                 "TMCC: stick = relative speed/direction; coupler keys and Boost/Brake retain their meanings.",

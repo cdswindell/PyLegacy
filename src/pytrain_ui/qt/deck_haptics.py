@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import logging
 import os
 from pathlib import Path
@@ -27,6 +28,19 @@ def pulse_report(duration_us=PULSE_US, gain_db=GAIN_DB) -> bytearray:
     # Report ID 0, command 0x8F, eight payload bytes, both pads (2).
     # One pulse, no interval, signed gain in dB; no controller settings are written.
     struct.pack_into("<BBBBHHHb", report, 0, 0, 0x8F, 8, 2, duration_us, 0, 1, gain_db)
+    return report
+
+
+def effect_report(kind="click", intensity=3, selector=2) -> bytearray:
+    """Build a finite firmware tick/click for the explicitly labeled comparison."""
+    commands = {"tick": 1, "click": 2}
+    if kind not in commands or intensity not in (1, 2, 3, 4) or selector not in (2, 3):
+        raise ValueError("Unsupported native comparison effect, intensity, or selector")
+    report = bytearray(REPORT_SIZE)
+    # The Deck capture uses a 13-byte payload. Gain stays zero; explicit intensity
+    # selects the effect strength. Tone, duration, modulation, and script fields
+    # remain zero, so this cannot request a continuous tone or scripted effect.
+    report[:7] = bytes((0, 0xEA, 13, selector, commands[kind], intensity, 0))
     return report
 
 
@@ -97,8 +111,7 @@ class DeckHaptics:
         self._warn("unavailable", "no writable gamepad HID interface; using SDL fallback")
         return False
 
-    def press(self, duration_us=PULSE_US, gain_db=GAIN_DB) -> bool:
-        report = pulse_report(duration_us, gain_db)
+    def _send(self, report) -> bool:
         if self._failed:
             if self._clock() < self._next_scan or not self.close():
                 return False
@@ -113,10 +126,19 @@ class DeckHaptics:
             self._next_scan = self._clock() + 2
             self.close()
             return False
+        return True
+
+    def press(self, duration_us=PULSE_US, gain_db=GAIN_DB) -> bool:
+        if not self._send(pulse_report(duration_us, gain_db)):
+            return False
         if not self._reported:
             log.info("Native Deck pulse sent: path=%s duration_us=%s gain_db=%s", self._path, duration_us, gain_db)
             self._reported = True
         return True
+
+    def effect(self, kind="click", intensity=3, selector=2) -> bool:
+        """Play one diagnostic effect through the same validated output descriptor."""
+        return self._send(effect_report(kind, intensity, selector))
 
     def close(self) -> bool:
         if self._fd is not None:
@@ -132,21 +154,49 @@ class DeckHaptics:
         return True
 
 
-def main():
+def compare_effects(output, *, sleep=time.sleep):
+    """Compare the current app pulse with finite, explicit firmware intensity levels."""
+    print("Compare A through G with the keyboard click; keep fingers off both trackpads.", flush=True)
+    profiles = (
+        ("A: current app pulse (2 ms, +6 dB)", None, None, None),
+        ("B: tick, intensity 3, raw selector 2", "tick", 3, 2),
+        ("C: click, intensity 3, raw selector 2", "click", 3, 2),
+        ("D: click, intensity 4, raw selector 2", "click", 4, 2),
+        ("E: tick, intensity 3, raw selector 3", "tick", 3, 3),
+        ("F: click, intensity 3, raw selector 3", "click", 3, 3),
+        ("G: click, intensity 4, raw selector 3", "click", 4, 3),
+    )
+    for label, kind, intensity, selector in profiles:
+        print(label + " in two seconds.", flush=True)
+        sleep(2)
+        sent = output.press() if kind is None else output.effect(kind, intensity, selector)
+        print("Report sent:", sent, flush=True)
+        sleep(1)
+    print("Done. Report the strongest letter and how it compares with the keyboard.", flush=True)
+    print("A successful write alone does not confirm the physical effect.", flush=True)
+
+
+def main(args=None):
+    parser = argparse.ArgumentParser(description="Output-only native Steam Deck haptic comparison")
+    parser.add_argument("--compare-effects", action="store_true", help="compare the current pulse with firmware clicks")
+    options = parser.parse_args(args)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if sys.platform != "linux":
         print("The native Deck probe requires Steam Deck Linux.", flush=True)
         return
     output = DeckHaptics()
     try:
-        for label, duration, gain in (("Native tap", 1200, 0), ("Stronger native tap", PULSE_US, GAIN_DB)):
-            print(label + " in two seconds; keep your fingers off the trackpads.", flush=True)
-            time.sleep(2)
-            print("Report sent:", output.press(duration, gain), flush=True)
-            time.sleep(1)
+        if options.compare_effects:
+            compare_effects(output)
+        else:
+            for label, duration, gain in (("Native tap", 1200, 0), ("Stronger native tap", PULSE_US, GAIN_DB)):
+                print(label + " in two seconds; keep your fingers off the trackpads.", flush=True)
+                time.sleep(2)
+                print("Report sent:", output.press(duration, gain), flush=True)
+                time.sleep(1)
+            print("Done. Compare the two native taps with the earlier rumble.", flush=True)
     finally:
         output.close()
-    print("Done. Compare the two native taps with the earlier rumble.", flush=True)
 
 
 if __name__ == "__main__":

@@ -351,6 +351,7 @@ Rectangle {
                             spacing: 8
 
                             TouchSearchField {
+                                popupOwner: root
                                 id: accessoryName
                                 objectName: "accessoryRoadName"
                                 Layout.fillWidth: true
@@ -670,6 +671,7 @@ Rectangle {
     }
 
     TmccKeypad {
+        popupOwner: root
         id: accessoryIdPad
         title: "Accessory TMCC ID"
         onSubmitted: tmccId => {
@@ -681,6 +683,7 @@ Rectangle {
 
     Dialog {
         id: overwriteAccessory
+        PanePopupScope { popup: overwriteAccessory; owner: root }
         objectName: "overwriteAccessory"
         parent: Overlay.overlay
         anchors.centerIn: parent
@@ -709,6 +712,7 @@ Rectangle {
     }
 
     TmccKeypad {
+        popupOwner: root
         id: accessoryNumberPad
         title: "Road Number"
         minimumId: 0
@@ -722,6 +726,7 @@ Rectangle {
     }
 
     SearchKeyboard {
+        popupOwner: root
         id: roadNameKeyboard
         title: "Road Name"
         titleCaseEnabled: true
@@ -736,6 +741,7 @@ Rectangle {
 
     Popup {
         id: fieldEditor
+        PanePopupScope { popup: fieldEditor; owner: root }
         objectName: "stateInfoFieldEditor"
         property var field: ({})
         property string errorText: ""

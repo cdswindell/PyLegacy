@@ -41,8 +41,11 @@ follow Steam's per-game rumble strength setting.
 
 The user confirmed that the previous 70% Deck rumble was faint and localized to
 the pads. Steam's touchscreen keyboard produces a sharper audible pad click.
-The native pulse and full-strength fallback are candidate improvements; their
-physical strength must still be checked on the Deck with fingers off the pads.
+The user also confirmed that the 2 ms / +6 dB native pulse is fainter than the
+keyboard click, and changing Steam's Medium setting to High made no difference.
+The native success log identifies `/dev/hidraw3` with the intended pulse
+parameters. This rules out the old SDL profile as the explanation for that
+specific result, but does not certify the physical waveform or effective gain.
 
 On macOS, when no SDL controller accepts rumble, AppKit's native generic Force
 Touch pattern is requested immediately. AppKit chooses the performer using the
@@ -126,3 +129,57 @@ It announces a 1,200-microsecond / 0 dB native tap, then a stronger
 train commands and never requires touching a trackpad. Report which tap was
 heard/felt. The helper's first native success log includes its endpoint and pulse
 parameters; unavailable endpoints log the SDL fallback reason.
+
+
+## Research and firmware-effect comparison, December 8, 2026
+
+Current sources distinguish effect type, explicit intensity, and gain:
+
+- [Valve's Steam Input API](https://partner.steamgames.com/doc/api/isteaminput?l=english#TriggerSimpleHapticEvent)
+  documents a dedicated haptic event with separate intensity and gain. Its gain
+  is limited to 0 dB and combined with the user's strength preference. The same
+  page distinguishes traditional rumble. These are public Steam Input API rules,
+  not a guarantee that direct raw HID commands follow Steam's settings.
+- [SDL's current protocol definitions](https://github.com/libsdl-org/SDL/blob/SDL2/src/joystick/hidapi/steam/controller_structs.h)
+  define firmware tick and click effects and separate intensity presets. The
+  native comparison uses these self-contained effects with no tone, script,
+  sweep, or continuous-duration parameters.
+- [Deck-as-controller PR 12](https://github.com/jmedina21/deck-as-controller/pull/12),
+  created October 4 and merged October 6, 2026, reports capturing native Steam
+  traffic on a Deck. Its author found that changing tick gain did not produce
+  distinct strengths, while explicit intensity levels 1 and 3 did. Its raw
+  command uses a 13-byte payload and zero gain. This is a recent third-party
+  hardware observation, not Valve's guarantee or proof of the keyboard waveform.
+
+There is a concrete protocol uncertainty: SDL's header describes raw side values
+1/2/3 for left/right/both, while that Deck capture reports 0/1/2. The public Steam
+Input location enum also uses 1/2/3, but cannot settle the raw Deck firmware
+mapping. The comparison labels raw selectors 2 and 3 explicitly and tests each.
+No claim that either selector reaches both pads is made until device testing.
+
+Run this output-only comparison after pulling:
+
+```bash
+bash scripts/deck-haptics.sh effects
+```
+
+Hold the Deck normally with fingers off both trackpads and compare each sample
+with a key on Steam's touchscreen keyboard. It takes about 21 seconds:
+
+| Sample | Request |
+| --- | --- |
+| A | Current app pulse: 2 ms, +6 dB |
+| B | Tick, explicit intensity 3, raw selector 2 |
+| C | Click, explicit intensity 3, raw selector 2 |
+| D | Click, explicit intensity 4, raw selector 2 |
+| E | Tick, explicit intensity 3, raw selector 3 |
+| F | Click, explicit intensity 3, raw selector 3 |
+| G | Click, explicit intensity 4, raw selector 3 |
+
+All firmware-effect comparisons use gain 0, the measured 13-byte command prefix,
+and zero tone/modulation/script fields. The same identity-validated descriptor
+and failure/cleanup path is used. Each sample is announced two seconds before
+sending it, with a one-second gap afterward. A successful write confirms only
+report submission. Report the strongest letter and whether it approaches the
+keyboard's click. The app's normal on-screen pulse remains A pending the result;
+no GUI gestures, horn bindings, train commands, or global Steam settings change.

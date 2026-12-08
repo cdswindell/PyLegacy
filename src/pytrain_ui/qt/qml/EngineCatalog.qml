@@ -251,6 +251,7 @@ RosterPanel {
                 Layout.fillWidth: true
                 spacing: 8
                 TouchSearchField {
+                    popupOwner: root
                     id: searchField
                     objectName: "engineRosterSearchField"
                     Layout.fillWidth: true
@@ -391,6 +392,7 @@ RosterPanel {
     }
 
     RosterSearchSortPanel {
+        popupOwner: root
         id: deckSearchSort
         parent: root
         headerItem: rosterHeader
@@ -409,7 +411,9 @@ RosterPanel {
     }
 
     TmccKeypad {
+        popupOwner: root
         id: tmccKeypad
+        boundsItem: root
         objectName: "engineTmccKeypad"
         showPowerActions: true
         deckLayout: root.deckLayout
