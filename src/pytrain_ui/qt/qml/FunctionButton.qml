@@ -15,10 +15,13 @@ Control {
     property url iconSource: ""
     property string trialIcon: ""
     property bool auxFace: false
+    property real auxFontPointReduction: 0
     property bool steelFace: false
     property bool largeLabel: false
     property int labelSideInset: 0
     readonly property int largeLabelSize: font.pixelSize + 6
+    readonly property real pointsPerPixel: 72 / (Screen.logicalPixelDensity > 0
+        ? Screen.logicalPixelDensity * 25.4 : 96)
     property string subtitle: ""
     readonly property bool trialFace: steelFace || auxFace || largeLabel || trialIcon !== "" || speedFace
     readonly property bool neutralFace: steelFace || auxFace || largeLabel || /^(power|smoke|coupler|crane|car-(car-lights|freight))-/.test(trialIcon)
@@ -472,7 +475,7 @@ Control {
                 width: parent.width
                 text: root.displayLabel
                 color: root.enabled ? "#ffffff" : "#858c96"
-                font.pixelSize: root.largeLabelSize
+                font.pointSize: root.largeLabelSize * root.pointsPerPixel - root.auxFontPointReduction
                 font.bold: root.font.bold
                 horizontalAlignment: Text.AlignHCenter
             }
@@ -511,8 +514,6 @@ Control {
 
         BevelCaption {
             onBevel: true
-            readonly property real pointsPerPixel: 72 / (Screen.logicalPixelDensity > 0
-                ? Screen.logicalPixelDensity * 25.4 : 96)
             objectName: root.auxFace ? "functionButtonSubtitle" : root.captionOnBevel ? "functionButtonLabel" : ""
             visible: root.captionOnBevel && (!root.auxFace || root.subtitle.length > 0)
             anchors.left: parent.left
@@ -526,13 +527,14 @@ Control {
                 : root.labelChevron > 0 ? root.displayLabel + " ›" : root.displayLabel
             font.family: root.font.family
             font.bold: !root.auxFace && root.font.bold
-            font.pointSize: (root.auxFace ? Math.max(11, root.font.pixelSize - 2) : root.font.pixelSize) * pointsPerPixel + 1
+            font.pointSize: (root.auxFace ? Math.max(11, root.font.pixelSize - 2) : root.font.pixelSize) * root.pointsPerPixel + 1
+                - (root.auxFace ? root.auxFontPointReduction : 0)
             color: root.enabled ? root.textColor : "#858c96"
             depressed: root.visualPressed
             wrapMode: root.wrapLabel ? Text.WordWrap : Text.NoWrap
             maximumLineCount: 2
             fontSizeMode: Text.Fit
-            minimumPointSize: Math.floor(root.minimumLabelPixelSize * pointsPerPixel)
+            minimumPointSize: Math.floor(root.minimumLabelPixelSize * root.pointsPerPixel)
             elide: Text.ElideRight
         }
     }

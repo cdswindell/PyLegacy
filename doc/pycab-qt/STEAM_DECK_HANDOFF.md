@@ -712,3 +712,31 @@ final American English review. Native tests retain the existing geometry,
 gestures, popup access, throttle speed-rate checks, and ownership assertions;
 the sustained test now stays below TMCC1's speed ceiling and waits for actual
 ramp completion/claim release. Physical Pi/Deck confirmation is still pending.
+
+
+## Confirmed Reset fix, ramp-feedback review, and Aux text, December 8
+
+The user confirmed e6c941ab8 fixed Reset on all three platforms. The apparent
+joystick control of both engine 10 and engine 737 came from two app instances;
+the other app had 737 in both panes. Separate ramp-owner identifiers in the log
+matched that diagnosis. No command-targeting change was needed.
+
+A separate requested investigation used five real-ramp/TCP/dispatcher Qt runs
+with small/250-engine rosters, plus two-ramp/triple-echo/delayed-ACK stress.
+[THROTTLE_FEEDBACK_REVIEW.md](THROTTLE_FEEDBACK_REVIEW.md) records the method,
+metrics, remaining roster-refresh cost, and physical-device limits. The final runs
+used a continuously running Qt event loop. Normal feedback produced a maximum
+GUI gap of 37.5 ms with 250 engines; the heavier run reached 36.4 ms. Neither configuration nor action models rebuilt on speed
+feedback, and none of the five runs had a heartbeat gap over 50 ms. The user's
+current Deck throttle motion looks good. No throttle behavior was changed.
+
+The user also requested Deck Aux text two points smaller. CabView now applies
+a two-point Aux-only reduction in FunctionButton to both the primary Aux label
+and its sublabel. Conversion uses the screen's logical density so this is two
+font points, not a two-pixel approximation. Pi/Mac sizes and key geometry remain
+preserved. A native three-profile probe verified exact point differences and
+unchanged geometry, and the Deck render was reviewed.
+
+Final Aux/review validation passed: 11,228 unit tests and all 69 native Qt
+scenarios, with two preexisting fixture-order warnings. Whole-repository Ruff
+lint/format checks pass. No Python test files were modified in this change.

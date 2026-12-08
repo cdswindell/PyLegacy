@@ -485,6 +485,7 @@ Rectangle {
         readonly property bool signedSpeaker: ["volume", "volume-down", "rpm-up", "rpm-down"].includes(trialIcon)
                                              || trialIcon.startsWith("speaker-")
         auxFace: auxiliary && /^Aux ?[123](?:$| · )/.test(action.label)
+        auxFontPointReduction: root.deckLayout ? 2 : 0
         largeLabel: action.key === "set_address"
         subtitle: auxFace ? (action.label.split(" · ")[1] || "") : ""
         trialIcon: ({
