@@ -156,6 +156,21 @@ def factory(argv):
                     assert hint.isVisible() == overflow
                     if overflow:
                         assert evaluate(other_scroll, "ScrollBar.vertical.policy === ScrollBar.AlwaysOn")
+                panel.setProperty("page", 0)
+                QTest.qWait(80)
+                selection = panel.findChild(QObject, "lcsDeviceSelectionScroll")
+                footer = panel.findChild(QObject, "lcsConfigurationFooter")
+                content = panel.property("contentItem")
+                footer_top = footer.mapToItem(content, QPointF(0, 0)).y()
+                footer_bottom = footer.mapToItem(content, QPointF(0, footer.height())).y()
+                assert footer_bottom <= content.height() + 1, "The first-page actions must stay inside the editor"
+                assert selection.mapToItem(content, QPointF(0, selection.height())).y() <= footer_top
+                view = selection.property("contentItem")
+                assert view.property("contentHeight") > view.height(), "Device choices must overflow in a Deck pane"
+                top(view)
+                pane.scroll_lcs_config(100)
+                assert view.property("contentY") > 0
+                pane.move_lcs_config(True)
                 pane.evaluate("accessoryLcsConfig.close()")
             CommandReq.send.assert_not_called()
             PdiReq.send.assert_not_called()

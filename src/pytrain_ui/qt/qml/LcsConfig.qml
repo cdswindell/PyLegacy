@@ -104,7 +104,7 @@ Popup {
         const rows = controllerChoices()
         controllerIndex = Math.max(0, Math.min(Math.max(0, rows.length - 1), controllerIndex))
         controllerHighlight = rows.length ? rows[controllerIndex] : null
-        const scroll = page === 1 ? detailsScroll : page === 2 ? optionsScroll : null
+        const scroll = page === 0 ? deviceScroll : page === 1 ? detailsScroll : page === 2 ? optionsScroll : null
         if (controllerHighlight && scroll) {
             const point = controllerHighlight.mapToItem(scroll.contentItem, 0, 0)
             const view = scroll.contentItem
@@ -173,7 +173,8 @@ Popup {
     }
     function controllerScroll(delta) {
         controllerActive = true
-        const view = showingModules ? moduleRoster : page === 1 ? detailsScroll.contentItem
+        const view = showingModules ? moduleRoster : page === 0 ? deviceScroll.contentItem
+            : page === 1 ? detailsScroll.contentItem
             : page === 2 ? optionsScroll.contentItem : page === 3 ? reviewScroll.contentItem : null
         if (view) view.contentY = Math.max(0, Math.min(Math.max(0, view.contentHeight - view.height), view.contentY + delta))
         controllerGeometryRevision++
@@ -277,42 +278,59 @@ Popup {
             }
         }
 
-        Repeater {
-            model: root.showingModules || root.page !== 0 || !root.controller ? [] : root.controller.devices
-
-            delegate: CabButton {
-                property bool controllerChoice: true
-                required property var modelData
-                Layout.fillWidth: true
-                Layout.preferredHeight: 70
-                selected: root.controller.deviceKey === modelData.key
-                text: modelData.label + (modelData.blurb.length ? "   " + modelData.blurb : "")
-                font.bold: true
-                distinguishDoubleClick: true
-                onClicked: root.controller.selectDevice(modelData.key)
-                onDoubleClicked: {
-                    root.controller.selectDevice(modelData.key)
-                    root.showDeviceDetails()
-                }
-            }
-        }
-
-        Label {
+        ConfigurationScrollView {
+            id: deviceScroll
+            objectName: "lcsDeviceSelectionScroll"
             Layout.fillWidth: true
-            visible: !root.showingModules && root.page === 0 && root.controller && root.controller.deviceKey.length > 0
-            text: {
-                if (!root.controller)
-                    return ""
-                const rows = root.controller.devices
-                for (let i = 0; i < rows.length; ++i) {
-                    if (rows[i].key === root.controller.deviceKey)
-                        return rows[i].warning
+            Layout.fillHeight: root.steamDeckLayout
+            Layout.minimumHeight: root.steamDeckLayout ? 0 : deviceChoices.implicitHeight
+            Layout.preferredHeight: deviceChoices.implicitHeight
+            Layout.maximumHeight: deviceChoices.implicitHeight
+            contentHeight: deviceChoices.implicitHeight
+            visible: !root.showingModules && root.page === 0
+
+            ColumnLayout {
+                id: deviceChoices
+                width: deviceScroll.availableWidth
+                spacing: 12
+                Repeater {
+                    model: root.showingModules || root.page !== 0 || !root.controller ? [] : root.controller.devices
+
+                    delegate: CabButton {
+                        property bool controllerChoice: true
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 70
+                        selected: root.controller.deviceKey === modelData.key
+                        text: modelData.label + (modelData.blurb.length ? "   " + modelData.blurb : "")
+                        font.bold: true
+                        distinguishDoubleClick: true
+                        onClicked: root.controller.selectDevice(modelData.key)
+                        onDoubleClicked: {
+                            root.controller.selectDevice(modelData.key)
+                            root.showDeviceDetails()
+                        }
+                    }
                 }
-                return ""
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: !root.showingModules && root.page === 0 && root.controller && root.controller.deviceKey.length > 0
+                    text: {
+                        if (!root.controller)
+                            return ""
+                        const rows = root.controller.devices
+                        for (let i = 0; i < rows.length; ++i) {
+                            if (rows[i].key === root.controller.deviceKey)
+                                return rows[i].warning
+                        }
+                        return ""
+                    }
+                    color: "#f0c36a"
+                    font.pixelSize: 14
+                    wrapMode: Text.WordWrap
+                }
             }
-            color: "#f0c36a"
-            font.pixelSize: 14
-            wrapMode: Text.WordWrap
         }
 
         ConfigurationScrollView {
@@ -928,7 +946,7 @@ Popup {
 
         Label {
             objectName: "lcsConfigurationScrollHint"
-            readonly property var pageScroll: root.page === 1 ? detailsScroll
+            readonly property var pageScroll: root.page === 0 ? deviceScroll : root.page === 1 ? detailsScroll
                 : root.page === 2 ? optionsScroll : root.page === 3 ? reviewScroll : null
             Layout.fillWidth: true
             visible: root.steamDeckLayout && !root.showingModules && pageScroll !== null && pageScroll.overflows

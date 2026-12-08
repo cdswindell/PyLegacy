@@ -1199,3 +1199,37 @@ The generic-throttle/Info layout portion was pushed separately as `2302bebb3`
 so the user could pull it before completion of the Configure-delivery inspection.
 The Keystone preview is stored outside the repository for review and has not
 changed the configured accessory's three-tab/image arrangement in production.
+
+
+## LCS module selection keeps its footer visible, December 8
+
+The user's next photo showed five module-type choices pushing the first-page
+Cancel/My Modules/Next row below the popup boundary. Module selection now uses
+the shared configuration scroll area. The header and footer remain outside it;
+the choices/warning scroll when they exceed the available height. The Deck gets
+the persistent scrollbar, single overflow cue, touch/mouse drag support, and
+joystick scrolling/reveal already used by later pages. Ordinary portrait Pi/Mac
+selection layout retains its intrinsic content height. My Modules already uses
+a separate ListView above the same fixed footer.
+
+Native regression checks in both real Deck panes verify that the overflowing
+first-page list ends above the footer, all action-button bottoms remain inside
+the panel, and joystick scrolling works. The two scrolling/delivery scenarios
+and the existing LCS layout/readback scenario passed together.
+
+The user refined the generic Pad39A throttle key sizing: retain the current
+fonts and reduce the key dimensions by 15 percent relative to their original
+size, replacing the earlier 20-percent dimension reduction. The full-height
+throttle and main control-key spacing remain as previously verified. This
+refinement is Deck-only and uses the shared generic accessory throttle keys.
+
+The first-page release checks passed all three affected native LCS scenarios
+plus the Deck panel-navigation scenario. Fresh-index PyCharm inspection of the
+modified native test file reported zero findings, including warnings and weak
+warnings. The revised Pad39A dimension ratio and unchanged main-key positions
+were checked in the actual two-pane window. Whole-repository Ruff checks passed.
+
+Final verification after the 15-percent sizing refinement: all 11,312 unit tests
+passed (35 skipped, 80 native scenarios deselected, the same two fixture-order
+warnings). The four affected native LCS/navigation cases, real-window geometry
+probes, fresh-index test inspections, and repository Ruff checks all passed.

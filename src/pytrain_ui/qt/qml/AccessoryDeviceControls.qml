@@ -327,9 +327,9 @@ Item {
                 CabButton {
                     objectName: "accessoryDirectionButton"
                     Layout.fillWidth: !root.deckLayout
-                    Layout.preferredWidth: root.deckLayout ? parent.width * 0.8 : -1
+                    Layout.preferredWidth: root.deckLayout ? parent.width * 0.85 : -1
                     Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredHeight: tmcc.actionButtonHeight * (root.deckLayout ? 0.8 : 1)
+                    Layout.preferredHeight: tmcc.actionButtonHeight * (root.deckLayout ? 0.85 : 1)
                     font.pixelSize: root.deckLayout ? 16 : 20
                     text: "◀ Dir ▶"
                     Accessible.name: "Toggle Direction"
@@ -363,9 +363,9 @@ Item {
         required property int delta
         objectName: delta > 0 ? "accessoryRelativePlusButton" : "accessoryRelativeMinusButton"
         Layout.fillWidth: !root.deckLayout
-        Layout.preferredWidth: root.deckLayout ? parent.width * 0.8 : -1
+        Layout.preferredWidth: root.deckLayout ? parent.width * 0.85 : -1
         Layout.alignment: Qt.AlignHCenter
-        Layout.preferredHeight: tmcc.actionButtonHeight * (root.deckLayout ? 0.8 : 1)
+        Layout.preferredHeight: tmcc.actionButtonHeight * (root.deckLayout ? 0.85 : 1)
         text: delta > 0 ? "+" : "−"
         font.pixelSize: root.deckLayout ? 26 : 32
         onClicked: {
