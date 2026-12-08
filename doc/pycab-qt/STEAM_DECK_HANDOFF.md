@@ -903,3 +903,37 @@ syntax and local invocation passed. No GUI/input changes were made, so the full
 native Qt suite was not repeated for this backend adjustment. The user's focused
 test workflow preference is recorded in AGENTS.md. Physical screen feedback still
 needs confirmation after the helper is reloaded.
+
+
+## Sharper native Deck pulse candidate, December 8
+
+The user confirmed that 70% rumble is faint and mainly felt with a finger on a
+trackpad. Steam's keyboard is tapped on the touchscreen and gives a sharper,
+mostly audible trackpad click. The user requested stronger feedback. This
+supersedes the earlier instruction to await a physical report before changing
+the backend: that report has now arrived.
+
+Linux Deck installs now prefer an output-only native HID impulse on both pads:
+one 2,000-microsecond pulse at +6 dB, using the Linux hid-steam 0x8F report format.
+Discovery requires the Deck VID/PID and gamepad USB interface 2; raw identity is
+validated again after opening. No input reads, device grabs, controller settings,
+or horn/input mappings are changed. All I/O remains in the isolated helper.
+Failures fall back to SDL immediately, with a two-second rescan interval; its
+Deck rumble profile is now full strength for 180 ms. Other platforms keep their
+previous feedback profiles. Failed descriptor cleanup retains ownership for retry.
+
+After pulling, restart or toggle Button Haptics off/on to replace the helper.
+Try screen buttons with fingers off the pads. An optional output-only probe,
+`bash scripts/deck-haptics.sh native`, compares 1,200 us / 0 dB with 2,000 us /
++6 dB. Native writes and fallback reasons are logged once. The actual feel is
+unverified on physical hardware, and the pulse is not claimed to reproduce
+Steam's exact keyboard waveform. See [HAPTICS.md](HAPTICS.md).
+
+Validation: all 34 focused haptic tests passed, followed by all 11,282 unit tests
+(35 skipped, 76 native scenarios deselected, the same two fixture-order warnings).
+Fresh-index PyCharm inspections are clean for both changed/new test files,
+including warnings and weak warnings. Whole-repository Ruff lint and formatting
+checks pass across 649 Python files. Shell syntax and the native probe's Mac
+platform guard passed. The native Qt suite was not repeated for this output-only
+backend change; on-screen gesture code is unchanged. Physical Deck acceptance
+of the sharper pulse remains pending.

@@ -15,7 +15,7 @@ import pytest
 pytest.importorskip("PySide6")
 from PySide6.QtCore import QCoreApplication, QSettings
 
-from pytrain_ui.qt import haptic_output, haptics
+from pytrain_ui.qt import deck_haptics, haptic_output, haptics
 
 
 @pytest.fixture
@@ -265,7 +265,7 @@ def test_controller_generated_pointer_events_remain_silent_and_restore_pointer_f
     feedback.close()
 
 
-@pytest.mark.parametrize(("deck", "strength", "duration"), [(False, 0.25, 20), (True, 0.7, 180)])
+@pytest.mark.parametrize(("deck", "strength", "duration"), [(False, 0.25, 20), (True, 1.0, 180)])
 def test_controller_feedback_uses_the_installed_platform_pulse_profile(
     monkeypatch, controller_devices, deck, strength, duration
 ):
@@ -294,3 +294,23 @@ def test_successful_rumble_does_not_report_stale_device_discovery_errors(monkeyp
     get_error.assert_not_called()
     assert "SDL accepted button haptics" in caplog.text
     assert "event17" not in caplog.text
+
+
+@pytest.mark.parametrize("result", [True, False, OSError("Native controller disconnected")])
+def test_deck_helper_prefers_native_output_falls_back_and_closes_on_eof(monkeypatch, result):
+    native = Mock(press=Mock(side_effect=result) if isinstance(result, Exception) else Mock(return_value=result))
+    controller = Mock(press=Mock(return_value=True))
+    monkeypatch.setenv("PYTRAIN_PLATFORM", "steamdeck")
+    monkeypatch.setattr(haptic_output.sys, "platform", "linux")
+    monkeypatch.setattr(deck_haptics, "DeckHaptics", Mock(return_value=native))
+    monkeypatch.setattr(haptic_output, "ControllerHaptics", Mock(return_value=controller))
+
+    def read(_stream, pending):
+        pending.put(time.monotonic())
+        pending.put(None)
+
+    monkeypatch.setattr(haptic_output, "read_presses", read)
+    haptic_output.run(None)
+    native.press.assert_called_once_with()
+    assert controller.press.call_count == (0 if result is True else 1)
+    native.close.assert_called_once_with()

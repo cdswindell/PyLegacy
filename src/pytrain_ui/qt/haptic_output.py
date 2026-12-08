@@ -13,11 +13,13 @@ import time
 
 from pytrain.utils.host_info import is_steam_deck
 
+from . import deck_haptics
+
 log = logging.getLogger(__name__)
 PULSE_MS = 20
 PULSE_STRENGTH = 0.25
 DECK_PULSE_MS = 180
-DECK_PULSE_STRENGTH = 0.7
+DECK_PULSE_STRENGTH = 1.0
 MAX_PRESS_AGE = 0.15
 
 
@@ -143,7 +145,14 @@ def read_presses(stream, pending) -> None:
 def run(stream) -> None:
     pending = queue.Queue(maxsize=1)
     threading.Thread(target=read_presses, args=(stream, pending), daemon=True).start()
-    mac = controller = None
+    mac = controller = native = None
+    native_enabled = False
+    if is_steam_deck() and sys.platform == "linux":
+        try:
+            native = deck_haptics.DeckHaptics()
+            native_enabled = True
+        except Exception as exc:
+            log.info("Native Deck haptics unavailable: %s", exc)
     if sys.platform == "darwin":
         try:
             mac = MacHaptics()
@@ -153,33 +162,52 @@ def run(stream) -> None:
         controller = ControllerHaptics()
     except Exception as exc:
         log.info("Controller button haptics unavailable: %s", exc)
-    log.info("Haptic output initialized: SDL=%s native_mac=%s", controller is not None, mac is not None)
+    log.info(
+        "Haptic output initialized: native_deck=%s SDL=%s native_mac=%s",
+        native_enabled,
+        controller is not None,
+        mac is not None,
+    )
     reported = False
-    while True:
-        if controller is not None:
+    try:
+        while True:
+            if controller is not None:
+                try:
+                    controller.poll()
+                except Exception as exc:
+                    log.info("Controller haptics stopped: %s", exc)
+                    controller = None
             try:
-                controller.poll()
-            except Exception as exc:
-                log.info("Controller haptics stopped: %s", exc)
-                controller = None
-        try:
-            pressed_at = pending.get(timeout=0.01)
-        except queue.Empty:
-            continue
-        if pressed_at is None:
-            return
-        if not 0 <= time.monotonic() - pressed_at <= MAX_PRESS_AGE:
-            continue
-        if not reported:
-            log.info("First button haptic request received by output helper")
-            reported = True
-        try:
-            if controller is not None and controller.press():
+                pressed_at = pending.get(timeout=0.01)
+            except queue.Empty:
                 continue
-            if mac is not None:
-                mac.press()
-        except Exception as exc:
-            log.info("Button feedback unavailable: %s", exc)
+            if pressed_at is None:
+                return
+            if not 0 <= time.monotonic() - pressed_at <= MAX_PRESS_AGE:
+                continue
+            if not reported:
+                log.info("First button haptic request received by output helper")
+                reported = True
+            if native_enabled:
+                try:
+                    if native.press():
+                        continue
+                except Exception as exc:
+                    log.info("Native Deck haptics stopped; using SDL fallback: %s", exc)
+                    native_enabled = False
+            try:
+                if controller is not None and controller.press():
+                    continue
+                if mac is not None:
+                    mac.press()
+            except Exception as exc:
+                log.info("Button feedback unavailable: %s", exc)
+    finally:
+        if native is not None:
+            try:
+                native.close()
+            except Exception as exc:
+                log.warning("Native Deck haptic cleanup failed: %s", exc)
 
 
 if __name__ == "__main__":

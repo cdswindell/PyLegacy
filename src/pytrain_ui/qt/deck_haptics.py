@@ -1,0 +1,153 @@
+"""Finite native Deck feedback through the controller's HID feature interface."""
+
+from __future__ import annotations
+
+import logging
+import os
+from pathlib import Path
+import struct
+import sys
+import time
+
+log = logging.getLogger(__name__)
+VENDOR_ID = 0x28DE
+PRODUCT_ID = 0x1205
+REPORT_SIZE = 65
+RAW_INFO_REQUEST = 0x80084803
+FEATURE_REQUEST = 0xC0414806
+PULSE_US = 2000
+GAIN_DB = 6
+
+
+def pulse_report(duration_us=PULSE_US, gain_db=GAIN_DB) -> bytearray:
+    """One bounded impulse on both pads, using Linux hid-steam's 0x8F format."""
+    if not 1 <= duration_us <= PULSE_US or not -24 <= gain_db <= GAIN_DB:
+        raise ValueError("Native pulse duration or gain is outside the supported range")
+    report = bytearray(REPORT_SIZE)
+    # Report ID 0, command 0x8F, eight payload bytes, both pads (2).
+    # One pulse, no interval, signed gain in dB; no controller settings are written.
+    struct.pack_into("<BBBBHHHb", report, 0, 0, 0x8F, 8, 2, duration_us, 0, 1, gain_db)
+    return report
+
+
+def controller_paths(sys_root=Path("/sys/class/hidraw"), dev_root=Path("/dev")):
+    """Select the real gamepad USB interface, excluding mouse/keyboard endpoints."""
+    identity = f":{VENDOR_ID:08x}:{PRODUCT_ID:08x}"
+    for entry in sorted(sys_root.glob("hidraw*")):
+        device = entry / "device"
+        try:
+            records = (device / "uevent").read_text(encoding="ascii").lower().splitlines()
+            if not any(line.startswith("hid_id=") and line.endswith(identity) for line in records):
+                continue
+            resolved = device.resolve()
+            for ancestor in (resolved, *resolved.parents):
+                interface = ancestor / "bInterfaceNumber"
+                if interface.is_file():
+                    if int(interface.read_text(encoding="ascii").strip(), 16) == 2:
+                        yield dev_root / entry.name
+                    break
+        except (OSError, ValueError):
+            continue
+
+
+def feature_ioctl(fd, request, buffer):
+    # Imported only when native output is used; other platforms can import this module.
+    import fcntl
+
+    return fcntl.ioctl(fd, request, buffer, True)
+
+
+class DeckHaptics:
+    """Own an output descriptor without grabbing input or reconfiguring the controller."""
+
+    def __init__(self, *, paths=None, ioctl=None, clock=None):
+        self._paths = paths or controller_paths
+        self._ioctl = ioctl or feature_ioctl
+        self._clock = clock or time.monotonic
+        self._fd = None
+        self._path = None
+        self._failed = False
+        self._next_scan = 0.0
+        self._reported = False
+        self._warnings = set()
+
+    def _warn(self, key, message):
+        if key not in self._warnings:
+            self._warnings.add(key)
+            log.info("Native Deck haptics: %s", message)
+
+    def _open(self):
+        self._next_scan = self._clock() + 2
+        for path in self._paths():
+            try:
+                self._fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+                self._path = path
+                info = bytearray(8)
+                self._ioctl(self._fd, RAW_INFO_REQUEST, info)
+                _bus, vendor, product = struct.unpack("=IHH", info)
+                if (vendor, product) != (VENDOR_ID, PRODUCT_ID):
+                    raise OSError("The descriptor no longer belongs to the Deck controller")
+                self._failed = False
+                return True
+            except OSError as exc:
+                self._warn(str(path), f"{path}: {exc}")
+                self._failed = True
+                if not self.close():
+                    return False
+        self._warn("unavailable", "no writable gamepad HID interface; using SDL fallback")
+        return False
+
+    def press(self, duration_us=PULSE_US, gain_db=GAIN_DB) -> bool:
+        report = pulse_report(duration_us, gain_db)
+        if self._failed:
+            if self._clock() < self._next_scan or not self.close():
+                return False
+        if self._fd is None:
+            if self._clock() < self._next_scan or not self._open():
+                return False
+        try:
+            self._ioctl(self._fd, FEATURE_REQUEST, report)
+        except OSError as exc:
+            self._warn(str(self._path), f"{self._path}: {exc}; using SDL fallback")
+            self._failed = True
+            self._next_scan = self._clock() + 2
+            self.close()
+            return False
+        if not self._reported:
+            log.info("Native Deck pulse sent: path=%s duration_us=%s gain_db=%s", self._path, duration_us, gain_db)
+            self._reported = True
+        return True
+
+    def close(self) -> bool:
+        if self._fd is not None:
+            try:
+                os.close(self._fd)
+            except OSError as exc:
+                self._failed = True
+                log.warning("Native Deck haptic descriptor retained for cleanup retry: %s", exc)
+                return False
+            self._fd = None
+            self._path = None
+        self._failed = False
+        return True
+
+
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    if sys.platform != "linux":
+        print("The native Deck probe requires Steam Deck Linux.", flush=True)
+        return
+    output = DeckHaptics()
+    try:
+        for label, duration, gain in (("Native tap", 1200, 0), ("Stronger native tap", PULSE_US, GAIN_DB)):
+            print(label + " in two seconds; keep your fingers off the trackpads.", flush=True)
+            time.sleep(2)
+            print("Report sent:", output.press(duration, gain), flush=True)
+            time.sleep(1)
+    finally:
+        output.close()
+    print("Done. Compare the two native taps with the earlier rumble.", flush=True)
+
+
+if __name__ == "__main__":
+    main()

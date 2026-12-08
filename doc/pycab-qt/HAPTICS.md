@@ -5,7 +5,7 @@ Local Feedback → Button Haptics**. The choice is saved on this device and shar
 by its cab panes; it never changes a server or another client's preferences.
 
 A left mouse, trackpad, stylus, or touchscreen press on an enabled on-screen
-button requests one light pulse. Release, held repeats, keyboard activation,
+button requests one brief pulse. Release, held repeats, keyboard activation,
 programmatic activation, and ordinary physical Deck/controller input add no
 pulse. Each completed press of a double tap has its own feedback. A press that
 becomes a scroll can have its initial pulse, but scrolling produces no further
@@ -19,16 +19,30 @@ response.
 
 ## Hardware
 
-The output helper uses the first SDL controller that accepts rumble, including
-the built-in Deck controller when exposed by its current Steam/SDL driver. It
-requests 180 ms at 70% strength on both channels for a Steam Deck install
-(`PYTRAIN_PLATFORM=steamdeck`). Other platforms keep 20 ms at 25% strength.
-The stronger Deck setting is a candidate adjustment after the user felt only
-one of the two diagnostic pulses; screen-press acceptance is still pending.
-Unsupported devices are skipped;
-hotplug removal/reconnection refreshes the handles. SDL updates continue so
-finite pulses expire even when no further buttons are pressed. Existing Steam
-controller/haptics settings remain in control; the app does not change them.
+On a Linux Steam Deck install (`PYTRAIN_PLATFORM=steamdeck`), the helper first
+requests a native single impulse on both trackpads: 2,000 microseconds at +6 dB.
+This uses the pulse format documented in the
+[Linux hid-steam driver](https://github.com/torvalds/linux/blob/master/drivers/hid/hid-steam.c),
+including its documented gain limit. It aims for a sharper click than generic
+rumble. This is not a claim to reproduce Steam's exact keyboard waveform.
+
+The endpoint must match Valve's Deck vendor/product IDs and USB gamepad interface
+2. Its identity is checked again after opening. The helper writes only finite
+haptic feature reports; it does not read input, grab the controller, change its
+settings, or change trackpad/horn bindings. Missing permissions or a disconnected
+endpoint fall back to SDL, with rescans throttled to once every two seconds.
+
+SDL uses the first controller that accepts rumble. Its Deck fallback now requests
+180 ms at 100% strength on both channels. Other platforms keep 20 ms at 25%.
+Unsupported devices are skipped; hotplug refreshes handles, and SDL updates keep
+finite rumble expiry running. The app does not change Steam settings. The native
+HID request uses the app's local toggle and per-pulse gain; it does not promise to
+follow Steam's per-game rumble strength setting.
+
+The user confirmed that the previous 70% Deck rumble was faint and localized to
+the pads. Steam's touchscreen keyboard produces a sharper audible pad click.
+The native pulse and full-strength fallback are candidate improvements; their
+physical strength must still be checked on the Deck with fingers off the pads.
 
 On macOS, when no SDL controller accepts rumble, AppKit's native generic Force
 Touch pattern is requested immediately. AppKit chooses the performer using the
@@ -57,7 +71,8 @@ Turning haptics off stops the helper and pending output; headless Qt runs never
 start it. Cleanup is best effort, with no GUI-thread join or process wait.
 
 The regression tests cover preference persistence, failures, shutdown with blocked
-output, queue limits, EOF, stale requests, controller selection/hotplug, Mac
+output, queue limits, EOF, stale requests, native pulse bytes/endpoint validation,
+disconnect/retry/cleanup, native-to-SDL fallback, controller selection/hotplug, Mac
 fallback, and real mouse/touch button gestures. Test output is injected so the
 native suite never activates hardware. Physical strength/readability/feel still
 requires device testing; successful API calls cannot certify perceived feedback.
@@ -97,3 +112,17 @@ now clear the old message before rumble and report an SDL error only when the
 request fails. An accepted request accompanied by an old `/dev/input/event17`
 message is not evidence that the rumble failed. See
 [SDL_GetError](https://wiki.libsdl.org/SDL2/SDL_GetError).
+
+After pulling the native-pulse update, restart the app or turn Button Haptics off
+and on to reload its helper. Try an on-screen key while holding the Deck normally,
+with fingers off both trackpads. For an output-only comparison in Konsole, run:
+
+```bash
+bash scripts/deck-haptics.sh native
+```
+
+It announces a 1,200-microsecond / 0 dB native tap, then a stronger
+2,000-microsecond / +6 dB tap. Each follows a two-second countdown. It sends no
+train commands and never requires touching a trackpad. Report which tap was
+heard/felt. The helper's first native success log includes its endpoint and pulse
+parameters; unavailable endpoints log the SDL fallback reason.

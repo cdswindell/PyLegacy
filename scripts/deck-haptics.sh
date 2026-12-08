@@ -1,6 +1,9 @@
 #!/bin/bash
 # Output-only diagnostic: never starts PyTrain or sends a train command.
 set -eu
+if [[ "${1:-}" == "native" ]]; then
+    exec "${PYTRAIN_PYTHON:-$HOME/Applications/PyTrain/env/bin/python}" -m pytrain_ui.qt.deck_haptics
+fi
 exec "${PYTRAIN_PYTHON:-$HOME/Applications/PyTrain/env/bin/python}" - <<'PY'
 import os
 import time
