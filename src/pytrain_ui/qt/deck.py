@@ -48,6 +48,7 @@ class QtDeckPane:
         self._committed_generation = None
         self._roster_scroll_pixels = 0
         self._held_relay = None
+        self._slider_direction_latched = False
         self.host = None
         self._admin_press = None
 
@@ -312,6 +313,7 @@ class QtDeckPane:
                 self.cab.previewControllerThrottle(value, committed=True)
 
     def clear_throttle(self):
+        self.cab.previewRelativeControllerThrottle(0)
         if self.throttle_remote_owner:
             self.cab.cancelControllerThrottle()
         self.cab._controller_throttle_engaged = False
@@ -458,6 +460,56 @@ class QtDeckPane:
             data or 0,
         )
 
+    def on_slider_axis(self, action, profile):
+        state = self.input_state
+        value = max(-1.0, min(1.0, action.value))
+        step = (1 if value > 0 else -1) * max(1, round(abs(value) * 5)) if value else 0
+        if (
+            action.name == "throttle"
+            and not self.controls_visible
+            and not state.get("blocked")
+            and not state.get("catalog")
+            and state.get("scope") in {"ENGINE", "TRAIN"}
+            and self.cab.isCab1
+        ):
+            self.cab.previewRelativeControllerThrottle(step)
+        if (
+            action.name == "direction"
+            and not self.controls_visible
+            and not state.get("blocked")
+            and not state.get("catalog")
+            and state.get("scope") in {"ENGINE", "TRAIN"}
+            and (self.cab.isCab1 or self.cab.isTransformer)
+        ):
+            self._slider_direction(action.value, profile, self.cab.toggleDirection)
+            return True
+        if (
+            self.controls_visible
+            or state.get("blocked")
+            or state.get("catalog")
+            or state.get("scope") != "ACCESSORY"
+            or state.get("accessory", {}).get("kind") not in {"TMCC", "OPERATING"}
+        ):
+            return False
+        analog = state.get("accessoryAnalog", {})
+        if not analog:
+            return True
+        movement_axis = "direction" if analog["orientation"] == "horizontal" else "throttle"
+        if action.name == movement_axis:
+            self.evaluate(f"accessoryOperatingView.controllerMoveAnalog({step})")
+        elif analog.get("direction"):
+            self._slider_direction(
+                action.value, profile, lambda: self.evaluate("accessoryOperatingView.controllerAnalogDirection()")
+            )
+        return True
+
+    def _slider_direction(self, value, profile, activate):
+        if abs(value) <= profile.direction_threshold - profile.hysteresis:
+            self._slider_direction_latched = False
+        elif abs(value) >= profile.direction_threshold and not self._slider_direction_latched:
+            self._slider_direction_latched = True
+            activate()
+
     def on_acc_speed_command(self, value):
         self.on_acc_command("RELATIVE_SPEED", value)
 
@@ -493,6 +545,8 @@ class QtDeckPane:
         self.evaluate("window.controllerRevertSensor()")
 
     def release(self):
+        self._slider_direction_latched = False
+        self.evaluate("accessoryOperatingView.controllerReleaseAnalog()")
         self._committed_speed = None
         self.cab.cancelControllerThrottle()
         self._roster_scroll_pixels = 0
@@ -501,6 +555,17 @@ class QtDeckPane:
         self.controllers["accessoryCatalogController"].releaseConfiguredHolds(self.accessory.get("key", ""))
         self.cab.cancelRelativeThrottle()
         self.clear_throttle()
+
+
+class QtDeckInputRouter(DeckInputRouter):
+    """Let visible Qt accessory sliders own their axes and repeat timers."""
+
+    def handle(self, action):
+        if action.name in {"throttle", "direction"}:
+            pane = self._target_gui(action.target)
+            if pane is not None and pane.on_slider_axis(action, self.profile):
+                return
+        super().handle(action)
 
 
 class QtDeckController(QObject):
@@ -518,7 +583,7 @@ class QtDeckController(QObject):
         self._controls_visible = False
         self._focused = "right"
         self._profile = ControlProfile.load(profile_path)
-        self._router = DeckInputRouter(
+        self._router = QtDeckInputRouter(
             self._profile,
             left=lambda: self.left,
             right=lambda: self.right,
@@ -609,7 +674,8 @@ class QtDeckController(QObject):
                 "Menu: Engine/Train roster toggle; Switch/Route/Accessory roster Options toggle.",
                 "",
                 "Accessory controls",
-                "TMCC: stick = relative speed/direction; coupler keys and Boost/Brake retain their meanings.",
+                "Accessory sliders: stick follows the visible slider axis; the other axis operates Dir when shown.",
+                "TMCC: coupler keys and Boost/Brake retain their meanings.",
                 "BPC2/ASC2: R2 or Right = On; L2 or Left = Off, immediately on squeeze/press.",
                 "ASC2: A, Up, or vertical stick holds the output; release turns it off.",
                 "Sensor Track: Up/Down previews a Sequence; A/Right applies; X/Left restores the previous choice.",
@@ -656,6 +722,7 @@ class QtDeckController(QObject):
                     pane.input_state.get("manage"),
                     pane.input_state.get("catalog"),
                     pane.accessory.get("key") if not pane.input_state.get("catalog") else None,
+                    pane.input_state.get("accessoryAnalog", {}).get("identity"),
                 )
                 for pane in (self.left, self.right)
             )

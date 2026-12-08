@@ -222,7 +222,7 @@ def _run(
             throttle_canceler=request_sender.cancel_throttle if deck else None,
             throttle_pending=request_sender.throttle_pending if deck else None,
         )
-        accessories = AccessoryCatalogController()
+        accessories = AccessoryCatalogController(command_sender=QueuedCommandSender(coalesce_throttles=False))
         catalog = EngineCatalogController()
         state_bridge.changesReady.connect(catalog.applyStateChanges)
         selection = SelectedEngineController(cab)

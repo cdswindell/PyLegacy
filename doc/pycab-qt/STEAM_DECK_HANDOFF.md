@@ -1293,3 +1293,76 @@ deselected, the same two preexisting fixture-order warnings). Both affected
 native accessory scenarios passed. Fresh-index PyCharm inspection of the updated
 test file reported zero findings, including warnings and weak warnings. Whole-
 repository Ruff lint and formatting checks passed across 651 Python files.
+
+
+## Relative slider release and Deck joystick control, December 8
+
+### Spring return and GUI responsiveness
+
+The fluid-boom investigation reproduced a shared Qt defect: accessory relative
+throttle and configured analog operations called request.send on Qt's thread.
+A blocked transport acknowledgment prevented release handling and repainting.
+This affected Pi, Mac, and Deck profiles. Production startup now gives each
+accessory controller an owned QueuedCommandSender, independent of the cab sender
+and the opposite pane. Shutdown closes that sender without joining transport.
+
+The shared VerticalThrottle now draws an idle relative thumb at neutral rather
+than following delayed command echoes, and spring return bypasses the optional
+100-ms position animation. Pointer cancellation also clears held display intent.
+CAB-1 joystick intent is previewed locally while held and cleared immediately
+on release; late echoes cannot displace the idle thumb. Absolute speed and
+AMC2 level sliders retain their setpoint behavior.
+
+### Joystick orientation and fine control
+
+The Deck Qt router uses the currently visible accessory slider: left/right for
+a horizontal boom and up/down for a vertical throttle. The visible QML control
+owns its repeat timer, target capture, and release; the router does not add a
+second repeat stream. Info and other tabs without a slider do not operate a
+hidden boom. Pane targeting remains independent of focus. Context changes,
+popups, focus changes, and disconnects retire held intent.
+
+When Dir is displayed, the other axis mirrors its toggle action, once per
+strong deflection with the existing threshold/hysteresis. This also applies to
+CAB-1 and transformer cabs whose Dir key toggles direction. Other engine cabs
+retain their existing forward/reverse bindings.
+
+Horizontal relative sliders now have left/right arrow step keys when the row
+has at least 240 pixels of width. A tap sends one relative step; holding repeats
+and release centers the thumb. The keys use the shared FunctionButton input
+through CabButton. Their 44-pixel minimum touch width leaves room for the slider.
+Existing vertical +/− keys remain. The step-key addition applies across Qt
+profiles without altering the Pi's existing control placement. Empty slider
+rows are hidden in button-only operations, preserving the header/image gap.
+
+### Slider delivery audit
+
+All eight slider declarations in the Qt QML tree were traced through delivery:
+
+| Control | Production delivery |
+| --- | --- |
+| Engine/CAB-1 target throttle | Existing queued cab sender |
+| Cab horn, train brake, and momentum lane | Existing queued cab sender |
+| Generic/ACC relative accessory throttle | New per-controller queued accessory sender |
+| Configured accessory analog/boom slider | New queued accessory sender |
+| AMC2 motor and light sliders | New queued accessory sender, preserving PDI/TMCC packet order |
+| Layout motor/light tile sliders | Same shared AMC2 controller and queue |
+| State-value dialog sliders | Draft-only movement; Apply uses the queued cab sender for momentum, brake, labor, and RPM |
+| Speed-limit dialog slider | Draft-only movement; Apply already uses the background field-update worker |
+
+The audit found and removed direct GUI-thread sends in AMC2 level delivery as
+well as the relative accessory paths. The native audit deliberately blocks the
+real send boundary for each delivery family, checks the sending thread, and
+requires Qt timers and a rendered frame to complete before acknowledgment.
+Relative-slider scenarios cover mouse and touch release in Pi, PyCab, and Deck
+profiles, opposite-pane command delivery, stopped repeats, both joystick targets,
+late feedback, tab cancellation, Dir latching, and arrow tap/hold behavior.
+
+Validation: all 11,312 unit tests passed (35 skipped, 85 native scenarios
+deselected, the same two preexisting fixture-order warnings). All four new
+native scenarios and the affected accessory, train-linked CAB-1, and Deck
+routing/throttle regressions passed. Real two-pane renders confirmed the arrow
+keys fit without changing the header, artwork, power-button/Dispense spacing,
+or vertical ACC layout. Fresh-index and final PyCharm inspections of the new
+test file reported zero findings, including warnings and weak warnings. Whole-
+repository Ruff lint/format and patch-whitespace checks passed.

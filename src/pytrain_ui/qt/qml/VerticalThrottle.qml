@@ -17,6 +17,7 @@ Item {
     property bool smoothValueChanges: false
     property real scaleLabelSize: largeTouch ? 14 : 11
     property bool springReturn: false
+    property bool controllerActive: false
     property int scaleStep: 20
     property int valueStep: 1
     property string handleCaption: springReturn ? "RELATIVE" : "TARGET"
@@ -52,6 +53,8 @@ Item {
     }
 
     function displayValue() {
+        if (springReturn)
+            return dragging || controllerActive ? pendingValue : 0
         return (pointer.pressed || awaitingConfirmation) ? pendingValue : value
     }
 
@@ -194,7 +197,7 @@ Item {
         x: 2
         y: root.valueToY(root.displayValue())
         Behavior on y {
-            enabled: root.smoothValueChanges && !root.dragging
+            enabled: root.smoothValueChanges && !root.springReturn && !root.dragging
             NumberAnimation { duration: 100; easing.type: Easing.Linear }
         }
         valueText: root.displayValue() + root.valueSuffix
@@ -220,13 +223,13 @@ Item {
 
         onPressed: function(event) {
             root.interactionCanceled = false
-            const thumbY = root.valueToY(root.awaitingConfirmation ? root.pendingValue : root.value)
+            const thumbY = root.valueToY(root.displayValue())
             const onThumb = event.x >= handle.x && event.x <= handle.x + handle.width
                 && event.y >= thumbY && event.y <= thumbY + handle.height
             grabOffset = onThumb ? event.y - thumbY : handle.height / 2
             confirmationTimer.stop()
             root.awaitingConfirmation = false
-            root.pendingValue = root.value
+            root.pendingValue = root.springReturn ? 0 : root.value
             if (root.springReturn)
                 root.gestureStarted()
             moveTo(event.y)
@@ -245,10 +248,6 @@ Item {
                 root.commit(root.yToValue(event.y - grabOffset))
             }
         }
-        onCanceled: {
-            root.pendingValue = root.value
-            if (root.springReturn)
-                root.gestureFinished()
-        }
+        onCanceled: root.cancelInteraction()
     }
 }

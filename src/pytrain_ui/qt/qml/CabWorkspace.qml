@@ -125,6 +125,7 @@ Rectangle {
             (controllerRoster && controllerRoster.controllerPopupOpen === true) || accessoryLcsConfig.visible ||
             switchOpsView.activePanelTitle !== "Switches" || routeOpsView.activePanelTitle !== "Routes",
         accessory: accessoryOperatingVisible ? activeAccessory : controllerRow,
+        accessoryAnalog: accessoryOperatingVisible ? accessoryOperatingView.controllerAnalog : ({}),
         row: controllerRow
     })
 

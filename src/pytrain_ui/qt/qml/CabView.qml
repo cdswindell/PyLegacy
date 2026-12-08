@@ -1208,6 +1208,7 @@ Rectangle {
                                 value: cab.isCab1 ? cab.relativeThrottleSpeed : root.deckLayout ? cab.controllerThrottleSpeed : cab.targetSpeed
                                 currentSpeed: cab.speed
                                 springReturn: cab.isCab1
+                                controllerActive: cab.isCab1 && cab.relativeControllerThrottleActive
                                 onGestureStarted: cab.beginRelativeThrottle(throttle)
                                 onValueMoved: function(v) { if (springReturn) cab.moveRelativeThrottle(throttle, v) }
                                 onGestureFinished: cab.endRelativeThrottle(throttle)

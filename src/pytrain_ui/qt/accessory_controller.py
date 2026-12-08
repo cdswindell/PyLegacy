@@ -169,8 +169,9 @@ class AccessoryCatalogController(QObject):
     relayFeedbackReceived = Signal(object)
     operated = Signal(str, bool)
 
-    def __init__(self, parent: QObject | None = None) -> None:
+    def __init__(self, parent: QObject | None = None, *, command_sender=None) -> None:
         super().__init__(parent)
+        self._command_sender = command_sender
         self._rows: list[dict] = []
         self._asc2_relays: dict[int, Asc2RelayFeedback] = {}
         self._relay_timer = QTimer(self)
@@ -200,21 +201,31 @@ class AccessoryCatalogController(QObject):
         self.reload()
 
     def close(self) -> None:
-        self._amc2_timer.stop()
-        self._relay_timer.stop()
-        self._release_invalid_configured_holds(release_all=True)
-        for tmcc_id in tuple(self._held_asc2):
-            try:
-                self.holdQuickAction(tmcc_id, False)
-            except Exception:
-                log.exception("Unable to release ASC2 accessory %s on close", tmcc_id)
-        if self._dispatcher is not None:
-            self._dispatcher.unsubscribe(self._accessory_command, CommandScope.ACC)
-            self._dispatcher = None
-        if self._pdi_dispatcher is not None:
-            self._pdi_dispatcher.unsubscribe(self._pdi_command, CommandScope.ACC)
-            self._pdi_dispatcher.unsubscribe(self._pdi_command, CommandScope.IRDA)
-            self._pdi_dispatcher = None
+        try:
+            self._amc2_timer.stop()
+            self._relay_timer.stop()
+            self._release_invalid_configured_holds(release_all=True)
+            for tmcc_id in tuple(self._held_asc2):
+                try:
+                    self.holdQuickAction(tmcc_id, False)
+                except Exception:
+                    log.exception("Unable to release ASC2 accessory %s on close", tmcc_id)
+            if self._dispatcher is not None:
+                self._dispatcher.unsubscribe(self._accessory_command, CommandScope.ACC)
+                self._dispatcher = None
+            if self._pdi_dispatcher is not None:
+                self._pdi_dispatcher.unsubscribe(self._pdi_command, CommandScope.ACC)
+                self._pdi_dispatcher.unsubscribe(self._pdi_command, CommandScope.IRDA)
+                self._pdi_dispatcher = None
+        finally:
+            if self._command_sender is not None:
+                self._command_sender.close()
+
+    def _send(self, request) -> None:
+        if self._command_sender is None:
+            request.send()
+        else:
+            self._command_sender.submit(request)
 
     def _accessory_command(self, _command) -> None:
         # Queue the reload onto Qt's thread. Command traffic may introduce a new
@@ -903,7 +914,7 @@ class AccessoryCatalogController(QObject):
         if not analog.minimum <= value <= analog.maximum:
             return
         if self._gate_open(configured, operation):
-            CommandReq.build(operation.command, address, value).send()
+            self._send(CommandReq.build(operation.command, address, value))
             self.operated.emit(key, False)
 
     @Slot(str, int, str, int)
@@ -918,7 +929,7 @@ class AccessoryCatalogController(QObject):
         ):
             return
         if (name == "NUMERIC" and 0 <= value <= 9) or (name == "RELATIVE_SPEED" and -5 <= value <= 5):
-            CommandReq.build(TMCC1AuxCommandEnum[name], tmcc_id, value).send()
+            self._send(CommandReq.build(TMCC1AuxCommandEnum[name], tmcc_id, value))
         elif name in {
             "BOOST",
             "BRAKE",
@@ -931,7 +942,7 @@ class AccessoryCatalogController(QObject):
             "REAR_COUPLER",
             "TOGGLE_DIRECTION",
         }:
-            CommandReq.build(TMCC1AuxCommandEnum[name], tmcc_id).send()
+            self._send(CommandReq.build(TMCC1AuxCommandEnum[name], tmcc_id))
         else:
             return
         self.operated.emit(key, False)
@@ -951,16 +962,14 @@ class AccessoryCatalogController(QObject):
             return descriptor
         return None
 
-    @staticmethod
-    def _amc2_motor_power(address: int, output: int, on: bool) -> None:
-        CommandReq.build(TMCC1AuxCommandEnum.NUMERIC, address, output).send()
+    def _amc2_motor_power(self, address: int, output: int, on: bool) -> None:
+        self._send(CommandReq.build(TMCC1AuxCommandEnum.NUMERIC, address, output))
         command = TMCC1AuxCommandEnum.AUX1_OPT_ONE if on else TMCC1AuxCommandEnum.AUX2_OPT_ONE
-        CommandReq.build(command, address).send()
+        self._send(CommandReq.build(command, address))
 
-    @staticmethod
-    def _amc2_lamp_level(address: int, output: int, level: int) -> None:
-        Amc2Req(address, PdiCommand.AMC2_SET, Amc2Action.LAMP, lamp=output - 1, level=level).send()
-        CommandReq.build(TMCC1AuxCommandEnum.NUMERIC, address, output + 2).send()
+    def _amc2_lamp_level(self, address: int, output: int, level: int) -> None:
+        self._send(Amc2Req(address, PdiCommand.AMC2_SET, Amc2Action.LAMP, lamp=output - 1, level=level))
+        self._send(CommandReq.build(TMCC1AuxCommandEnum.NUMERIC, address, output + 2))
 
     def _amc2_reading(self, key: str, state: AccessoryState | None, motor: bool, output: int) -> dict:
         channel = (key, motor, output)
@@ -1035,14 +1044,16 @@ class AccessoryCatalogController(QObject):
         if motor:
             state = self._state(address)
             reading = state.get_motor(output) if state is not None else None
-            Amc2Req(
-                address,
-                PdiCommand.AMC2_SET,
-                Amc2Action.MOTOR,
-                motor=output - 1,
-                speed=level,
-                direction=reading.direction if reading else None,
-            ).send()
+            self._send(
+                Amc2Req(
+                    address,
+                    PdiCommand.AMC2_SET,
+                    Amc2Action.MOTOR,
+                    motor=output - 1,
+                    speed=level,
+                    direction=reading.direction if reading else None,
+                )
+            )
             self._amc2_motor_power(address, output, level > 0)
         else:
             self._amc2_lamp_level(address, output, level)

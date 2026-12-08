@@ -101,6 +101,7 @@ class CabController(QObject):
         self._command_port = None
         self._relative_throttle_owner: QObject | None = None
         self._relative_speed = 0
+        self._relative_controller_active = False
         self._relative_throttle_timer = QTimer(self)
         self._relative_throttle_timer.setInterval(CAB1_THROTTLE_REPEAT_MS)
         self._relative_throttle_timer.timeout.connect(self._send_relative_speed)
@@ -846,7 +847,12 @@ class CabController(QObject):
 
     @Slot(int, int)
     def _on_relative_speed(self, generation: int, speed: int) -> None:
-        if generation != self._target_generation or not self.isCab1 or self._relative_throttle_owner is not None:
+        if (
+            generation != self._target_generation
+            or not self.isCab1
+            or self._relative_throttle_owner is not None
+            or self._relative_controller_active
+        ):
             return
         self._set_relative_speed(speed)
         if speed:
@@ -862,6 +868,20 @@ class CabController(QObject):
     @Property(int, notify=relativeThrottleChanged)
     def relativeThrottleSpeed(self) -> int:
         return self._relative_speed
+
+    @Property(bool, notify=relativeThrottleChanged)
+    def relativeControllerThrottleActive(self) -> bool:
+        return self._relative_controller_active
+
+    def previewRelativeControllerThrottle(self, speed: int) -> None:
+        """Display held joystick intent without waiting for command feedback."""
+        self._relative_feedback_timer.stop()
+        active = bool(speed)
+        changed = self._relative_controller_active != active
+        self._relative_controller_active = active
+        if changed:
+            self.relativeThrottleChanged.emit()
+        self._set_relative_speed(speed)
 
     def _claim_relative_throttle(self, owner: QObject) -> bool:
         if not self.isCab1 or self._relative_throttle_owner is not None:
@@ -907,6 +927,7 @@ class CabController(QObject):
 
     @Slot()
     def cancelRelativeThrottle(self) -> None:
+        self.previewRelativeControllerThrottle(0)
         self._relative_step_count = 0
         self._end_relative_throttle()
         self._clear_relative_feedback()

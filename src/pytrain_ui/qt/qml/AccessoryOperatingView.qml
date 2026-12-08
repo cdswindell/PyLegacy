@@ -6,6 +6,36 @@ Rectangle {
     id: root
     readonly property var controllerInfo: deviceControls.controllerInfo
 
+    readonly property var controllerThrottle: fullHeightAccessoryThrottle ? deckAccessoryThrottle
+        : accessoryCabSelected ? accessoryCabControls.controllerThrottle
+        : kind === "TMCC" && !infoSelected ? deviceControls.controllerThrottle : null
+    readonly property var controllerAnalogControl: {
+        if (!visible || !enabled || configurationVisible) return null
+        if (controllerThrottle && controllerThrottle.visible) return controllerThrottle
+        if (operatingTabs.currentIndex !== 0) return null
+        for (let i = 0; i < parentRepeater.count; ++i) {
+            const slot = parentRepeater.itemAt(i)
+            const control = slot ? slot.analogControl : null
+            if (control && control.visible && control.enabled) return control
+        }
+        return null
+    }
+    readonly property var controllerAnalog: controllerAnalogControl ? ({
+        identity: accessoryKey + "/" + (controllerAnalogControl.operationIdentity || "throttle"),
+        orientation: controllerAnalogControl.orientation === Qt.Horizontal ? "horizontal" : "vertical",
+        direction: controllerAnalogControl === controllerThrottle ? "toggle" : ""
+    }) : ({})
+    function controllerMoveAnalog(value) {
+        if (controllerAnalogControl) controllerAnalogControl.controllerMove(value)
+    }
+    function controllerAnalogDirection() {
+        if (controllerThrottle && controllerThrottle.visible)
+            controllerThrottle.command("TOGGLE_DIRECTION", 0)
+    }
+    function controllerReleaseAnalog() {
+        if (controllerAnalogControl) controllerAnalogControl.controllerMove(0)
+    }
+
     PanelMetrics { id: metrics }
 
     property var controller
@@ -76,6 +106,24 @@ Rectangle {
             asynchronous: true
             visible: !artwork.animated
         }
+    }
+
+    component AnalogStepButton: CabButton {
+        required property var slider
+        required property int delta
+        objectName: "accessoryAnalogStep" + delta + "-" + slider.operationIdentity
+        Layout.preferredWidth: root.shortControls ? 44 : 52
+        Layout.preferredHeight: root.shortControls ? 48 : 64
+        enabled: slider.enabled
+        text: delta < 0 ? "←" : "→"
+        Accessible.name: delta < 0 ? "Move left one step" : "Move right one step"
+        font.pixelSize: 26
+        onClicked: {
+            slider.controllerMove(delta)
+            if (!isPointerPressed()) slider.controllerMove(0)
+        }
+        onReleased: slider.controllerMove(0)
+        onPressCanceled: slider.controllerMove(0)
     }
 
     function releaseHolds() {
@@ -356,6 +404,7 @@ Rectangle {
 
                         delegate: Item {
                             id: operationSlot
+                            property alias analogControl: analogSlider
                             required property int index
                             readonly property var operation: parentRepeater.orderedOperations[index] || ({})
                             readonly property int span: operation.analogInput ? operationGrid.columns
@@ -586,151 +635,185 @@ Rectangle {
                                             }
                                         }
 
-                                        Slider {
-                                            id: analogSlider
-                                            objectName: "accessoryAnalogSlider-" + (operationRow.modelData.key || "")
-                                            Accessible.name: operationRow.modelData.label || ""
-                                            readonly property var input: operationRow.analog
-                                            readonly property int neutral: input ? input.neutral : 0
-                                            readonly property string operationIdentity: (root.accessory.key || "") + "/" +
-                                                (operationRow.modelData.key || "")
-                                            property string pressedIdentity: ""
-                                            property int lastSent: neutral
-                                            visible: input !== null
-                                            enabled: visible && !root.configurationVisible && operationRow.canOperate
-                                            orientation: operationRow.vertical ? Qt.Vertical : Qt.Horizontal
-                                            Layout.fillWidth: !operationRow.vertical
+                                        RowLayout {
+                                            visible: operationRow.analog !== null
+                                            Layout.fillWidth: true
                                             Layout.fillHeight: operationRow.vertical
-                                            Layout.alignment: Qt.AlignHCenter
-                                            readonly property bool shortControl: root.controlsOnly && root.height < 400
-                                            Layout.preferredHeight: operationRow.vertical ? -1 : shortControl ? 56 : 80
-                                            from: input ? input.minimum : 0
-                                            to: input ? input.maximum : 1
-                                            stepSize: 1
-                                            snapMode: Slider.SnapAlways
-                                            value: neutral
-
-                                            background: Rectangle {
-                                                x: operationRow.vertical ? (analogSlider.width - width) / 2
-                                                    : analogSlider.leftPadding + analogSlider.handle.width / 2
-                                                y: operationRow.vertical ? analogSlider.topPadding + analogSlider.handle.height / 2 : analogSlider.shortControl ? 6 : 12
-                                                width: operationRow.vertical ? 8
-                                                    : Math.max(0, analogSlider.availableWidth - analogSlider.handle.width)
-                                                height: operationRow.vertical
-                                                    ? Math.max(0, analogSlider.availableHeight - analogSlider.handle.height) : 8
-                                                radius: 4
-                                                color: "#141e29"
-                                                border.color: "#536579"
+                                            readonly property bool showStepKeys: !operationRow.vertical
+                                                && analogSlider.input && analogSlider.input.springReturn && width >= 240
+                                            spacing: 8
+                                            Item { visible: operationRow.vertical; Layout.fillWidth: true }
+                                            AnalogStepButton {
+                                                visible: parent.showStepKeys
+                                                slider: analogSlider
+                                                delta: -1
                                             }
-
-                                            handle: Item {
-                                                id: boomThumb
-                                                width: operationRow.vertical ? 34 : 96
-                                                height: operationRow.vertical ? 34 : analogSlider.shortControl ? 40 : 65
-                                                x: operationRow.vertical ? (analogSlider.width - width) / 2
-                                                    : analogSlider.leftPadding + analogSlider.visualPosition *
-                                                        (analogSlider.availableWidth - width)
-                                                y: operationRow.vertical ? analogSlider.topPadding + analogSlider.visualPosition *
-                                                    (analogSlider.availableHeight - height) : analogSlider.shortControl ? 6 : 12
-                                                opacity: analogSlider.enabled ? 1 : 0.5
-
-                                                Rectangle {
-                                                    visible: !operationRow.vertical
-                                                    anchors.horizontalCenter: boomGrip.horizontalCenter
-                                                    anchors.verticalCenter: boomGrip.verticalCenter
-                                                    width: 18
-                                                    height: boomGrip.height + 22
-                                                    radius: 8
-                                                    color: "#111e28"
-                                                    border.color: "#698492"
+                                            Slider {
+                                                id: analogSlider
+                                                objectName: "accessoryAnalogSlider-" + (operationRow.modelData.key || "")
+                                                Accessible.name: operationRow.modelData.label || ""
+                                                readonly property var input: operationRow.analog
+                                                readonly property int neutral: input ? input.neutral : 0
+                                                readonly property string operationIdentity: (root.accessory.key || "") + "/" +
+                                                    (operationRow.modelData.key || "")
+                                                property string pressedIdentity: ""
+                                                property bool controllerHeld: false
+                                                function controllerMove(step) {
+                                                    if (!step) {
+                                                        if (controllerHeld) resetGesture()
+                                                        return
+                                                    }
+                                                    if (!enabled || !visible || pressed) return
+                                                    controllerHeld = true
+                                                    pressedIdentity = operationIdentity
+                                                    value = step
+                                                    sendStep(false)
                                                 }
-                                                Rectangle {
-                                                    anchors.left: parent.left
-                                                    anchors.right: parent.right
-                                                    anchors.bottom: parent.bottom
-                                                    visible: operationRow.vertical
-                                                    height: parent.height
-                                                    radius: 6
-                                                    border.color: "#829eaf"
-                                                    gradient: Gradient {
-                                                        GradientStop {
-                                                            position: 0
-                                                            color: analogSlider.pressed ? "#457c99" : "#698ba0"
+                                                property int lastSent: neutral
+                                                visible: input !== null
+                                                enabled: visible && !root.configurationVisible && operationRow.canOperate
+                                                orientation: operationRow.vertical ? Qt.Vertical : Qt.Horizontal
+                                                Layout.fillWidth: !operationRow.vertical
+                                                Layout.fillHeight: operationRow.vertical
+                                                Layout.alignment: Qt.AlignHCenter
+                                                readonly property bool shortControl: root.controlsOnly && root.height < 400
+                                                Layout.preferredHeight: operationRow.vertical ? -1 : shortControl ? 56 : 80
+                                                from: input ? input.minimum : 0
+                                                to: input ? input.maximum : 1
+                                                stepSize: 1
+                                                snapMode: Slider.SnapAlways
+                                                value: neutral
+
+                                                background: Rectangle {
+                                                    x: operationRow.vertical ? (analogSlider.width - width) / 2
+                                                        : analogSlider.leftPadding + analogSlider.handle.width / 2
+                                                    y: operationRow.vertical ? analogSlider.topPadding + analogSlider.handle.height / 2 : analogSlider.shortControl ? 6 : 12
+                                                    width: operationRow.vertical ? 8
+                                                        : Math.max(0, analogSlider.availableWidth - analogSlider.handle.width)
+                                                    height: operationRow.vertical
+                                                        ? Math.max(0, analogSlider.availableHeight - analogSlider.handle.height) : 8
+                                                    radius: 4
+                                                    color: "#141e29"
+                                                    border.color: "#536579"
+                                                }
+
+                                                handle: Item {
+                                                    id: boomThumb
+                                                    width: operationRow.vertical ? 34 : 96
+                                                    height: operationRow.vertical ? 34 : analogSlider.shortControl ? 40 : 65
+                                                    x: operationRow.vertical ? (analogSlider.width - width) / 2
+                                                        : analogSlider.leftPadding + analogSlider.visualPosition *
+                                                            (analogSlider.availableWidth - width)
+                                                    y: operationRow.vertical ? analogSlider.topPadding + analogSlider.visualPosition *
+                                                        (analogSlider.availableHeight - height) : analogSlider.shortControl ? 6 : 12
+                                                    opacity: analogSlider.enabled ? 1 : 0.5
+
+                                                    Rectangle {
+                                                        visible: !operationRow.vertical
+                                                        anchors.horizontalCenter: boomGrip.horizontalCenter
+                                                        anchors.verticalCenter: boomGrip.verticalCenter
+                                                        width: 18
+                                                        height: boomGrip.height + 22
+                                                        radius: 8
+                                                        color: "#111e28"
+                                                        border.color: "#698492"
+                                                    }
+                                                    Rectangle {
+                                                        anchors.left: parent.left
+                                                        anchors.right: parent.right
+                                                        anchors.bottom: parent.bottom
+                                                        visible: operationRow.vertical
+                                                        height: parent.height
+                                                        radius: 6
+                                                        border.color: "#829eaf"
+                                                        gradient: Gradient {
+                                                            GradientStop {
+                                                                position: 0
+                                                                color: analogSlider.pressed ? "#457c99" : "#698ba0"
+                                                            }
+                                                            GradientStop { position: 1; color: "#203e52" }
                                                         }
-                                                        GradientStop { position: 1; color: "#203e52" }
+                                                    }
+                                                    ThrottleGrip {
+                                                        id: boomGrip
+                                                        visible: !operationRow.vertical
+                                                        anchors.left: parent.left
+                                                        anchors.right: parent.right
+                                                        anchors.bottom: parent.bottom
+                                                        anchors.bottomMargin: analogSlider.shortControl ? 4 : 11
+                                                        height: analogSlider.shortControl ? 32 : 43
+                                                        caption: "RELATIVE"
+                                                        valueText: Math.round(analogSlider.value).toString()
+                                                        pressed: analogSlider.pressed
                                                     }
                                                 }
-                                                ThrottleGrip {
-                                                    id: boomGrip
-                                                    visible: !operationRow.vertical
-                                                    anchors.left: parent.left
-                                                    anchors.right: parent.right
-                                                    anchors.bottom: parent.bottom
-                                                    anchors.bottomMargin: analogSlider.shortControl ? 4 : 11
-                                                    height: analogSlider.shortControl ? 32 : 43
-                                                    caption: "RELATIVE"
-                                                    valueText: Math.round(analogSlider.value).toString()
-                                                    pressed: analogSlider.pressed
+
+                                                function sendStep(repeated) {
+                                                    if ((!pressed && !controllerHeld) || pressedIdentity !== operationIdentity || !enabled || !visible)
+                                                        return
+                                                    const step = Math.round(value)
+                                                    if (step !== neutral && (repeated || step !== lastSent) && root.controller)
+                                                        root.controller.sendAnalogOperation(root.accessory.key, operationRow.modelData.key, step)
+                                                    lastSent = step
+                                                }
+
+                                                function resetGesture(clearLast = true) {
+                                                    controllerHeld = false
+                                                    pressedIdentity = ""
+                                                    if (clearLast) lastSent = neutral
+                                                    if (input && input.springReturn)
+                                                        value = neutral
+                                                }
+
+                                                onPressedChanged: {
+                                                    if (!pressed) {
+                                                        resetGesture(false)
+                                                        return
+                                                    }
+                                                    controllerHeld = false
+                                                    lastSent = neutral
+                                                    pressedIdentity = operationIdentity
+                                                    sendStep(false)
+                                                }
+                                                onMoved: sendStep(false)
+                                                TapHandler {
+                                                    enabled: analogSlider.enabled
+                                                    onTapped: point => {
+                                                        const slider = analogSlider
+                                                        const horizontal = slider.orientation === Qt.Horizontal
+                                                        const size = horizontal ? slider.availableWidth : slider.availableHeight
+                                                        const handleSize = horizontal ? slider.handle.width : slider.handle.height
+                                                        const position = horizontal ? point.position.x - slider.leftPadding
+                                                            : slider.height - slider.bottomPadding - point.position.y
+                                                        const fraction = Math.max(0, Math.min(1,
+                                                            (position - handleSize / 2) / Math.max(1, size - handleSize)))
+                                                        const step = Math.round(slider.from + fraction * (slider.to - slider.from))
+                                                        if (root.controller && (step === slider.neutral || step !== slider.lastSent))
+                                                            root.controller.sendAnalogOperation(root.accessory.key,
+                                                                operationRow.modelData.key, step)
+                                                        slider.lastSent = step
+                                                    }
+                                                }
+                                                onOperationIdentityChanged: resetGesture()
+                                                onEnabledChanged: if (!enabled) resetGesture()
+                                                onVisibleChanged: if (!visible) resetGesture()
+
+                                                Timer {
+                                                    interval: analogSlider.input ? Math.max(1, analogSlider.input.repeat) : 1
+                                                    repeat: true
+                                                    running: analogSlider.input !== null && analogSlider.input.repeat > 0 &&
+                                                        (analogSlider.pressed || analogSlider.controllerHeld) && analogSlider.enabled && analogSlider.visible &&
+                                                        analogSlider.pressedIdentity === analogSlider.operationIdentity &&
+                                                        analogSlider.value !== analogSlider.neutral
+                                                    onTriggered: analogSlider.sendStep(true)
                                                 }
                                             }
-
-                                            function sendStep(repeated) {
-                                                if (!pressed || pressedIdentity !== operationIdentity || !enabled || !visible)
-                                                    return
-                                                const step = Math.round(value)
-                                                if (step !== neutral && (repeated || step !== lastSent) && root.controller)
-                                                    root.controller.sendAnalogOperation(root.accessory.key, operationRow.modelData.key, step)
-                                                lastSent = step
+                                            AnalogStepButton {
+                                                visible: parent.showStepKeys
+                                                slider: analogSlider
+                                                delta: 1
                                             }
-
-                                            function resetGesture(clearLast = true) {
-                                                pressedIdentity = ""
-                                                if (clearLast) lastSent = neutral
-                                                if (input && input.springReturn)
-                                                    value = neutral
-                                            }
-
-                                            onPressedChanged: {
-                                                if (!pressed) {
-                                                    resetGesture(false)
-                                                    return
-                                                }
-                                                lastSent = neutral
-                                                pressedIdentity = operationIdentity
-                                                sendStep(false)
-                                            }
-                                            onMoved: sendStep(false)
-                                            TapHandler {
-                                                enabled: analogSlider.enabled
-                                                onTapped: point => {
-                                                    const slider = analogSlider
-                                                    const horizontal = slider.orientation === Qt.Horizontal
-                                                    const size = horizontal ? slider.availableWidth : slider.availableHeight
-                                                    const handleSize = horizontal ? slider.handle.width : slider.handle.height
-                                                    const position = horizontal ? point.position.x - slider.leftPadding
-                                                        : slider.height - slider.bottomPadding - point.position.y
-                                                    const fraction = Math.max(0, Math.min(1,
-                                                        (position - handleSize / 2) / Math.max(1, size - handleSize)))
-                                                    const step = Math.round(slider.from + fraction * (slider.to - slider.from))
-                                                    if (root.controller && (step === slider.neutral || step !== slider.lastSent))
-                                                        root.controller.sendAnalogOperation(root.accessory.key,
-                                                            operationRow.modelData.key, step)
-                                                    slider.lastSent = step
-                                                }
-                                            }
-                                            onOperationIdentityChanged: resetGesture()
-                                            onEnabledChanged: if (!enabled) resetGesture()
-                                            onVisibleChanged: if (!visible) resetGesture()
-
-                                            Timer {
-                                                interval: analogSlider.input ? Math.max(1, analogSlider.input.repeat) : 1
-                                                repeat: true
-                                                running: analogSlider.input !== null && analogSlider.input.repeat > 0 &&
-                                                    analogSlider.pressed && analogSlider.enabled && analogSlider.visible &&
-                                                    analogSlider.pressedIdentity === analogSlider.operationIdentity &&
-                                                    analogSlider.value !== analogSlider.neutral
-                                                onTriggered: analogSlider.sendStep(true)
-                                            }
+                                            Item { visible: operationRow.vertical; Layout.fillWidth: true }
                                         }
                                         Item { Layout.fillHeight: true }
 
@@ -764,6 +847,7 @@ Rectangle {
                     }
 
                     AccessoryDeviceControls {
+                        id: accessoryCabControls
                         visible: root.accessoryCabSelected
                         enabled: !root.configurationVisible
                         Layout.fillWidth: true

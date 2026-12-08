@@ -11,6 +11,8 @@ Rectangle {
     property string heldKey: ""
     property int heldAddress: 0
     property int step: 0
+    property bool controllerHeld: false
+    readonly property int orientation: Qt.Vertical
     readonly property bool shortThrottle: height < 360
     readonly property string accessoryKey: accessory.key || ""
     onAccessoryKeyChanged: releaseHolds()
@@ -35,6 +37,7 @@ Rectangle {
     }
 
     function beginThrottle() {
+        controllerHeld = false
         heldKey = root.accessory.key
         heldAddress = root.accessory.tmccId
     }
@@ -52,8 +55,22 @@ Rectangle {
         heldAddress = 0
         heldKey = ""
         step = 0
+        controllerHeld = false
         if (address)
             root.controller.tmccCommand(key, address, "RELATIVE_SPEED", 0)
+    }
+
+    function controllerMove(value) {
+        if (!value) {
+            if (controllerHeld) endThrottle()
+            return
+        }
+        if (!enabled || !visible || (heldAddress && !controllerHeld)) return
+        if (!controllerHeld) {
+            beginThrottle()
+            controllerHeld = true
+        }
+        moveThrottle(value)
     }
 
     onVisibleChanged: if (!visible) releaseHolds()
@@ -102,6 +119,7 @@ Rectangle {
             maximumValue: 5
             scaleStep: height < 170 ? 5 : 1
             springReturn: true
+            controllerActive: root.controllerHeld
             value: root.step
             onGestureStarted: root.beginThrottle()
             onValueMoved: moved => root.moveThrottle(moved)

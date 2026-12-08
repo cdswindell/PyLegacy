@@ -5,6 +5,7 @@ import QtQuick.Layouts
 Item {
     id: root
     property alias controllerInfo: deviceInfo
+    property alias controllerThrottle: tmccThrottle
 
     PanelMetrics { id: metrics }
     required property var controller
@@ -261,6 +262,7 @@ Item {
         }
 
         AccessoryThrottle {
+            id: tmccThrottle
             visible: root.showTmccThrottle
             Layout.preferredWidth: Math.max(108, Math.min(164, tmcc.width * 0.22))
             Layout.fillHeight: true
