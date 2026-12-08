@@ -324,8 +324,8 @@ class PyTrainCabCommandAdapter:
         else:
             request_sender(request)
 
-    def reset(self) -> None:
-        self.send_named("RESET")
+    def reset(self, repeat: bool = False) -> None:
+        self.send_named("RESET_ONLY" if repeat else "RESET")
 
     def startup(self) -> None:
         self.perform("startup")

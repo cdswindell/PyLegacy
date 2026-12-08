@@ -2457,7 +2457,8 @@ class DeckInputRouter:
         interval = self.profile.repeat_interval
         if binding is not None and binding.repeat_interval is not None:
             interval = binding.repeat_interval
-        self._held_commands[action.button] = [action.target, command, interval, 0.0]
+        repeat_command = "RESET_ONLY" if command == "RESET" else command
+        self._held_commands[action.button] = [action.target, repeat_command, interval, 0.0]
         gui.on_engine_command(command)
 
     def _controls_only(self, action: DeckAction) -> bool:

@@ -1,0 +1,122 @@
+# Shared button input and button inventory
+
+`FunctionButton.qml` owns the input implementation used by engine, header,
+editor, accessory, and scope keys. `CabButton.qml` inherits it and supplies only the
+existing plain caption, face, dimensions, font, and padding. It has no separate
+pointer handlers, keyboard handlers, gesture timers, or release bookkeeping.
+
+This lets existing CabButton callers use FunctionButton input without changing
+approved Pi/Mac/Deck geometry or rewriting each derived component. All Stop
+keeps its shared overlay placement and ordinary command delivery.
+
+The shared implementation supports mouse/touch and Space/Return/Enter,
+immediate press feedback and physical release, press- or release-activated
+commands, repeating keys, deferred hold options, double taps grouped within
+400 ms, hold-within-bounds gestures, and cancellation during scrolling,
+hiding/disabling, or replacement of a control. The existing gesture settings
+still determine when a particular key invokes its action. For example, Bell's
+hold-for-options setting remains in use on supported equipment.
+
+Scope keys also use FunctionButton, with immediate single actions on completed
+release, a 400 ms double-tap window, and a 450 ms hold to open the keypad. Pressing
+a different scope key cancels the previous key's pending double tap. The menu
+title, editable cab state tiles, and layout action tiles also use FunctionButton.
+Their content and appearance remain separate from their common input behavior.
+Reset invokes normal RESET immediately, including its dependencies. Subsequent
+100 ms hold repeats use RESET_ONLY for the selected TMCC1/TMCC2 engine or train,
+so they skip dependency expansion. A new press starts with normal RESET again.
+The shared FunctionButton repeat flag selects the command through the same
+Reset handler and normal queue. Physical controller Reset holds likewise use
+RESET_ONLY after their initial RESET. Its upper-right repeat indicator uses the
+shared ↻ decoration. Releasing, hiding, disabling, or dragging a repeating
+button cancels further repeats.
+The dependency-expansion code, command queue, and throttle implementation are
+unchanged; RESET_ONLY uses the existing ignore_impacts flag on normal send().
+
+## Remaining gesture and native Qt controls
+
+These are deliberate exceptions to the common action-button implementation:
+
+| Control | Reason for separate handling |
+| --- | --- |
+| Roster rows, route elements/candidates, and selected-target cards | These are selectable list/card bodies. They coordinate scrolling, row selection, double-tap actions, and exclusion of nested action/dismiss keys. The nested action keys use FunctionButton. |
+| Engine and accessory artwork | Double-tap/hold opens information; engine artwork also handles horizontal swipes. It is an image gesture surface without ordinary button activation. |
+| Search/address fields and analog sliders | Taps open an editor or set a numeric position, alongside native text selection, editing, or dragging. |
+| CabPageTab/RosterFilterTabs | Native Qt TabButton preserves TabBar membership, exclusive checked state, keyboard navigation, and tab accessibility. ControlTapHandler adds the roster scroll-to-top gesture. |
+| Native checkboxes, switches, and their labels | Qt owns checked-state changes, focus, and accessibility; the label tap toggles its associated native control. |
+| Device preview choices | Native exclusive checked buttons select a preview profile. |
+| Native editor buttons (Set, Backspace, roster menu/search, Info/footer, and popup Close) | These retain Qt AbstractButton's activation/accessibility API and native editor focus behavior. Backspace also preserves text selection, cursor position, and its hold-to-clear behavior. They add no independent custom button-input implementation. Replacing them requires preserving those native APIs in FunctionButton. |
+| Clear Record | Native DelayButton supplies a three-second destructive confirmation, progress, and latched checked state. That confirmation contract remains separate from ordinary action/repeat keys. |
+| Steam Deck workspace containers | Their passive press observation selects the focused pane while allowing the actual child control to handle its own input. |
+
+ControlTapHandler remains a reusable gesture helper for those surfaces, rather
+than an alternative implementation of the ordinary action keys.
+
+## Inventory before the shared-input refactor
+
+There were **79 CabButton declarations across 29 QML files**, and **7 direct
+FunctionButton declarations across 7 files**. These count source declarations,
+not individual onscreen buttons: delegates and repeaters generate additional
+keys at runtime. Derived components also reuse these declarations.
+
+The seven original FunctionButton declarations are CabView's ActionTile
+(including Bell, Smoke, Horn, and Front/Rear Coupler), AccessoryCabKeys,
+AccessoryOperatingView, CommandPanelPopup, ManagePanel's PanelButton,
+RosterSearchSortKey, and the SteamDeckMain help action.
+
+CabButton now adds one FunctionButton declaration as its appearance wrapper;
+all 79 existing CabButton declarations therefore inherit the shared input.
+ScopeBar, CabMenuTitle, the cab state-tile delegate, and the layout action-tile
+delegate add four more direct FunctionButton declarations. There are now 12
+direct declarations, with delegates generating their runtime controls.
+
+| QML file | Declarations | Uses |
+| --- | ---: | --- |
+| [AccessoryActionButton.qml](../../src/pytrain_ui/qt/qml/AccessoryActionButton.qml) | 1 | Accessory On/Off and momentary Hold keys. |
+| [AccessoryCatalog.qml](../../src/pytrain_ui/qt/qml/AccessoryCatalog.qml) | 2 | Accessory choices and roster actions. |
+| [AccessoryDeviceControls.qml](../../src/pytrain_ui/qt/qml/AccessoryDeviceControls.qml) | 3 | Sensor sequence choices and relative throttle steps. |
+| [AccessoryOperatingView.qml](../../src/pytrain_ui/qt/qml/AccessoryOperatingView.qml) | 3 | Back/navigation and accessory operation keys. |
+| [AllStopButton.qml](../../src/pytrain_ui/qt/qml/AllStopButton.qml) | 1 | The shared All Stop key above popups. |
+| [Amc2Controls.qml](../../src/pytrain_ui/qt/qml/Amc2Controls.qml) | 1 | AMC2 motor/light On and Off keys, including double-tap choices. |
+| [Amc2SynchronizeButton.qml](../../src/pytrain_ui/qt/qml/Amc2SynchronizeButton.qml) | 1 | AMC2 Synchronize. |
+| [Asc2RelayControls.qml](../../src/pytrain_ui/qt/qml/Asc2RelayControls.qml) | 7 | ASC2 relay configuration, channel choices, and editor actions. |
+| [CabView.qml](../../src/pytrain_ui/qt/qml/CabView.qml) | 5 | Reset, direction keys, throttle +/- keys, and secondary-slider step keys. |
+| [CabWorkspace.qml](../../src/pytrain_ui/qt/qml/CabWorkspace.qml) | 4 | Title-menu choices, Close, Keep Editing, and Discard. |
+| [CommandPanelPopup.qml](../../src/pytrain_ui/qt/qml/CommandPanelPopup.qml) | 1 | The command panel footer action. |
+| [DeckTargetSidebar.qml](../../src/pytrain_ui/qt/qml/DeckTargetSidebar.qml) | 1 | Target dismiss keys. |
+| [EngineCatalog.qml](../../src/pytrain_ui/qt/qml/EngineCatalog.qml) | 1 | The roster Cab header key. |
+| [KeypadButton.qml](../../src/pytrain_ui/qt/qml/KeypadButton.qml) | 1 | The TMCC address keypad opener. |
+| [LayoutAccessory.qml](../../src/pytrain_ui/qt/qml/LayoutAccessory.qml) | 1 | Accessory Configure. |
+| [LayoutHeader.qml](../../src/pytrain_ui/qt/qml/LayoutHeader.qml) | 2 | Layout Back and header actions. |
+| [LayoutLaunchPad.qml](../../src/pytrain_ui/qt/qml/LayoutLaunchPad.qml) | 3 | Launch-pad artwork and navigation keys. |
+| [LayoutMotors.qml](../../src/pytrain_ui/qt/qml/LayoutMotors.qml) | 1 | Layout motor/light power keys. |
+| [LayoutPane.qml](../../src/pytrain_ui/qt/qml/LayoutPane.qml) | 2 | Keep Editing and Discard for layout navigation. |
+| [LayoutTiles.qml](../../src/pytrain_ui/qt/qml/LayoutTiles.qml) | 1 | Layout tile navigation keys. |
+| [LcsConfig.qml](../../src/pytrain_ui/qt/qml/LcsConfig.qml) | 11 | Device/configuration choices, Back, Next, Configure, Cancel, and Close. |
+| [OpsView.qml](../../src/pytrain_ui/qt/qml/OpsView.qml) | 18 | Switch/Route action templates and Route Builder/editor actions. |
+| [RosterOptionsTab.qml](../../src/pytrain_ui/qt/qml/RosterOptionsTab.qml) | 1 | Roster Options panel footer. |
+| [RosterSearchSortPanel.qml](../../src/pytrain_ui/qt/qml/RosterSearchSortPanel.qml) | 2 | Search/Sort Done and search Reset. |
+| [RosterSearchTitle.qml](../../src/pytrain_ui/qt/qml/RosterSearchTitle.qml) | 1 | Clear-search action. |
+| [RosterSortBar.qml](../../src/pytrain_ui/qt/qml/RosterSortBar.qml) | 1 | TMCC ID, Name, and Road # sort keys, including double-tap/hold. |
+| [SelectedEngineBar.qml](../../src/pytrain_ui/qt/qml/SelectedEngineBar.qml) | 1 | Active Engine/Train dismiss keys. |
+| [TitleCaseButton.qml](../../src/pytrain_ui/qt/qml/TitleCaseButton.qml) | 1 | The Aa title-case helper. |
+| [UncouplerControls.qml](../../src/pytrain_ui/qt/qml/UncouplerControls.qml) | 1 | Uncoupler output keys. |
+
+## Verification
+
+The native scrolling/button regression runs the same scenarios against both
+CabButton and direct FunctionButton, with mouse and touch. It covers immediate
+feedback, keyboard activation, repeat/release, momentary accessory address
+capture, hold completion, double taps, scroll cancellation, hidden/disabled
+controls, and delegates that replace themselves during activation. Existing
+native scenarios also cover Reset under blocked command delivery, All Stop
+popup access, layout geometry, LCS choices, Route Builder gestures, motor
+controls, and Admin hold guards. Scope regressions check first-release switching,
+physical feedback, double taps, holds, and cancellation across keys on Pi, Mac,
+and Deck profiles. Reset regressions measure its repeat cadence, check the
+visible repeat indicator, and ensure release stops repetition with mouse and
+touch on all three profiles and both engine command generations. They verify
+normal RESET on each new press and only RESET_ONLY during repetition. Unit tests
+verify identical wire bytes, dependency suppression, engine/train selection,
+and controller-button rearming after release. Physical Deck acceptance remains
+necessary.

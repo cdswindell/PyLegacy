@@ -36,6 +36,11 @@ ApplicationWindow {
         function quickAction(action, address, kind) { win.calls += action + ";" }
     }
     CabButton { objectName: "outside"; width: 120; height: 60; onClicked: win.calls += "outside;" }
+    FunctionButton {
+        objectName: "outsideFunction"
+        x: 140; width: 120; height: 60
+        onClicked: win.calls += "outsideFunction;"
+    }
     Flickable {
         id: scroll
         objectName: "scroll"
@@ -191,6 +196,17 @@ for name in ("cab", "function", "repeatCab", "repeatFunction", "release"):
     assert not button.property("visualPressed")
     assert window.property("calls") == name + ";", name + " lost its short tap"
 
+button, point = reset("release")
+button.setProperty("activateOnHold", True)
+button.setProperty("gestureHoldThreshold", 0.2)
+button.gestureHeld.connect(lambda: window.setProperty("calls", window.property("calls") + "gesture;"))
+press(point)
+QTest.qWait(350)
+release(point)
+assert window.property("calls") == "gesture;", "A completed gesture hold must suppress its release action"
+button.setProperty("activateOnHold", False)
+button.setProperty("gestureHoldThreshold", -1)
+
 button, point = reset("hold")
 press(point)
 release(point)
@@ -278,12 +294,31 @@ release(point)
 QTest.qWait(450)
 assert window.property("calls") == "double;", "Completed double taps must retain their existing behavior"
 
-outside = window.findChild(QQuickItem, "outside")
-point = outside.mapToScene(outside.boundingRect().center()).toPoint()
-window.setProperty("calls", "")
-press(point)
-assert window.property("calls") == "outside;", "Controls outside scroll areas must remain immediate"
-release(point)
+# Plain header keys and action keys must have identical immediate feedback.
+for name in ("outside", "outsideFunction"):
+    outside = window.findChild(QQuickItem, name)
+    point = outside.mapToScene(outside.boundingRect().center()).toPoint()
+    window.setProperty("calls", "")
+    press(point)
+    assert outside.property("visualPressed"), name + " must depress on the physical press"
+    assert window.property("calls") == name + ";", "Controls outside scroll areas must remain immediate"
+    release(point)
+    assert not outside.property("visualPressed"), name + " must spring back on release"
+    outside.forceActiveFocus()
+    for key in (Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter):
+        window.setProperty("calls", "")
+        QTest.keyPress(window, key)
+        assert outside.property("visualPressed")
+        assert window.property("calls") == name + ";"
+        QTest.keyRelease(window, key)
+        assert not outside.property("visualPressed")
+    window.setProperty("calls", "")
+    press(point)
+    outside.setEnabled(False)
+    assert not outside.property("visualPressed")
+    release(point)
+    assert window.property("calls") == name + ";", "Disabling a pressed key must cancel without a second action"
+    outside.setEnabled(True)
 for scrolling, settled_hold in ((False, False), (True, False), (True, True)):
     window.setProperty("replacementCount", 1)
     QTest.qWait(30)
@@ -303,10 +338,14 @@ print("SCROLL_BUTTONS_OK")
 
 @pytest.mark.qt_gui
 @pytest.mark.parametrize("device", ["mouse", "touch"])
-def test_scroll_gestures_do_not_send_commands_and_preserve_button_lifecycle(device):
+@pytest.mark.parametrize("button_type", ["CabButton", "FunctionButton"])
+def test_scroll_gestures_do_not_send_commands_and_preserve_button_lifecycle(device, button_type):
     qml = Path(__file__).resolve().parents[2] / "src" / "pytrain_ui" / "qt" / "qml"
+    # Run the same real gestures against the appearance wrapper and the direct
+    # FunctionButton API, including double taps, release actions, and momentary keys.
+    scenario = SCROLL_CHILD.replace("CabButton {", button_type + " {")
     result = subprocess.run(
-        [sys.executable, "-c", SCROLL_CHILD, str(qml), device],
+        [sys.executable, "-c", scenario, str(qml), device],
         env=dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"),
         capture_output=True,
         text=True,

@@ -1046,9 +1046,10 @@ class CabController(QObject):
         PyTrainCabCommandAdapter.halt(request_sender=self.request_sender)
 
     @Slot()
-    def reset(self) -> None:
+    @Slot(bool)
+    def reset(self, repeat: bool = False) -> None:
         if self._command_port is not None:
-            self._command_port.reset()
+            self._command_port.reset(repeat=repeat)
 
     @Slot()
     def startup(self) -> None:

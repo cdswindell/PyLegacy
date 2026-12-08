@@ -598,3 +598,75 @@ for the requested simplification, popup access, scope-tap timing, or scrollbar
 correction. Physical confirmation of this build remains required. In particular,
 the previously reported Deck throttle pauses and frozen Reset are not certified
 fixed by these software checks. Admin L1 chords were already confirmed on-device.
+
+
+## December 8 shared button input refactor
+
+The user reported that Reset still lagged compared with Bell after removing
+Deck-specific Reset/All Stop processing. They explicitly requested one shared
+handler, conversion of CabButton users to FunctionButton input, preservation
+of gestures and All Stop popup access, tests, commit, and push.
+
+FunctionButton now owns the common mouse/touch, keyboard, tap, hold, repeat,
+release, and cancellation implementation. CabButton is an appearance-only
+FunctionButton wrapper, with no independent handlers or gesture timers. All
+79 CabButton declarations across 29 files inherit that input while retaining
+their plain caption, original face, dimensions, fonts, padding, and selected
+accents. Bell and Front/Rear Coupler were already FunctionButton ActionTiles.
+The seven original direct FunctionButton declarations are model templates, not
+seven runtime keys. See `BUTTON_INPUT.md` for the complete inventory.
+
+Existing press/release activation settings, momentary address capture, 400 ms
+double taps, hold actions, repeat cadence, scroll cancellation, destruction/
+hide/disable cleanup, and All Stop overlay access are retained. No separate
+Deck Reset logic, priority delivery, protocol changes, or throttle work were
+added. The user then explicitly requested conversion of the scope keys to
+FunctionButton. They now share that implementation, retaining immediate
+completed release, the 400 ms double-tap window, a 450 ms hold-to-keypad, and
+cancellation of the previous key's pending taps when another key is pressed.
+Menu titles, editable cab state tiles, and layout action tiles were also moved
+to FunctionButton because they have no design reason for separate input code.
+The existing Qt tabs, native form controls, row-body gestures, artwork swipes,
+and pane-focus observation retain their specialized handling. See
+`BUTTON_INPUT.md` for the specific reasons.
+
+The user additionally requested Reset repetition every 100 ms and the matching
+repeat decoration. Reset now uses the shared repeat timer and shared ↻ indicator;
+it sends ordinary RESET immediately, then sends RESET_ONLY on each held repeat,
+and stops on release. A new press sends ordinary RESET again. Both engine
+command generations define RESET_ONLY with ignore_impacts=True and interval=100;
+CommandReq.send() therefore skips dependency expansion on those repeat requests.
+The shared button exposes whether an activation is a repeat, and the existing
+Reset method chooses the appropriate enum through the normal command flow.
+The toolkit-neutral controller router also selects RESET_ONLY for held Reset
+repeats after its initial RESET. No separate delivery worker or Deck event
+filter was added, and command_req.py remains unchanged.
+
+The expanded native button regression runs identical gestures against both
+CabButton and direct FunctionButton using mouse and touch, plus keyboard
+activation. Physical Deck Reset responsiveness still needs confirmation; do
+not infer device acceptance from the local tests alone.
+
+
+## Final shared-input and RESET_ONLY verification, December 8
+
+All 11,222 unit tests passed (35 skipped; 67 native scenarios deselected), and
+all 67 native Qt scenarios passed against the final source. Both suites retain
+two existing fixture-order warnings in unrelated tests. Ruff lint and format
+checks pass across all 639 Python files. The repository instructions now require
+both whole-repository Ruff checks before every check-in.
+
+PyCharm inspections, including warnings and weak warnings, are clean for
+`test_qt_deck.py`, `test_qt_scroll_buttons.py`, and `test_ui_reset_repeat.py`.
+The new command tests were re-inspected with a fresh index so PyCharm used the
+current RESET_ONLY enum definitions and Reset method signature.
+
+The tests verify initial RESET plus dependency expansion, identical RESET_ONLY
+wire bytes without dependency expansion, TMCC1/TMCC2 engine and train selection,
+physical controller hold/release rearming, 100 ms mouse/touch repeats on Pi,
+Mac, and Deck profiles, the repeat indicator, and exactly one normal RESET on
+each fresh press. Shared-button gestures, scope navigation, All Stop popup
+access, geometry, and Admin chords remain covered by the full native suite.
+The Deck render was reviewed for repeat-indicator placement. Physical Deck
+acceptance of Reset responsiveness and the previously reported throttle pauses
+is still outstanding; the latter was not redesigned in this change.

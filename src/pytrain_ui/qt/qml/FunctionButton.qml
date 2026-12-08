@@ -53,24 +53,61 @@ Control {
     property int holdThreshold: 1000
     property real holdWarningFraction: 1
     property bool repeatWhileHeld: false
+    property bool repeatTriggered: false
     property int repeatInterval: 250
     property color normalColor: "#303640"
     property color selectedColor: "#176fa8"
     property color pressedColor: "#5c9fc6"
     property color textColor: "#f5f7fa"
+    // All engine, header, editor, and accessory keys use this input implementation.
+    // CabButton only supplies the plain caption and face used by its existing callers.
+    property bool activateOnRelease: false
+    property bool activateOnHold: false
+    property bool distinguishDoubleClick: false
+    property bool immediateSingleTap: false
+    property real gestureHoldThreshold: -1
+    property bool holdWithinBounds: false
+    property bool mouseHoldEnabled: false
     property bool holdTriggered: false
     property bool interactionCanceled: false
+    property bool commandPressed: false
+    property bool destroying: false
+    property bool keyboardPressed: false
+    readonly property bool pressed: isPointerPressed() && !interactionCanceled
+    readonly property bool visualPressed: pressed || keyboardPressed
+
+    function isPointerPressed() {
+        return tapHandler.pressed || touchHandler.pressed
+    }
+    function cancelPendingTap() {
+        doubleTapTimer.stop()
+    }
+    function finishPress() {
+        repeatTriggered = false
+        if (commandPressed) {
+            commandPressed = false
+            released()
+        }
+    }
     function cancelInteraction() {
+        repeatTriggered = false
         interactionCanceled = true
         holdTimer.stop()
+        doubleTapTimer.stop()
         keyboardPressed = false
         pressGuard.cancel()
+        if (commandPressed) {
+            commandPressed = false
+            pressCanceled()
+        }
     }
     onVisibleChanged: if (!visible) cancelInteraction()
     onEnabledChanged: if (!enabled) cancelInteraction()
-    readonly property bool pressed: tapHandler.pressed && !interactionCanceled
-    property bool keyboardPressed: false
-    readonly property bool visualPressed: pressed || keyboardPressed
+    onActiveFocusChanged: if (!activeFocus) keyboardPressed = false
+    Component.onDestruction: {
+        destroying = true
+        cancelInteraction()
+    }
 
     ToolTip.text: holdHint
     ToolTip.delay: 500
@@ -79,12 +116,27 @@ Control {
     ScrollPressGuard {
         id: pressGuard
         control: root
-        onActivated: root.clicked()
+        onActivated: {
+            root.commandPressed = true
+            root.clicked()
+            // Activation can synchronously replace a delegate or end a short tap.
+            if (!root.destroying && !root.isPointerPressed())
+                root.finishPress()
+        }
     }
-    onActiveFocusChanged: if (!activeFocus) keyboardPressed = false
+    DoubleTapWindow {
+        id: doubleTapTimer
+        immediateSingleTap: root.immediateSingleTap
+        onSingleTap: root.clicked()
+        onDoubleTap: root.doubleClicked()
+    }
 
     signal clicked()
     signal held()
+    signal released()
+    signal pressCanceled()
+    signal doubleClicked()
+    signal gestureHeld()
 
     implicitHeight: compact ? 44 : 58
     font.pixelSize: compact ? 12 : 14
@@ -102,7 +154,7 @@ Control {
     property real captionBandHeight: 0
     property real captionVerticalInset: 5
     readonly property int bevelCaptionLines: wrapLabel && /\s/.test(displayLabel) ? 2 : 1
-    readonly property real lowerBevelHeight: !beveled ? 0 : captionBandHeight > 0 ? captionBandHeight
+    property real lowerBevelHeight: !beveled ? 0 : captionBandHeight > 0 ? captionBandHeight
         : captionOnBevel ? Math.min(height * 0.48,
             Math.max(height * 0.28, Math.ceil(captionMetrics.height) * bevelCaptionLines + 12))
         : Math.min(30, height * 0.28)
@@ -427,33 +479,6 @@ Control {
         }
     }
 
-    BevelCaption {
-        onBevel: true
-        readonly property real pointsPerPixel: 72 / (Screen.logicalPixelDensity > 0
-            ? Screen.logicalPixelDensity * 25.4 : 96)
-        objectName: root.auxFace ? "functionButtonSubtitle" : root.captionOnBevel ? "functionButtonLabel" : ""
-        visible: root.captionOnBevel && (!root.auxFace || root.subtitle.length > 0)
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.leftMargin: root.labelSideInset + 8
-        anchors.rightMargin: anchors.leftMargin
-        anchors.bottomMargin: root.captionVerticalInset
-        height: Math.max(0,root.lowerBevelHeight - 2 * root.captionVerticalInset)
-        text: root.auxFace ? root.subtitle : root.labelChevron < 0 ? "‹ " + root.displayLabel
-            : root.labelChevron > 0 ? root.displayLabel + " ›" : root.displayLabel
-        font.family: root.font.family
-        font.bold: !root.auxFace && root.font.bold
-        font.pointSize: (root.auxFace ? Math.max(11, root.font.pixelSize - 2) : root.font.pixelSize) * pointsPerPixel + 1
-        color: root.enabled ? root.textColor : "#858c96"
-        depressed: root.visualPressed
-        wrapMode: root.wrapLabel ? Text.WordWrap : Text.NoWrap
-        maximumLineCount: 2
-        fontSizeMode: Text.Fit
-        minimumPointSize: Math.floor(root.minimumLabelPixelSize * pointsPerPixel)
-        elide: Text.ElideRight
-    }
-
     background: Rectangle {
         radius: root.compact ? 7 : 9
         color: root.trialFace ? "#17232d" : !root.enabled ? "#242930"
@@ -472,40 +497,6 @@ Control {
             accent: root.faceAccent
         }
 
-        Item {
-            visible: !root.steelFace && (root.additionalHoldAction || root.showRepeatDecorator
-                     || (root.trialFace && (root.deferForHold || root.repeatWhileHeld)))
-            anchors.top: parent.top
-            anchors.right: parent.right
-            anchors.margins: 7
-            width: 17
-            height: 16
-            opacity: root.iconOpacity
-
-            Repeater {
-                model: root.deferForHold && !root.additionalHoldAction ? 2 : 0
-                Rectangle {
-                    required property int index
-                    x: index * 4
-                    y: (1 - index) * 4
-                    width: 12
-                    height: 10
-                    radius: 1
-                    color: "transparent"
-                    border.color: "#ffffff"
-                    border.width: 1
-                }
-            }
-
-            Text {
-                visible: root.additionalHoldAction || !root.deferForHold
-                anchors.centerIn: parent
-                text: root.additionalHoldAction ? "+" : "↻"
-                color: "#ffffff"
-                font.pixelSize: 18
-            }
-        }
-
         Rectangle {
             objectName: "functionHoldProgressBar"
             visible: root.deferForHold && root.pressed && !root.holdTriggered
@@ -517,6 +508,68 @@ Control {
             color: root.holdWarningFraction < 1 && fraction >= root.holdWarningFraction ? "#ffc15a" : "#78c9ff"
             radius: 2
         }
+
+        BevelCaption {
+            onBevel: true
+            readonly property real pointsPerPixel: 72 / (Screen.logicalPixelDensity > 0
+                ? Screen.logicalPixelDensity * 25.4 : 96)
+            objectName: root.auxFace ? "functionButtonSubtitle" : root.captionOnBevel ? "functionButtonLabel" : ""
+            visible: root.captionOnBevel && (!root.auxFace || root.subtitle.length > 0)
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.leftMargin: root.labelSideInset + 8
+            anchors.rightMargin: anchors.leftMargin
+            anchors.bottomMargin: root.captionVerticalInset
+            height: Math.max(0,root.lowerBevelHeight - 2 * root.captionVerticalInset)
+            text: root.auxFace ? root.subtitle : root.labelChevron < 0 ? "‹ " + root.displayLabel
+                : root.labelChevron > 0 ? root.displayLabel + " ›" : root.displayLabel
+            font.family: root.font.family
+            font.bold: !root.auxFace && root.font.bold
+            font.pointSize: (root.auxFace ? Math.max(11, root.font.pixelSize - 2) : root.font.pixelSize) * pointsPerPixel + 1
+            color: root.enabled ? root.textColor : "#858c96"
+            depressed: root.visualPressed
+            wrapMode: root.wrapLabel ? Text.WordWrap : Text.NoWrap
+            maximumLineCount: 2
+            fontSizeMode: Text.Fit
+            minimumPointSize: Math.floor(root.minimumLabelPixelSize * pointsPerPixel)
+            elide: Text.ElideRight
+        }
+    }
+
+    Item {
+        objectName: "functionButtonGestureDecorator"
+        visible: !root.steelFace && (root.additionalHoldAction || root.showRepeatDecorator
+                 || (root.trialFace && (root.deferForHold || root.repeatWhileHeld)))
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: 7
+        width: 17
+        height: 16
+        opacity: root.iconOpacity
+
+        Repeater {
+            model: root.deferForHold && !root.additionalHoldAction ? 2 : 0
+            Rectangle {
+                required property int index
+                x: index * 4
+                y: (1 - index) * 4
+                width: 12
+                height: 10
+                radius: 1
+                color: "transparent"
+                border.color: "#ffffff"
+                border.width: 1
+            }
+        }
+
+        Text {
+            visible: root.additionalHoldAction || !root.deferForHold
+            anchors.centerIn: parent
+            text: root.additionalHoldAction ? "+" : "↻"
+            color: "#ffffff"
+            font.pixelSize: 18
+        }
     }
 
     Timer {
@@ -524,7 +577,7 @@ Control {
         interval: root.holdThreshold
         repeat: false
         onTriggered: {
-            if (!root.interactionCanceled && root.enabled && root.visible && tapHandler.pressed && root.deferForHold) {
+            if (!root.interactionCanceled && root.enabled && root.visible && root.isPointerPressed() && root.deferForHold) {
                 root.holdTriggered = true
                 root.held()
             }
@@ -536,7 +589,7 @@ Control {
         property int elapsed: 0
         interval: 25
         repeat: true
-        running: !root.interactionCanceled && root.visible && root.enabled && root.deferForHold && tapHandler.pressed && !root.holdTriggered
+        running: !root.interactionCanceled && root.visible && root.enabled && root.deferForHold && root.pressed && !root.holdTriggered
         onTriggered: elapsed += interval
         onRunningChanged: if (!running) elapsed = 0
     }
@@ -544,23 +597,37 @@ Control {
     Timer {
         interval: root.repeatInterval
         repeat: true
-        running: !root.interactionCanceled && root.visible && root.enabled && root.repeatWhileHeld && !root.deferForHold && pressGuard.committed && tapHandler.pressed
-        onTriggered: root.clicked()
+        running: !root.interactionCanceled && root.visible && root.enabled && root.repeatWhileHeld && !root.deferForHold && pressGuard.committed && root.pressed
+        onTriggered: {
+            root.repeatTriggered = true
+            root.clicked()
+        }
     }
 
-    TapHandler {
-        id: tapHandler
+    component ButtonTapHandler: TapHandler {
         enabled: root.enabled
         acceptedButtons: Qt.LeftButton
         gesturePolicy: TapHandler.DragThreshold
+        longPressThreshold: root.gestureHoldThreshold >= 0 ? root.gestureHoldThreshold
+            : root.holdWithinBounds ? 0.55 : undefined
         onTapped: {
+            if (root.interactionCanceled || root.holdTriggered)
+                return
+            if (root.deferForHold || root.activateOnRelease && !root.distinguishDoubleClick)
+                root.clicked()
+            else if (root.distinguishDoubleClick)
+                doubleTapTimer.registerTap()
+            else
+                pressGuard.commit()
+        }
+        onLongPressed: {
             if (root.interactionCanceled)
                 return
-            if (root.deferForHold) {
-                if (!root.holdTriggered)
-                    root.clicked()
-            } else {
-                pressGuard.commit()
+            if (root.activateOnHold || (root.distinguishDoubleClick &&
+                (root.mouseHoldEnabled || point.device.type === PointerDevice.TouchScreen))) {
+                root.holdTriggered = true
+                doubleTapTimer.stop()
+                root.gestureHeld()
             }
         }
         onCanceled: root.cancelInteraction()
@@ -568,17 +635,33 @@ Control {
             if (pressed) {
                 root.interactionCanceled = false
                 root.holdTriggered = false
+                root.repeatTriggered = false
                 if (root.deferForHold) {
                     pressGuard.prepare()
                     holdTimer.restart()
+                } else if (root.activateOnRelease || root.distinguishDoubleClick) {
+                    pressGuard.prepare()
                 } else {
                     pressGuard.begin()
                 }
             } else {
                 holdTimer.stop()
                 pressGuard.finish()
+                root.finishPress()
             }
         }
+    }
+
+    ButtonTapHandler {
+        id: tapHandler
+        acceptedDevices: root.holdWithinBounds
+            ? PointerDevice.AllDevices & ~PointerDevice.TouchScreen : PointerDevice.AllDevices
+    }
+    ButtonTapHandler {
+        id: touchHandler
+        enabled: root.enabled && root.holdWithinBounds
+        acceptedDevices: PointerDevice.TouchScreen
+        gesturePolicy: pressGuard.scrollable ? TapHandler.DragThreshold : TapHandler.DragWithinBounds
     }
 
     Keys.onPressed: function(event) {
@@ -586,6 +669,7 @@ Control {
             return
         if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
             root.keyboardPressed = true
+            root.repeatTriggered = false
             root.clicked()
             event.accepted = true
         }

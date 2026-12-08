@@ -213,28 +213,49 @@ ColumnLayout {
             objectName: "layoutTileScrollBar"
             policy: root.contentOverflows ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
         }
-        delegate: Rectangle {
+        delegate: FunctionButton {
             id: tile
             required property var rowData
             readonly property var modelData: rowData
             objectName: "layoutTile:" + modelData.scope + ":" + modelData.tmccId
             width: list.cellWidth-6
             height: list.cellHeight - 6 * root.sizeScale
-            radius: 8
-            color: modelData.state === 1 ? "#264c40" : modelData.state === 0 ? "#51442f" : "#27343f"
-            border.color: modelData.state === 1 ? "#567d69" : modelData.state === 0 ? "#8b7652" : "#5b6c7d"
+            activateOnRelease: true
+            activateOnHold: modelData.kind === "ASC2" && !modelData.uncoupler
+            property bool holdActive: false
+            function releaseHold() {
+                if (holdActive) {
+                    holdActive = false
+                    root.controller.hold(modelData.key, false)
+                }
+            }
+            onClicked: root.controller.activate(modelData.key)
+            onGestureHeld: {
+                holdActive = true
+                root.controller.hold(modelData.key, true)
+            }
+            onPressedChanged: if (!pressed) releaseHold()
+            Component.onDestruction: releaseHold()
+            topPadding: 10 * root.sizeScale
+            bottomPadding: topPadding
+            leftPadding: topPadding
+            rightPadding: topPadding
+            property color color: modelData.state === 1 ? "#264c40" : modelData.state === 0 ? "#51442f" : "#27343f"
+            background: Rectangle {
+                radius: 8
+                color: tile.color
+                border.color: tile.modelData.state === 1 ? "#567d69" : tile.modelData.state === 0 ? "#8b7652" : "#5b6c7d"
+            }
             readonly property string stateText: modelData.state < 0 ? "Unknown" : root.panel === "switches"
                 ? modelData.state ? "Thru" : "Out" : root.panel === "routes"
                 ? modelData.state ? "Aligned" : "Unset" : modelData.state ? "On" : "Off"
             Accessible.role: Accessible.Button
             Accessible.name: modelData.scope + " " + modelData.tmccId + " " + root.controller.objectLabel(modelData.name, String(modelData.roadNumber || "")) + (modelData.showState === false ? "" : " " + stateText)
                 + (modelData.kind === "SENSOR" && modelData.stateSummary ? " " + modelData.stateSummary : "")
-            GridLayout {
+            contentItem: GridLayout {
                 columns: 3
                 rowSpacing: 6 * root.sizeScale
                 columnSpacing: 9
-                anchors.fill: parent
-                anchors.margins: 10 * root.sizeScale
                 Rectangle {
                     objectName: "layoutTileBadge:" + tile.modelData.key
                     Layout.row: 0
@@ -313,27 +334,6 @@ ColumnLayout {
                     wrapMode: Text.Wrap
                 }
             }
-            TapHandler {
-                acceptedButtons: Qt.LeftButton
-                gesturePolicy: TapHandler.DragThreshold
-                property bool holdTriggered: false
-                property bool held: false
-                function release() { if (held) { held = false; root.controller.hold(tile.modelData.key,false) } }
-                onPressedChanged: { if (pressed) holdTriggered = false; else release() }
-                onLongPressed: {
-                    if (tile.modelData.kind === "ASC2" && !tile.modelData.uncoupler) {
-                        holdTriggered = true
-                        held = true
-                        root.controller.hold(tile.modelData.key,true)
-                    }
-                }
-                onCanceled: release()
-                Component.onDestruction: release()
-                onTapped: if (!holdTriggered) root.controller.activate(tile.modelData.key)
-            }
-            Keys.onReturnPressed: root.controller.activate(modelData.key)
-            Keys.onSpacePressed: root.controller.activate(modelData.key)
-            activeFocusOnTab: true
         }
     }
 }

@@ -4,6 +4,7 @@
 
 - Always use American English spelling, vocabulary, and grammar in all output, including code, comments, docstrings, commit messages, documentation, and chat responses.
 - Under `src/`, use explicit relative imports for modules in the same top-level package. Use absolute imports for standard-library and third-party modules and between separate top-level packages such as `pytrain` and `pytrain_ui`.
+- Before every check-in, run `../bin/python -m ruff check .` and `../bin/python -m ruff format --check .` across the repository. Fix all lint and formatting findings and rerun both checks before committing, even if an earlier run passed.
 - After editing Python files, run `../bin/python -m ruff format --check <changed Python files>`.
 - If the format check fails, run `../bin/python -m ruff format <changed Python files>` and rerun the format check.
 - After making changes, run all unit tests with `../bin/python -m pytest`.

@@ -525,3 +525,39 @@ for the requested simplification, popup access, scope-tap timing, or scrollbar
 correction. Physical confirmation of this build remains required. In particular,
 the previously reported Deck throttle pauses and frozen Reset are not certified
 fixed by these software checks. Admin L1 chords were already confirmed on-device.
+
+
+## Shared button-input build, December 8
+
+Reset and the other plain CabButton keys now inherit FunctionButton's input
+implementation. CabButton retains only the existing plain appearance preset;
+engine action keys such as Bell and Front/Rear Coupler already used
+FunctionButton. See `BUTTON_INPUT.md` for the complete source inventory and
+shared gesture behavior. Source-declaration counts do not count runtime keys.
+
+On the physical Deck, start from a fresh cab before moving a throttle. Compare
+Reset press/release feedback with Bell, Smoke, and Front/Rear Coupler; repeat
+Reset several times and confirm touch and controller input remain responsive.
+Hold Reset and verify a repeat about every 100 ms and the visible ↻ indicator;
+release it and verify repetition stops immediately. The initial press should
+apply normal RESET dependencies; subsequent repeats should send only RESET_ONLY.
+A fresh press must apply normal RESET again. Check both onscreen and physical
+controller Reset holds with TMCC1 and TMCC2 engines/trains. Then verify All Stop through
+an open popup without losing its draft. Check momentary accessory Hold, repeating keys, LCS double-tap choices, and normal
+hold actions. The key shapes, dimensions, fonts, scope gestures, and command
+semantics should remain unchanged except the explicitly requested Reset repeat.
+Check scope switching on release, double-tap and hold to keypad, and rapid
+switching between different scope keys. Local regression passes do not establish
+physical acceptance of the previously reported Reset lag or throttle pauses.
+
+
+## Shared-input release verification, December 8
+
+The final build passed all 11,222 unit tests and all 67 native Qt scenarios.
+Ruff lint/format checks pass across 639 files, and PyCharm inspections are clean
+for all three changed/new test files. Held Reset now sends RESET_ONLY after
+its initial normal RESET for both command generations. The native regression
+checks actual command selection, 100 ms cadence, visible repeat decoration,
+and immediate release on Pi, Mac, and Deck profiles with mouse and touch.
+Continue the physical checks above; native results do not certify device
+acceptance of the earlier Reset freeze or throttle pauses.

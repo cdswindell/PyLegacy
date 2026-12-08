@@ -660,11 +660,14 @@ Rectangle {
                 Layout.preferredHeight: root.headerCompact ? 72 : 88
                 objectName: "cabResetButton"
                 text: "Reset"
+                repeatWhileHeld: true
+                repeatInterval: 100
+                showRepeatDecorator: true
                 beveled: true
                 enabled: !bellHornPanel.visible && (!root.stateInfoVisible || !root.stateInfoFromRoster)
                 font.pixelSize: root.headerCompact ? 20 : 24
                 font.bold: true
-                onClicked: keyCab.reset()
+                onClicked: keyCab.reset(repeatTriggered)
             }
             CabMenuTitle {
                 id: titleControls
@@ -1311,7 +1314,7 @@ Rectangle {
             columnSpacing: 4
             Repeater {
                 model: cab.infoModel
-                Rectangle {
+                FunctionButton {
                     id: stateTile
                     required property var modelData
                     readonly property bool editable: cab.isAccessoryEngine
@@ -1329,43 +1332,44 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     Layout.preferredHeight: root.compact ? 38 : 54
-                    radius: 6
-                    color: editable ? "#263c50" : "#222a33"
-                    border.width: editable ? 1 : 0
-                    border.color: "#78bff0"
-                    activeFocusOnTab: editable
+                    activateOnRelease: true
+                    enabled: editable
+                    focusPolicy: editable ? Qt.StrongFocus : Qt.NoFocus
+                    topPadding: 0
+                    bottomPadding: 0
+                    leftPadding: 0
+                    rightPadding: 0
+                    background: Rectangle {
+                        radius: 6
+                        color: stateTile.editable ? "#263c50" : "#222a33"
+                        border.width: stateTile.editable ? 1 : 0
+                        border.color: "#78bff0"
+                    }
+                    onClicked: root.editState(modelData.label)
                     Accessible.name: (root.linkedCarSelected ? "Train " + cab.tmccId + " · " : "") + (editable ? "Set " + modelData.label : modelData.label)
                     Accessible.role: editable ? Accessible.Button : Accessible.StaticText
-                    TapHandler {
-                        enabled: stateTile.editable
-                        onTapped: root.editState(modelData.label)
-                    }
                     HoverHandler {
                         enabled: stateTile.editable
                         cursorShape: Qt.PointingHandCursor
                     }
-                    Keys.onPressed: function(event) {
-                        if (editable && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)) {
-                            root.editState(modelData.label)
-                            event.accepted = true
-                        }
-                    }
-                    Column {
-                        anchors.centerIn: parent
-                        spacing: 2
-                        Label {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: modelData.label
-                            color: "#9aabba"
-                            font.pixelSize: root.compact ? 9 : 15
-                        }
-                        Label {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: modelData.label === "Speed Lim" && (cab.speedLimit <= 0 || cab.speedLimit === 255) ? "No limit" :
-                                  modelData.value === "" ? "—" : modelData.value
-                            color: stateTile.editable ? "#f1f5f9" : "#87919e"
-                            font.pixelSize: root.compact ? 17 : 22
-                            font.bold: true
+                    contentItem: Item {
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 2
+                            Label {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: modelData.label
+                                color: "#9aabba"
+                                font.pixelSize: root.compact ? 9 : 15
+                            }
+                            Label {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: modelData.label === "Speed Lim" && (cab.speedLimit <= 0 || cab.speedLimit === 255) ? "No limit" :
+                                      modelData.value === "" ? "—" : modelData.value
+                                color: stateTile.editable ? "#f1f5f9" : "#87919e"
+                                font.pixelSize: root.compact ? 17 : 22
+                                font.bold: true
+                            }
                         }
                     }
                 }

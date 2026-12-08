@@ -395,7 +395,8 @@ class QtDeckPane:
         # Accumulate the router's continuous stick/pad travel into whole roster rows.
         stride = self.evaluate(
             "window.controllerRoster.inputRoster.currentItem "
-            "? window.controllerRoster.inputRoster.currentItem.height + window.controllerRoster.inputRoster.spacing : 70"
+            "? window.controllerRoster.inputRoster.currentItem.height "
+            "+ window.controllerRoster.inputRoster.spacing : 70"
         )
         if not stride or stride <= 0:
             return
@@ -607,7 +608,8 @@ class QtDeckController(QObject):
                 "AMC2: use the touch controls; no dedicated motor/light bindings.",
                 "Info choices: Up/Down highlights; A/Right saves; Left cancels.",
                 "LCS: Up/Down highlights; Right marks; Left undoes; A Next/Configure; B Back.",
-                "LCS sticks/trackpads scroll. Route picker: Up/Down highlights; A/Right adds; B clears; Left/X cancels.",
+                "LCS sticks/trackpads scroll. Route picker: Up/Down highlights; "
+                "A/Right adds; B clears; Left/X cancels.",
                 "Joystick throttle ramps while held; centering settles at the selected speed.",
                 "",
                 "Popups and help",
