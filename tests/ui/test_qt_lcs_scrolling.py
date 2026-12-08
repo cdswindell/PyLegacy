@@ -119,7 +119,11 @@ def factory(argv):
                     assert flick.property("contentY") > 20, (target, use_touch, start_on_button)
                     assert controller.options == before, "Dragging across an option must not change it"
                 assert QMetaObject.invokeMethod(flick, "cancelFlick", Qt.DirectConnection)
-                flick.setProperty("contentY", flick.property("contentHeight") - flick.height())
+                maximum_scroll = flick.property("contentHeight") - flick.height()
+                flick.setProperty("contentY", maximum_scroll / 2)
+                QTest.qWait(40)
+                assert hint.property("text") == "More below ▼", "Keep one forward cue while mid-scroll"
+                flick.setProperty("contentY", maximum_scroll)
                 QTest.qWait(40)
                 assert hint.property("text") == "▲ More above"
                 top(flick)

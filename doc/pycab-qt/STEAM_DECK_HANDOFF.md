@@ -1128,3 +1128,29 @@ readback/layout coverage for Pi and Deck dimensions, and both popup-isolation
 profiles. Fresh-index PyCharm inspections and a final inspection rerun of the
 new test file reported zero findings, including warnings and weak warnings.
 Whole-repository Ruff lint/format checks passed across 651 Python files.
+
+
+## More LCS content space and a single scroll cue, December 8
+
+The user confirmed that finger scrolling works after `d7e9cd505` and requested
+more content space above Cancel/Back/Next. Deck LCS pages now reclaim 24 pixels
+from the extra footer separation while retaining a clear gap around the cue and
+actions. Pi/Mac footer spacing and the existing compact review footer are
+preserved.
+
+The cue now shows More below at both the top and middle of a scrollable page,
+then More above at the bottom. It never displays both messages together. The
+persistent scrollbar indicates the current position and available travel in
+both directions. Native regression coverage explicitly checks the midpoint as
+well as the two endpoints, alongside touch, mouse, joystick, and option taps.
+
+Verification: both affected native LCS scenarios and all 11,309 unit tests passed
+(35 skipped, 79 native scenarios deselected, the same two fixture-order warnings).
+Fresh-index PyCharm inspections of the updated test file and whole-repository
+Ruff checks passed. Native geometry probes verify the additional 24 pixels of
+content height in each Deck pane.
+
+The user subsequently reported a separate stall when sending Configure, lasting
+until a response arrived. Investigation found synchronous request.send calls in
+LcsConfigController.configure on Qt's thread. That command-delivery issue is the
+next fix; the spacing/cue change does not claim to address it.

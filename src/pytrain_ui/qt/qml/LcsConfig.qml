@@ -49,7 +49,6 @@ Popup {
     component ConfigurationScrollView: ScrollView {
         id: scroll
         readonly property bool overflows: contentHeight > availableHeight + 0.5
-        readonly property bool moreAbove: overflows && contentItem.contentY > 1
         readonly property bool moreBelow: overflows
             && contentItem.contentY < contentHeight - availableHeight - 1
         clip: true
@@ -933,8 +932,7 @@ Popup {
                 : root.page === 2 ? optionsScroll : root.page === 3 ? reviewScroll : null
             Layout.fillWidth: true
             visible: root.steamDeckLayout && !root.showingModules && pageScroll !== null && pageScroll.overflows
-            text: pageScroll && pageScroll.moreAbove
-                ? (pageScroll.moreBelow ? "▲ More above    More below ▼" : "▲ More above") : "More below ▼"
+            text: pageScroll && pageScroll.moreBelow ? "More below ▼" : "▲ More above"
             color: "#bcd9f0"
             font.pixelSize: 16
             horizontalAlignment: Text.AlignHCenter
@@ -943,7 +941,7 @@ Popup {
         RowLayout {
             objectName: "lcsConfigurationFooter"
             Layout.topMargin: root.page === 3 ? (root.roomyReview ? 20 : 8)
-                : metrics.footerOffset(implicitHeight, parent.spacing)
+                : root.steamDeckLayout ? 24 : metrics.footerOffset(implicitHeight, parent.spacing)
             CabButton {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 0
