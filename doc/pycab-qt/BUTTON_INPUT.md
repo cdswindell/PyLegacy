@@ -76,8 +76,9 @@ RosterSearchSortKey, and the SteamDeckMain help action.
 CabButton adds one FunctionButton declaration as its appearance wrapper.
 ScopeBar, CabMenuTitle, the cab state-tile delegate, and the layout action-tile
 delegate add four more direct FunctionButton declarations. Reset now also uses
-FunctionButton directly. The current inventory is **78 CabButton declarations
-and 13 direct FunctionButton declarations**, with delegates generating their
+FunctionButton directly. The keypad power-key component also uses FunctionButton.
+The current inventory is **78 CabButton declarations
+and 14 direct FunctionButton declarations**, with delegates generating their
 runtime controls. The table below lists the remaining CabButton declarations.
 
 | QML file | Declarations | Uses |
@@ -134,3 +135,25 @@ image, then verify FIFO Bell delivery and state feedback without rebuilding its
 delegate. These run in single-pane and Deck startup modes. See
 [RESET_LATENCY.md](RESET_LATENCY.md) for the measured sources and limits.
 Physical Pi/Deck acceptance remains necessary.
+
+
+## Scope keypad power actions
+
+Engine/Train address keypads use direct FunctionButton power keys, with the same
+power icons, stacked artwork, bezel captions, and hold decoration as cab keys.
+The standard hold timer fires the held command at one second; a short command
+fires on release. Navigation waits until the pointer release has completed, so
+closing the popup cannot pass that gesture into the underlying cab.
+
+Commands use the entered roster target's ordinary command adapter and the existing
+background sender. TMCC1 held power retains its immediate-command fallback;
+Legacy uses its delayed startup/shutdown variant. The temporary state adapter
+does not install state watchers or change the displayed target. Start Up then
+selects the entered engine/train and opens Controls. Shut Down restores the
+scope and address captured when the keypad opened and returns to Controls.
+Unknown/deleted targets show an error and leave the keypad open.
+
+All shared keypads use Close-sized, equal-width Close/Set footer actions centered
+as a pair, with a 72-pixel gap. Set retains the existing address-programming flow.
+Engine/Train power keys occupy the row below Delete/Return. The keypad reduces
+its row height on short displays to keep its footer above the preview bar.

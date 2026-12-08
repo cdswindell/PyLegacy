@@ -16,15 +16,87 @@ Popup {
     readonly property bool acceptableInput: tmccIdEntry.acceptableInput || (allowEmpty && !entryText.length)
     property bool showSetAddress: false
     property bool setAddressAllowed: true
+    property bool showPowerActions: false
+    property bool deckLayout: false
+    property var powerCommand: null
+    property var pendingPower: null
+    property int powerGeneration: 0
+    readonly property int keyRows: showPowerActions ? 5 : 4
+    readonly property real keyHeight: Math.min(93, Math.max(36, Math.floor((parent.height - 72 - 2 * padding
+        - 64 - 76 - metrics.footerActionHeight(28) - 16 - 30 - (keyRows - 1) * 8
+        - (errorText.length ? tmccKeypadError.implicitHeight + 10 : 0)) / keyRows)))
+    readonly property real footerButtonWidth: Math.ceil(closeLabelMetrics.advanceWidth) + 32
+    signal powerCompleted(int tmccId, bool startup)
     signal submitted(int tmccId)
     signal setAddressRequested(int tmccId)
 
     function openFor(value) {
+        pendingPower = null
+        ++powerGeneration
         tmccIdEntry.text = /^[0-9]+$/.test(value) && value.length <= String(maximumId).length ? value : ""
         tmccKeypadError.text = ""
         open()
         tmccIdEntry.forceActiveFocus()
         tmccIdEntry.selectAll()
+    }
+
+    function requestPower(address, startup, held) {
+        if (!powerCommand || !acceptableInput || pendingPower)
+            return
+        errorText = powerCommand(address, startup, held)
+        if (errorText.length)
+            return
+        pendingPower = {address: address, startup: startup}
+        if (!held)
+            finishPower()
+    }
+
+    function finishPower() {
+        const action = pendingPower
+        const generation = powerGeneration
+        pendingPower = null
+        // Finish the pointer release before replacing the popup's underlying cab.
+        Qt.callLater(() => {
+            if (action && root.visible && generation === root.powerGeneration)
+                root.powerCompleted(action.address, action.startup)
+        })
+    }
+    onClosed: { pendingPower = null; ++powerGeneration }
+
+    TextMetrics { id: closeLabelMetrics; text: "Close"; font: closeButton.font }
+
+    component PowerKey: FunctionButton {
+        property bool startup: true
+        property int pressedAddress: 0
+        beveled: true
+        Layout.fillWidth: true
+        Layout.preferredWidth: 0
+        Layout.preferredHeight: root.keyHeight
+        font.pixelSize: root.deckLayout ? 18 : metrics.cabActionLabelSize(false)
+        font.bold: false
+        padding: 6
+        topPadding: Math.min(8, height / 10) + 2
+        trialIcon: startup ? "power-on" : "power-off"
+        stacked: true
+        captionVerticalInset: root.deckLayout ? 1 : 5
+        iconSize: metrics.cabActionIconSize(height, false)
+        lowerBevelHeight: metrics.cabActionBevelHeight(height, false)
+        text: startup ? "Start Up" : "Shut Down"
+        objectName: startup ? "tmccKeypadStartupButton" : "tmccKeypadShutdownButton"
+        visible: root.showPowerActions
+        enabled: root.acceptableInput
+        deferForHold: true
+        additionalHoldAction: true
+        holdThreshold: 1000
+        onClicked: root.requestPower(keyboardPressed ? Number(root.entryText) : pressedAddress, startup, false)
+        onHeld: root.requestPower(pressedAddress, startup, true)
+        onPressedChanged: {
+            if (pressed)
+                pressedAddress = Number(root.entryText)
+            else if (root.pendingPower && root.pendingPower.startup === startup && !interactionCanceled)
+                root.finishPower()
+        }
+        onPressCanceled: root.pendingPower = null
     }
 
     function submitTmccId() {
@@ -146,7 +218,7 @@ Popup {
                     beveled: true
                     Layout.fillWidth: true
                     Layout.preferredWidth: 0
-                    Layout.preferredHeight: 93
+                    Layout.preferredHeight: root.keyHeight
                     text: modelData === "Del" ? "⌫" : modelData
                     font.pixelSize: 35
                     Accessible.name: modelData === "↵" ? "Enter" :
@@ -169,29 +241,28 @@ Popup {
                     }
                 }
             }
+            PowerKey { Layout.row: 4; Layout.column: 0; startup: true }
+            PowerKey { Layout.row: 4; Layout.column: 2; startup: false }
         }
         RowLayout {
-            Layout.fillWidth: true
-            Layout.topMargin: metrics.footerOffset(implicitHeight, parent.spacing)
-            spacing: 18
-            Item { Layout.fillWidth: true; visible: !root.showSetAddress }
+            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: 16
+            spacing: 72
             KeyButton {
-                Layout.fillWidth: root.showSetAddress
-                Layout.preferredWidth: root.showSetAddress ? 0 : 150
+                id: closeButton
+                Layout.preferredWidth: root.footerButtonWidth
                 objectName: "tmccKeypadCloseButton"
                 Layout.preferredHeight: metrics.footerActionHeight(font.pixelSize)
                 text: "Close"
                 font.pixelSize: 28
                 onClicked: root.close()
             }
-            Item { Layout.fillWidth: true; visible: !root.showSetAddress }
             KeyButton {
                 visible: root.showSetAddress
-                Layout.fillWidth: true
-                Layout.preferredWidth: 0
+                Layout.preferredWidth: root.footerButtonWidth
                 objectName: "tmccKeypadSetAddressButton"
                 Layout.preferredHeight: metrics.footerActionHeight(font.pixelSize)
-                text: "Set Address"
+                text: "Set"
                 font.pixelSize: 28
                 highlighted: true
                 enabled: root.setAddressAllowed && root.acceptableInput && Number(root.entryText) !== 99

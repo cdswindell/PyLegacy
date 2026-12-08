@@ -603,3 +603,29 @@ final American English review. Native tests retain the existing geometry,
 gestures, popup access, throttle speed-rate checks, and ownership assertions;
 the sustained test now stays below TMCC1's speed ceiling and waits for actual
 ramp completion/claim release. Physical Pi/Deck confirmation is still pending.
+
+
+## Engine/Train keypad power actions, December 8
+
+Double-tap an Engine or Train scope key and enter another known roster address.
+Check centered On/Off icons with lower-bezel captions. Start Up is under Delete;
+Shut Down is under Return. Close/Set have equal Close-sized widths, are centered
+as a pair, and have a 72-pixel gap. Check that the complete panel fits the Deck
+and its Mac preview. Switch/Route/Accessory keypads must not show power keys.
+
+Short-press Start Up: send the ordinary immediate command to the entered target,
+then close the keypad and open its Controls. Hold Start Up for one second: send
+the held variant, keep the keypad until release, then open its Controls. Repeat
+both gestures for Shut Down: send to the entered target and return to the
+previously selected engine/train and its Controls. Verify no second command is
+sent on release and no click reaches the controls below. Check both TMCC1 and
+Legacy Engine/Train addresses; TMCC1 uses its existing immediate held fallback.
+Check validation errors for unknown addresses, and retain Set programming,
+Return selection, Delete/hold-to-clear, Close, and All Stop popup access.
+
+Final keypad verification: all 11,248 unit tests and all 71 native Qt scenarios
+passed. The suites retain two unrelated fixture-order warnings. Whole-repository
+Ruff lint/format checks pass, and fresh-index PyCharm inspections are clean for
+all three new/modified test files, including warnings and weak warnings. The
+final 72-pixel footer gap and centered icon/bezel design are included. Physical
+confirmation of the new keypad behavior remains a device acceptance check.

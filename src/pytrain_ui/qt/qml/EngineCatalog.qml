@@ -40,11 +40,16 @@ RosterPanel {
     property var infoController: null
     signal cabMenuRequested()
     signal engineSelected()
+    signal powerControlsRequested(string scope)
+    property string keypadPreviousScope: ""
+    property int keypadPreviousId: 0
     signal closeRequested()
     signal engineRequested(int tmccId)
     signal stateInfoRequested(string scope, int tmccId)
 
     function openTmccKeypad() {
+        keypadPreviousScope = cab.scope
+        keypadPreviousId = cab.tmccId
         tmccKeypad.openFor(root.searchText)
     }
 
@@ -404,6 +409,23 @@ RosterPanel {
 
     TmccKeypad {
         id: tmccKeypad
+        objectName: "engineTmccKeypad"
+        showPowerActions: true
+        deckLayout: root.deckLayout
+        powerCommand: (tmccId, startup, held) => cab.powerForAddress(root.scope, tmccId, startup, held)
+        onPowerCompleted: function(tmccId, startup) {
+            close()
+            deckSearchSort.close()
+            root.clearSearch()
+            if (startup) {
+                root.engineRequested(tmccId)
+                root.powerControlsRequested(root.scope)
+            } else {
+                if (cab.scope !== root.keypadPreviousScope || cab.tmccId !== root.keypadPreviousId)
+                    cab.selectAddress(root.keypadPreviousScope, root.keypadPreviousId)
+                root.powerControlsRequested(root.keypadPreviousScope)
+            }
+        }
         title: (root.scope === "TRAIN" ? "Train" : "Engine") + " TMCC ID"
         maximumId: 9999
         showSetAddress: root.scope === "ENGINE" && !!root.infoController

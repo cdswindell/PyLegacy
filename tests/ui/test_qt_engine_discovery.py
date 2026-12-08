@@ -108,7 +108,8 @@ def factory(argv):
             value('changeScope("ENGINE", true)')
             QTest.qWait(40)
             click_text("8")
-            click_text("Set Address")
+            click(next(item for item in descendants(window.contentItem())
+                       if item.isVisible() and item.objectName() == "tmccKeypadSetAddressButton"))
 
             if mode != "before_open":
                 assert workspace.property("stateInfoVisible")

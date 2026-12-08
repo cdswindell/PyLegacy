@@ -1110,6 +1110,31 @@ class CabController(QObject):
     def halt(self) -> None:
         PyTrainCabCommandAdapter.halt(request_sender=self.request_sender)
 
+    @Slot(str, int, bool, bool, result=str)
+    def powerForAddress(self, scope_name: str, tmcc_id: int, startup: bool, held: bool) -> str:
+        """Use ordinary cab power actions without changing the displayed target."""
+        if scope_name not in {CommandScope.ENGINE.name, CommandScope.TRAIN.name} or not 1 <= tmcc_id <= 9999:
+            return "Enter a valid engine or train TMCC ID."
+        scope = CommandScope[scope_name]
+        state = ComponentStateStore.get_state(scope, tmcc_id, create=False)
+        if state is None or state.is_deleted:
+            return f"{scope.label.title()} {tmcc_id} is not in the roster."
+        target = PyTrainCabStateAdapter(scope, tmcc_id, watch=False)
+        try:
+            commands = PyTrainCabCommandAdapter(target, request_sender=self.request_sender)
+            keys = (
+                ("startup", "acela_startup", "transformer_on")
+                if startup
+                else ("shutdown", "acela_shutdown", "transformer_off")
+            )
+            action = next((cab_action(key) for key in keys if commands.supports_action(key)), None)
+            if action is None:
+                return "This equipment does not support that power action."
+            sent = commands.perform_hold(action) if held and action.hold else commands.perform(action)
+            return "" if sent else "This equipment does not support that power action."
+        finally:
+            target.shutdown()
+
     @Slot()
     def startup(self) -> None:
         self._command_port.startup()

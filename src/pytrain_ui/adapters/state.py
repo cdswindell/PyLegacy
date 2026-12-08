@@ -89,7 +89,7 @@ def snapshot_from_state(state: EngineOrTrainState) -> EngineViewState:
 
 
 class PyTrainCabStateAdapter:
-    def __init__(self, scope: CommandScope, tmcc_id: int) -> None:
+    def __init__(self, scope: CommandScope, tmcc_id: int, *, watch: bool = True) -> None:
         if scope not in {CommandScope.ENGINE, CommandScope.TRAIN}:
             raise ValueError(f"Cab scope must be ENGINE or TRAIN, not {scope}")
         state = ComponentStateStore.get_state(scope, tmcc_id, create=True)
@@ -99,7 +99,7 @@ class PyTrainCabStateAdapter:
         self._listeners: set[StateListener] = set()
         self._lock = RLock()
         self._snapshot = snapshot_from_state(state)
-        self._watcher = StateWatcher(state, self._on_state_change)
+        self._watcher = StateWatcher(state, self._on_state_change) if watch else None
 
     @property
     def state(self) -> EngineOrTrainState:
@@ -121,7 +121,8 @@ class PyTrainCabStateAdapter:
         return unsubscribe
 
     def shutdown(self) -> None:
-        self._watcher.shutdown()
+        if self._watcher is not None:
+            self._watcher.shutdown()
         with self._lock:
             self._listeners.clear()
 

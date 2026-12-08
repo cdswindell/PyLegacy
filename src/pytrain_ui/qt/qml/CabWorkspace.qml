@@ -536,6 +536,12 @@ Rectangle {
                         onEngineSelected: {
                             window.engineCatalogVisible = false
                         }
+                        onPowerControlsRequested: function(scope) {
+                            window.activeScope = scope
+                            window.trainLinkController.clearSelection()
+                            window.engineCatalogVisible = false
+                            operatingCabView.selectControlPage(0)
+                        }
                         onVisibleChanged: if (visible && enabled) engineCatalogController.reload()
                         onCloseRequested: {
                             if (cabController.restoreScope(engineCatalog.scope))

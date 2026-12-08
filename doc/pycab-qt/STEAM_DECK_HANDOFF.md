@@ -740,3 +740,46 @@ unchanged geometry, and the Deck render was reviewed.
 Final Aux/review validation passed: 11,228 unit tests and all 69 native Qt
 scenarios, with two preexisting fixture-order warnings. Whole-repository Ruff
 lint/format checks pass. No Python test files were modified in this change.
+
+
+## Scope keypad power controls and footer, December 8
+
+The user requested this shared keypad change on Pi, Mac, and Deck: rename Set
+Address to Set; fit Close/Set to the Close caption, give them matching widths,
+and center them at the bottom. Their final requested gap is 72 logical pixels.
+For Engine/Train keypads, Start Up is below Delete and Shut Down below Return.
+The final visual matches the main cab: centered On/Off icons, regular-weight
+labels on the lower angled bezel, and the upper-right hold marker.
+
+Power commands target the entered roster address through the standard action
+adapter and ordinary sender. A short tap sends immediate startup/shutdown; a
+hold sends the existing held variant at the one-second threshold (TMCC1 retains
+its standard immediate fallback). The keypad stays open until release to prevent
+pointer fall-through. Start Up opens the entered target's Controls. Shut Down
+returns to the previously selected scope/address and its Controls. Temporary
+address access creates no new state-watcher threads and never selects the
+shutdown target. Invalid, missing, or deleted targets keep the keypad open with
+an error. Existing Set programming and Return selection semantics are preserved.
+
+The expanded transition checks exposed a reentrant ListScrollBar gutter binding.
+The shared scrollbar now uses native AsNeeded policy and updates its gutter on
+the next Qt turn, preserving overflow-only space and hidden-roster widths.
+The native keypad/scrollbar checks pass without binding-loop warnings.
+
+The 20 new unit cases cover command generation, Engine/Train addressing, held
+fallbacks, validation, and current-target preservation. Native checks cover
+mouse/touch, three profiles, short/held actions, release-only navigation, equal
+footer widths, centering, icon/bezel styling, and popup fit. All three new/modified
+test files have clean fresh-index PyCharm inspections, including warnings and
+weak warnings. Updated Pi/Mac/Deck renders were inspected.
+
+The discovery regression now selects the keypad Set button by its control name;
+matching only the new Set caption could select a disabled roster Set button.
+All four discovery paths pass with the existing metadata/programming assertions.
+
+Final keypad verification: all 11,248 unit tests and all 71 native Qt scenarios
+passed. The suites retain two unrelated fixture-order warnings. Whole-repository
+Ruff lint/format checks pass, and fresh-index PyCharm inspections are clean for
+all three new/modified test files, including warnings and weak warnings. The
+final 72-pixel footer gap and centered icon/bezel design are included. Physical
+confirmation of the new keypad behavior remains a device acceptance check.

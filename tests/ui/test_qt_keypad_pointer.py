@@ -14,7 +14,7 @@ import pytest
 POINTER_CHILD = r'''from pathlib import Path
 import sys
 
-from PySide6.QtCore import QUrl, Qt
+from PySide6.QtCore import QPointF, QUrl, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickWindow
@@ -118,11 +118,11 @@ for digit in "3233":
     click(key(digit))
 assert root_window().property("selectedId") == 0
 action = sys.argv[2]
-label = {"submit": "↵", "close": "Close", "program": "Set Address"}[action]
+label = {"submit": "↵", "close": "Close", "program": "Set"}[action]
 button = key(label)
 surface = button.window()
 position = button.mapToScene(button.boundingRect().center()).toPoint()
-for action_label in ("Close", "Set Address"):
+for action_label in ("Close", "Set"):
     action_key = key(action_label)
     assert action_key.property("font").pixelSize() >= 28
     assert action_key.height() >= 64
@@ -132,6 +132,10 @@ for action_label in ("Close", "Set Address"):
     assert not caption.property("truncated"), "Keypad action captions must fit"
     assert caption.property("perspectiveTilt") == 0
     assert action_key.property("background").property("beveled") is False
+assert key("Close").width() == key("Set").width()
+left = key("Close").mapToScene(QPointF(0, 0)).x()
+right = key("Set").mapToScene(QPointF(key("Set").width(), 0)).x()
+assert abs((left + right) / 2 - surface.width() / 2) < 1, "Footer actions must be centered together"
 QTest.mousePress(surface, Qt.LeftButton, pos=position)
 QTest.qWait(80)
 assert root_window().property("keypadVisible"), "Keypad closed before the click was released"

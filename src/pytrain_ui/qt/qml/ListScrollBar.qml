@@ -4,11 +4,18 @@ import QtQuick.Controls
 ScrollBar {
     id: root
 
-    // Effective visibility changes when a page is hidden. Keep delegate width
-    // tied to overflow policy so that hiding the page cannot feed back into layout.
-    readonly property int gutterWidth: policy === ScrollBar.AlwaysOn ||
-        (policy === ScrollBar.AsNeeded && size < 1) ? width + 6 : 0
-    policy: size < 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+    // Apply overflow after the current layout pass. Reading size in a delegate's
+    // width binding can re-enter ListView layout during scope/model replacement.
+    property int gutterWidth: 0
+    function refreshGutter() {
+        gutterWidth = policy === ScrollBar.AlwaysOn ||
+            (policy === ScrollBar.AsNeeded && size < 1) ? width + 6 : 0
+    }
+    onSizeChanged: Qt.callLater(refreshGutter)
+    onPolicyChanged: Qt.callLater(refreshGutter)
+    onWidthChanged: Qt.callLater(refreshGutter)
+    Component.onCompleted: Qt.callLater(refreshGutter)
+    policy: ScrollBar.AsNeeded
     width: 10
     padding: 1
     minimumSize: 0.08
