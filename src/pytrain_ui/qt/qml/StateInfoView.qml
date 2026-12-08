@@ -21,6 +21,7 @@ Rectangle {
     function controllerCancelChoice() { if (controllerChoiceVisible) fieldEditor.close() }
     signal closeRequested()
     property bool showCloseButton: true
+    property bool deckLayout: false
     property bool readOnly: false
     readonly property bool scrollable: false
     readonly property bool fixedCompact: !scrollable && !addingRecord && height < 620
@@ -580,7 +581,8 @@ Rectangle {
             Layout.fillWidth: root.addingRecord
             visible: !root.readOnly || root.showCloseButton
             Layout.alignment: Qt.AlignHCenter
-            Layout.topMargin: root.fixedCompact ? 0 : metrics.footerOffset(buttonHeight, parent.spacing)
+            Layout.topMargin: root.fixedCompact && !(root.deckLayout && root.inlineIdentity)
+                ? 0 : metrics.footerOffset(buttonHeight, parent.spacing)
             spacing: root.addingRecord ? 10 : 18
             readonly property int buttonHeight: root.addingRecord ? actionHeight
                 : root.fixedCompact ? 44 : root.scrollable ? 70 : 52

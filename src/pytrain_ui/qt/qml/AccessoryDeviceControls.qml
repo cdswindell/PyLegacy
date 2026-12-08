@@ -107,6 +107,7 @@ Item {
         anchors.topMargin: root.contentTop
         visible: root.infoSelected
         controller: root.infoController
+        deckLayout: root.deckLayout
         readOnly: root.infoReadOnly
         showCloseButton: false
     }
@@ -325,8 +326,11 @@ Item {
 
                 CabButton {
                     objectName: "accessoryDirectionButton"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: tmcc.actionButtonHeight
+                    Layout.fillWidth: !root.deckLayout
+                    Layout.preferredWidth: root.deckLayout ? parent.width * 0.8 : -1
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredHeight: tmcc.actionButtonHeight * (root.deckLayout ? 0.8 : 1)
+                    font.pixelSize: root.deckLayout ? 16 : 20
                     text: "◀ Dir ▶"
                     Accessible.name: "Toggle Direction"
                     onClicked: tmcc.command("TOGGLE_DIRECTION", 0)
@@ -358,10 +362,12 @@ Item {
         id: stepButton
         required property int delta
         objectName: delta > 0 ? "accessoryRelativePlusButton" : "accessoryRelativeMinusButton"
-        Layout.fillWidth: true
-        Layout.preferredHeight: tmcc.actionButtonHeight
+        Layout.fillWidth: !root.deckLayout
+        Layout.preferredWidth: root.deckLayout ? parent.width * 0.8 : -1
+        Layout.alignment: Qt.AlignHCenter
+        Layout.preferredHeight: tmcc.actionButtonHeight * (root.deckLayout ? 0.8 : 1)
         text: delta > 0 ? "+" : "−"
-        font.pixelSize: 32
+        font.pixelSize: root.deckLayout ? 26 : 32
         onClicked: {
             tmcc.beginThrottle()
             tmcc.moveThrottle(delta)
