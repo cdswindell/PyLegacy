@@ -1071,3 +1071,30 @@ Square-key validation: all 11,296 unit tests passed, both affected native
 accessory scenarios passed, and the real two-pane render/interaction probe
 verified square dimensions, full Configure-button access, and taller sliders.
 Whole-repository Ruff checks passed; no test files changed for this refinement.
+
+## Haptic comparison remains faint, December 8
+
+The physical Deck user reported that only A, C, and D from the firmware-effect
+comparison were perceptible, and all were barely noticeable. No stronger normal
+app preset has been selected from those results.
+
+The background investigation found that current Steam keyboard code separately
+plays a typing sound as well as requesting a haptic effect. Its audible click
+therefore does not establish actuator strength alone. Valve documents repeated
+haptic pulses as easier to notice. The existing native pulse already uses the
+Linux driver's documented maximum +6 dB gain.
+
+`bash scripts/deck-haptics.sh bursts` now compares the unchanged app pulse with
+three short finite repeated patterns at the same peak gain: at most 12, 20, and
+30 milliseconds. Each pattern is one validated HID feature report with bounded
+firmware repetition. There are no input reads, controller setting changes, or
+train commands. The normal app default remains unchanged pending a physical
+comparison. See HAPTICS.md for current source links and protocol details.
+
+All 61 focused haptic tests passed. Fresh-index PyCharm inspection of the
+modified test file reported no findings, including warnings and weak warnings.
+Shell syntax, wrapper dispatch, and changed-file Ruff checks passed.
+
+Final combined verification: all 11,309 unit tests passed (35 skipped, 78 native
+scenarios deselected, the same two preexisting fixture-order warnings), and
+whole-repository Ruff lint and formatting checks passed.

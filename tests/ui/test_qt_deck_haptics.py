@@ -253,3 +253,76 @@ def test_effect_comparison_labels_each_finite_sample_and_preserves_the_current_b
     assert "keyboard" in text
     assert "fingers off both trackpads" in text
     assert "does not confirm the physical effect" in text
+
+
+@pytest.mark.parametrize(
+    ("interval_us", "count", "expected"),
+    [
+        (2000, 3, "00 8f 08 02 d0 07 d0 07 03 00 06"),
+        (2000, 5, "00 8f 08 02 d0 07 d0 07 05 00 06"),
+        (4000, 5, "00 8f 08 02 d0 07 a0 0f 05 00 06"),
+    ],
+)
+def test_burst_reports_encode_finite_firmware_repeats_with_the_original_peak_gain(interval_us, count, expected):
+    report = deck_haptics.pulse_report(interval_us=interval_us, count=count)
+    assert len(report) == 65
+    assert report[:11] == bytes.fromhex(expected)
+    assert not any(report[11:])
+    # The format string names the protocol's binary fields rather than words.
+    # noinspection SpellCheckingInspection
+    _report_id, _command, _length, _pad, duration, interval, repeats, gain = struct.unpack_from("<BBBBHHHb", report)
+    assert (duration + interval) * repeats <= 30000, "Include the final rest in the conservative time budget"
+    assert gain == 6
+
+
+@pytest.mark.parametrize(
+    ("interval_us", "count"),
+    [(-1, 1), (4001, 1), (65535, 1), (0, 0), (0, -1), (0, 6), (0, 65535)],
+)
+def test_burst_reports_reject_unbounded_or_oversized_repetition(interval_us, count):
+    with pytest.raises(ValueError, match="outside the supported range"):
+        deck_haptics.pulse_report(interval_us=interval_us, count=count)
+
+
+def test_burst_is_one_validated_output_report_and_does_not_change_the_next_ordinary_press(native_device):
+    path, ioctl, requests, descriptors = native_device
+    output = deck_haptics.DeckHaptics(paths=lambda: [path], ioctl=ioctl)
+    try:
+        assert output.burst(4000, 5)
+        assert requests == [deck_haptics.RAW_INFO_REQUEST, deck_haptics.FEATURE_REQUEST]
+        assert bytes(ioctl.call_args_list[1].args[2]) == deck_haptics.pulse_report(interval_us=4000, count=5)
+        assert output.press()
+        assert bytes(ioctl.call_args_list[2].args[2]) == bytes.fromhex("00 8f 08 02 d0 07 00 00 01 00 06") + bytes(54)
+    finally:
+        assert output.close()
+    assert_closed(descriptors[0])
+
+
+def test_burst_comparison_announces_four_finite_samples_without_extra_baseline_or_effects(capsys):
+    output = Mock(press=Mock(return_value=True), burst=Mock(return_value=True))
+    sleep = Mock()
+    deck_haptics.compare_bursts(output, sleep=sleep)
+    output.press.assert_called_once_with()
+    assert [call.args for call in output.burst.call_args_list] == [(2000, 3), (2000, 5), (4000, 5)]
+    output.effect.assert_not_called()
+    assert [call.args for call in sleep.call_args_list] == [(2,), (1,)] * 4
+    text = capsys.readouterr().out
+    for letter in ("A", "B", "C", "D"):
+        assert f"{letter}:" in text
+    assert "at most 30 ms" in text
+    assert "fingers off both trackpads" in text
+    assert "app default stays A" in text
+    assert "does not confirm the physical effect" in text
+
+
+def test_burst_cli_selects_only_the_burst_comparison_and_closes_its_output(monkeypatch):
+    output = Mock()
+    compare = Mock()
+    monkeypatch.setattr(deck_haptics.sys, "platform", "linux")
+    monkeypatch.setattr(deck_haptics, "DeckHaptics", Mock(return_value=output))
+    monkeypatch.setattr(deck_haptics, "compare_bursts", compare)
+    deck_haptics.main(["--compare-bursts"])
+    compare.assert_called_once_with(output)
+    output.close.assert_called_once_with()
+    output.press.assert_not_called()
+    output.effect.assert_not_called()

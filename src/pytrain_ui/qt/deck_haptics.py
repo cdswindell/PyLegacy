@@ -18,16 +18,25 @@ RAW_INFO_REQUEST = 0x80084803
 FEATURE_REQUEST = 0xC0414806
 PULSE_US = 2000
 GAIN_DB = 6
+MAX_BURST_INTERVAL_US = 4000
+MAX_BURST_COUNT = 5
+MAX_BURST_US = 30000
 
 
-def pulse_report(duration_us=PULSE_US, gain_db=GAIN_DB) -> bytearray:
-    """One bounded impulse on both pads, using Linux hid-steam's 0x8F format."""
-    if not 1 <= duration_us <= PULSE_US or not -24 <= gain_db <= GAIN_DB:
-        raise ValueError("Native pulse duration or gain is outside the supported range")
+def pulse_report(duration_us=PULSE_US, gain_db=GAIN_DB, *, interval_us=0, count=1) -> bytearray:
+    """Build one finite impulse or diagnostic burst in Linux hid-steam's 0x8F format."""
+    if (
+        not 1 <= duration_us <= PULSE_US
+        or not -24 <= gain_db <= GAIN_DB
+        or not 0 <= interval_us <= MAX_BURST_INTERVAL_US
+        or not 1 <= count <= MAX_BURST_COUNT
+        or (duration_us + interval_us) * count > MAX_BURST_US
+    ):
+        raise ValueError("Native pulse duration, gain, or repetition is outside the supported range")
     report = bytearray(REPORT_SIZE)
     # Report ID 0, command 0x8F, eight payload bytes, both pads (2).
-    # One pulse, no interval, signed gain in dB; no controller settings are written.
-    struct.pack_into("<BBBBHHHb", report, 0, 0, 0x8F, 8, 2, duration_us, 0, 1, gain_db)
+    # Firmware repeats the finite pattern; no controller settings are written.
+    struct.pack_into("<BBBBHHHb", report, 0, 0, 0x8F, 8, 2, duration_us, interval_us, count, gain_db)
     return report
 
 
@@ -140,6 +149,10 @@ class DeckHaptics:
         """Play one diagnostic effect through the same validated output descriptor."""
         return self._send(effect_report(kind, intensity, selector))
 
+    def burst(self, interval_us, count) -> bool:
+        """Send one finite diagnostic pattern without changing the ordinary press."""
+        return self._send(pulse_report(interval_us=interval_us, count=count))
+
     def close(self) -> bool:
         if self._fd is not None:
             try:
@@ -176,9 +189,32 @@ def compare_effects(output, *, sleep=time.sleep):
     print("A successful write alone does not confirm the physical effect.", flush=True)
 
 
+def compare_bursts(output, *, sleep=time.sleep):
+    """Compare the ordinary impulse with short firmware repeats at the same peak gain."""
+    print("Compare A through D; hold the Deck normally with fingers off both trackpads.", flush=True)
+    profiles = (
+        ("A: current app pulse (2 ms, +6 dB)", 0, 1),
+        ("B: three 2 ms pulses, 2 ms gaps (at most 12 ms)", 2000, 3),
+        ("C: five 2 ms pulses, 2 ms gaps (at most 20 ms)", 2000, 5),
+        ("D: five 2 ms pulses, 4 ms gaps (at most 30 ms)", 4000, 5),
+    )
+    for label, interval_us, count in profiles:
+        print(label + " in two seconds.", flush=True)
+        sleep(2)
+        sent = output.press() if count == 1 else output.burst(interval_us, count)
+        print("Report sent:", sent, flush=True)
+        sleep(1)
+    print("Done. Report the strongest letter. All samples use +6 dB; the app default stays A.", flush=True)
+    print("A successful write alone does not confirm the physical effect.", flush=True)
+
+
 def main(args=None):
     parser = argparse.ArgumentParser(description="Output-only native Steam Deck haptic comparison")
-    parser.add_argument("--compare-effects", action="store_true", help="compare the current pulse with firmware clicks")
+    comparison = parser.add_mutually_exclusive_group()
+    comparison.add_argument(
+        "--compare-effects", action="store_true", help="compare the current pulse with firmware clicks"
+    )
+    comparison.add_argument("--compare-bursts", action="store_true", help="compare finite pulse patterns up to 30 ms")
     options = parser.parse_args(args)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if sys.platform != "linux":
@@ -188,6 +224,8 @@ def main(args=None):
     try:
         if options.compare_effects:
             compare_effects(output)
+        elif options.compare_bursts:
+            compare_bursts(output)
         else:
             for label, duration, gain in (("Native tap", 1200, 0), ("Stronger native tap", PULSE_US, GAIN_DB)):
                 print(label + " in two seconds; keep your fingers off the trackpads.", flush=True)

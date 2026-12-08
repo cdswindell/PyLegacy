@@ -183,3 +183,58 @@ sending it, with a one-second gap afterward. A successful write confirms only
 report submission. Report the strongest letter and whether it approaches the
 keyboard's click. The app's normal on-screen pulse remains A pending the result;
 no GUI gestures, horn bindings, train commands, or global Steam settings change.
+
+The physical A–G result on December 8 was that only A, C, and D were noticeable,
+and all three were minimal. B and the selector-3 samples E–G were not felt.
+That favors selector 2 on this device, but does not establish which pads it
+addresses or certify the firmware's effective gain. The firmware-click
+comparison did not achieve the desired keyboard-like feedback.
+
+## Finite pulse-burst comparison, December 8, 2026
+
+The next experiment increases the duration of a brief pattern while keeping the
+same peak gain. [Valve's repeated-pulse documentation](https://partner.steamgames.com/doc/api/isteaminput?language=english#Legacy_TriggerRepeatedHapticPulse)
+explicitly supports Steam Deck, explains that repetition improves noticeability,
+and identifies on/off timing as a way to change the sensation. The
+[Linux driver wire format](https://github.com/torvalds/linux/blob/master/drivers/hid/hid-steam.c#L698-L738)
+provides unsigned 16-bit on-time, off-time, and repeat-count fields in the same
+`0x8F` command already used by the app. Its documented gain limit remains +6 dB.
+The diagnostic uses smaller limits: at most 2 ms on, 4 ms off, five repeats, and
+30 ms including a final rest. Each pattern is one output report executed by
+firmware, with no host-side output loop or persistent controller setting.
+
+```bash
+bash scripts/deck-haptics.sh bursts
+```
+
+Hold the Deck normally with fingers off both trackpads. The four samples take
+about 12 seconds, including the announced countdowns and gaps:
+
+| Sample | Request, all at +6 dB | Conservative maximum time |
+| --- | --- | --- |
+| A | Current app pulse: 2 ms once | 2 ms |
+| B | Three 2 ms pulses, 2 ms gaps | 12 ms |
+| C | Five 2 ms pulses, 2 ms gaps | 20 ms |
+| D | Five 2 ms pulses, 4 ms gaps | 30 ms |
+
+Report which letter is most noticeable. The app's ordinary press stays A until
+physical testing supports a change. A longer pattern can change the sensation;
+it is not a promise of greater peak force or an exact Steam keyboard click.
+The diagnostic initializes no SDL controller, reads no input, and sends no train
+commands. The existing descriptor identity, failure, retry, and cleanup paths
+still apply.
+
+The [tracked Steam touchscreen keyboard handler](https://github.com/SteamTracking/SteamTracking/blob/c63aace9f12a2846333f0cf5a8e951a60d7bb495/ClientExtracted/steamui/virtualkeyboard.js)
+requests a Steam Deck haptic event and separately dispatches a `Typing`
+navigation sound on the non-VR path. This establishes separate haptic and audio
+requests, without proving which contributes most to the user's audible click or
+revealing the keyboard's raw USB waveform. A comparison with speakers muted can
+help distinguish them; native-pulse strength alone need not reproduce both.
+
+A [July 10, 2026 Linux driver patch](https://lore-kernel.gnuweeb.org/linux-input/20260710022741.B56271F000E9@smtp.kernel.org/T/)
+reports that repeated rumble packets can reset the Deck's haptic pattern. The
+native app path sends no SDL rumble when its HID report succeeds. In
+[SDL 2.32.10's update loop](https://github.com/libsdl-org/SDL/blob/release-2.32.10/src/joystick/SDL_joystick.c#L2025-L2073),
+rumble expiry/resending requires an earlier SDL rumble request. Ordinary polling
+therefore is not evidence of a continuous stop-rumble interruption. Other
+software's output has not been captured, so interference is not ruled out.
