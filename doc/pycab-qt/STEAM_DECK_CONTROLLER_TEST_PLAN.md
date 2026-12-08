@@ -629,3 +629,17 @@ Ruff lint/format checks pass, and fresh-index PyCharm inspections are clean for
 all three new/modified test files, including warnings and weak warnings. The
 final 72-pixel footer gap and centered icon/bezel design are included. Physical
 confirmation of the new keypad behavior remains a device acceptance check.
+
+
+## Larger Deck artwork and aligned throttle, December 8
+
+At native 1280 × 800, open populated Engine cabs in both panes with steam and
+diesel artwork. Check the 76-pixel image band, six 70-pixel control rows, full
+Aux bezel labels, and unchanged key widths. Aux text is two more font points
+smaller than the previous release, four points below the original. Confirm
+readability and accurate taps, holds, and repeated actions on the physical Deck.
+The throttle panel top must align with the top of the Controls tab and retain
+its previous bottom edge. Exercise the sliders over their full height. Check
+Controls/Speed/Info navigation and Train scope. The explicit Mac Deck preview
+must match; switching to Pi or ordinary Mac preview must restore the existing
+image sizes, key geometry, fonts, and throttle placement.

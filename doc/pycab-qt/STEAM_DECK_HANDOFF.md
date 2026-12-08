@@ -783,3 +783,30 @@ Ruff lint/format checks pass, and fresh-index PyCharm inspections are clean for
 all three new/modified test files, including warnings and weak warnings. The
 final 72-pixel footer gap and centered icon/bezel design are included. Physical
 confirmation of the new keypad behavior remains a device acceptance check.
+
+
+## Approved larger Deck artwork and throttle alignment, December 8
+
+The user selected the four-pixel mockup. Deck cab artwork now has a 76-pixel
+band instead of 52. At the native 1280 × 800 two-pane size, all six Engine
+control rows, including Aux, are 70 pixels tall instead of 74; the image has
+72 pixels of drawable height instead of 48. The existing fit calculation
+reclaims four pixels per row without changing key widths or gestures. Populated
+steam and diesel renders were reviewed at the native window size.
+
+Deck Aux primary and bezel text are another two font points smaller, for a
+four-point total reduction from the original sizes. The throttle panel extends
+up to the visible top of the cab tabs, using their actual vertical offset;
+at native size this adds ten pixels of height with the bottom edge preserved.
+These changes apply only to physical Deck panes and the explicit Mac Deck
+preview. The Pi and ordinary Mac profiles retain their prior geometry and fonts.
+
+Native geometry probes confirmed the new image/key dimensions, exact tab/throttle
+top alignment, unchanged throttle bottom, and unchanged Pi/Mac geometry. Font
+probes confirmed the four-point Aux-only reduction with no padding changes.
+No Python or test files were modified. Physical Deck touch/readability acceptance
+of the smaller keys and Aux text remains a manual check.
+
+Final validation: all 11,248 unit tests and all 71 native Qt scenarios passed,
+with 35 unit skips and the same two preexisting fixture-order warnings.
+Whole-repository Ruff lint and formatting checks pass across 642 Python files.

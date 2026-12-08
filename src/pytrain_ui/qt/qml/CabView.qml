@@ -485,7 +485,7 @@ Rectangle {
         readonly property bool signedSpeaker: ["volume", "volume-down", "rpm-up", "rpm-down"].includes(trialIcon)
                                              || trialIcon.startsWith("speaker-")
         auxFace: auxiliary && /^Aux ?[123](?:$| · )/.test(action.label)
-        auxFontPointReduction: root.deckLayout ? 2 : 0
+        auxFontPointReduction: root.deckLayout ? 4 : 0
         largeLabel: action.key === "set_address"
         subtitle: auxFace ? (action.label.split(" · ")[1] || "") : ""
         trialIcon: ({
@@ -736,6 +736,9 @@ Rectangle {
                     width: operatingColumns.width
                     anchors.top: parent.top
                     height: root.deckLayout ? 42 : 56
+                    // The tab style can position keys above the TabBar layout box.
+                    readonly property real visibleTabTop: count > 0 && itemAt(0)
+                        ? contentItem.y + itemAt(0).y : 0
                     currentIndex: root.currentPageIndex
                     spacing: 3
                     padding: 0
@@ -772,7 +775,7 @@ Rectangle {
                     width: operatingColumns.width
                     anchors.top: pageTabs.bottom
                     anchors.topMargin: -8
-                    height: root.deckLayout ? 52 : root.compact ? 64 : 120
+                    height: root.deckLayout ? 76 : root.compact ? 64 : 120
                     radius: 8
                     color: "#e8ebef"
                     clip: true
@@ -943,7 +946,7 @@ Rectangle {
                 anchors.right: parent.right
                 anchors.rightMargin: root.deckLayout ? targetSidebar.width + root.gap : 0
                 anchors.top: parent.top
-                anchors.topMargin: root.deckLayout ? 0 : -16
+                anchors.topMargin: root.deckLayout ? pageTabs.visibleTabTop : -16
                 anchors.bottom: parent.bottom
                 readonly property int extraSliderSpacing: cab.analogModes.length > 0 ? 8 : 0
                 readonly property int extraSecondaryWidth: cab.analogModes.length > 0 ? 8 + cabLayout.edgeExpansion : 0
