@@ -10,6 +10,8 @@ Item {
     required property var accessory
     readonly property string accessoryKey: accessory.key || ""
     property bool motorsSelected: true
+    property bool deckLayout: false
+    readonly property bool compactPowerKeys: deckLayout || compact
     readonly property bool compact: height < 520
 
     Rectangle {
@@ -83,29 +85,33 @@ Item {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 Layout.preferredWidth: 1
-                                Layout.preferredHeight: root.compact ? 72 : 144
-                                padding: root.compact ? 6 : 12
+                                Layout.preferredHeight: root.deckLayout ? width : root.compact ? 72 : 144
+                                padding: root.deckLayout ? 4 : root.compact ? 6 : 12
                                 text: modelData ? "On" : "Off"
                                 selected: channel.observed.on === modelData
                                 selectedAccent: modelData ? "#137d59" : "#82571c"
                                 distinguishDoubleClick: true
                                 contentItem: ColumnLayout {
-                                    spacing: root.compact ? 4 : 8
+                                    id: powerContent
+                                    spacing: root.compactPowerKeys ? 4 : 8
                                     PowerIcon {
                                         objectName: "amc2PowerIcon"
-                                        Layout.preferredWidth: Math.min(root.compact ? 32 : 64,
-                                            powerButton.availableWidth)
+                                        Layout.preferredWidth: Math.max(0, Math.min(root.compact && !root.deckLayout ? 32 : 64,
+                                            powerButton.availableWidth, root.deckLayout
+                                                ? powerButton.availableHeight - powerLabel.implicitHeight - powerContent.spacing
+                                                : Number.POSITIVE_INFINITY))
                                         Layout.preferredHeight: Layout.preferredWidth
                                         Layout.alignment: Qt.AlignHCenter
                                         powerOn: powerButton.modelData
                                     }
                                     Label {
+                                        id: powerLabel
                                         objectName: "amc2PowerLabel"
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
                                         text: powerButton.text
                                         color: "white"
-                                        font.pixelSize: root.compact ? 20 : 28
+                                        font.pixelSize: root.compactPowerKeys ? 20 : 28
                                         horizontalAlignment: Text.AlignHCenter
                                         fontSizeMode: Text.HorizontalFit
                                         minimumPixelSize: 16

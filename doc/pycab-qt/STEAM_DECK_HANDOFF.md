@@ -1058,3 +1058,16 @@ deselected, the same two preexisting fixture-order warnings). Both affected
 native accessory scenarios passed. Whole-repository Ruff lint and formatting
 checks passed. This layout-only change adds or modifies no test files; the real
 window geometry/interaction probe supplements the existing native scenarios.
+
+The subsequent Deck-only refinement makes each motor/light On/Off key square,
+using its width as its preferred height. Icons and labels fit the available face
+height, leaving more vertical travel for the sliders. At native Deck size the
+motor sliders gain 36 pixels and the light sliders gain about 82 pixels compared
+with the image-free layout's previous rectangular keys. Configure uses a beveled
+button face and stays right-aligned in the tabs row. Power-key gestures and
+ordinary Pi/Mac sizing are preserved.
+
+Square-key validation: all 11,296 unit tests passed, both affected native
+accessory scenarios passed, and the real two-pane render/interaction probe
+verified square dimensions, full Configure-button access, and taller sliders.
+Whole-repository Ruff checks passed; no test files changed for this refinement.

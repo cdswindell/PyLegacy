@@ -223,7 +223,7 @@ Rectangle {
             visible: root.kind !== "" && root.kind !== "OPERATING"
             controller: root.controller
             accessory: root.accessory
-            showConfigure: root.deckLayout && root.kind === "AMC2"
+            deckLayout: root.deckLayout
             onConfigureRequested: root.configureRequested(root.accessory.tmccId)
             sensorChoice: root.sensorChoice
             onSensorSequenceChosen: root.sensorSequenceChosen()
