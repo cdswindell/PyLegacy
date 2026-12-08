@@ -1033,3 +1033,28 @@ verified Aux decorator clearance, centered/fitted speed and Set Address keys,
 expanded Deck vertical space, and preserved 76-pixel engine artwork. Pi/Mac font
 probes preserve their previous values. The haptic comparison is included, while
 the app's selected native pulse remains unchanged pending physical comparison.
+
+
+## Deck AMC2 image removal, December 8
+
+After pulling and restarting at `8d79943b5`, the user confirmed that opening
+AMC2 Motors no longer freezes either pane. That confirmation predates the image
+removal below; removing artwork is not presented as the freeze fix.
+
+The Deck AMC2 operating view now omits the board-image row and gives its height
+to the motor/light controls. Configure remains available at the right of the
+Motors/Lights/Info tabs, aligned to their visible baseline so the controls do not
+cover the button. Ordinary Pi/Mac AMC2 artwork and other accessory artwork retain
+their existing layout.
+
+An isolated real two-pane window with a parsed AMC2 configuration verified that
+both motor and all four light controls fit, Configure opens within its pane,
+and the opposite pane remains operational. Opening the controls and changing
+Motors/Lights tabs sent no PDI/TMCC commands. A GUI heartbeat continued while
+Motors was displayed, and the standard profile retained its image/Configure row.
+
+Validation: all 11,296 unit tests passed (35 skipped, 78 native scenarios
+deselected, the same two preexisting fixture-order warnings). Both affected
+native accessory scenarios passed. Whole-repository Ruff lint and formatting
+checks passed. This layout-only change adds or modifies no test files; the real
+window geometry/interaction probe supplements the existing native scenarios.

@@ -9,6 +9,7 @@ Rectangle {
     PanelMetrics { id: metrics }
 
     property var controller
+    property bool deckLayout: false
     property var accessory: ({})
     property int sensorChoice: -1
     signal sensorSequenceChosen()
@@ -139,7 +140,8 @@ Rectangle {
             Layout.fillWidth: true
             spacing: 10
             enabled: !root.configurationVisible
-            visible: (root.hasArtwork || (!!root.accessory.tmccId && root.kind !== "TMCC"))
+            visible: !(root.deckLayout && root.kind === "AMC2")
+                && (root.hasArtwork || (!!root.accessory.tmccId && root.kind !== "TMCC"))
                 && (!root.controlsOnly || root.height > operationFrame.implicitHeight + 100)
             Item {
                 Layout.fillWidth: true
@@ -221,6 +223,8 @@ Rectangle {
             visible: root.kind !== "" && root.kind !== "OPERATING"
             controller: root.controller
             accessory: root.accessory
+            showConfigure: root.deckLayout && root.kind === "AMC2"
+            onConfigureRequested: root.configureRequested(root.accessory.tmccId)
             sensorChoice: root.sensorChoice
             onSensorSequenceChosen: root.sensorSequenceChosen()
             compact: root.compact

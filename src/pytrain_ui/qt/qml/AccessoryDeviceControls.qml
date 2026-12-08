@@ -13,6 +13,8 @@ Item {
     required property var accessory
     required property bool compact
     property bool showTmccTab: true
+    property bool showConfigure: false
+    signal configureRequested()
     property real tabScale: 1
     property real tabLabelPixelSize: 18
     property real keyContentScale: 1
@@ -73,6 +75,19 @@ Item {
                 }
             }
         }
+    }
+
+    CabButton {
+        objectName: "configureAccessoryDeviceInTabs"
+        anchors.right: parent.right
+        y: root.contentTop - metrics.accessoryTabContentGap - height
+        width: root.compact ? 108 : 132
+        height: (root.compact ? 48 : 56) * 1.1
+        visible: root.showConfigure && root.kind === "AMC2"
+        enabled: !!root.accessory.tmccId
+        text: "Configure"
+        font.pixelSize: root.compact ? 17 : 20
+        onClicked: root.configureRequested()
     }
 
     readonly property real contentTop: {

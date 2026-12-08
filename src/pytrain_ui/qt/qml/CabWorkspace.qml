@@ -681,6 +681,7 @@ Rectangle {
 
                     AccessoryOperatingView {
                         id: accessoryOperatingView
+                        deckLayout: window.steamDeckLayout
                         anchors.fill: parent
                         visible: window.accessoryOperatingVisible
                         enabled: !window.stateInfoVisible || window.stateInfoFromTab
