@@ -643,3 +643,43 @@ its previous bottom edge. Exercise the sliders over their full height. Check
 Controls/Speed/Info navigation and Train scope. The explicit Mac Deck preview
 must match; switching to Pi or ordinary Mac preview must restore the existing
 image sizes, key geometry, fonts, and throttle placement.
+
+
+## Optional local button feedback, December 8
+
+On the physical Deck, enable Button Haptics under Manage PyTrain → Local Feedback.
+Tap Bell, Reset, Aux, a scope key, a cab/roster tab, and a popup Close key. Expect
+one short pulse on each press, with no second pulse on release. Hold Reset and
+Horn: their command repeats must not become continuous vibration. Retain the
+existing tap/hold/double-tap behavior, All Stop popup access, and scroll
+cancellation. Drag over blank regions and press disabled controls: expect silence.
+Physical buttons/sticks should retain their current behavior without extra
+app-generated vibration. Steam may supply its own trackpad feedback independently.
+
+Turn Button Haptics off, check silence, restart, and confirm the preference stays
+off. Reenable it and confirm feedback resumes. Check hotplug with a rumble-capable
+controller on another platform, and Mac Force Touch without an SDL controller.
+An ordinary Pi touchscreen/mouse has no haptic actuator; unsupported output must
+not delay commands or interfere with shutdown. See [HAPTICS.md](HAPTICS.md).
+
+Accepted Engine/Train/Accessory roster taps and Switch/Route row taps also pulse.
+Check mouse and touch, double-tap operation, and nested quick-action keys. Drag a
+roster to scroll: the canceled row gesture must remain silent and send no command.
+
+In each pane, focus Switch, Route, and Accessory and press physical Menu (☰).
+Expect that pane's Options panel, with no command or app-generated vibration.
+X closes it. Check Menu from Accessory controls, including unsaved-edit handling.
+Menu must not replace an open editor or popup. Engine/Train retains its roster
+switching behavior. X/Y/B assignments otherwise retain their existing meanings.
+
+Open a new Route Builder, then edit an existing route. Add and Search/Sort must
+both be disabled until the builder closes; controller/title shortcuts must not
+open Search/Sort during the edit. After closing the builder, both keys must work.
+
+Final verification: all 11,265 unit tests passed (35 skipped), and all 76 native
+Qt scenarios passed. The same two unrelated fixture-order warnings remain. Ruff
+lint and formatting checks pass across the repository. Fresh-index PyCharm
+inspections are clean for both new test files, including warnings and weak
+warnings. The actual Deck Manage-panel toggle was rendered and verified using
+isolated preferences; native Mac feedback requests completed without API errors.
+Physical Deck strength/feel and other actuators still require device acceptance.

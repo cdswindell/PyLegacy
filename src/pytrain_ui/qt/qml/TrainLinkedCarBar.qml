@@ -81,6 +81,8 @@ Rectangle {
             Accessible.name: "Train-linked Car " + modelData.tmccId + ", " + modelData.roadName + " " + modelData.roadNumber
 
             TapHandler {
+                id: carTap
+                property TapHaptics feedback: TapHaptics { target: carTap }
                 gesturePolicy: TapHandler.DragThreshold
                 onTapped: root.carRequested(card.modelData.tmccId)
             }

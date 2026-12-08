@@ -116,6 +116,15 @@ Rectangle {
                     }
                 }
                 TapHandler {
+                    id: cardTap
+                    property TapHaptics feedback: TapHaptics {
+                        target: cardTap
+                        acceptsTap: position => {
+                            const point = dismiss.mapFromItem(card, position.x, position.y)
+                            return !dismiss.visible || point.x < 0 || point.y < 0
+                                || point.x > dismiss.width || point.y > dismiss.height
+                        }
+                    }
                     gesturePolicy: TapHandler.DragThreshold
                     onTapped: eventPoint => {
                         const point = dismiss.mapFromItem(card, eventPoint.position.x, eventPoint.position.y)

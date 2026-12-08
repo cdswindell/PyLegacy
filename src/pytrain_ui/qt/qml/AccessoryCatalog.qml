@@ -81,6 +81,7 @@ RosterPanel {
     property int activeQuickActions: 0
     readonly property var rosterRows: visibleRows()
     readonly property bool optionsOpen: rosterOptions.optionsOpen
+    function openOptions() { rosterOptions.openOptions() }
     onRosterRowsChanged: {
         if (listView && activeQuickActions === 0)
             listView.refreshRows()
@@ -608,12 +609,14 @@ RosterPanel {
                 }
                 TapHandler {
                     id: tapHandler
+                    property TapHaptics feedback: TapHaptics { target: tapHandler }
                     enabled: !quickActions.visible
                     gesturePolicy: TapHandler.DragThreshold
                     onTapped: root.accessoryRequested(row.modelData.key)
                 }
                 ControlTapHandler {
                     id: quickActionTap
+                    hapticsEnabled: true
                     enabled: quickActions.visible && !listView.moving
                     acceptsTap: position => !quickActions.contains(quickActions.mapFromItem(row, position))
                     holdEnabled: row.canHold

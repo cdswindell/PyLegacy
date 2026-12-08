@@ -136,6 +136,7 @@ def _run(
     from .cab_controller import CabController
     from .catalog_controller import EngineCatalogController
     from .gamepad import QtCabInputSink, QtGamepadInput
+    from .haptics import HapticFeedback
     from .lcs_controller import LcsConfigController
     from .network_monitor import NetworkMonitor
     from .ops_controller import OpsController
@@ -185,6 +186,8 @@ def _run(
     state_bridge = QtStateChangeBridge(scopes, app)
     engine = QQmlApplicationEngine()
     network = NetworkMonitor(app)
+    haptics = HapticFeedback(parent=app, headless=app.platformName() in ("offscreen", "minimal"))
+    engine.rootContext().setContextProperty("hapticFeedback", haptics)
     bundles = []
     from .command_sender import QueuedCommandSender
 
@@ -334,6 +337,7 @@ def _run(
             ("state-change bridge", state_bridge.close),
             ("network monitor", network.close),
             ("session preferences", remember_current_engine),
+            ("button haptics", haptics.close),
             ("gamepad", gamepad.close if gamepad is not None else lambda: None),
         ]
         if selection_observer is not None:

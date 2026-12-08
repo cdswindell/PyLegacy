@@ -22,6 +22,7 @@ RowLayout {
             {key: "deck", label: "Steam Deck", width: 639, height: 800}
         ]
         Button {
+            ButtonHaptics {}
             id: choice
             required property var modelData
             objectName: "previewProfile-" + modelData.key

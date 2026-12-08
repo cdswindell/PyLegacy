@@ -207,6 +207,23 @@ Rectangle {
         controllerResetSensor()
     }
 
+    function controllerOpenRosterOptions() {
+        if (controllerInputState.blocked || !["SWITCH", "ROUTE", "ACCESSORY"].includes(activeScope))
+            return
+        const scope = activeScope
+        const roster = controllerRoster
+        requestEditorExit(function() {
+            if (window.activeScope !== scope)
+                return
+            if (scope === "ACCESSORY")
+                window.accessoryOperatingVisible = false
+            Qt.callLater(function() {
+                if (window.controllerRoster === roster && !window.controllerInputState.blocked)
+                    roster.openOptions()
+            })
+        })
+    }
+
     function controllerToggleRoster() {
         if (controllerCatalogVisible && !controllerInputState.blocked)
             controllerHideRoster()

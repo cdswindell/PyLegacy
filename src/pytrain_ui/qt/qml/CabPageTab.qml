@@ -3,6 +3,7 @@ import QtQuick.Controls
 
 TabButton {
     id: root
+    ButtonHaptics {}
     property real labelPixelSize: 18
     property string subLabel: ""
     property color subLabelColor: contentItem.color

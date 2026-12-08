@@ -35,6 +35,7 @@ ColumnLayout {
         Layout.minimumWidth: 0
         spacing: 4
         Button {
+            ButtonHaptics {}
             objectName: root.objectPrefix + "SearchFilter"
             Layout.fillWidth: true
             Layout.minimumWidth: 0

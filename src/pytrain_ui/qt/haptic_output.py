@@ -1,0 +1,157 @@
+"""Output-only haptic helper. It never routes input or sends train commands."""
+
+from __future__ import annotations
+
+import ctypes
+import logging
+import os
+import queue
+import struct
+import sys
+import threading
+import time
+
+log = logging.getLogger(__name__)
+PULSE_MS = 20
+PULSE_STRENGTH = 0.25
+MAX_PRESS_AGE = 0.15
+
+
+class MacHaptics:
+    """Use AppKit's generic pattern, respecting the current device and preferences."""
+
+    def __init__(self):
+        self._appkit = ctypes.CDLL("/System/Library/Frameworks/AppKit.framework/AppKit")
+        self._objc = ctypes.CDLL("/usr/lib/libobjc.A.dylib")
+        self._objc.objc_getClass.argtypes = [ctypes.c_char_p]
+        self._objc.objc_getClass.restype = ctypes.c_void_p
+        self._objc.sel_registerName.argtypes = [ctypes.c_char_p]
+        self._objc.sel_registerName.restype = ctypes.c_void_p
+        self._objc.objc_autoreleasePoolPush.argtypes = []
+        self._objc.objc_autoreleasePoolPush.restype = ctypes.c_void_p
+        self._objc.objc_autoreleasePoolPop.argtypes = [ctypes.c_void_p]
+        self._objc.objc_autoreleasePoolPop.restype = None
+        self._manager = self._objc.objc_getClass(b"NSHapticFeedbackManager")
+        if not self._manager:
+            raise RuntimeError("AppKit haptic feedback is unavailable")
+        self._default = self._objc.sel_registerName(b"defaultPerformer")
+        self._perform = self._objc.sel_registerName(b"performFeedbackPattern:performanceTime:")
+        self._get_performer = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(
+            ("objc_msgSend", self._objc)
+        )
+        self._feedback = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long, ctypes.c_ulong)(
+            ("objc_msgSend", self._objc)
+        )
+
+    def press(self) -> None:
+        pool = self._objc.objc_autoreleasePoolPush()
+        try:
+            performer = self._get_performer(self._manager, self._default)
+            if performer:
+                # NSHapticFeedbackPatternGeneric = 0; PerformanceTimeNow = 1.
+                self._feedback(performer, self._perform, 0, 1)
+        finally:
+            self._objc.objc_autoreleasePoolPop(pool)
+
+
+class ControllerHaptics:
+    """Use the first rumble-capable SDL controller; keep hotplug and expiry alive."""
+
+    def __init__(self):
+        os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
+        os.environ["SDL_VIDEODRIVER"] = "dummy"
+        os.environ["SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS"] = "1"
+        import pygame
+
+        self._pygame = pygame
+        self._devices = {}
+        self._unsupported = set()
+        pygame.display.init()
+        pygame.joystick.init()
+        pygame.event.set_blocked(None)
+        pygame.event.set_allowed([pygame.JOYDEVICEADDED, pygame.JOYDEVICEREMOVED])
+        for index in range(pygame.joystick.get_count()):
+            self._add(index)
+
+    def _add(self, index) -> None:
+        device = self._pygame.joystick.Joystick(index)
+        self._devices[device.get_instance_id()] = device
+
+    def poll(self) -> None:
+        # SDL updates also expire the finite rumble; no buttons or axes are consumed.
+        for event in self._pygame.event.get():
+            if event.type == self._pygame.JOYDEVICEADDED:
+                self._add(event.device_index)
+            elif event.type == self._pygame.JOYDEVICEREMOVED:
+                device = self._devices.pop(event.instance_id, None)
+                self._unsupported.discard(event.instance_id)
+                if device is not None:
+                    device.quit()
+
+    def press(self) -> bool:
+        for instance_id, device in self._devices.items():
+            if instance_id in self._unsupported:
+                continue
+            try:
+                if device.rumble(PULSE_STRENGTH, PULSE_STRENGTH, PULSE_MS):
+                    return True
+            except RuntimeError:
+                pass
+            self._unsupported.add(instance_id)
+        return False
+
+
+def read_presses(stream, pending) -> None:
+    """Keep only the newest complete timestamp; EOF takes priority over feedback."""
+    while True:
+        payload = stream.read(8)
+        pressed_at = struct.unpack("!d", payload)[0] if len(payload) == 8 else None
+        try:
+            pending.get_nowait()
+        except queue.Empty:
+            pass
+        pending.put(pressed_at)
+        if pressed_at is None:
+            return
+
+
+def run(stream) -> None:
+    pending = queue.Queue(maxsize=1)
+    threading.Thread(target=read_presses, args=(stream, pending), daemon=True).start()
+    mac = controller = None
+    if sys.platform == "darwin":
+        try:
+            mac = MacHaptics()
+        except Exception as exc:
+            log.info("Mac button haptics unavailable: %s", exc)
+    try:
+        controller = ControllerHaptics()
+    except Exception as exc:
+        log.info("Controller button haptics unavailable: %s", exc)
+    while True:
+        if controller is not None:
+            try:
+                controller.poll()
+            except Exception as exc:
+                log.info("Controller haptics stopped: %s", exc)
+                controller = None
+        try:
+            pressed_at = pending.get(timeout=0.01)
+        except queue.Empty:
+            continue
+        if pressed_at is None:
+            return
+        if not 0 <= time.monotonic() - pressed_at <= MAX_PRESS_AGE:
+            continue
+        try:
+            if controller is not None and controller.press():
+                continue
+            if mac is not None:
+                mac.press()
+        except Exception as exc:
+            log.info("Button feedback unavailable: %s", exc)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="[%(asctime)s] [%(name)s] [%(levelname)s] %(message)s")
+    run(sys.stdin.buffer)

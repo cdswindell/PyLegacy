@@ -382,6 +382,7 @@ RosterPanel {
 
                 TapHandler {
                     id: tapHandler
+                    property TapHaptics feedback: TapHaptics { target: tapHandler }
                     gesturePolicy: TapHandler.DragThreshold
                     onTapped: root.engineRequested(row.rowData.tmccId)
                 }

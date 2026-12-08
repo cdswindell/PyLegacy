@@ -195,6 +195,7 @@ Rectangle {
 
             TapHandler {
                 id: cardTap
+                property TapHaptics feedback: TapHaptics { target: cardTap }
                 gesturePolicy: TapHandler.DragThreshold
                 onTapped: {
                     if (root.selection)

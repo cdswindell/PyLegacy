@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Button {
     id: root
+    ButtonHaptics {}
     property string entryText: ""
     property int maximumId: 9999
     property bool addressAllowed: true

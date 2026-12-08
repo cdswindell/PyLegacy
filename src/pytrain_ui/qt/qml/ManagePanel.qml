@@ -347,6 +347,19 @@ Rectangle {
                     }
                 }
 
+                SectionLabel {
+                    text: "Local Feedback"
+                    visible: typeof hapticFeedback !== "undefined" && !!hapticFeedback
+                    Layout.topMargin: root.sectionGap
+                }
+                SelectionButton {
+                    objectName: "buttonHapticsSetting"
+                    text: "Button Haptics"
+                    visible: typeof hapticFeedback !== "undefined" && !!hapticFeedback
+                    selected: visible && hapticFeedback.enabled
+                    onClicked: hapticFeedback.setEnabled(!selected)
+                }
+
                 SectionLabel { text: "Maintenance Scope"; Layout.topMargin: root.sectionGap }
                 RowLayout {
                     Layout.fillWidth: true

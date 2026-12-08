@@ -6,6 +6,7 @@ No Tk application or accessory GUI classes are constructed here.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 import json
 import logging
 import time
@@ -111,7 +112,10 @@ class QtDeckPane:
         event = QMouseEvent(
             event_type, point, point, Qt.MouseButton.LeftButton, buttons, Qt.KeyboardModifier.NoModifier
         )
-        QCoreApplication.sendEvent(window, event)
+        context = QQmlEngine.contextForObject(window)
+        feedback = context.contextProperty("hapticFeedback") if context is not None else None
+        with feedback.suppressed() if feedback is not None else nullcontext():
+            QCoreApplication.sendEvent(window, event)
 
     def _release_admin_press(self):
         if self._admin_press is not None:
@@ -365,7 +369,10 @@ class QtDeckPane:
                 return
 
     def show_scope_catalog(self):
-        self.evaluate("window.controllerToggleRoster()")
+        if self.input_state.get("scope") in {"SWITCH", "ROUTE", "ACCESSORY"}:
+            self.evaluate("window.controllerOpenRosterOptions()")
+        else:
+            self.evaluate("window.controllerToggleRoster()")
 
     def hide_scope_catalog(self):
         self.evaluate("window.controllerHideRoster()")
@@ -598,7 +605,8 @@ class QtDeckController(QObject):
                 "A or Right: open Engine/Train/Accessory; operate highlighted Switch/Route.",
                 "Switch: sequence-control key = Thru; horn key = Out; L2/R2 = Thru/Out.",
                 "Route: sequence-control key or either trigger = Fire; horn key does nothing.",
-                "Left or Menu again: return to retained cab/accessory where available.",
+                "Left returns to a retained cab/accessory where available.",
+                "Menu: Engine/Train roster toggle; Switch/Route/Accessory roster Options.",
                 "",
                 "Accessory controls",
                 "TMCC: stick = relative speed/direction; coupler keys and Boost/Brake retain their meanings.",

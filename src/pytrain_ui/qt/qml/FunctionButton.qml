@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Control {
     id: root
+    ButtonHaptics {}
 
     property bool beveled: false
     property string text: ""

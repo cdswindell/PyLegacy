@@ -157,3 +157,13 @@ All shared keypads use Close-sized, equal-width Close/Set footer actions centere
 as a pair, with a 72-pixel gap. Set retains the existing address-programming flow.
 Engine/Train power keys occupy the row below Delete/Return. The keypad reduces
 its row height on short displays to keep its footer above the preview bar.
+
+
+## Optional local haptics
+
+`ButtonHaptics.qml` passively observes pointer contact on shared FunctionButton /
+CabButton and native button/tab components. `TapHaptics.qml` observes the existing
+roster TapHandler signals, with drag cancellation, hold behavior, and nested-key
+exclusions. Neither dispatches commands or replaces gesture processing. The Qt
+haptic service sends optional local feedback through an output-only helper.
+Physical/controller-generated actions remain silent. See [HAPTICS.md](HAPTICS.md).

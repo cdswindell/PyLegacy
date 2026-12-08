@@ -810,3 +810,52 @@ of the smaller keys and Aux text remains a manual check.
 Final validation: all 11,248 unit tests and all 71 native Qt scenarios passed,
 with 35 unit skips and the same two preexisting fixture-order warnings.
 Whole-repository Ruff lint and formatting checks pass across 642 Python files.
+
+
+## Local on-screen button haptics, December 8
+
+The user requested feedback on screen presses and asked about physical-button
+conventions. The implemented default is one light pulse per enabled pointer
+press, with no additional vibration for physical controls, keyboard activation,
+held repeats, release, or state updates. Manage PyTrain has a local, persistent
+Button Haptics toggle. This behavior is shared across compatible platforms.
+
+[HAPTICS.md](HAPTICS.md) describes SDL controller output, native Mac Force Touch
+fallback, hardware limits, and the tests. Native output is isolated in an
+output-only helper process so device I/O and interpreter locks cannot stall Qt
+or train commands. Existing physical routing, gestures, and command flow are
+unchanged. Pi/ordinary Mac operating geometry is preserved.
+
+The native Mac generic-feedback API request completed successfully. Physical
+Deck acceptance of pulse strength, timing, and Steam/SDL routing remains pending.
+
+Roster feedback is included: accepted Engine/Train/Accessory selections and
+Switch/Route row taps pulse on all three profiles, including each tap of an
+existing double-tap gesture. Scrolling, blank space, and excluded nested controls
+do not add row pulses. The native checks use both mouse and touch.
+
+The Deck Menu (☰, joystick button 7) now opens the roster Options panel on
+Switch, Route, and Accessory scopes in the focused pane. From Accessory controls
+it returns to the roster through the existing unsaved-edit flow before opening
+Options. Existing editors/popups block it; X still closes Options. Engine/Train
+Menu keeps its roster toggle. Help text reflects this context-dependent behavior.
+Suggested B=Back/Cancel, X=Edit, and Y=Search/Sort roster bindings were discussed;
+these additional assignments have not been implemented. Existing mappings remain.
+
+The user also requested disabling Route Search/Sort while editing, like Add.
+Both header keys now share the same availability condition for the Route Builder,
+route picker, and LCS panel. The Search/Sort open method checks the same condition
+so controller or title shortcuts cannot bypass the disabled key. Native checks
+cover new and existing routes, closing the builder, and reopening Search/Sort.
+
+Final verification: all 11,265 unit tests passed (35 skipped), and all 76 native
+Qt scenarios passed. The same two unrelated fixture-order warnings remain. Ruff
+lint and formatting checks pass across the repository. Fresh-index PyCharm
+inspections are clean for both new test files, including warnings and weak
+warnings. The actual Deck Manage-panel toggle was rendered and verified using
+isolated preferences; native Mac feedback requests completed without API errors.
+Physical Deck strength/feel and other actuators still require device acceptance.
+
+An initial native run failed the existing sustained-throttle foreign-owner
+assertion. It passed unchanged in isolation and in the final complete suite.
+No throttle behavior or existing test assertions were changed for haptics.

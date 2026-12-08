@@ -44,6 +44,7 @@ RosterPanel {
     }
     readonly property Item inputRoster: roster
     readonly property bool searchSortOpen: deckSearchSort.visible
+    readonly property bool rosterToolsEnabled: !!controller && !(lcsConfig.visible || routeBuilder.visible || routePicker.visible)
     readonly property bool controllerPopupOpen: searchSortOpen || tmccKeypad.visible || searchField.keyboardOpen || rosterOptions.optionsOpen
 
     function controllerClosePopup() {
@@ -61,7 +62,7 @@ RosterPanel {
     readonly property string sortCaption: root.sortKey === "roadName" ? "Name" : root.sortKey === "roadNumber" ? "Road #" : "TMCC ID"
 
     function openSearchSort() {
-        if (deckLayout) {
+        if (deckLayout && rosterToolsEnabled) {
             rosterOptions.closeOptions()
             deckSearchSort.open()
         }
@@ -236,6 +237,7 @@ RosterPanel {
 
     readonly property var rosterRows: visibleRows()
     readonly property bool optionsOpen: rosterOptions.optionsOpen
+    function openOptions() { rosterOptions.openOptions() }
     onRosterRowsChanged: {
         if (rosterModel)
             syncRoster()
@@ -667,7 +669,7 @@ RosterPanel {
                     Layout.maximumWidth: headerActions.buttonWidth
                     Layout.alignment: Qt.AlignLeft
                     font.pixelSize: pageAllStop.font.pixelSize
-                    enabled: !!controller && !(lcsConfig.visible || routeBuilder.visible || routePicker.visible)
+                    enabled: root.rosterToolsEnabled
                     onClicked: {
                         if (controller.scope === "SWITCH")
                             root.openAddSwitch()
@@ -704,6 +706,7 @@ RosterPanel {
             }
             RosterSearchSortKey {
                 id: deckToolsKey
+                enabled: root.rosterToolsEnabled
                 objectPrefix: root.deckObjectPrefix
                 visible: root.deckLayout
                 Layout.preferredWidth: pageAllStop.width
@@ -834,6 +837,7 @@ RosterPanel {
                 border.width: controllerHighlighted ? 3 : 1
                 border.color: controllerHighlighted ? "#55c7ff" : aligned ? "#567d69" : unaligned ? "#8b7652" : "#5b6c7d"
                 ControlTapHandler {
+                    hapticsEnabled: true
                     enabled: roster.enabled && !roster.moving
                     acceptsTap: position => !rowActions.contains(rowActions.mapFromItem(row, position))
                     onTappedTwice: {
@@ -1188,6 +1192,7 @@ RosterPanel {
                     border.color: controller && controller.routeComponentIndex === modelData.index ? "#55c7ff" : "#444c57"
 
                     ControlTapHandler {
+                        hapticsEnabled: true
                         holdEnabled: !!point.device && point.device.type === PointerDevice.TouchScreen
                         onTappedOnce: controller.selectRouteComponent(modelData.index)
                         onTappedTwice: routeElement.flipOutTurnout()
@@ -1518,6 +1523,7 @@ RosterPanel {
                     border.color: root.controllerPickerActive && routeCandidateList.currentIndex === index ? "#55c7ff" : "#444c57"
 
                     ControlTapHandler {
+                        hapticsEnabled: true
                         onTappedTwice: {
                             const error = controller.addRouteComponent(modelData.scope, modelData.tmccId)
                             if (error.length > 0)

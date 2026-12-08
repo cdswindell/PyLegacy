@@ -4,6 +4,13 @@ TapHandler {
     id: root
 
     property bool holdEnabled: false
+    property bool hapticsEnabled: false
+    property TapHaptics feedback: TapHaptics {
+        target: root
+        enabled: root.hapticsEnabled
+        acceptsTap: root.acceptsTap
+        holdEnabled: root.holdEnabled
+    }
     property bool immediateSingleTap: false
     property var acceptsTap: null
     property bool holdTriggered: false

@@ -101,6 +101,7 @@ Popup {
                 }
 
                 ToolButton {
+                    ButtonHaptics {}
                     Layout.preferredWidth: 64
                     Layout.preferredHeight: 64
                     text: "✕"

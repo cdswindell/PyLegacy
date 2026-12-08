@@ -14,6 +14,7 @@ CabPageTab {
     readonly property int tabWidth: compact ? 92 : 112
     readonly property bool optionsOpen: options.visible
     signal showUnnamedToggled(bool checked)
+    function openOptions() { if (enabled && visible) options.open() }
     function closeOptions() { options.close() }
 
     objectName: objectPrefix + "OptionsTab"
@@ -28,7 +29,7 @@ CabPageTab {
     Layout.minimumHeight: 60
     Layout.maximumHeight: 60
     Layout.alignment: Qt.AlignTop | Qt.AlignRight
-    onClicked: options.open()
+    onClicked: openOptions()
     onVisibleChanged: if (!visible) options.close()
 
     Popup {

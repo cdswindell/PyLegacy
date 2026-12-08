@@ -1,0 +1,262 @@
+"""Button feedback remains optional, bounded, local, and independent of commands."""
+
+import io
+import queue
+import struct
+import subprocess
+import sys
+import threading
+import time
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+pytest.importorskip("PySide6")
+from PySide6.QtCore import QCoreApplication, QSettings
+
+from pytrain_ui.qt import haptic_output, haptics
+
+
+@pytest.fixture
+def settings(tmp_path):
+    application = QCoreApplication.instance() or QCoreApplication([])
+    yield QSettings(str(tmp_path / "haptics.ini"), QSettings.Format.IniFormat)
+    application.processEvents()
+
+
+def test_button_feedback_is_enabled_by_default_and_remembers_local_choice(settings):
+    output, restarted_output = Mock(), Mock()
+    factory = Mock(side_effect=[output, restarted_output])
+    feedback = haptics.HapticFeedback(settings, output_factory=factory)
+    changed = Mock()
+    feedback.changed.connect(changed)
+    assert feedback.enabled
+    feedback.setEnabled(False)
+    feedback.setEnabled(False)
+    feedback.press()
+    output.press.assert_not_called()
+    changed.assert_called_once_with()
+    restored = haptics.HapticFeedback(settings, headless=True)
+    assert not restored.enabled
+    feedback.setEnabled(True)
+    feedback.press()
+    restarted_output.press.assert_called_once_with()
+    assert factory.call_count == 2
+    feedback.close()
+    restored.close()
+    assert output.close.call_count == 2
+    restarted_output.close.assert_called_once_with()
+
+
+def test_duplicate_pointer_notifications_are_combined_without_delaying_the_next_tap(settings):
+    now = [10.0]
+    output = Mock()
+    feedback = haptics.HapticFeedback(settings, output_factory=lambda: output, clock=lambda: now[0])
+    feedback.press()
+    feedback.press()
+    now[0] += 0.02
+    feedback.press()
+    assert output.press.call_count == 1
+    now[0] += 0.04
+    feedback.press()
+    assert output.press.call_count == 2
+    feedback.close()
+    now[0] += 1
+    feedback.press()
+    assert output.press.call_count == 2
+    output.close.assert_called_once_with()
+
+
+def test_headless_qt_never_starts_a_hardware_helper(settings):
+    factory = Mock(side_effect=AssertionError("Headless tests must not activate hardware"))
+    feedback = haptics.HapticFeedback(settings, headless=True, output_factory=factory)
+    feedback.press()
+    feedback.close()
+    factory.assert_not_called()
+
+
+def test_busy_output_cannot_block_presses_or_shutdown_and_drops_queued_feedback(monkeypatch):
+    writing = threading.Event()
+    release = threading.Event()
+    stopped = threading.Event()
+    calls = []
+
+    def write(payload):
+        calls.append(struct.unpack("!d", payload)[0])
+        writing.set()
+        assert release.wait(2), "The test must release its simulated blocked device"
+
+    process = Mock(
+        stdin=Mock(write=write), poll=Mock(return_value=None), wait=Mock(side_effect=lambda **_: stopped.set())
+    )
+    # The subprocess factory name must retain its public API spelling.
+    # noinspection SpellCheckingInspection
+    monkeypatch.setattr(haptics.subprocess, "Popen", Mock(return_value=process))
+    output = haptics.HapticOutput()
+    try:
+        output.press()
+        assert writing.wait(1)
+        start = time.monotonic()
+        for _ in range(1000):
+            output.press()
+        output.close()
+        assert time.monotonic() - start < 0.5, "Feedback and close must return while the device is blocked"
+        process.terminate.assert_called()
+        assert not stopped.is_set(), "Only the output thread may wait for helper exit"
+    finally:
+        release.set()
+        assert stopped.wait(1)
+        output.close()
+    assert len(calls) == 1, "Queued pulses must not play during shutdown"
+
+
+def test_missing_helper_is_a_noop_for_subsequent_presses(monkeypatch):
+    attempted = threading.Event()
+
+    def unavailable(*_args, **_kwargs):
+        attempted.set()
+        raise OSError("No output helper")
+
+    # The subprocess factory name must retain its public API spelling.
+    # noinspection SpellCheckingInspection
+    monkeypatch.setattr(haptics.subprocess, "Popen", unavailable)
+    output = haptics.HapticOutput()
+    assert attempted.wait(1)
+    output.press()
+    output.close()
+
+
+def test_helper_eof_discards_pending_feedback():
+    pending = queue.Queue(maxsize=1)
+    haptic_output.read_presses(io.BytesIO(struct.pack("!d", time.monotonic()) * 10), pending)
+    assert pending.get_nowait() is None
+    assert pending.empty()
+
+
+@pytest.fixture
+def controller_devices(monkeypatch):
+    for key in ("PYGAME_HIDE_SUPPORT_PROMPT", "SDL_VIDEODRIVER", "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS"):
+        monkeypatch.setenv(key, "test")
+    devices = []
+    events = []
+    pygame = SimpleNamespace(
+        JOYDEVICEADDED=1,
+        JOYDEVICEREMOVED=2,
+        display=Mock(),
+        joystick=SimpleNamespace(init=Mock(), get_count=lambda: len(devices), Joystick=lambda index: devices[index]),
+        event=Mock(get=lambda: events[:]),
+    )
+    monkeypatch.setitem(sys.modules, "pygame", pygame)
+    return devices, events
+
+
+def test_controller_feedback_selects_one_capable_device_and_uses_a_finite_light_pulse(controller_devices):
+    devices, _events = controller_devices
+    unsupported = Mock(get_instance_id=lambda: 1, rumble=Mock(return_value=False))
+    capable = Mock(get_instance_id=lambda: 2, rumble=Mock(return_value=True))
+    other = Mock(get_instance_id=lambda: 3, rumble=Mock(return_value=True))
+    devices.extend([unsupported, capable, other])
+    controller = haptic_output.ControllerHaptics()
+    for _ in range(2):
+        assert controller.press()
+    unsupported.rumble.assert_called_once_with(0.25, 0.25, 20)
+    assert capable.rumble.call_count == 2
+    capable.rumble.assert_called_with(0.25, 0.25, 20)
+    other.rumble.assert_not_called()
+
+
+def test_controller_disconnect_and_reconnect_restore_output(controller_devices):
+    devices, events = controller_devices
+    first = Mock(get_instance_id=lambda: 7, rumble=Mock(side_effect=RuntimeError("Disconnected")))
+    devices.append(first)
+    controller = haptic_output.ControllerHaptics()
+    assert not controller.press()
+    events.append(SimpleNamespace(type=2, instance_id=7))
+    controller.poll()
+    first.quit.assert_called_once_with()
+    events.clear()
+    devices[0] = Mock(get_instance_id=lambda: 8, rumble=Mock(return_value=True))
+    events.append(SimpleNamespace(type=1, device_index=0))
+    controller.poll()
+    assert controller.press()
+    devices[0].rumble.assert_called_once_with(0.25, 0.25, 20)
+
+
+@pytest.mark.parametrize("controller_accepts", [False, True])
+@pytest.mark.parametrize("age", [0, 1])
+def test_helper_routes_fresh_presses_to_controller_or_mac_and_ignores_stale_feedback(
+    monkeypatch, controller_accepts, age
+):
+    controller = Mock(press=Mock(return_value=controller_accepts))
+    mac = Mock()
+    monkeypatch.setattr(haptic_output.sys, "platform", "darwin")
+    monkeypatch.setattr(haptic_output, "MacHaptics", Mock(return_value=mac))
+    monkeypatch.setattr(haptic_output, "ControllerHaptics", Mock(return_value=controller))
+
+    def read(_stream, pending):
+        pending.put(time.monotonic() - age)
+        pending.put(None)
+
+    monkeypatch.setattr(haptic_output, "read_presses", read)
+    haptic_output.run(None)
+    assert controller.press.call_count == (0 if age else 1)
+    assert mac.press.call_count == (0 if age or controller_accepts else 1)
+
+
+def test_output_only_helper_exits_on_eof_without_a_gui_or_train_connection():
+    result = subprocess.run(
+        [sys.executable, "-m", "pytrain_ui.qt.haptic_output"], input=b"", capture_output=True, timeout=10
+    )
+    assert result.returncode == 0, result.stderr.decode()
+    assert not result.stdout
+
+
+def test_disabled_saved_preference_defers_hardware_until_enabled(settings):
+    settings.setValue(haptics.HapticFeedback.SETTINGS_KEY, False)
+    output = Mock()
+    factory = Mock(return_value=output)
+    feedback = haptics.HapticFeedback(settings, output_factory=factory)
+    factory.assert_not_called()
+    feedback.setEnabled(True)
+    factory.assert_called_once_with()
+    feedback.press()
+    output.press.assert_called_once_with()
+    feedback.close()
+
+
+def test_failed_feedback_cleanup_retains_ownership_for_retry(settings):
+    output = Mock(close=Mock(side_effect=[OSError("Busy device"), None]))
+    feedback = haptics.HapticFeedback(settings, output_factory=lambda: output)
+    feedback.close()
+    feedback.press()
+    output.press.assert_not_called()
+    feedback.close()
+    assert output.close.call_count == 2
+
+
+def test_feedback_failures_do_not_escape_into_button_commands(settings):
+    output = Mock(press=Mock(side_effect=OSError("Disconnected")))
+    feedback = haptics.HapticFeedback(settings, output_factory=lambda: output)
+    feedback.press()
+    feedback.close()
+    unavailable = Mock(side_effect=RuntimeError("No worker available"))
+    feedback = haptics.HapticFeedback(settings, output_factory=unavailable)
+    feedback.press()
+    feedback.close()
+
+
+def test_controller_generated_pointer_events_remain_silent_and_restore_pointer_feedback(settings):
+    output = Mock()
+    feedback = haptics.HapticFeedback(settings, output_factory=lambda: output)
+    with feedback.suppressed():
+        feedback.press()
+        with feedback.suppressed():
+            feedback.press()
+    output.press.assert_not_called()
+    with pytest.raises(RuntimeError, match="Controller event failed"):
+        with feedback.suppressed():
+            raise RuntimeError("Controller event failed")
+    feedback.press()
+    output.press.assert_called_once_with()
+    feedback.close()

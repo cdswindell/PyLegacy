@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Button {
     id: root
+    ButtonHaptics {}
     objectName: "rosterMenuButton"
     Layout.fillWidth: true
     Layout.minimumWidth: 0
