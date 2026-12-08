@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from functools import partial
+import logging
 from typing import Callable
 
 from PySide6.QtCore import Property, QObject, Qt, QTimer, QUrl, Signal, Slot
 
 from pytrain.pdi.lcs_req import LcsReq
+from pytrain.pdi.pdi_req import PdiReq
+from pytrain.protocol.command_req import CommandReq
 from pytrain.pdi.pdi_listener import PdiDispatcher
 from pytrain.utils.path_utils import find_file
 
@@ -29,15 +33,37 @@ from pytrain.gui.controller.lcs_device_registry import (
 from pytrain.gui.controller.lcs_sequence_builder import LcsProgram, build_program
 from pytrain.gui.controller.lcs_id_map import occupants, occupants_of, overlaps, train_overlaps, trains_of
 
+from .command_sender import QueuedCommandSender
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class _ConfigurationDelivery:
+    requests: tuple[tuple[CommandReq | PdiReq, float], ...]
+    completed: Callable[[str], None]
+
+    def send(self) -> None:
+        error = ""
+        try:
+            for request, delay in self.requests:
+                request.send(delay=delay)
+        except Exception as exc:
+            log.exception("Error delivering LCS configuration")
+            error = str(exc) or type(exc).__name__
+        self.completed(error)
+
 
 class LcsConfigController(QObject):
     """Expose the toolkit-neutral LCS registry to Qt Quick."""
 
     changed = Signal()
     readbackReceived = Signal(int, object)
+    configurationDelivered = Signal(int, str)
 
-    def __init__(self, parent: QObject | None = None) -> None:
+    def __init__(self, parent: QObject | None = None, *, command_sender: QueuedCommandSender | None = None) -> None:
         super().__init__(parent)
+        self._command_sender = command_sender
         self._device_key = ""
         self._mode_key = ""
         self._base_id = 1
@@ -48,6 +74,7 @@ class LcsConfigController(QObject):
         self._unsubscribe_readback: Callable[[], None] | None = None
         self._sent_program: LcsProgram | None = None
         self.readbackReceived.connect(self._on_readback_received, Qt.ConnectionType.QueuedConnection)
+        self.configurationDelivered.connect(self._on_configuration_delivered, Qt.ConnectionType.QueuedConnection)
 
     @Property("QVariantList", notify=changed)
     def devices(self) -> list[dict]:
@@ -354,14 +381,40 @@ class LcsConfigController(QObject):
             "matches what was sent...",
         )
 
-        for index, request in enumerate(program.presses):
-            request.send(delay=index * PRESS_DELAY)
-        for at in self._verify_times(len(program.presses)):
-            for index, request in enumerate(program.verify):
-                request.send(delay=at + index * PRESS_DELAY)
-
-        QTimer.singleShot(READBACK_TIMEOUT_MSEC, lambda: self._readback_timeout(generation))
+        requests = [(request, index * PRESS_DELAY) for index, request in enumerate(program.presses)]
+        requests.extend(
+            (request, at + index * PRESS_DELAY)
+            for at in self._verify_times(len(program.presses))
+            for index, request in enumerate(program.verify)
+        )
+        completed = (
+            self.configurationDelivered.emit if self._command_sender is not None else self._on_configuration_delivered
+        )
+        delivery = _ConfigurationDelivery(tuple(requests), partial(completed, generation))
+        if self._command_sender is None:
+            delivery.send()
+        else:
+            self._command_sender.submit(delivery)
         return ""
+
+    @Slot(int, str)
+    def _on_configuration_delivered(self, generation: int, error: str) -> None:
+        if generation != self._configure_generation or self._configure_state != "polling":
+            return
+        if error:
+            self._stop_readback()
+            self._set_configure_status("error", f"Unable to send configuration: {error}")
+        else:
+            # Start the response budget after transport has scheduled the program,
+            # rather than expiring it while its first acknowledgment is blocked.
+            QTimer.singleShot(READBACK_TIMEOUT_MSEC, lambda: self._readback_timeout(generation))
+
+    def close(self) -> None:
+        try:
+            self.clearConfigureStatus()
+        finally:
+            if self._command_sender is not None:
+                self._command_sender.close()
 
     @staticmethod
     def _verify_times(presses: int) -> list[float]:

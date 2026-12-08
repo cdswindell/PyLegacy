@@ -364,3 +364,52 @@ def test_select_configured_asc2_preserves_reported_mode(
     assert controller.baseId == 20
     assert controller.deviceKey == "asc2"
     assert controller.modeKey == expected_key
+
+
+@pytest.fixture
+def queued_lcs_readback(lcs_readback):
+    module = pytest.importorskip("pytrain_ui.qt.lcs_controller")
+    _, app, _, _, send, single_shot = lcs_readback
+    sender = Mock()
+    controller = module.LcsConfigController(command_sender=sender)
+    controller.selectDevice("asc2")
+    controller.selectMode("sw_momentary")
+    controller.setBaseId(20)
+    yield controller, app, send, single_shot, sender
+    controller.close()
+
+
+def test_queued_configuration_starts_its_response_budget_after_transport_finishes(queued_lcs_readback):
+    controller, app, send, single_shot, sender = queued_lcs_readback
+    assert controller.configure() == ""
+    send.assert_not_called()
+    single_shot.assert_not_called()
+    sender.submit.call_args.args[0].send()
+    assert send.called
+    single_shot.assert_not_called(), "Worker completion must return to Qt before starting a timer"
+    app.processEvents()
+    single_shot.assert_called_once()
+    assert controller.configureState == "polling"
+
+
+def test_queued_configuration_reports_delivery_failure_on_qt(queued_lcs_readback, monkeypatch):
+    controller, app, _, single_shot, sender = queued_lcs_readback
+    assert controller.configure() == ""
+    monkeypatch.setattr(CommandReq, "send", Mock(side_effect=OSError("transport unavailable")))
+    sender.submit.call_args.args[0].send()
+    app.processEvents()
+    assert controller.configureState == "error"
+    assert "transport unavailable" in controller.configureStatus
+    single_shot.assert_not_called()
+
+
+def test_closing_configuration_ignores_late_delivery_and_closes_without_waiting(queued_lcs_readback):
+    controller, app, _, single_shot, sender = queued_lcs_readback
+    assert controller.configure() == ""
+    delivery = sender.submit.call_args.args[0]
+    controller.close()
+    sender.close.assert_called_once_with()
+    delivery.send()
+    app.processEvents()
+    assert controller.configureState == ""
+    single_shot.assert_not_called()

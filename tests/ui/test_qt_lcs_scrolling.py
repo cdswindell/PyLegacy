@@ -185,3 +185,97 @@ def test_deck_lcs_editor_scrolls_by_touch_mouse_and_joystick_with_visible_overfl
     assert "Binding loop detected" not in result.stderr, result.stderr
     assert "TypeError:" not in result.stderr, result.stderr
     assert "ReferenceError:" not in result.stderr, result.stderr
+
+
+# Block an actual request.send boundary while the real Qt application stays live.
+# Embedded Qt identifiers retain their framework spelling.
+# noinspection SpellCheckingInspection
+LCS_DELIVERY_CHILD = (
+    LCS_SCROLL_CHILD[: LCS_SCROLL_CHILD.index("def factory(argv):")]
+    + r"""
+from threading import Event
+
+started, unblock, expired, other_command, delivered = (Event() for _ in range(5))
+
+def send(request, **_kwargs):
+    if request.scope == CommandScope.ACC and not started.is_set():
+        started.set()
+        if not unblock.wait(3):
+            expired.set()
+    elif request.scope == CommandScope.ENGINE:
+        other_command.set()
+
+def factory(argv):
+    app = QGuiApplication(argv)
+    def checks():
+        try:
+            window = next(w for w in app.allWindows() if w.isVisible())
+            deck = QQmlEngine.contextForObject(window).contextProperty("deckController")
+            deck._timer.stop()
+            pane, other = deck.left, deck.right
+            pane.evaluate('window.changeScope("ACCESSORY", false); accessoryLcsConfig.openForModule("amc2",26,"ACC")')
+            panel = pane.evaluate("accessoryLcsConfig")
+            controller = pane.controllers["lcsConfigController"]
+            controller.configurationDelivered.connect(lambda *_args: delivered.set())
+            panel.setProperty("page", 3)
+            window.resize(1280, 600)
+            QTest.qWait(100)
+            footer = panel.findChild(QObject, "lcsConfigurationFooter")
+            configure = next(item for item in footer.childItems()
+                             if item.isVisible() and item.property("text") == "Configure")
+            device = QTest.createTouchDevice()
+            with patch.object(CommandReq, "send", send):
+                tap(window, device, configure)
+                assert not expired.is_set(), "Configure must return before its transport acknowledgment arrives"
+                wait_until(started.is_set)
+                assert not unblock.is_set() and controller.configureState == "polling"
+                scroll = panel.findChild(QObject, "lcsDeviceReviewScroll")
+                flick = scroll.property("contentItem")
+                assert flick.property("contentHeight") > flick.height(), "Exercise an overflowing review page"
+                top(flick)
+                point = flick.mapToScene(QPointF(flick.width() / 2, flick.height() * .8)).toPoint()
+                QTest.touchEvent(window, device).press(0, point, window).commit()
+                for distance in (25, 55, 90):
+                    QTest.touchEvent(window, device).move(0, point - QPoint(0, distance), window).commit()
+                    QTest.qWait(20)
+                QTest.touchEvent(window, device).release(0, point - QPoint(0, 90), window).commit()
+                QTest.qWait(80)
+                assert flick.property("contentY") > 20, "Review scrolling must work while the transport waits"
+                other.evaluate('window.changeScope("ENGINE", false); window.engineCatalogVisible = false')
+                QTest.qWait(60)
+                bell = visual_named(other.workspace, "actionControl_bell")
+                tap(window, device, bell)
+                wait_until(other_command.is_set)
+                assert not unblock.is_set() and not expired.is_set(), "Other-pane commands must have their own sender"
+                controller.close()
+                assert not unblock.is_set() and not expired.is_set(), "Closing must never wait for the transport"
+                unblock.set()
+                wait_until(delivered.is_set)
+                assert controller.configureState == "", "A late send completion must not reopen closed feedback"
+        except BaseException:
+            traceback.print_exc()
+            failures.append(True)
+        finally:
+            unblock.set()
+            app.quit()
+    QTimer.singleShot(250, checks)
+    return app
+"""
+    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+)
+
+
+@pytest.mark.qt_gui
+def test_lcs_configuration_transport_wait_keeps_scroll_other_pane_and_shutdown_responsive() -> None:
+    result = subprocess.run(
+        [sys.executable, "-c", LCS_DELIVERY_CHILD],
+        env=dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"),
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Binding loop detected" not in result.stderr, result.stderr
+    assert "TypeError:" not in result.stderr, result.stderr
+    assert "ReferenceError:" not in result.stderr, result.stderr

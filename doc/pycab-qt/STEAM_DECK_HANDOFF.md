@@ -1154,3 +1154,48 @@ The user subsequently reported a separate stall when sending Configure, lasting
 until a response arrived. Investigation found synchronous request.send calls in
 LcsConfigController.configure on Qt's thread. That command-delivery issue is the
 next fix; the spacing/cue change does not claim to address it.
+
+
+## Nonblocking Configure and Deck accessory refinements, December 8
+
+Configure previously called each programming/verification request's send method
+on Qt's thread. A client send can wait synchronously for its TCP acknowledgment,
+preventing scrolling or repainting until it returns. Each LCS controller in the
+Qt app now owns a separate queued command sender. One immutable batch retains
+the existing request order and delay values. Completion/error signals return to
+Qt, and the readback timeout starts after transport has scheduled the batch.
+Late completion from a closed or replaced attempt cannot revive its feedback.
+Closing never waits for the worker; other-pane cab commands use their own sender.
+This delivery fix applies to all Qt profiles, without changing Pi/Mac layouts.
+
+The user also requested Deck-only accessory refinements. Generic accessory
+throttles now reach the bottom of the controls area instead of reserving room
+for the engine-only state strip. Main key positions/heights stay unchanged.
+Dir/+/− keys are 20 percent smaller in both dimensions, with fitted fonts. The
+shared ACC tab inside configured accessories receives the same Deck sizing.
+Accessory Info now has the standard footer gap before Clear/Save. Ordinary
+Pi/Mac layouts retain their existing geometry.
+
+Actual two-pane probes measured an 80-pixel taller generic throttle, exact
+20-percent action-key reductions, unchanged main control keys, and a 44-pixel
+Info footer gap. Native tests hold a configuration send open while verifying
+review scrolling, other-pane Bell delivery, and nonblocking close. Unit tests
+verify deferred readback timing, delivery-error feedback, and stale completion.
+
+The user's subsequent Keystone Fluid Co. ACC29 proposal is a separate preview:
+center its artwork over Controls/ACC/Info in the left column and place a full-
+height throttle beside that column. That rearrangement is not included yet;
+the user requested a visual mockup first. All proposed layout work is Deck-only.
+
+Release verification: all 11,312 unit tests passed (35 skipped, 80 native
+scenarios deselected, the same two preexisting fixture-order warnings). Seven
+focused native cases passed across LCS scrolling/delivery/readback, Info tabs,
+and accessory control gestures. Fresh-index PyCharm inspections of both modified
+test files reported zero findings, including warnings and weak warnings. The
+readback tests use public constructor injection for the queued sender. Whole-
+repository Ruff lint and formatting checks passed across 651 Python files.
+
+The generic-throttle/Info layout portion was pushed separately as `2302bebb3`
+so the user could pull it before completion of the Configure-delivery inspection.
+The Keystone preview is stored outside the repository for review and has not
+changed the configured accessory's three-tab/image arrangement in production.

@@ -234,7 +234,7 @@ def _run(
         if not layout_panels:
             state_bridge.changesReady.connect(switches.applyStateChanges)
             state_bridge.changesReady.connect(routes.applyStateChanges)
-        lcs = LcsConfigController()
+        lcs = LcsConfigController(command_sender=QueuedCommandSender(coalesce_throttles=False))
         admin = AdminController(network)
         admin.exitRequested.connect(app.quit)
         state_info = StateInfoController()
@@ -348,7 +348,7 @@ def _run(
             cleanup.extend(
                 [
                     ("state information", bundle["stateInfoController"].shutdown),
-                    ("LCS readback", bundle["lcsConfigController"].clearConfigureStatus),
+                    ("LCS configuration", bundle["lcsConfigController"].close),
                     ("admin", bundle["managePyTrainController"].close),
                     ("accessories", bundle["accessoryCatalogController"].close),
                     ("routes", bundle["routeOpsController"].close),
