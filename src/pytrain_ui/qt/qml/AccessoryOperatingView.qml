@@ -36,6 +36,7 @@ Rectangle {
     readonly property string kind: accessory.kind || ""
     readonly property bool hasAccessoryCab: !controlsOnly && kind === "OPERATING" && (accessory.sharedCommandAddress === true || accessory.uncoupler === true)
     readonly property int infoTabIndex: accessory.uncoupler ? 3 : hasAccessoryCab ? 2 : 1
+    readonly property bool fullHeightAccessoryThrottle: deckLayout && hasAccessoryCab && !accessory.uncoupler
     readonly property bool accessoryCabSelected: hasAccessoryCab && operatingTabs.currentIndex === (accessory.uncoupler ? 2 : 1)
     readonly property real accessoryCabArtworkLimit: Math.max(0,
         pageLayout.height - visibleHeaderHeight - visibleTabHeight - 2 * pageLayout.spacing
@@ -137,7 +138,9 @@ Rectangle {
         }
 
         RowLayout {
+            id: artworkRow
             Layout.fillWidth: true
+            Layout.rightMargin: root.fullHeightAccessoryThrottle ? deckAccessoryThrottle.width + 8 : 0
             spacing: 10
             enabled: !root.configurationVisible
             visible: !(root.deckLayout && root.kind === "AMC2")
@@ -146,7 +149,8 @@ Rectangle {
             Item {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                Layout.preferredHeight: root.hasArtwork ? Math.min(
+                Layout.preferredHeight: root.hasArtwork ? root.fullHeightAccessoryThrottle
+                    ? Math.min(140, width / Math.max(1, Number(root.accessory.artworkAspectRatio || 3))) : Math.min(
                     root.hasAccessoryCab ? Math.min(root.height * 0.38, root.accessoryCabArtworkLimit)
                     : root.kind === "OPERATING" ? Math.min(root.height * 0.38, Math.max(0,
                         pageLayout.height - visibleHeaderHeight - visibleTabHeight - operationFrame.implicitHeight
@@ -238,6 +242,7 @@ Rectangle {
             visible: root.kind === "OPERATING"
             Layout.fillWidth: true
             Layout.fillHeight: root.accessoryCabSelected
+            Layout.rightMargin: root.fullHeightAccessoryThrottle ? deckAccessoryThrottle.width + 8 : 0
             Layout.topMargin: Math.max(0, metrics.accessoryTabInset - pageLayout.spacing)
             spacing: metrics.accessoryTabContentGap
 
@@ -245,14 +250,17 @@ Rectangle {
                 id: operatingTabs
                 visible: !root.controlsOnly
                 objectName: "operatingAccessoryTabs"
-                Layout.preferredWidth: parent.width * 2 / 3
+                Layout.preferredWidth: root.fullHeightAccessoryThrottle ? parent.width : parent.width * 2 / 3
                 Layout.maximumWidth: Layout.preferredWidth
                 Layout.preferredHeight: 56
                 Layout.maximumHeight: Layout.preferredHeight
                 Layout.fillHeight: false
                 spacing: 6
                 property int currentIndex: 0
-                onCurrentIndexChanged: if (currentIndex !== 0) root.releaseHolds()
+                onCurrentIndexChanged: {
+                    deckAccessoryThrottle.releaseHolds()
+                    if (currentIndex !== 0) root.releaseHolds()
+                }
 
                 CabPageTab {
                     objectName: "operatingControlsTab"
@@ -766,6 +774,7 @@ Rectangle {
                         deckLayout: root.deckLayout
                         showTmccTab: false
                         fillTmccKeypad: true
+                        showTmccThrottle: !root.fullHeightAccessoryThrottle
                     }
 
                     ColumnLayout {
@@ -873,5 +882,19 @@ Rectangle {
             Layout.preferredHeight: 0
             visible: root.kind === "OPERATING" && !root.accessoryCabSelected
         }
+    }
+
+    AccessoryThrottle {
+        id: deckAccessoryThrottle
+        objectName: "deckAccessoryThrottle"
+        visible: root.fullHeightAccessoryThrottle
+        enabled: root.enabled && !root.configurationVisible
+        x: pageLayout.x + pageLayout.width - width
+        y: pageLayout.y + artworkRow.y
+        width: Math.max(108, Math.min(164, pageLayout.width * 0.22))
+        height: Math.max(0, pageLayout.y + pageLayout.height - y)
+        controller: root.controller
+        accessory: root.accessory
+        deckLayout: true
     }
 }

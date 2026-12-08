@@ -1233,3 +1233,35 @@ Final verification after the 15-percent sizing refinement: all 11,312 unit tests
 passed (35 skipped, 80 native scenarios deselected, the same two fixture-order
 warnings). The four affected native LCS/navigation cases, real-window geometry
 probes, fresh-index test inspections, and repository Ruff checks all passed.
+
+
+## Approved full-height configured-accessory throttle, December 8
+
+The user approved implementing the Keystone Fluid Co. mockup. On Deck and the
+explicit Mac Deck preview, configured accessories with a shared TMCC address
+now center their artwork above the full width of Controls/ACC/Info in the left
+column. The relative throttle occupies the right column from the artwork's top
+to the bottom of the control area, remaining available on all three tabs. The
+existing four-tab uncoupler layout and ordinary Pi/Mac layouts are preserved.
+
+AccessoryThrottle.qml now contains the existing relative throttle, Dir/+/−
+keys, held-target capture, 200-ms repeat, and spring return. Both inline
+accessory throttles and the new full-height column use this one component.
+Current fonts and the approved 15-percent button dimension reduction are
+preserved. Hiding/disabling the throttle, switching targets, or changing the
+configured accessory tab releases held intent to neutral on the captured target.
+
+Actual 1280-by-800 two-pane renders used the user's Keystone configuration and
+artwork. Each operating pane measured a 608-pixel throttle column and 379-pixel
+slider, with centered 140-pixel artwork and aligned three-tab width. New native
+coverage checks the layout at multiple widths, touch spring return, repeat and
+tab cancellation, target changes, and ordinary-profile restoration. Existing
+accessory gestures and uncoupler checks passed with the shared component.
+
+Release validation: all 11,312 unit tests passed (35 skipped, 81 native scenarios
+deselected, the same two preexisting fixture-order warnings). All seven native
+accessory scenarios passed. Fresh-index PyCharm inspection of the modified test
+file reported zero findings, including warnings and weak warnings. Whole-
+repository Ruff lint/format checks passed across 651 Python files. The actual
+two-pane Pad39A regression probe also retained its throttle height, exact
+15-percent key dimensions, original key spacing, and 44-pixel Info footer gap.

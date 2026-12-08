@@ -19,6 +19,7 @@ Item {
     property real tabLabelPixelSize: 18
     property real keyContentScale: 1
     property bool fillTmccKeypad: false
+    property bool showTmccThrottle: true
     property var infoController
     property bool infoSelected: false
     property bool infoReadOnly: false
@@ -230,53 +231,9 @@ Item {
         anchors.bottom: parent.bottom
         visible: (root.kind === "TMCC" || (root.uncoupler && root.controlTabIndex === 2)) && !root.infoSelected
         spacing: 8
-        property string heldKey: ""
-        property int heldAddress: 0
-        property int step: 0
         readonly property bool shortThrottle: height < 360
-        // Share the former numeric readout's line height and gap across the three actions.
-        FontMetrics {
-            id: formerValueMetrics
-            font.pixelSize: tmcc.shortThrottle ? 26 : 36
-            font.bold: true
-        }
-        readonly property real actionButtonHeight: (shortThrottle ? 32 : 52)
-            + (formerValueMetrics.height + (shortThrottle ? 2 : 6)) / 3
-
         function command(name, data) {
             root.controller.tmccCommand(root.accessory.key, root.accessory.tmccId, name, data)
-        }
-
-        function beginThrottle() {
-            heldKey = root.accessory.key
-            heldAddress = root.accessory.tmccId
-        }
-
-        function moveThrottle(value) {
-            if (!heldAddress)
-                return
-            step = value
-            root.controller.tmccCommand(heldKey, heldAddress, "RELATIVE_SPEED", value)
-        }
-
-        function endThrottle() {
-            const key = heldKey
-            const address = heldAddress
-            heldAddress = 0
-            heldKey = ""
-            step = 0
-            if (address)
-                root.controller.tmccCommand(key, address, "RELATIVE_SPEED", 0)
-        }
-
-        onVisibleChanged: if (!visible) endThrottle()
-        onEnabledChanged: if (!enabled) endThrottle()
-
-        Timer {
-            interval: 200
-            repeat: true
-            running: tmcc.heldAddress > 0 && tmcc.step !== 0
-            onTriggered: root.controller.tmccCommand(tmcc.heldKey, tmcc.heldAddress, "RELATIVE_SPEED", tmcc.step)
         }
 
         Item {
@@ -303,78 +260,13 @@ Item {
             }
         }
 
-        Rectangle {
-            objectName: "tmccAccessoryThrottle"
+        AccessoryThrottle {
+            visible: root.showTmccThrottle
             Layout.preferredWidth: Math.max(108, Math.min(164, tmcc.width * 0.22))
             Layout.fillHeight: true
-            border.color: "#496b9d"
-            color: "#102858"
-            radius: 10
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 8
-                spacing: tmcc.shortThrottle ? 2 : 6
-
-                Label {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignHCenter
-                    color: "#c3d3e4"
-                    objectName: "accessoryThrottleTitle"
-                    text: (root.accessory.cabKeyLabels || ({}))["RELATIVE_SPEED"] || "Current Speed"
-                }
-
-                CabButton {
-                    objectName: "accessoryDirectionButton"
-                    Layout.fillWidth: !root.deckLayout
-                    Layout.preferredWidth: root.deckLayout ? parent.width * 0.85 : -1
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredHeight: tmcc.actionButtonHeight * (root.deckLayout ? 0.85 : 1)
-                    font.pixelSize: root.deckLayout ? 16 : 20
-                    text: "◀ Dir ▶"
-                    Accessible.name: "Toggle Direction"
-                    onClicked: tmcc.command("TOGGLE_DIRECTION", 0)
-                }
-
-                RelativeStepButton { delta: 1 }
-
-                VerticalThrottle {
-                    objectName: "tmccAccessoryThrottleSlider"
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    Layout.minimumHeight: 70
-                    minimumValue: -5
-                    maximumValue: 5
-                    scaleStep: height < 170 ? 5 : 1
-                    springReturn: true
-                    value: tmcc.step
-                    onGestureStarted: tmcc.beginThrottle()
-                    onValueMoved: moved => tmcc.moveThrottle(moved)
-                    onGestureFinished: tmcc.endThrottle()
-                }
-
-                RelativeStepButton { delta: -1 }
-            }
+            controller: root.controller
+            accessory: root.accessory
+            deckLayout: root.deckLayout
         }
-    }
-
-    component RelativeStepButton: CabButton {
-        id: stepButton
-        required property int delta
-        objectName: delta > 0 ? "accessoryRelativePlusButton" : "accessoryRelativeMinusButton"
-        Layout.fillWidth: !root.deckLayout
-        Layout.preferredWidth: root.deckLayout ? parent.width * 0.85 : -1
-        Layout.alignment: Qt.AlignHCenter
-        Layout.preferredHeight: tmcc.actionButtonHeight * (root.deckLayout ? 0.85 : 1)
-        text: delta > 0 ? "+" : "−"
-        font.pixelSize: root.deckLayout ? 26 : 32
-        onClicked: {
-            tmcc.beginThrottle()
-            tmcc.moveThrottle(delta)
-            if (!isPointerPressed())
-                tmcc.endThrottle()
-        }
-        onReleased: if (tmcc.step === delta) tmcc.endThrottle()
-        onPressCanceled: if (tmcc.step === delta) tmcc.endThrottle()
     }
 }

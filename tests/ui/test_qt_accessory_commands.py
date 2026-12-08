@@ -2157,3 +2157,108 @@ def test_uncoupler_control2_uses_independent_masks_and_only_device_feedback_conf
     monkeypatch.setitem(vars(module), "occupants_of", lambda address, **_: [changed] if address == 24 else [])
     assert not controller.requestUncouplerRelays(key)
     assert not controller.setUncouplerRelays(key, 0, 255)
+
+
+# Reuse the hardware-free accessory scene while testing real Deck geometry and input.
+# Embedded Qt identifiers retain their framework spelling.
+# noinspection SpellCheckingInspection
+DECK_ACCESSORY_THROTTLE_CHILD = (
+    CAB_LABELS_CHILD[: CAB_LABELS_CHILD.index('for gesture in ("double_click", "hold"):')]
+    .replace('    property string calls: ""', '    property string calls: ""\n    property bool deckMode: true')
+    .replace("        id: panel\n", "        id: panel\n        deckLayout: window.deckMode\n")
+    + r"""
+def bounds(item):
+    start = item.mapToScene(QPointF(0, 0))
+    return start.x(), start.y(), item.width(), item.height()
+
+click(find_visible(window.contentItem(), "operatingAccTab"))
+for width, height in ((617, 718), (639, 800), (480, 800)):
+    window.resize(width, height)
+    QTest.qWait(80)
+    artwork = find_visible(window.contentItem(), "accessoryArtwork")
+    tabs = find_visible(window.contentItem(), "operatingAccessoryTabs")
+    throttle = find_visible(window.contentItem(), "deckAccessoryThrottle")
+    slider = find_visible(throttle, "tmccAccessoryThrottleSlider")
+    assert artwork and tabs and throttle and slider
+    image_x, image_y, image_width, _ = bounds(artwork)
+    tabs_x, _, tabs_width, _ = bounds(tabs)
+    throttle_x, throttle_y, throttle_width, throttle_height = bounds(throttle)
+    assert abs(image_x + image_width / 2 - tabs_x - tabs_width / 2) <= 1, (
+        "Center artwork over all three tabs")
+    assert image_x + image_width + 6 <= throttle_x
+    assert tabs_x + tabs_width + 6 <= throttle_x
+    assert abs(image_y - throttle_y) <= 1, "The throttle must begin alongside the artwork"
+    assert abs(throttle_y + throttle_height - height + 12) <= 1
+    assert throttle_x + throttle_width <= width and slider.height() >= 330
+    assert find_visible(window.contentItem(), "tmccAccessoryThrottle") is None, (
+        "The ACC keypad must not contain a second throttle")
+    for key in ("1", "9", "AUX1_OPT_ONE"):
+        button = find_visible(window.contentItem(), "accessoryCabKey_" + key)
+        assert button is not None and button.height() >= 60
+        x, y, w, h = bounds(button)
+        assert x >= 0 and y >= 0 and x + w < throttle_x and y + h <= height
+assert window.property("calls") == "", "Changing layout must not send accessory commands"
+
+window.resize(617, 718)
+QTest.qWait(80)
+throttle = find_visible(window.contentItem(), "deckAccessoryThrottle")
+slider = find_visible(throttle, "tmccAccessoryThrottleSlider")
+touch = QTest.createTouchDevice()
+point = slider.mapToScene(slider.boundingRect().center()).toPoint()
+from PySide6.QtCore import QPoint
+QTest.touchEvent(window, touch).press(0, point, window).commit()
+for distance in (30, 65, 100):
+    QTest.touchEvent(window, touch).move(0, point - QPoint(0, distance), window).commit()
+    QTest.qWait(30)
+QTest.touchEvent(window, touch).release(0, point - QPoint(0, 100), window).commit()
+QTest.qWait(80)
+calls = window.property("calls")
+assert "29:RELATIVE_SPEED:" in calls and calls.endswith("29:RELATIVE_SPEED:0;"), calls
+assert slider.property("value") == 0
+
+window.setProperty("calls", "")
+plus = find_visible(throttle, "accessoryRelativePlusButton")
+point = plus.mapToScene(plus.boundingRect().center()).toPoint()
+QTest.mousePress(window, Qt.LeftButton, pos=point)
+QTest.qWait(250)
+assert window.property("calls").count("29:RELATIVE_SPEED:1;") >= 2
+click(find_visible(window.contentItem(), "operatingInfoTab"))
+QTest.mouseRelease(window, Qt.LeftButton, pos=point)
+QTest.qWait(80)
+assert find_visible(window.contentItem(), "deckAccessoryThrottle") is throttle
+assert window.property("calls").endswith("29:RELATIVE_SPEED:0;")
+stopped = window.property("calls")
+QTest.qWait(240)
+assert window.property("calls") == stopped, "Changing tabs must retire a held throttle intent"
+
+click(find_visible(window.contentItem(), "operatingAccTab"))
+window.setProperty("calls", "")
+plus = find_visible(throttle, "accessoryRelativePlusButton")
+point = plus.mapToScene(plus.boundingRect().center()).toPoint()
+QTest.mousePress(window, Qt.LeftButton, pos=point)
+QTest.qWait(40)
+window.setProperty("configured", False)
+QTest.qWait(40)
+QTest.mouseRelease(window, Qt.LeftButton, pos=point)
+assert window.property("calls").endswith("29:RELATIVE_SPEED:0;")
+assert "60:" not in window.property("calls"), "Release must use the target captured at press"
+
+window.setProperty("calls", "")
+window.setProperty("configured", True)
+window.setProperty("deckMode", False)
+QTest.qWait(80)
+click(find_visible(window.contentItem(), "operatingAccTab"))
+assert find_visible(window.contentItem(), "deckAccessoryThrottle") is None
+assert find_visible(window.contentItem(), "tmccAccessoryThrottle") is not None
+artwork = find_visible(window.contentItem(), "accessoryArtwork")
+tabs = find_visible(window.contentItem(), "operatingAccessoryTabs")
+assert artwork.width() > tabs.width(), "Ordinary Pi/Mac must retain full-width artwork"
+assert window.property("calls") == ""
+window.close()
+"""
+)
+
+
+@pytest.mark.qt_gui
+def test_deck_accessory_throttle_spans_artwork_and_tabs_without_changing_gestures_or_other_profiles() -> None:
+    assert_qml_scenario(DECK_ACCESSORY_THROTTLE_CHILD)
