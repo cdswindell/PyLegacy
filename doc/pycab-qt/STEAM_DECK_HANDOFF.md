@@ -859,3 +859,21 @@ Physical Deck strength/feel and other actuators still require device acceptance.
 An initial native run failed the existing sustained-throttle foreign-owner
 assertion. It passed unchanged in isolation and in the final complete suite.
 No throttle behavior or existing test assertions were changed for haptics.
+
+
+## Physical Deck haptic diagnosis, December 8
+
+The user enabled Button Haptics but felt no output. Their supplied log tail is
+periodic faulthandler thread dumps, not an SDL device result. A local real
+parent/helper pipe probe delivered three requests promptly with output injected.
+SDL acceptance versus pulse strength on the physical Deck remains unresolved.
+
+Run `bash scripts/deck-haptics.sh` on the Deck after pulling. It prints device
+names/GUIDs and SDL acceptance for the ordinary pulse and a stronger finite
+comparison. It requires no multiline text transfer and sends no train commands.
+One-time parent/helper/device logging now exposes launch, request forwarding,
+receipt, and SDL acceptance/rejection. This diagnostic change does not claim to
+fix physical output. Await the probe output and which pulse was felt before
+changing the hardware backend or strength. All 11,265 unit tests, shell syntax,
+the local diagnostic invocation, and whole-repository Ruff checks passed. No
+test files or GUI/input/command behavior were changed in this diagnostic commit.

@@ -59,6 +59,8 @@ class HapticOutput:
                 stdout=subprocess.DEVNULL,
                 bufsize=0,
             )
+            log.info("Button haptic output helper started: pid=%s", self._process.pid)
+            reported = False
             while not self._closed.is_set():
                 try:
                     pressed_at = self._pending.get(timeout=0.1)
@@ -66,6 +68,9 @@ class HapticOutput:
                     continue
                 if time.monotonic() - pressed_at <= MAX_PRESS_AGE and not self._closed.is_set():
                     self._process.stdin.write(struct.pack("!d", pressed_at))
+                    if not reported:
+                        log.info("First button haptic request forwarded to output helper")
+                        reported = True
         except Exception as exc:
             log.info("Button haptics unavailable; controls remain active: %s", exc)
         finally:

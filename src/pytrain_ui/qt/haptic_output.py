@@ -66,16 +66,23 @@ class ControllerHaptics:
         self._pygame = pygame
         self._devices = {}
         self._unsupported = set()
+        self._reported = set()
         pygame.display.init()
         pygame.joystick.init()
         pygame.event.set_blocked(None)
         pygame.event.set_allowed([pygame.JOYDEVICEADDED, pygame.JOYDEVICEREMOVED])
         for index in range(pygame.joystick.get_count()):
             self._add(index)
+        if not self._devices:
+            log.info("No SDL controllers available for button haptics")
 
     def _add(self, index) -> None:
         device = self._pygame.joystick.Joystick(index)
-        self._devices[device.get_instance_id()] = device
+        instance_id = device.get_instance_id()
+        self._devices[instance_id] = device
+        log.info(
+            "Haptic SDL controller: instance=%s name=%s guid=%s", instance_id, device.get_name(), device.get_guid()
+        )
 
     def poll(self) -> None:
         # SDL updates also expire the finite rumble; no buttons or axes are consumed.
@@ -85,6 +92,7 @@ class ControllerHaptics:
             elif event.type == self._pygame.JOYDEVICEREMOVED:
                 device = self._devices.pop(event.instance_id, None)
                 self._unsupported.discard(event.instance_id)
+                self._reported.discard(event.instance_id)
                 if device is not None:
                     device.quit()
 
@@ -94,9 +102,18 @@ class ControllerHaptics:
                 continue
             try:
                 if device.rumble(PULSE_STRENGTH, PULSE_STRENGTH, PULSE_MS):
+                    if instance_id not in self._reported:
+                        log.info(
+                            "SDL accepted button haptics: instance=%s strength=%s duration_ms=%s",
+                            instance_id,
+                            PULSE_STRENGTH,
+                            PULSE_MS,
+                        )
+                        self._reported.add(instance_id)
                     return True
-            except RuntimeError:
-                pass
+                log.info("SDL rejected button haptics: instance=%s", instance_id)
+            except RuntimeError as exc:
+                log.info("SDL button haptics failed: instance=%s error=%s", instance_id, exc)
             self._unsupported.add(instance_id)
         return False
 
@@ -128,6 +145,8 @@ def run(stream) -> None:
         controller = ControllerHaptics()
     except Exception as exc:
         log.info("Controller button haptics unavailable: %s", exc)
+    log.info("Haptic output initialized: SDL=%s native_mac=%s", controller is not None, mac is not None)
+    reported = False
     while True:
         if controller is not None:
             try:
@@ -143,6 +162,9 @@ def run(stream) -> None:
             return
         if not 0 <= time.monotonic() - pressed_at <= MAX_PRESS_AGE:
             continue
+        if not reported:
+            log.info("First button haptic request received by output helper")
+            reported = True
         try:
             if controller is not None and controller.press():
                 continue

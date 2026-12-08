@@ -71,3 +71,19 @@ optional haptics and avoiding overuse:
 - [Apple: NSHapticFeedbackManager](https://developer.apple.com/documentation/appkit/nshapticfeedbackmanager)
 - [Pygame: Joystick rumble](https://www.pygame.org/docs/ref/joystick.html#pygame.joystick.Joystick.rumble)
 - [Qt: Passive PointHandler](https://doc.qt.io/qt-6/qml-qtquick-pointhandler.html)
+
+## Diagnosing absent feedback
+
+On the Deck, from the checkout in Konsole, run `bash scripts/deck-haptics.sh`.
+It uses the app environment at `~/Applications/PyTrain/env` and prints SDL's
+version, device names/GUIDs, and whether each finite rumble request was accepted.
+Hold the Deck and compare the ordinary 20 ms / 25% pulse with a diagnostic
+180 ms / 70% pulse. Report the printed results and which pulse was felt. The
+app can stay open; the diagnostic starts no GUI or train connection. Set
+`PYTRAIN_PYTHON` to use a different interpreter if needed.
+
+The helper now logs its discovered devices, first received request, and first
+accepted or rejected SDL result. Parent launch/forwarding messages use PyTrain's
+normal logging; helper messages go to the launcher's stderr log. These identify
+where a request stops without logging every press. Periodic faulthandler thread
+dumps from an earlier startup-debug wrapper are not haptic device results.
