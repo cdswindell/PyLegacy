@@ -988,7 +988,6 @@ class CabController(QObject):
     def triggerAction(self, key: str) -> None:
         action = cab_action(key)
         if action is not None and action.command in {
-            "RESET",
             "FORWARD_DIRECTION",
             "REVERSE_DIRECTION",
             "TOGGLE_DIRECTION",
@@ -1044,19 +1043,12 @@ class CabController(QObject):
 
     @Slot()
     def halt(self) -> None:
-        self.cancelControllerThrottle()
-        self.cancelRelativeThrottle()
-        if self.request_sender is not None:
-            PyTrainCabCommandAdapter.halt(request_sender=self.request_sender)
-        elif self._command_port is None:
-            PyTrainCabCommandAdapter.halt()
-        else:
-            self._command_port.halt()
+        PyTrainCabCommandAdapter.halt(request_sender=self.request_sender)
 
     @Slot()
     def reset(self) -> None:
-        self.cancelControllerThrottle()
-        self._command_port.reset()
+        if self._command_port is not None:
+            self._command_port.reset()
 
     @Slot()
     def startup(self) -> None:

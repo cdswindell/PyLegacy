@@ -1,14 +1,17 @@
 # Steam Deck controller verification and manual test plan
 
-Updated December 8, 2026 with background throttle delivery and Admin chord fixes. Application:
+Updated December 8, 2026 with ordinary Reset/All Stop delivery, shared popup access,
+immediate scope taps, and stable roster scrollbar gutters. Application:
 **PyCab Qt**, branch `qt-ui-rearchitecture` (controller fixes following
 `07c320e02`). This is the source/Conda installation, not the legacy Tk GUI or
 Flatpak launcher. Record the actual pulled commit when running the plan.
 
 ## Start here: a short check
 
-After pulling the committed fixes and restarting PyCab, select a stationary
-engine and start with the joystick checks below. The panel checks follow when those pass.
+After pulling the committed changes and restarting PyCab, select a stationary
+engine and run key-feedback step 8 before using the joystick. The user reported
+Reset freezing input before any throttle use. Then continue with the joystick
+and panel checks below.
 The detailed tables below are reference material for later testing.
 
 1. **Joystick while held:** from a stationary engine, hold Up steadily. The
@@ -25,11 +28,12 @@ The detailed tables below are reference material for later testing.
    Repeat center/restart gestures and reverse immediately after each release.
    TARGET must keep the final selection visible while delivery is delayed and
    restart from that selection. TARGET stays inside the thumb above the number.
-3. **Cancel and stop:** while moving the joystick, press Reset or change
-   direction, then center it. The canceled selection must not be sent on release.
-   All Stop must act on its first press, including with Search/Sort or Help open
-   and while a finger holds a slider. Releasing that gesture must not restart
-   the engine. Also check L1 + R1. Center the stick before a fresh gesture.
+3. **Reset and All Stop:** compare their press/release behavior with Bell and
+   Smoke in each pane. They use ordinary command delivery. All Stop must remain
+   pressable with a popup displayed on Pi, Mac, and Deck and sends system HALT;
+   also check L1 + R1. The removed
+   Deck interception, priority delivery, and extra gesture cancellation are no
+   longer acceptance requirements. Record actual engine and joystick behavior.
 4. **Info choices:** open an Engine/Train choice field. Up/Down highlights,
    A/Right saves, and Left cancels. Check the same controls in each pane.
 5. **LCS configuration:** Up/Down highlights a row, Right marks, Left restores
@@ -48,11 +52,12 @@ The detailed tables below are reference material for later testing.
 
 8. **Key feedback and response:** press/release Reset. Its face must release
    when your finger lifts, even if the engine response takes longer. Compare
-   its response with Bell and the coupler keys. All Stop
-   must visibly depress while pressed and release immediately, including with
-   a popup open. Verify that it still fires while another command is waiting.
-9. **Scope and car state:** a Deck scope key changes scope on the first release;
-   double-tap still opens its keypad and hold retains the shortcut. Select a
+   its response with Bell and the coupler keys. All Stop must visibly depress
+   while pressed and release immediately, including with a popup displayed.
+   Verify command ordering matches Bell and Smoke and popup drafts stay open.
+9. **Scope and car state:** on Pi, Mac, and Deck, a scope key changes scope on
+   the first completed release. Double-tap still opens its keypad and hold
+   retains the shortcut. Select a
    standalone passenger car: its throttle is visibly gray and the +/- keys are
    disabled. Selecting an engine restores touch dragging. Check this appearance
    in Pi, PyCab/Mac, and Deck profiles.
@@ -63,6 +68,11 @@ The detailed tables below are reference material for later testing.
     and confirm cancellation. Holding through three seconds must run only the
     selected command. Check cancellation on disconnect, switching panes, and
     leaving Admin. No engine action may leak through either chord edge.
+
+11. **Roster scrollbars:** check a roster that fits and one that overflows.
+    Space for the scrollbar must appear only for overflow. Switch scopes,
+    reopen the roster, and resize previews; rows must retain their expected
+    width without flickering or a gutterWidth binding-loop message.
 
 Report the step number, Engine/Train ID and control type, and what differed.
 You do not need to finish every detailed case before reporting a problem.
@@ -467,3 +477,51 @@ refresh isolation and cleanup ordering were corrected. Both modified test files
 passed PyCharm inspections, including warnings and weak warnings. Ruff formatting
 and patch whitespace checks passed. The suites retain two existing fixture-order
 warnings in unrelated tests. Physical Deck confirmation remains outstanding.
+
+
+## December 8 device feedback and requested simplification
+
+Admin L1 chords are confirmed working on the physical Deck. The user reports
+that Reset and throttle remain defective on build `f284f72a1`; prior native
+passes do not establish device acceptance. At the user's request, Reset and
+All Stop now use ordinary delivery alongside Bell and Smoke. Dedicated Deck
+stop interception, forced press feedback, priority delivery, and extra
+Reset/HALT cancellation have been removed. Earlier test cases that require
+those special paths are superseded by this request. Begin with step 8 on a
+fresh launch, before moving a throttle.
+
+
+### Popup access clarification before the Codex update
+
+The user requires All Stop to remain pressable even with a popup displayed.
+This supersedes the preceding references to ordinary modal blocking for that
+key. The shared QML control now presents the ordinary All Stop button above
+popups on Pi, Mac, and Deck, while Reset and command delivery keep their normal
+paths. Verify mouse/touch access, normal press/release appearance, and preserved
+popup drafts in every profile. Work resumed after the Codex update; final verification is recorded below.
+
+
+## Final verification after resuming, December 8
+
+All 11,213 unit tests passed (35 skipped; 65 native scenarios deselected), and
+all 65 native Qt scenarios passed against the final source. The suites retain
+two existing fixture-order warnings in unrelated tests. Ruff formatting and
+patch whitespace checks passed. PyCharm inspections, including warnings and
+weak warnings, were clean for all four changed/new test files:
+`test_qt_command_sender.py`, `test_qt_deck.py`,
+`test_qt_gui_startup_window.py`, and `test_qt_list_scroll_bar.py`.
+
+Native verification includes ordinary ordered Reset/Bell/Smoke/All Stop delivery,
+All Stop access through popups in both panes and every scope on Pi/Mac/Deck,
+Help, normal press/release feedback, preserved popup drafts, exactly one active
+stop key per pane, original header dimensions/alignment through resizing and
+scaled previews, immediate scope taps with double-tap/hold preserved, stable
+roster gutters while switching visibility, and the retained Admin chord flow.
+Populated Pi, Mac, and Deck preview renders were reviewed for stop-key placement.
+
+These changes are complete for the authorized commit/push. The earlier Codex
+update stopping-point notes are historical. No further software work remains
+for the requested simplification, popup access, scope-tap timing, or scrollbar
+correction. Physical confirmation of this build remains required. In particular,
+the previously reported Deck throttle pauses and frozen Reset are not certified
+fixed by these software checks. Admin L1 chords were already confirmed on-device.

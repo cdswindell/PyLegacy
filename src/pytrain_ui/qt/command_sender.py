@@ -1,4 +1,4 @@
-"""Background Deck command delivery, with an independent emergency-stop lane."""
+"""Background Deck command delivery and coalesced throttle intent."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ from queue import Queue
 from threading import Condition, Thread
 
 from pytrain.protocol.sequence.ramp_speed_req import RampSpeedReqBase
-from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1HaltCommandEnum
 
 log = logging.getLogger(__name__)
 
@@ -17,16 +16,13 @@ class QueuedCommandSender:
 
     def __init__(self) -> None:
         self._normal = Queue()
-        self._urgent = Queue()
         self._lock = Condition()
         self._throttles = {}
         self._inflight_throttles = {}
         self._throttle_generations = {}
         self._throttle_workers = set()
-        self._generation = 0
         self._closed = False
-        for queue, name in ((self._normal, "commands"), (self._urgent, "emergency stop")):
-            Thread(target=self._run, args=(queue,), name=f"PyCab Deck {name}", daemon=True).start()
+        Thread(target=self._run, name="PyCab Deck commands", daemon=True).start()
 
     def submit(self, request, **kwargs) -> None:
         with self._lock:
@@ -38,20 +34,14 @@ class QueuedCommandSender:
         with self._lock:
             if self._closed:
                 return
-            urgent = request.command == TMCC1HaltCommandEnum.HALT
-            if urgent:
-                self._generation += 1
-                self._throttles.clear()
-                self._lock.notify_all()
-            queue = self._urgent if urgent else self._normal
-            queue.put((self._generation, request, kwargs, urgent))
+            self._normal.put((request, kwargs))
 
     def _submit_throttle(self, request, kwargs):
         key = (request.scope, request.address)
         with self._lock:
             if self._closed:
                 return
-            token = (self._generation, self._throttle_generations.get(key, 0))
+            token = self._throttle_generations.get(key, 0)
             self._throttles[key] = (token, request, kwargs)
             if key not in self._throttle_workers:
                 self._throttle_workers.add(key)
@@ -74,7 +64,7 @@ class QueuedCommandSender:
             return key in self._throttles or (token is not None and self._throttle_valid(key, token))
 
     def _throttle_valid(self, key, token):
-        return not self._closed and token == (self._generation, self._throttle_generations.get(key, 0))
+        return not self._closed and token == self._throttle_generations.get(key, 0)
 
     @staticmethod
     def _local_claim_finishing(state):
@@ -133,33 +123,32 @@ class QueuedCommandSender:
                 with self._lock:
                     self._inflight_throttles.pop(key, None)
                     canceled = not self._throttle_valid(key, token)
-                    halted = token[0] != self._generation
                 if canceled:
-                    # Startup may have been blocked when Reset/HALT/exit canceled it.
+                    # Startup may have been blocked when the target or context changed.
                     # Retire its late local ramp from this worker, never from Qt.
                     ramp = request.state.ramp
                     if ramp is not None and ramp.claim == request.state.ramp_claim:
                         try:
-                            ramp.abort(reason="Deck throttle intent canceled", hard_stop=halted)
+                            ramp.abort(reason="Deck throttle intent canceled")
                         except Exception:
                             log.exception("Error retiring canceled Deck throttle")
 
-    def _run(self, queue) -> None:
+    def _run(self) -> None:
         while True:
-            item = queue.get()
+            item = self._normal.get()
             try:
                 if item is None:
                     return
-                generation, request, kwargs, urgent = item
+                request, kwargs = item
                 with self._lock:
-                    if self._closed or (not urgent and generation != self._generation):
+                    if self._closed:
                         continue
                 try:
                     request.send(**kwargs)
                 except Exception:
                     log.exception("Error sending queued Deck command")
             finally:
-                queue.task_done()
+                self._normal.task_done()
 
     def close(self) -> None:
         # A socket acknowledgment may be outstanding. Daemon workers must never
@@ -170,4 +159,3 @@ class QueuedCommandSender:
                 self._throttles.clear()
                 self._lock.notify_all()
                 self._normal.put(None)
-                self._urgent.put(None)

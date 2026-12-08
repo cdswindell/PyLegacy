@@ -60,6 +60,12 @@ def descendants(item):
 
 
 def named(name, parent):
+    # Overlay keys retain QObject ownership in their source header, while their
+    # visual parent is the window overlay so modal panels cannot block them.
+    if name == "allStopButton":
+        item = parent.findChild(QQuickItem, name)
+        assert item is not None, name
+        return item
     return next(item for item in descendants(parent) if item.objectName() == name)
 
 
@@ -202,7 +208,9 @@ def factory(argv):
                 check_cab_keys(workspace)
                 window.setHeight(800)
                 QTest.qWait(80)
-                check_all_stop(named("allStopButton", named("operatingCabView", workspace)))
+                retained_view = named("operatingCabView", workspace)
+                retained_stop = named("allStopButton", retained_view)
+                check_all_stop(retained_stop)
                 window.setHeight(1280)
                 QTest.qWait(80)
                 switches = context.contextProperty("switchOpsController")
@@ -257,8 +265,8 @@ def factory(argv):
                         QTest.qWait(60)
                         stops = [
                             item
-                            for item in descendants(workspace)
-                            if item.isVisible() and item.objectName() == "allStopButton"
+                            for item in workspace.findChildren(QQuickItem, "allStopButton")
+                            if item.isVisible()
                         ]
                         assert len(stops) == 1
                         stop = stops[0]
@@ -318,8 +326,8 @@ def factory(argv):
                             assert preview_bar.mapToScene(QPointF(0, preview_bar.height())).y() <= window.height()
                             stop = next(
                                 item
-                                for item in descendants(workspace)
-                                if item.isVisible() and item.objectName() == "allStopButton"
+                                for item in workspace.findChildren(QQuickItem, "allStopButton")
+                                if item.isVisible()
                             )
                             position = stop.mapToScene(QPointF(0, 0))
                             actual = (position.x(), position.y(), stop.width(), stop.height())

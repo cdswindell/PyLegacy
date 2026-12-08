@@ -985,7 +985,7 @@ def factory(argv):
 )
 
 
-# Verify actual release packets, immediate reversal, modal emergency stop, and compact labels.
+# Verify actual release packets, immediate reversal, ordinary All Stop routing, and compact labels.
 # noinspection SpellCheckingInspection
 RELEASE_STOP_CHILD = (
     DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
@@ -1092,8 +1092,8 @@ def factory(argv):
                     if state.speed == 2: break
                     QTest.qWait(20)
                 assert state.speed == 2
-                # Reset or direction changes must discard a held target before release.
-                for command in ("RESET", "FORWARD_DIRECTION", "REVERSE_DIRECTION"):
+                # Direction changes must discard a held target before release.
+                for command in ("FORWARD_DIRECTION", "REVERSE_DIRECTION"):
                     deck._router.handle(DeckAction("throttle", "right", 1., "changed"))
                     deck._router.tick(.48)
                     pane.cab.previewControllerThrottle(None)  # Feedback may have caught the displayed target.
@@ -1116,55 +1116,15 @@ def factory(argv):
                 assert value_top + value.height() <= inset.height()
                 assert caption.property("contentHeight") <= caption.height() + .5
                 assert value.property("contentHeight") <= value.height() + .5
-                # A press must reach ALL STOP while every kind of modal overlay is open.
+                # ALL STOP uses the ordinary QML handler and sends the system HALT packet.
                 stop = next(item for item in pane.workspace.findChildren(QObject, "allStopButton") if item.isVisible())
                 point = stop.mapToScene(stop.boundingRect().center()).toPoint()
-                for open_panel, close_panel in (
-                    ('cabMenu.open()', 'cabMenu.close()'),
-                    ('engineCatalog.openSearchSort()', 'engineCatalog.cancelTransientPanels()'),
-                    ('discardChanges.open()', 'discardChanges.close()'),
-                    ('window.openStateInfo("ENGINE", 3233, false)', 'window.closeStateInfo()'),
-                ):
-                    pane.evaluate(open_panel)
-                    QTest.qWait(30)
-                    before = sum(request.command == TMCC1HaltCommandEnum.HALT for request in sent)
-                    QTest.mousePress(window, Qt.LeftButton, Qt.NoModifier, point)
-                    wait_until(lambda: sum(request.command == TMCC1HaltCommandEnum.HALT for request in sent) == before + 1)
-                    assert sum(request.command == TMCC1HaltCommandEnum.HALT for request in sent) == before + 1
-                    QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, point)
-                    pane.evaluate(close_panel)
-                deck.showControls()
-                QTest.qWait(30)
-                before = len(sent)
-                QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point)
-                wait_until(lambda: len(sent) == before + 1)
-                assert len(sent) == before + 1 and sent[-1].command == TMCC1HaltCommandEnum.HALT
-                deck.closeControls()
-                # A second touch on ALL STOP cancels a slider held by the first finger.
-                touch = QTest.createTouchDevice()
-                throttle = pane.workspace.findChild(QObject, "targetSpeedThrottle")
-                grip_point = throttle.mapToScene(QPointF(throttle.width()/2, throttle.height()/2)).toPoint()
-                with patch.object(pane.cab, "setSpeed") as finger_speed:
-                    QTest.touchEvent(window, touch).press(0, grip_point, window).commit()
-                    QTest.qWait(20)
-                    before = len(sent)
-                    QTest.touchEvent(window, touch).stationary(0).press(1, point, window).commit()
-                    wait_until(lambda: len(sent) == before + 1)
-                    assert len(sent) == before + 1 and sent[-1].command == TMCC1HaltCommandEnum.HALT
-                    QTest.touchEvent(window, touch).release(0, grip_point, window).release(1, point, window).commit()
-                    finger_speed.assert_not_called()
-                # A held joystick cannot restart the engine after emergency stop.
-                deck._router.handle(DeckAction("throttle", "right", 1., "changed"))
-                deck._router.tick(1.)
-                before = len(sent)
-                deck.halt()
-                wait_until(lambda: len(sent) == before + 1)
-                before = len(sent)
-                deck._router.handle(DeckAction("throttle", "right", .9, "changed"))
-                deck._router.tick(1.02)
-                deck._router.handle(DeckAction("throttle", "right", 0., "changed"))
-                deck._router.tick(1.04)
-                assert len(sent) == before, "Neutral after HALT must not commit the canceled target"
+                before = sum(request.command == TMCC1HaltCommandEnum.HALT for request in sent)
+                QTest.mousePress(window, Qt.LeftButton, Qt.NoModifier, point)
+                assert stop.property("visualPressed")
+                QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, point)
+                assert not stop.property("visualPressed")
+                wait_until(lambda: sum(request.command == TMCC1HaltCommandEnum.HALT for request in sent) == before + 1)
         except BaseException:
             traceback.print_exc()
             failures.append(True)
@@ -1432,14 +1392,14 @@ def factory(argv):
                     poll_for(100)
                     assert len(targets) == before
                     stick(target, 0.)
-                    # HALT must drop the deferred settle rather than restart after release.
+                    # Explicit context exit still drops pending throttle delivery.
                     allow_release.clear()
                     finished.clear()
                     stick(target, 1.)
                     poll_for(800)
                     assert finished.is_set()
                     stick(target, 0.)
-                    deck.halt()
+                    pane.release()
                     before = len(targets)
                     allow_release.set()
                     peer._work.set()
@@ -1544,7 +1504,8 @@ def factory(argv):
     app = QGuiApplication(argv)
     def checks():
         sender = None
-        reset_started, unblock, halted, stale = (Event() for _ in range(4))
+        reset_started, unblock, halted, bell = (Event() for _ in range(4))
+        delivered = []
         try:
             from PySide6.QtQml import QQmlEngine
             window = next(w for w in app.allWindows() if w.isVisible())
@@ -1561,24 +1522,26 @@ def factory(argv):
             stop_point = stop.mapToScene(stop.boundingRect().center()).toPoint()
             touch = QTest.createTouchDevice()
             def slow_transport(request, *args, **kwargs):
+                delivered.append(request.command)
                 if request.command == TMCC1EngineCommandEnum.RESET:
                     reset_started.set()
                     assert unblock.wait(2)
                 elif request.command == TMCC1HaltCommandEnum.HALT:
                     halted.set()
                 elif request.command == TMCC1EngineCommandEnum.RING_BELL:
-                    stale.set()
+                    bell.set()
             with patch.object(CommandReq, "send", slow_transport):
                 QTest.touchEvent(window, touch).press(0, reset_point, window).commit()
                 assert reset_started.wait(1)
                 assert reset.property("visualPressed")
                 QTest.touchEvent(window, touch).release(0, reset_point, window).commit()
                 assert not reset.property("visualPressed"), "Reset must release while its server reply is blocked"
-                sender.submit(CommandReq.build(TMCC1EngineCommandEnum.RING_BELL, pane.cab.tmccId))
+                pane.cab.bell()
+                pane.cab.smokeUp()
                 QTest.touchEvent(window, touch).press(0, stop_point, window).commit()
-                assert stop.property("visualPressed"), "Intercepted ALL STOP must visibly depress"
+                assert stop.property("visualPressed"), "ALL STOP must visibly depress through its ordinary handler"
                 assert stop.findChild(QObject, "buttonBevel").property("depressed")
-                assert halted.wait(1), "HALT must reach its own sender before Reset unblocks"
+                assert not halted.is_set(), "ALL STOP must share the normal command queue"
                 assert not unblock.is_set()
                 QTest.touchEvent(window, touch).release(0, stop_point, window).commit()
                 assert not stop.property("visualPressed"), "ALL STOP must release without a flash delay"
@@ -1590,7 +1553,9 @@ def factory(argv):
                 assert pane.evaluate('window.activeScope') == "ROUTE", "Scope navigation must finish on release, even during a blocked send"
                 unblock.set()
                 QTest.qWait(80)
-                assert not stale.is_set(), "HALT must discard the queued bell request"
+                assert halted.wait(1) and bell.is_set()
+                assert delivered == [TMCC1EngineCommandEnum.RESET, TMCC1EngineCommandEnum.RING_BELL,
+                                     TMCC1EngineCommandEnum.SMOKE_ON, TMCC1HaltCommandEnum.HALT]
         except BaseException:
             traceback.print_exc()
             failures.append(True)
@@ -1685,6 +1650,168 @@ def factory(argv):
 )
 
 
+# Keep All Stop above modal input on every profile, using its ordinary button handler.
+# noinspection SpellCheckingInspection
+ALL_STOP_POPUP_CHILD = (
+    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    + r"""
+from pytrain.protocol.command_req import CommandReq
+from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1HaltCommandEnum
+
+def factory(argv):
+    app = QGuiApplication(argv)
+    def checks():
+        try:
+            from PySide6.QtQml import QQmlEngine
+            window = next(w for w in app.allWindows() if w.isVisible())
+            deck = QQmlEngine.contextForObject(window).contextProperty("deckController")
+            deck._timer.stop()
+            touch = QTest.createTouchDevice()
+            sent = []
+            with patch.object(CommandReq, "send", lambda request, **_kwargs: sent.append(request)):
+                for target, pane in (("left", deck.left), ("right", deck.right)):
+                    deck.focusPane(target)
+                    pane.workspace.setProperty("deckPane", False)
+                    for profile in ("pi", "pycab", "deck"):
+                        pane.workspace.setProperty("previewProfile", profile)
+                        for scope in ("ENGINE", "TRAIN", "SWITCH", "ACCESSORY", "ROUTE"):
+                            pane.evaluate('window.changeScope("' + scope + '", false)')
+                            if scope in ("ENGINE", "TRAIN"):
+                                pane.cab.selectAddress(scope, 1 if scope == "ENGINE" else 41)
+                                pane.evaluate('window.engineCatalogVisible = false')
+                            QTest.qWait(30)
+                            visible_stops = [item for item in pane.workspace.findChildren(QObject, "allStopButton") if item.isVisible()]
+                            assert len(visible_stops) == 1, (target, profile, scope, "Hidden pages must not leave active stop keys")
+                            stop = visible_stops[0]
+                            assert stop.isEnabled()
+                            slot = stop.parent()
+                            for corner in (QPointF(0, 0), QPointF(slot.width(), slot.height())):
+                                expected = slot.mapToScene(corner)
+                                actual = stop.mapToScene(corner)
+                                assert abs(actual.x() - expected.x()) < 1 and abs(actual.y() - expected.y()) < 1, (profile, scope, expected, actual)
+                            assert slot.width() == (106 if slot.property("compact") else 132)
+                            assert slot.height() == (72 if slot.property("compact") else 88)
+                            point = stop.mapToScene(stop.boundingRect().center()).toPoint()
+                            for popup in ("cabMenu", "discardChanges"):
+                                pane.evaluate(popup + '.open()')
+                                QTest.qWait(20)
+                                for use_touch in (False, True):
+                                    before = len(sent)
+                                    if use_touch:
+                                        QTest.touchEvent(window, touch).press(0, point, window).commit()
+                                    else:
+                                        QTest.mousePress(window, Qt.LeftButton, pos=point)
+                                    assert stop.property("visualPressed"), (profile, scope, popup, use_touch)
+                                    if use_touch:
+                                        QTest.touchEvent(window, touch).release(0, point, window).commit()
+                                    else:
+                                        QTest.mouseRelease(window, Qt.LeftButton, pos=point)
+                                    assert not stop.property("visualPressed")
+                                    wait_until(lambda: len(sent) == before + 1)
+                                    assert sent[-1].command == TMCC1HaltCommandEnum.HALT
+                                    assert pane.evaluate(popup + '.visible'), "All Stop must preserve an open editor or menu"
+                                pane.evaluate(popup + '.close()')
+                    pane.evaluate('window.changeScope("ENGINE", false); window.engineCatalogVisible = false')
+                    pane.workspace.setProperty("deckPane", True)
+                    pane.workspace.setProperty("previewProfile", "")
+                    QTest.qWait(30)
+                    stop = next(item for item in pane.workspace.findChildren(QObject, "allStopButton") if item.isVisible())
+                    point = stop.mapToScene(stop.boundingRect().center()).toPoint()
+                    deck.showControls()
+                    QTest.qWait(30)
+                    before = len(sent)
+                    QTest.mouseClick(window, Qt.LeftButton, pos=point)
+                    wait_until(lambda: len(sent) == before + 1)
+                    assert sent[-1].command == TMCC1HaltCommandEnum.HALT
+                    assert deck.controlsVisible
+                    deck.closeControls()
+        except BaseException:
+            traceback.print_exc()
+            failures.append(True)
+        finally:
+            app.quit()
+    QTimer.singleShot(250, checks)
+    return app
+"""
+    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+)
+
+
+# Scope keys navigate on the first release on every profile, retaining keypad gestures.
+# noinspection SpellCheckingInspection
+SCOPE_NAVIGATION_CHILD = (
+    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    + r"""
+def factory(argv):
+    app = QGuiApplication(argv)
+    def checks():
+        try:
+            from PySide6.QtQml import QQmlEngine
+            window = next(w for w in app.allWindows() if w.isVisible())
+            deck = QQmlEngine.contextForObject(window).contextProperty("deckController")
+            deck._timer.stop()
+            pane = deck.left
+            pane.workspace.setProperty("deckPane", False)
+            bar = pane.workspace.findChild(QObject, "cabScopeBar")
+            events = []
+            bar.scopePressed.connect(lambda scope, keypad: events.append((scope, keypad)))
+            touch = QTest.createTouchDevice()
+            for profile in ("pi", "pycab", "deck"):
+                pane.workspace.setProperty("previewProfile", profile)
+                QTest.qWait(30)
+                assert bar.height() == (64 if profile == "deck" else 84)
+                for use_touch in (False, True):
+                    pane.evaluate('engineCatalog.cancelTransientPanels(); window.changeScope("ENGINE", false); window.engineCatalogVisible = false')
+                    events.clear()
+                    def press(point):
+                        if use_touch:
+                            QTest.touchEvent(window, touch).press(0, point, window).commit()
+                        else:
+                            QTest.mousePress(window, Qt.LeftButton, pos=point)
+                    def release(point):
+                        if use_touch:
+                            QTest.touchEvent(window, touch).release(0, point, window).commit()
+                        else:
+                            QTest.mouseRelease(window, Qt.LeftButton, pos=point)
+                    for scope in ("SWITCH", "ROUTE"):
+                        key = visual_named(pane.workspace, "scopeButton-" + scope)
+                        point = key.mapToScene(key.boundingRect().center()).toPoint()
+                        previous = pane.evaluate('window.activeScope')
+                        press(point)
+                        assert pane.evaluate('window.activeScope') == previous
+                        release(point)
+                        assert pane.evaluate('window.activeScope') == scope, (profile, use_touch, scope)
+                        assert events[-1] == (scope, False)
+                    QTest.qWait(430)
+                    assert len(events) == 2, "The double-tap timer must not repeat a completed scope switch"
+                    key = visual_named(pane.workspace, "scopeButton-ENGINE")
+                    first = key.mapToScene(QPointF(10, key.height() / 2)).toPoint()
+                    second = key.mapToScene(QPointF(key.width() - 10, key.height() / 2)).toPoint()
+                    press(first)
+                    release(first)
+                    QTest.qWait(20)
+                    press(second)
+                    release(second)
+                    assert events[-2:] == [("ENGINE", False), ("ENGINE", True)]
+                    pane.evaluate('engineCatalog.cancelTransientPanels()')
+                    press(first)
+                    QTest.qWait(650)
+                    release(first)
+                    assert events[-1] == ("ENGINE", True)
+                    assert len(events) == 5, "Hold must open one keypad without a trailing single tap"
+                    pane.evaluate('engineCatalog.cancelTransientPanels()')
+        except BaseException:
+            traceback.print_exc()
+            failures.append(True)
+        finally:
+            app.quit()
+    QTimer.singleShot(250, checks)
+    return app
+"""
+    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+)
+
+
 # Keep native Qt application ownership and child-process diagnostics isolated for this scenario.
 # noinspection DuplicatedCode
 @pytest.mark.qt_gui
@@ -1701,6 +1828,8 @@ def factory(argv):
         DISABLED_THROTTLE_CHILD,
         RESPONSIVE_CHILD,
         ADMIN_CHORD_CHILD,
+        ALL_STOP_POPUP_CHILD,
+        SCOPE_NAVIGATION_CHILD,
     ],
     ids=[
         "workspaces",
@@ -1713,6 +1842,8 @@ def factory(argv):
         "disabled-throttle",
         "responsive-keys",
         "admin-chords",
+        "all-stop-popups",
+        "scope-navigation",
     ],
 )
 def test_deck_workspaces_and_profile_targets_are_independent(scenario: str) -> None:

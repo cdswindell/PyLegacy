@@ -56,8 +56,7 @@ Control {
         return tapHandler.pressed || touchHandler.pressed
     }
     property bool keyboardPressed: false
-    property bool externalPressed: false
-    readonly property bool visualPressed: pressed || keyboardPressed || externalPressed
+    readonly property bool visualPressed: pressed || keyboardPressed
 
     onActiveFocusChanged: if (!activeFocus) keyboardPressed = false
     onEnabledChanged: if (!enabled) cancelInteraction()

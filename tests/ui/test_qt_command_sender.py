@@ -1,4 +1,4 @@
-"""Deck command transport must not stall Qt or queue HALT behind ordinary traffic."""
+"""Deck commands share ordered delivery while throttle intent stays coalesced."""
 
 from threading import Event
 from types import SimpleNamespace
@@ -12,25 +12,30 @@ from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1HaltCommandEnum
 from pytrain_ui.qt.command_sender import QueuedCommandSender
 
 
-def test_halt_bypasses_blocked_sender_and_discards_pending_commands():
+def test_reset_bell_smoke_and_halt_share_ordered_delivery():
     sender = QueuedCommandSender()
-    started, unblock, halted, stale, fresh = (Event() for _ in range(5))
+    started, unblock, completed = Event(), Event(), Event()
+    delivered = []
 
     def slow_send():
+        delivered.append("RESET")
         started.set()
         assert unblock.wait(2)
+
+    def send_halt():
+        delivered.append("HALT")
+        completed.set()
 
     try:
         sender.submit(SimpleNamespace(command="RESET", send=slow_send))
         assert started.wait(1)
-        sender.submit(SimpleNamespace(command="BELL", send=stale.set))
-        sender.submit(SimpleNamespace(command=TMCC1HaltCommandEnum.HALT, send=halted.set))
-        assert halted.wait(1), "HALT must not wait for a blocked ordinary request"
-        assert not unblock.is_set() and not stale.is_set()
-        sender.submit(SimpleNamespace(command="NEW", send=fresh.set))
+        sender.submit(SimpleNamespace(command="BELL", send=lambda: delivered.append("BELL")))
+        sender.submit(SimpleNamespace(command="SMOKE", send=lambda: delivered.append("SMOKE")))
+        sender.submit(SimpleNamespace(command=TMCC1HaltCommandEnum.HALT, send=send_halt))
+        assert delivered == ["RESET"], "HALT must use the same queue as the other keys"
         unblock.set()
-        assert fresh.wait(1)
-        assert not stale.is_set(), "Commands queued before HALT must not run afterward"
+        assert completed.wait(1)
+        assert delivered == ["RESET", "BELL", "SMOKE", "HALT"]
     finally:
         unblock.set()
         sender.close()
@@ -101,10 +106,10 @@ def test_blocked_ramp_coalesces_latest_intent_and_keeps_other_pane_responsive():
         sender.close()
 
 
-@pytest.mark.parametrize("cancel", ["target", "halt", "close"])
+@pytest.mark.parametrize("cancel", ["target", "close"])
 def test_cancellation_retires_late_startup_and_discards_pending_intent(cancel):
     sender = QueuedCommandSender()
-    started, unblock, retired, halted = (Event() for _ in range(4))
+    started, unblock, retired = (Event() for _ in range(3))
     stale = Event()
     aborts = []
 
@@ -126,9 +131,6 @@ def test_cancellation_retires_late_startup_and_discards_pending_intent(cancel):
         sender.submit(_ramp_request(1, 20, stale.set, state))
         if cancel == "target":
             sender.cancel_throttle("ENGINE", 1)
-        elif cancel == "halt":
-            sender.submit(SimpleNamespace(command=TMCC1HaltCommandEnum.HALT, send=halted.set))
-            assert halted.wait(1)
         else:
             sender.close()
         assert not sender.throttle_pending("ENGINE", 1)
@@ -136,7 +138,7 @@ def test_cancellation_retires_late_startup_and_discards_pending_intent(cancel):
         unblock.set()
         assert retired.wait(1), "A canceled startup must retire its late ramp"
         assert not stale.is_set()
-        assert aborts == [{"reason": "Deck throttle intent canceled", "hard_stop": cancel == "halt"}]
+        assert aborts == [{"reason": "Deck throttle intent canceled"}]
     finally:
         unblock.set()
         sender.close()

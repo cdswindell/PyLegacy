@@ -442,3 +442,159 @@ refresh isolation and cleanup ordering were corrected. Both modified test files
 passed PyCharm inspections, including warnings and weak warnings. Ruff formatting
 and patch whitespace checks passed. The suites retain two existing fixture-order
 warnings in unrelated tests. Physical Deck confirmation remains outstanding.
+
+
+## December 8 ordinary Reset and All Stop command flow
+
+The user reports that build `f284f72a1` did not fix physical Deck throttle
+operation or Reset. Reset stayed depressed after finger release, and repeated
+presses left input unresponsive, before any throttle use. The supplied Python
+thread dump shows the checkout under `/home/deck/dev/PyLegacy-Qt`, both command
+workers waiting for work, and the main thread inside `app.exec()`. It does not
+establish whether Qt input, rendering, or another native operation is stalled.
+Do not describe the physical Reset or throttle defects as fixed.
+
+The user explicitly requested removing all added Deck-specific Reset and All
+Stop processing. This supersedes earlier instructions in this handoff about
+intercepted stop presses, forced feedback, priority HALT delivery, and extra
+Reset/HALT throttle cancellation. The window event filter, externally forced
+pressed state, emergency worker, HALT queue invalidation, neutral latch, and
+Deck Reset/HALT cancellation hooks have been removed. Reset, All Stop, Bell,
+and Smoke now use the same ordinary ordered command queue. All Stop still
+sends the standard system HALT packet. Existing core command effects and
+ordinary modal/button behavior remain in use. The physical controller HALT
+binding calls the focused cab's normal halt method.
+
+The user confirmed that L1 now operates the Admin buttons on the physical Deck.
+Keep that routing fix. No diagnostic launcher was committed. Physical acceptance
+of the restored ordinary Reset/All Stop path remains necessary; begin with
+Reset/Bell/Smoke/All Stop press and release before using the joystick.
+
+
+## Stopping point for the user's Codex update, December 8
+
+The user explicitly asked to stop at a safe point to install a new Codex version.
+Current branch is `qt-ui-rearchitecture`; HEAD remains `f284f72a1`. The current
+changes are saved but UNCOMMITTED and UNPUSHED. The user has authorized committing
+and pushing once verification finishes. Do not discard the working changes.
+
+Current requested behavior:
+
+- Reset and All Stop use the ordinary command flow shared with Bell and Smoke.
+- Remove added Deck-only stop interception, forced press feedback, priority
+  delivery, HALT queue invalidation, and extra Reset/HALT gesture cancellation.
+- The user then clarified that All Stop MUST remain pressable through popups.
+  Direct native checks found that the existing shared Qt Pi/Mac implementation
+  also blocked it through the title menu and Discard Changes popup.
+- All Stop accessibility is therefore implemented in the shared QML control,
+  not by reinstating Deck window interception or a separate command worker.
+  `AllStopButton.qml` keeps its original layout slot and presents an ordinary
+  CabButton in `Overlay.overlay` above popups. Its ordinary clicked signal and
+  ordered command delivery remain in use. Geometry follows the source slot and
+  preview scaling. This shared change still needs complete native verification
+  and layout review before commit.
+- Admin L1 chords are confirmed working on the physical Deck; preserve them.
+- Physical throttle and Reset defects are NOT confirmed fixed.
+
+Changed files are the two handoff/manual-plan documents; `steam_deck_input.py`;
+Qt `cab_controller.py`, `command_sender.py`, and `deck.py`; QML `AllStopButton`,
+`CabButton`, and `FunctionButton`; and tests `test_qt_command_sender.py` and
+`test_qt_deck.py`. No diagnostic launcher is in the working tree.
+
+Verification at pause:
+
+- Latest complete units: 11,213 passed, 35 skipped, 63 native scenarios deselected,
+  with the same two unrelated fixture-order warnings.
+- Before adding shared popup access, all 10 Deck native scenarios passed, and
+  both changed test files had clean PyCharm inspections including weak warnings.
+- A direct temporary native probe verified that shared All Stop now receives
+  presses through title-menu and Discard Changes popups in Pi, PyCab/Mac, and
+  Deck previews. This is narrower than full acceptance.
+- Added `ALL_STOP_POPUP_CHILD` in `tests/ui/test_qt_deck.py` checks mouse/touch,
+  both panes, all five scopes, all three profiles, and Deck Help. It has not yet
+  completed. Its final PyCharm inspection was started; check the report.
+- Two in-progress native test runs were deliberately terminated at the user's
+  pause request. Their partial progress is NOT a passing final run. Rerun the
+  complete native suite against the final source before commit/push.
+
+Useful temporary reports (outside the commit):
+`/private/tmp/shared-stop-final-units.log`,
+`/private/tmp/shared-stop-native-tests.log`,
+`/private/tmp/deck-normal-command-native.log`,
+`/private/tmp/deck-normal-sender-inspections`,
+`/private/tmp/deck-normal-qt-inspections`, and
+`/private/tmp/shared-stop-final-inspections`.
+
+Resume by checking Git status, completing the new popup-access scenario and
+shared geometry checks (including scaled previews and hidden/inactive pages),
+fixing any findings, then running full units, all native Qt scenarios, Ruff
+formatting, patch whitespace, and final PyCharm inspections of changed tests.
+Update this handoff with actual results, then commit and push the authorized
+changes. The user can then test physical Reset/All Stop behavior again.
+
+
+## Resumed December 8: final requested behavior and follow-ups
+
+The user resumed work after updating Codex and again authorized commit/push
+when ready, with a summary of every change in the new build.
+
+Reset and All Stop now use ordinary command delivery alongside Bell and Smoke.
+The Deck stop event filter, forced external press appearance, independent stop
+worker, HALT queue invalidation, and added Reset/HALT gesture-cancellation hooks
+are removed. The physical HALT chord calls the focused cab's ordinary method.
+The shared All Stop control stays above modal popups on every profile while
+keeping its original header layout slot, logical size, font, and normal press
+and release handlers. Native coverage checks both panes, every scope, mouse
+and touch, all display profiles, open drafts/menus, and Help. Startup geometry
+checks use QObject ownership to locate the visually reparented key and retain
+Qt wrapper references through resizing. No Deck-specific event interception
+or priority delivery was reinstated.
+
+The user separately reported a ListScrollBar `gutterWidth` binding loop in
+EngineCatalog. The old gutter depended on effective visibility, which changed
+when a roster was hidden and resized its delegates. The shared gutter now uses
+overflow policy instead. A regression verifies fit/overflow boundaries and
+stable delegate widths when a roster is hidden and shown. It failed against
+the previous implementation and passes with the correction. The exact physical
+binding-loop report still needs device confirmation.
+
+The user also reported visible Pi scope-switch lag. ScopeBar had retained a
+400 ms single-tap wait on Pi/Mac while Deck used immediate completed taps.
+Scope keys now switch on the first completed release on every profile. The
+400 ms double-tap window and existing hold-to-keypad behavior remain. This
+explicit request supersedes earlier instructions to retain delayed Pi/Mac
+scope taps. Key sizes and operating geometry are unchanged. Native mouse/touch
+checks cover immediate switching, no delayed duplicate action, double taps
+anywhere in a key, and holds on Pi, Mac, and Deck profiles.
+
+The user confirmed physical Admin L1 chords work; those changes are preserved.
+No diagnostic launcher or new throttle redesign is included. Physical Deck
+Reset and throttle behavior remain unconfirmed after this build; do not claim
+the previously reported throttle pauses or frozen Reset are resolved based
+only on native tests.
+
+
+## Final verification after resuming, December 8
+
+All 11,213 unit tests passed (35 skipped; 65 native scenarios deselected), and
+all 65 native Qt scenarios passed against the final source. The suites retain
+two existing fixture-order warnings in unrelated tests. Ruff formatting and
+patch whitespace checks passed. PyCharm inspections, including warnings and
+weak warnings, were clean for all four changed/new test files:
+`test_qt_command_sender.py`, `test_qt_deck.py`,
+`test_qt_gui_startup_window.py`, and `test_qt_list_scroll_bar.py`.
+
+Native verification includes ordinary ordered Reset/Bell/Smoke/All Stop delivery,
+All Stop access through popups in both panes and every scope on Pi/Mac/Deck,
+Help, normal press/release feedback, preserved popup drafts, exactly one active
+stop key per pane, original header dimensions/alignment through resizing and
+scaled previews, immediate scope taps with double-tap/hold preserved, stable
+roster gutters while switching visibility, and the retained Admin chord flow.
+Populated Pi, Mac, and Deck preview renders were reviewed for stop-key placement.
+
+These changes are complete for the authorized commit/push. The earlier Codex
+update stopping-point notes are historical. No further software work remains
+for the requested simplification, popup access, scope-tap timing, or scrollbar
+correction. Physical confirmation of this build remains required. In particular,
+the previously reported Deck throttle pauses and frozen Reset are not certified
+fixed by these software checks. Admin L1 chords were already confirmed on-device.

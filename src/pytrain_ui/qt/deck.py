@@ -11,7 +11,7 @@ import logging
 import time
 
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, Property, Qt, QTimer, Signal, Slot
-from PySide6.QtGui import QEventPoint, QMouseEvent
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtQml import QQmlEngine, QQmlExpression
 
 from pytrain.gui.controller.control_labels import (
@@ -331,7 +331,6 @@ class QtDeckPane:
         if any(
             name
             in {
-                "RESET",
                 "FORWARD_DIRECTION",
                 "REVERSE_DIRECTION",
                 "TOGGLE_DIRECTION",
@@ -529,16 +528,12 @@ class QtDeckController(QObject):
         self._timer.setInterval(20)
         self._timer.timeout.connect(self.poll)
         self._tokens = None
-        self._window = None
-        self._stop_feedback = {}
 
     @Property(str, notify=focusChanged)
     def focusedPane(self):
         return self._focused
 
     def attach(self, window):
-        self._window = window
-        window.installEventFilter(self)
         self.left.workspace = window.property("leftPane")
         self.right.workspace = window.property("rightPane")
         try:
@@ -547,61 +542,10 @@ class QtDeckController(QObject):
         except Exception as exc:
             log.warning("Steam Deck controller unavailable; touchscreen remains active: %s", exc)
 
-    def _release_stop_feedback(self, key=None):
-        keys = list(self._stop_feedback) if key is None else [key]
-        for token in keys:
-            button = self._stop_feedback.pop(token, None)
-            if button is not None and button not in self._stop_feedback.values():
-                try:
-                    button.setProperty("externalPressed", False)
-                except RuntimeError:
-                    pass  # The pane may have replaced its header during this press.
-
-    def eventFilter(self, watched, event):
-        if watched is self._window:
-            presses = []
-            if event.type() == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
-                presses = [("mouse", event.position())]
-            elif event.type() == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
-                self._release_stop_feedback("mouse")
-            elif event.type() in (QEvent.Type.TouchBegin, QEvent.Type.TouchUpdate, QEvent.Type.TouchEnd):
-                for point in event.points():
-                    key = ("touch", point.id())
-                    if point.state() == QEventPoint.State.Pressed:
-                        presses.append((key, point.position()))
-                    elif point.state() == QEventPoint.State.Released:
-                        self._release_stop_feedback(key)
-            elif event.type() in (QEvent.Type.TouchCancel, QEvent.Type.WindowDeactivate):
-                self._release_stop_feedback()
-            if presses:
-
-                def stops(item):
-                    if item.objectName() == "allStopButton" and item.isVisible():
-                        yield item
-                    for child in item.childItems():
-                        yield from stops(child)
-
-                acted = False
-                for key, point in presses:
-                    for pane in (self.left, self.right):
-                        for button in stops(pane.workspace):
-                            if button.contains(button.mapFromScene(point)):
-                                self._stop_feedback[key] = button
-                                button.setProperty("externalPressed", True)
-                                self.halt()
-                                acted = True
-                                break
-                if acted:
-                    return True
-        return super().eventFilter(watched, event)
-
     @Slot()
     def halt(self):
-        self.right.cab.halt()
-        self._router.cancel_throttles_until_neutral()
-        for pane in (self.left, self.right):
-            pane.release()
-            pane.evaluate("operatingCabView.cancelHeldControls()")
+        pane = self.left if self._focused == "left" else self.right
+        pane.cab.halt()
 
     @Slot(str)
     def focusPane(self, pane):
@@ -719,9 +663,6 @@ class QtDeckController(QObject):
             log.warning("Steam Deck input poll failed: %s", exc)
 
     def close(self):
-        self._release_stop_feedback()
-        if self._window is not None:
-            self._window.removeEventFilter(self)
         self._timer.stop()
         self.release()
         self._provider.stop()

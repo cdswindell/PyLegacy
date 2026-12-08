@@ -2401,12 +2401,6 @@ class DeckInputRouter:
         elif policy is ThrottleCommit.DWELL:
             self._dwell(gui, lever, now)
 
-    def cancel_throttles_until_neutral(self) -> None:
-        """Cancel held input after a Deck emergency stop; require a fresh neutral."""
-        held = {target for target, lever in self._levers.items() if not lever.settling}
-        self.clear()
-        self._blocked_throttles.update(held)
-
     def clear(self) -> None:
         # Dropped rather than committed: a pad that disconnects mid-gesture has said nothing
         # about what speed it wanted, so the pending target is abandoned and the panes' Speed

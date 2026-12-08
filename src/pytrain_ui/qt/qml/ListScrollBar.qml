@@ -4,7 +4,10 @@ import QtQuick.Controls
 ScrollBar {
     id: root
 
-    readonly property int gutterWidth: visible ? width + 6 : 0
+    // Effective visibility changes when a page is hidden. Keep delegate width
+    // tied to overflow policy so that hiding the page cannot feed back into layout.
+    readonly property int gutterWidth: policy === ScrollBar.AlwaysOn ||
+        (policy === ScrollBar.AsNeeded && size < 1) ? width + 6 : 0
     policy: size < 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
     width: 10
     padding: 1

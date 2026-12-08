@@ -70,8 +70,7 @@ Control {
     onEnabledChanged: if (!enabled) cancelInteraction()
     readonly property bool pressed: tapHandler.pressed && !interactionCanceled
     property bool keyboardPressed: false
-    property bool externalPressed: false
-    readonly property bool visualPressed: pressed || keyboardPressed || externalPressed
+    readonly property bool visualPressed: pressed || keyboardPressed
 
     ToolTip.text: holdHint
     ToolTip.delay: 500
