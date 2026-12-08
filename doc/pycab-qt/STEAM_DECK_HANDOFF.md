@@ -314,3 +314,86 @@ warnings. Physical Deck confirmation of this build remains necessary.
 The user confirmed that All Stop's existing visual feedback worked on Pi/Mac,
 while the missing feedback was on Deck. The explicit feedback covers the Deck
 interception path; the normal Pi/Mac button handler remains in use.
+
+## Stopping point for December 7; resume with the throttle redesign
+
+The user asked to stop implementation work and summarize for tomorrow. The
+latest pushed code is `75288b138` on `qt-ui-rearchitecture`. No implementation
+changes have been made since that push; the investigation below is read-only.
+The prior passing test counts do not establish that the physical Deck throttle
+is usable: the user explicitly reports that it is not.
+
+Confirmed unresolved physical Deck defects:
+
+1. Joystick throttle still pauses: the selection moved smoothly to step 24,
+   then stopped responding for several seconds. Earlier reports stopped at 19
+   and 50. It must remain movable through ongoing delivery and ramp transitions.
+2. Reset still has a visible release/refresh lag. Bell/coupler and other engine
+   keys are the comparison; they should share a responsive delivery lifecycle.
+3. Admin L1+X/A/B/Y bindings do not work. Expected mappings are X Quit,
+   A Shutdown, B Reboot, Y Update, using the existing three-second hold guard
+   with early-release cancellation and no leaked engine commands.
+
+Confirmed working/improved on the device:
+
+- Deck scope switching is better after the immediate-single-tap change.
+- Passenger-car throttle is now visibly disabled. The user confirmed that the
+  earlier finger-drag complaint involved a car without a throttle; dragging an
+  engine throttle worked.
+- The user clarified that working All Stop press appearance was on Pi/Mac;
+  the missing feedback was on Deck. The Deck fix has native coverage, but the
+  user has not confirmed its physical acceptance on the latest build.
+- A standalone rumble probe produced Rumble=True and a felt pulse. Application
+  haptics remain deliberately deferred.
+
+Important implementation findings for the redesign (not confirmed causes of
+this latest step-24 pause):
+
+- Deck startup in app.py installs QueuedCommandSender only when CommBuffer is
+  already built. This condition can leave the intended delivery path absent.
+- QueuedCommandSender.submit explicitly runs pure local RampSpeedReq.send on
+  the caller thread. This differs from the old GUI's queued request boundary
+  and undermines the requirement that throttle movement never wait for ramp
+  startup/retargeting. Remove synchronous work from the selector path rather
+  than add more claim-specific UI exceptions.
+- Current QtDeckPane mixes preview, cached selection, claim classification,
+  deferred dispatch, and cancellation. The user explicitly requested a rethink
+  rather than another patch around this implementation.
+- Admin input state is marked blocked and maps to the claiming accessory
+  context. DeckInputRouter.handle calls _handle_contexts before its Admin
+  dispatch. Unbound admin chord actions can therefore be swallowed. The existing
+  native Admin test calls on_admin_command directly and misses provider/router
+  delivery. Test actual chord edges end to end before declaring this repaired.
+
+Resume plan:
+
+1. Reproduce sustained holds, immediate reversals, and repeated center/restart
+   gestures with the production sender active. Deliberately stall startup,
+   retargeting, feedback, and transport; assert that selector updates continue
+   and that only the latest desired target is retained.
+2. Use the old GUI's intent/queued-delivery separation as the reference. Replace
+   the Qt throttle bridge with an explicit, nonblocking intent/delivery design;
+   keep all protocol work and waits outside the UI input path. Preserve smooth
+   while-held ramping, exact final settle, cancellation, true foreign-owner
+   protection, and independent emergency-stop delivery. Do not change Pi/Mac
+   throttle behavior to solve a Deck problem.
+3. Ensure Deck command delivery is installed deterministically at startup and
+   Reset uses the same engine-command dispatch path as Bell/couplers. Test real
+   startup wiring and blocked replies, not just a manually injected sender.
+4. Route Admin chords before the blocked layout context can consume them, while
+   still blocking ordinary engine controls on Admin. Exercise provider button
+   edges, router, real hold guards, both panes, all four commands, early release,
+   disconnection, and pane/panel exit.
+5. Preserve the physically confirmed scope and disabled-car improvements. Run
+   full units, native Qt scenarios, required formatting and PyCharm test-file
+   inspections. Update the short physical plan, then commit/push only after
+   passing checks. The user will confirm behavior on the actual Deck.
+
+All Stop design explanation retained for discussion: the Deck intercepts only
+on-screen stop presses at the window before modal overlays can consume them.
+It uses the same HALT command, with independent background delivery so a slow
+ordinary request cannot queue it behind Reset. Explicit press/release feedback
+is needed because interception bypasses the normal button handler. Pi/Mac use
+the normal handler. The user questions this separation; revisit its necessity
+and simplicity after the throttle is usable, rather than changing its safety
+behavior during the throttle investigation.
