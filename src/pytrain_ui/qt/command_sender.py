@@ -1,4 +1,4 @@
-"""Background Deck command delivery and coalesced throttle intent."""
+"""Background Qt command delivery and optional coalescing of Deck throttle intent."""
 
 from __future__ import annotations
 
@@ -14,7 +14,8 @@ log = logging.getLogger(__name__)
 class QueuedCommandSender:
     """Keep transport waits off Qt, preserving order within ordinary requests."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, coalesce_throttles: bool = True) -> None:
+        self._coalesce_throttles = coalesce_throttles
         self._normal = Queue()
         self._lock = Condition()
         self._throttles = {}
@@ -22,13 +23,18 @@ class QueuedCommandSender:
         self._throttle_generations = {}
         self._throttle_workers = set()
         self._closed = False
-        Thread(target=self._run, name="PyCab Deck commands", daemon=True).start()
+        Thread(target=self._run, name="PyCab commands", daemon=True).start()
 
     def submit(self, request, **kwargs) -> None:
         with self._lock:
             if self._closed:
                 return
-        if isinstance(request, RampSpeedReqBase) and request.is_ramp and not request.requests:
+        if (
+            self._coalesce_throttles
+            and isinstance(request, RampSpeedReqBase)
+            and request.is_ramp
+            and not request.requests
+        ):
             self._submit_throttle(request, kwargs)
             return
         with self._lock:
@@ -146,7 +152,7 @@ class QueuedCommandSender:
                 try:
                     request.send(**kwargs)
                 except Exception:
-                    log.exception("Error sending queued Deck command")
+                    log.exception("Error sending queued cab command")
             finally:
                 self._normal.task_done()
 

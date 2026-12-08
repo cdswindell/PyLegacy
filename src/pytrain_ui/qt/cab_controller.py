@@ -57,6 +57,7 @@ _ENGINE_ARTWORK = {
 
 class CabController(QObject):
     stateChanged = Signal()
+    configurationChanged = Signal()
     rosterChanged = Signal()
     relativeThrottleChanged = Signal()
     controllerThrottleChanged = Signal()
@@ -90,7 +91,12 @@ class CabController(QObject):
         self._controller_throttle_preview_timer.setSingleShot(True)
         self._controller_throttle_preview_timer.setInterval(1500)
         self._controller_throttle_preview_timer.timeout.connect(self._expire_controller_throttle_preview)
-        self.stateUpdateReceived.connect(self._on_state)
+        self._pending_state_update = None
+        self._state_update_timer = QTimer(self)
+        self._state_update_timer.setSingleShot(True)
+        self._state_update_timer.setInterval(0)
+        self._state_update_timer.timeout.connect(self._flush_state_update)
+        self.stateUpdateReceived.connect(self._queue_state_update)
         self._state_port = None
         self._command_port = None
         self._relative_throttle_owner: QObject | None = None
@@ -114,6 +120,19 @@ class CabController(QObject):
         self._relative_step_hold.timeout.connect(self._hold_relative_step)
         self._unsubscribe = None
         self._snapshot = EngineViewState(scope=scope.name, tmcc_id=tmcc_id)
+        metadata = self.metaObject()
+        self._state_property_names = tuple(
+            metadata.property(index).name()
+            for index in range(metadata.propertyCount())
+            if bytes(metadata.property(index).notifySignal().name()) in {b"stateChanged", b"configurationChanged"}
+        )
+        self._configuration_property_names = frozenset(
+            metadata.property(index).name()
+            for index in range(metadata.propertyCount())
+            if bytes(metadata.property(index).notifySignal().name()) == b"configurationChanged"
+        )
+        self._published_state_values = None
+        self._published_configuration = None
         self._targets: list[tuple[CommandScope, int, str]] = []
         self._target_labels: list[str] = []
         self._target_index = -1
@@ -129,9 +148,11 @@ class CabController(QObject):
     def _on_artwork_ready(self, source: str) -> None:
         path, _ = self._resolved_artwork(self._artwork_state())
         if path and str(Path(path).resolve()) == source:
-            self.stateChanged.emit()
+            self._notify_state_changed(force=True)
 
     def _release_target(self) -> None:
+        self._state_update_timer.stop()
+        self._pending_state_update = None
         self.cancelControllerThrottle()
         self._controller_throttle_preview_timer.stop()
         self._controller_throttle_preview = None
@@ -192,8 +213,53 @@ class CabController(QObject):
             (i for i, item in enumerate(self._targets) if item[0] == scope and item[1] == tmcc_id),
             -1,
         )
-        self.stateChanged.emit()
+        self._notify_state_changed(force=True)
         self.rosterChanged.emit()
+
+    def _state_values(self) -> dict:
+        # Compare lightweight view inputs. Reading action models here would rebuild
+        # them just to decide whether QML needs to rebuild them.
+        artwork = self._artwork_state()
+        artwork_identity = tuple(
+            getattr(artwork, name, None)
+            for name in ("scope", "tmcc_id", "engine_type", "control_type", "sound_type", "bt_id", "year")
+        )
+        values = {
+            name: getattr(self, name)
+            for name in self._state_property_names
+            if (not name.endswith("Model") or name == "infoModel")
+            and name not in {"artworkSource", "artworkKind", "hasCustomArtwork"}
+        }
+        values["_artwork"] = artwork_identity
+        return values
+
+    def _notify_state_changed(self, *, force: bool = False) -> None:
+        values = self._state_values()
+        configuration = {
+            name: value
+            for name, value in values.items()
+            if name in self._configuration_property_names or name == "_artwork"
+        }
+        if force or configuration != self._published_configuration:
+            self._published_configuration = configuration
+            self.configurationChanged.emit()
+        if force or values != self._published_state_values:
+            self._published_state_values = values
+            self.stateChanged.emit()
+
+    @Slot(int, object)
+    def _queue_state_update(self, generation: int, snapshot: EngineViewState) -> None:
+        if generation != self._target_generation or self._state_port is None:
+            return
+        self._pending_state_update = (generation, snapshot)
+        if not self._state_update_timer.isActive():
+            self._state_update_timer.start()
+
+    @Slot()
+    def _flush_state_update(self) -> None:
+        pending, self._pending_state_update = self._pending_state_update, None
+        if pending is not None:
+            self._on_state(*pending)
 
     @Slot(int, object)
     def _on_state(self, generation: int, snapshot: EngineViewState) -> None:
@@ -215,12 +281,11 @@ class CabController(QObject):
                 or getattr(state, "is_remote_ramping", False)
             )
         ):
-            self._controller_throttle_preview_timer.stop()
-            self._controller_throttle_preview = None
+            self.previewControllerThrottle(None)
         if snapshot.target_speed != self._snapshot.target_speed:
             self._transformer_full_on = False
         self._snapshot = snapshot
-        self.stateChanged.emit()
+        self._notify_state_changed()
 
     def _artwork_state(self):
         state = self._state_port.state if self._state_port is not None else None
@@ -382,7 +447,7 @@ class CabController(QObject):
         self._release_target()
         self._snapshot = EngineViewState(scope=scope, tmcc_id=0)
         self._target_index = -1
-        self.stateChanged.emit()
+        self._notify_state_changed(force=True)
 
     @Slot()
     def refreshRoster(self) -> None:
@@ -395,48 +460,48 @@ class CabController(QObject):
         )
         self.rosterChanged.emit()
 
-    @Property(str, notify=stateChanged)
+    @Property(str, notify=configurationChanged)
     def scope(self) -> str:
         return self._snapshot.scope
 
-    @Property(int, notify=stateChanged)
+    @Property(int, notify=configurationChanged)
     def tmccId(self) -> int:
         return self._snapshot.tmcc_id
 
-    @Property(str, notify=stateChanged)
+    @Property(str, notify=configurationChanged)
     def roadName(self) -> str:
         return self._snapshot.road_name
 
-    @Property(str, notify=stateChanged)
+    @Property(str, notify=configurationChanged)
     def roadNumber(self) -> str:
         return format_road_number(self._snapshot.road_number)
 
-    @Property(list, notify=stateChanged)
+    @Property(list, notify=configurationChanged)
     def primaryActionModel(self) -> list[dict]:
         return self._action_model("primary")
 
-    @Property(list, notify=stateChanged)
+    @Property(list, notify=configurationChanged)
     def actionModel(self) -> list[dict]:
         return self._action_model("operations")
 
-    @Property(list, notify=stateChanged)
+    @Property(list, notify=configurationChanged)
     def quickActionModel(self) -> list[dict]:
         return [action for action in self.actionModel if action["key"] in _QUICK_ACTION_KEYS]
 
-    @Property(list, notify=stateChanged)
+    @Property(list, notify=configurationChanged)
     def moreActionModel(self) -> list[dict]:
         operations = [action for action in self.actionModel if action["key"] not in _QUICK_ACTION_KEYS]
         return operations + self.tuningActionModel
 
-    @Property(list, notify=stateChanged)
+    @Property(list, notify=configurationChanged)
     def secondaryActionModel(self) -> list[dict]:
         return self._action_model("secondary")
 
-    @Property(list, notify=stateChanged)
+    @Property(list, notify=configurationChanged)
     def speedSoundActionModel(self) -> list[dict]:
         return self._action_model("speed")
 
-    @Property(list, notify=stateChanged)
+    @Property(list, notify=configurationChanged)
     def volumeActionModel(self) -> list[dict]:
         return self._action_model("", volume=True)
 
@@ -446,7 +511,7 @@ class CabController(QObject):
             action = cab_action(key)
             self._command_port.perform(replace(action, scope_tag="*", legacy_only=False))
 
-    @Property(list, notify=stateChanged)
+    @Property(list, notify=configurationChanged)
     def tuningActionModel(self) -> list[dict]:
         return self._action_model("tuning")
 
@@ -455,34 +520,34 @@ class CabController(QObject):
         from pytrain.utils.path_utils import reset_path_index
 
         reset_path_index()
-        self.stateChanged.emit()
+        self._notify_state_changed(force=True)
 
-    @Property(str, notify=stateChanged)
+    @Property(str, notify=configurationChanged)
     def artworkSource(self) -> str:
         path, _ = self._resolved_artwork(self._artwork_state())
         path = self._artwork_loader.request(path)
         return QUrl.fromLocalFile(str(path)).toString() if path else ""
 
-    @Property(str, notify=stateChanged)
+    @Property(str, notify=configurationChanged)
     def artworkKind(self) -> str:
         return self._resolved_artwork(self._artwork_state())[1]
 
-    @Property(bool, notify=stateChanged)
+    @Property(bool, notify=configurationChanged)
     def hasCustomArtwork(self) -> bool:
         return self.artworkKind == "custom"
 
-    @Property(str, notify=stateChanged)
+    @Property(str, notify=configurationChanged)
     def targetKind(self) -> str:
         state = self._state_port.state if self._state_port is not None else None
         return target_kind(state, CommandScope[self.scope])
 
-    @Property(str, notify=stateChanged)
+    @Property(str, notify=configurationChanged)
     def engineType(self) -> str:
         if self._command_port is None:
             return "UNKNOWN"
         return self._command_port.control_profile.engine_type
 
-    @Property(bool, notify=stateChanged)
+    @Property(bool, notify=configurationChanged)
     def isSteam(self) -> bool:
         state = self._state_port.state if self._state_port is not None else None
         return equipment_flag(state, "is_steam")
@@ -499,42 +564,42 @@ class CabController(QObject):
         level = getattr(state, "water_level_pct", None)
         return level if level is not None else -1
 
-    @Property(bool, notify=stateChanged)
+    @Property(bool, notify=configurationChanged)
     def isDiesel(self) -> bool:
         state = self._state_port.state if self._state_port is not None else None
         return equipment_flag(state, "is_diesel")
 
-    @Property(bool, notify=stateChanged)
+    @Property(bool, notify=configurationChanged)
     def isAcela(self) -> bool:
         return self._command_port is not None and self._command_port.controller_type_key == "a"
 
-    @Property(bool, notify=stateChanged)
+    @Property(bool, notify=configurationChanged)
     def isElectric(self) -> bool:
         return self._command_port is not None and self._command_port.controller_type_key == "l"
 
-    @Property(bool, notify=stateChanged)
+    @Property(bool, notify=configurationChanged)
     def isStandalonePassenger(self) -> bool:
         return (
             self.scope == "ENGINE" and self._command_port is not None and self._command_port.controller_type_key == "p"
         )
 
-    @Property(bool, notify=stateChanged)
+    @Property(bool, notify=configurationChanged)
     def isStandaloneFreight(self) -> bool:
         return (
             self.scope == "ENGINE" and self._command_port is not None and self._command_port.controller_type_key == "f"
         )
 
-    @Property(bool, notify=stateChanged)
+    @Property(bool, notify=configurationChanged)
     def isCrane(self) -> bool:
         return (
             self.scope == "ENGINE" and self._command_port is not None and self._command_port.controller_type_key == "r"
         )
 
-    @Property(bool, notify=stateChanged)
+    @Property(bool, notify=configurationChanged)
     def isTransformer(self) -> bool:
         return self._command_port is not None and self._command_port.is_transformer
 
-    @Property(bool, notify=stateChanged)
+    @Property(bool, notify=configurationChanged)
     def isAccessoryEngine(self) -> bool:
         return self._command_port is not None and self._command_port.is_accessory_engine
 
@@ -543,7 +608,7 @@ class CabController(QObject):
         if self._command_port is not None:
             self._command_port.accessory_engine_command(name, value)
 
-    @Property(bool, notify=stateChanged)
+    @Property(bool, notify=configurationChanged)
     def isCab1(self) -> bool:
         return self._command_port is not None and self._command_port.is_cab1
 
@@ -557,7 +622,7 @@ class CabController(QObject):
             return "NA"
         return self._command_port.control_profile.control_type
 
-    @Property(list, notify=stateChanged)
+    @Property(list, notify=configurationChanged)
     def analogModes(self) -> list[str]:
         if self._command_port is None or self.isAccessoryEngine:
             return []
@@ -611,41 +676,41 @@ class CabController(QObject):
             "RPM": self._snapshot.rpm if self.supportsRpm and self._snapshot.rpm_text != "NA" else None,
         }
 
-    @Property(bool, notify=stateChanged)
+    @Property(bool, notify=configurationChanged)
     def supportsLabor(self) -> bool:
         return self._command_port is not None and self._command_port.supports_labor()
 
-    @Property(bool, notify=stateChanged)
+    @Property(bool, notify=configurationChanged)
     def supportsRpm(self) -> bool:
         return self._command_port is not None and self._command_port.supports_rpm()
 
-    @Property(bool, notify=stateChanged)
+    @Property(bool, notify=configurationChanged)
     def supportsSmoke(self) -> bool:
         return self._command_port is not None and not self.isAcela and self._command_port.supports_smoke()
 
-    @Property(bool, notify=stateChanged)
+    @Property(bool, notify=configurationChanged)
     def supportsMomentum(self) -> bool:
         return self.isAccessoryEngine or bool(
             self._command_port is not None and self._command_port.control_profile.supports_momentum
         )
 
-    @Property(bool, notify=stateChanged)
+    @Property(bool, notify=configurationChanged)
     def supportsTrainBrake(self) -> bool:
         return bool(self._command_port is not None and self._command_port.control_profile.supports_train_brake)
 
-    @Property(bool, notify=stateChanged)
+    @Property(bool, notify=configurationChanged)
     def supportsQuillingHorn(self) -> bool:
         return bool(self._command_port is not None and self._command_port.control_profile.supports_quilling_horn)
 
-    @Property(bool, notify=stateChanged)
+    @Property(bool, notify=configurationChanged)
     def supportsSpeedLimit(self) -> bool:
         return bool(self._command_port is not None and self._command_port.control_profile.supports_speed_limit)
 
-    @Property(bool, notify=stateChanged)
+    @Property(bool, notify=configurationChanged)
     def isLegacy(self) -> bool:
         return bool(self._command_port is not None and self._command_port.control_profile.is_legacy)
 
-    @Property(bool, notify=stateChanged)
+    @Property(bool, notify=configurationChanged)
     def hasThrottle(self) -> bool:
         return bool(self._command_port is not None and self._command_port.control_profile.has_throttle)
 
@@ -692,16 +757,16 @@ class CabController(QObject):
         if changed:
             self.controllerThrottleChanged.emit()
 
-    @Property(int, notify=stateChanged)
+    @Property(int, notify=configurationChanged)
     def speedMax(self) -> int:
         return 199 if self.isTransformer and not self.isLegacy else self._snapshot.speed_max
 
-    @Property(int, notify=stateChanged)
+    @Property(int, notify=configurationChanged)
     def commandSpeedMax(self) -> int:
         state = self._state_port.state if self._state_port is not None else None
         return 199 if self.isTransformer or (state is not None and state.is_legacy) else 31
 
-    @Property(int, notify=stateChanged)
+    @Property(int, notify=configurationChanged)
     def speedLimitMax(self) -> int:
         state = self._state_port.state if self._state_port is not None else None
         maximum = getattr(state, "max_speed", None)
@@ -999,14 +1064,14 @@ class CabController(QObject):
             return
         if key == "transformer_on":
             self._transformer_full_on = True
-            self.stateChanged.emit()
+            self._notify_state_changed(force=True)
         elif key == "transformer_off":
             self._clear_full_on_display()
 
     def _clear_full_on_display(self) -> None:
         if self._transformer_full_on:
             self._transformer_full_on = False
-            self.stateChanged.emit()
+            self._notify_state_changed(force=True)
 
     @Slot(str)
     def triggerHoldAction(self, key: str) -> None:
@@ -1044,12 +1109,6 @@ class CabController(QObject):
     @Slot()
     def halt(self) -> None:
         PyTrainCabCommandAdapter.halt(request_sender=self.request_sender)
-
-    @Slot()
-    @Slot(bool)
-    def reset(self, repeat: bool = False) -> None:
-        if self._command_port is not None:
-            self._command_port.reset(repeat=repeat)
 
     @Slot()
     def startup(self) -> None:

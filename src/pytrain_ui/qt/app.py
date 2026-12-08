@@ -186,11 +186,9 @@ def _run(
     engine = QQmlApplicationEngine()
     network = NetworkMonitor(app)
     bundles = []
-    request_sender = None
-    if deck:
-        from .command_sender import QueuedCommandSender
+    from .command_sender import QueuedCommandSender
 
-        request_sender = QueuedCommandSender()
+    request_sender = QueuedCommandSender(coalesce_throttles=deck)
     sides = (
         tuple(f"pane{index}" for index in range(len(layout_panels)))
         if layout_panels
@@ -217,9 +215,9 @@ def _run(
             scope,
             tmcc_id,
             remember_initial=not show_catalog,
-            request_sender=request_sender.submit if request_sender is not None else None,
-            throttle_canceler=request_sender.cancel_throttle if request_sender is not None else None,
-            throttle_pending=request_sender.throttle_pending if request_sender is not None else None,
+            request_sender=request_sender.submit,
+            throttle_canceler=request_sender.cancel_throttle if deck else None,
+            throttle_pending=request_sender.throttle_pending if deck else None,
         )
         accessories = AccessoryCatalogController()
         catalog = EngineCatalogController()
@@ -374,8 +372,7 @@ def _run(
                         lambda callback=callback: pdi_dispatcher.unsubscribe(callback, DELETE_TOPIC),
                     ),
                 )
-        if request_sender is not None:
-            cleanup.append(("Deck command sender", request_sender.close))
+        cleanup.append(("Qt command sender", request_sender.close))
         for name, close in cleanup:
             try:
                 close()

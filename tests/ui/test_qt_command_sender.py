@@ -160,3 +160,30 @@ def test_finishing_local_claim_retains_latest_target_without_blocking_commands()
         assert not obsolete.is_set()
     finally:
         sender.close()
+
+
+def test_single_pane_ramp_delivery_keeps_every_request_in_order():
+    sender = QueuedCommandSender(coalesce_throttles=False)
+    started, unblock, complete = Event(), Event(), Event()
+    delivered = []
+
+    def first():
+        started.set()
+        assert unblock.wait(2)
+        delivered.append(1)
+
+    def third():
+        delivered.append(3)
+        complete.set()
+
+    try:
+        sender.submit(_ramp_request(1, 1, first))
+        assert started.wait(1)
+        sender.submit(_ramp_request(1, 2, lambda: delivered.append(2)))
+        sender.submit(_ramp_request(1, 3, third))
+        unblock.set()
+        assert complete.wait(1)
+        assert delivered == [1, 2, 3], "Single-pane delivery must preserve existing FIFO ramp requests"
+    finally:
+        unblock.set()
+        sender.close()

@@ -150,7 +150,7 @@ def check_cab_keys(workspace):
         if item.property("text") == "Reset" and item.metaObject().indexOfSignal("clicked()") >= 0
     )
     assert reset.property("beveled")
-    assert reset.property("contentItem").property("perspectiveTilt") == 0
+    assert named("functionButtonLabel", reset).property("perspectiveTilt") == 0
     check_all_stop(named("allStopButton", view))
     view.setProperty("effectsVisible", True)
     QTest.qWait(80)

@@ -22,6 +22,8 @@ from pytrain_ui.profiles import equipment_flag
 
 
 class TrainCab(QObject):
+    selectAddress: Mock
+    _switch_target: Mock
     stateChanged = Signal()
 
     def __init__(self) -> None:
@@ -488,6 +490,19 @@ def factory(argv):
             def visible(name):
                 return next(i for i in descendants(window.contentItem()) if i.isVisible() and i.objectName() == name)
 
+            def wait_for_requests(count):
+                # Cab transport runs on a worker; retain the exact routing/count assertions.
+                for _ in range(100):
+                    if len(requests) >= count:
+                        return
+                    QTest.qWait(10)
+                assert len(requests) >= count, "The queued cab command was not delivered"
+
+            def invoke_command(item, signal, *arguments):
+                count = len(requests)
+                assert QMetaObject.invokeMethod(item, signal, *arguments)
+                wait_for_requests(count + 1)
+
             bar = visible("trainLinkedCarBar")
             assert [row["tmccId"] for row in links.rows] == [12, 34, 56]
             assert visible("trainLinkedCarType-12").property("text") == "Passenger"
@@ -528,16 +543,17 @@ def factory(argv):
                 if volume_action["disabled"]:
                     assert len(requests) == previous_requests
                 else:
+                    wait_for_requests(previous_requests + 1)
                     assert len(requests) == previous_requests + 1
                     assert requests[-1].address == 12 and requests[-1].scope == CommandScope.ENGINE
-            QMetaObject.invokeMethod(visible("targetSpeedThrottle"), "valueCommitted", Q_ARG(int, 10))
+            invoke_command(visible("targetSpeedThrottle"), "valueCommitted", Q_ARG(int, 10))
             assert requests[-1].address == 41 and requests[-1].scope == CommandScope.TRAIN
             assert isinstance(requests[-1], RampSpeedReq)
             assert requests[-1].target_speed == 10
             controls.setProperty("selectedAnalogMode", "Brake")
             assert QMetaObject.invokeMethod(controls, "syncAnalogMode")
             assert visible("variableCabControl").isEnabled()
-            QMetaObject.invokeMethod(visible("variableCabControl"), "valueMoved", Q_ARG(int, 3))
+            invoke_command(visible("variableCabControl"), "valueMoved", Q_ARG(int, 3))
             assert requests[-1].address == 41 and requests[-1].scope == CommandScope.TRAIN
             assert requests[-1].command == TMCC2EngineCommandEnum.TRAIN_BRAKE
             tab = visible("cabInfoTab")
@@ -562,9 +578,7 @@ def factory(argv):
             app.processEvents()
             state_dialog = window.findChild(QObject, "stateValueDialog")
             assert state_dialog.property("targetText") == "TRAIN 41"
-            assert QMetaObject.invokeMethod(
-                state_dialog, "valueSubmitted", Q_ARG(str, "Brake"), Q_ARG(int, 4)
-            )
+            invoke_command(state_dialog, "valueSubmitted", Q_ARG(str, "Brake"), Q_ARG(int, 4))
             assert requests[-1].address == 41 and requests[-1].scope == CommandScope.TRAIN
             assert requests[-1].command == TMCC2EngineCommandEnum.TRAIN_BRAKE
             assert QMetaObject.invokeMethod(state_dialog, "close")
@@ -589,15 +603,15 @@ def factory(argv):
                 key = visible("actionControl_" + key_name)
                 volume_geometry.append((key.width(), key.height(), key.mapToScene(QPointF(0, 0)).y()))
                 assert visible("carTarget_" + key_name).property("text") == "Car 34"
-                assert QMetaObject.invokeMethod(key, "clicked")
+                invoke_command(key, "clicked")
                 assert requests[-1].address == 34 and requests[-1].scope == CommandScope.ENGINE
-            assert QMetaObject.invokeMethod(visible("actionControl_SLOW"), "clicked")
+            invoke_command(visible("actionControl_SLOW"), "clicked")
             assert requests[-1].address == 41 and requests[-1].scope == CommandScope.TRAIN
             fuel = visible("actionControl_fuel")
             assert fuel.isEnabled()
-            assert QMetaObject.invokeMethod(fuel, "clicked")
+            invoke_command(fuel, "clicked")
             assert requests[-1].address == 41 and requests[-1].scope == CommandScope.TRAIN
-            assert QMetaObject.invokeMethod(fuel, "held")
+            invoke_command(fuel, "held")
             assert requests[-1].address == 41 and requests[-1].scope == CommandScope.TRAIN
             if len(sys.argv) > 1:
                 assert window.grabWindow().save(sys.argv[1] + "/train-linked-volume.png")
@@ -608,7 +622,7 @@ def factory(argv):
             ):
                 key = visible("actionControl_" + key_name)
                 assert (key.width(), key.height(), key.mapToScene(QPointF(0, 0)).y()) == geometry
-                assert QMetaObject.invokeMethod(key, "clicked")
+                invoke_command(key, "clicked")
                 assert requests[-1].address == 41 and requests[-1].scope == CommandScope.TRAIN
             assert links.select(34)
             app.processEvents()

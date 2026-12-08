@@ -1413,7 +1413,18 @@ def factory(argv):
                 while time.monotonic() < end:
                     deck.poll()
                     QTest.qWait(20)
+            def poll_until(predicate):
+                end = time.monotonic() + 3
+                while not predicate() and time.monotonic() < end:
+                    deck.poll()
+                    QTest.qWait(20)
+                assert predicate(), "The production ramp and claim release must complete"
+
             def stick(target, value):
+                # Keep TMCC1 below its 31-step ceiling while testing further movement.
+                # Legacy retains full input to cross the reported 19/50 freeze points.
+                if target == "left":
+                    value *= .3
                 queue.append(DeckAction("throttle", target, value, "changed"))
                 deck.poll()
             with ExitStack() as stack:
@@ -1482,7 +1493,7 @@ def factory(argv):
                     assert pane.cab.controllerThrottleSpeed == selected
                     allow_release.set()
                     peer._work.set()
-                    poll_for(300)
+                    poll_until(lambda: state.speed == selected and state.ramp_claim is None)
                     assert state.speed == selected
                     assert any(request.address == address and request.data == selected
                                for request in packets if request.command in
@@ -1494,7 +1505,7 @@ def factory(argv):
                     lower = pane.cab.controllerThrottleSpeed
                     assert lower < selected
                     stick(target, 0.)
-                    poll_for(300)
+                    poll_until(lambda: state.speed == lower and state.ramp_claim is None)
                     assert state.speed == lower
                     # A genuinely foreign owner still cancels input until neutral/release.
                     foreign = RampClaim(state.scope, address, "127.0.0.2", 5110, 42)
@@ -1639,6 +1650,8 @@ def factory(argv):
             pane.evaluate('window.changeScope("ENGINE", false); window.engineCatalogVisible = false')
             QTest.qWait(80)
             reset = pane.workspace.findChild(QObject, "cabResetButton")
+            assert reset.findChild(QObject, "cabButtonLabel") is None, "Reset must be a direct FunctionButton"
+            assert reset.findChild(QObject, "functionButtonLabel") is not None
             stop = next(item for item in pane.workspace.findChildren(QObject, "allStopButton") if item.isVisible())
             reset_point = reset.mapToScene(reset.boundingRect().center()).toPoint()
             stop_point = stop.mapToScene(stop.boundingRect().center()).toPoint()
@@ -2067,4 +2080,144 @@ def test_deck_workspaces_and_profile_targets_are_independent(scenario: str) -> N
     assert result.returncode == 0, result.stdout + result.stderr
     assert "TypeError:" not in result.stderr, result.stderr
     assert "ReferenceError:" not in result.stderr, result.stderr
+    assert "Binding loop detected" not in result.stderr, result.stderr
+
+
+# Exercise real TCP waits, command dependencies, and state feedback; only the
+# hardware-facing application setup is borrowed from the native Deck fixture.
+# noinspection SpellCheckingInspection
+TCP_FEEDBACK_CHILD = (
+    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    + r"""
+import socketserver
+from threading import Event, Thread
+from PySide6.QtCore import QRect
+from pytrain.comm.comm_buffer import CommBuffer, CommBufferProxy
+from pytrain.protocol.command_req import CommandReq
+from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1EngineCommandEnum as Engine
+from pytrain_ui.qt.app import _run
+from pytrain_ui.qt.command_sender import QueuedCommandSender
+from pytrain_ui.qt.deck import QtDeckPane
+
+real_send = CommandReq.send
+mode = sys.argv[1]
+started, unblock, timed_out, bell_received = (Event() for _ in range(4))
+packets = []
+# Seed a known direction so Reset changes speed, while its direction echo is redundant.
+store(CommandReq.build(Engine.FORWARD_DIRECTION, 1))
+store(CommandReq.build(Engine.ABSOLUTE_SPEED, 1, 7))
+
+class Handler(socketserver.BaseRequestHandler):
+    def handle(self):
+        command = CommandReq.from_bytes(self.request.recv(1024))
+        packets.append(command)
+        store(command)
+        if len(packets) == 1:
+            started.set()
+            if not unblock.wait(3):
+                timed_out.set()
+        if command.command == Engine.RING_BELL:
+            bell_received.set()
+        self.request.sendall(bytes((2, 16, 7)) + b"127.0.0.1")
+
+server = socketserver.TCPServer(("127.0.0.1", 0), Handler)
+Thread(target=server.serve_forever, daemon=True).start()
+
+def factory(argv):
+    app = QGuiApplication(argv)
+    def checks():
+        sender = None
+        try:
+            from PySide6.QtQml import QQmlEngine
+            window = next(w for w in app.allWindows() if w.isVisible())
+            context = QQmlEngine.contextForObject(window)
+            if mode == "deck":
+                deck = context.contextProperty("deckController")
+                deck._timer.stop()
+                pane = deck.right
+            else:
+                pane = QtDeckPane({"cabController": context.contextProperty("cabController")})
+                pane.workspace = window.property("workspace")
+            sender = pane.cab.request_sender.__self__
+            assert isinstance(sender, QueuedCommandSender), "Every Qt profile must keep transport off the GUI thread"
+            pane.evaluate('window.changeScope("ENGINE", false); window.engineCatalogVisible = false')
+            QTest.qWait(150)
+            assert pane.cab.speed == 7
+            reset = visual_named(pane.workspace, "cabResetButton")
+            bell = visual_named(pane.workspace, "actionControl_bell")
+            updates, configurations = [], []
+            pane.cab.stateChanged.connect(lambda: updates.append(pane.cab.speed))
+            pane.cab.configurationChanged.connect(lambda: configurations.append(True))
+            proxy = CommBufferProxy("127.0.0.1", server.server_address[1])
+            touch = QTest.createTouchDevice()
+            point = reset.mapToScene(reset.boundingRect().center()).toPoint()
+            corner = reset.mapToScene(QPointF(0, 0)).toPoint()
+            rectangle = QRect(corner.x(), corner.y(), round(reset.width()), round(reset.height()))
+            with patch.object(CommandReq, "send", real_send), patch.object(CommBuffer, "build", return_value=proxy):
+                QTest.touchEvent(window, touch).press(0, point, window).commit()
+                assert started.wait(1)
+                assert not timed_out.is_set(), "Reset's socket wait must not block the press handler"
+                QTest.qWait(20)
+                down = window.grabWindow().copy(rectangle)
+                assert reset.property("visualPressed")
+                QTest.touchEvent(window, touch).release(0, point, window).commit()
+                QTest.qWait(30)
+                up = window.grabWindow().copy(rectangle)
+                assert not reset.property("visualPressed")
+                assert not reset.findChild(QObject, "buttonBevel").property("depressed")
+                assert not down.isNull() and not up.isNull() and down != up, "Reset must repaint before acknowledgment"
+                assert not unblock.is_set() and not timed_out.is_set()
+                assert visual_named(pane.workspace, "actionControl_bell") is bell, (
+                    "Numeric feedback must retain action delegates"
+                )
+                bell_point = bell.mapToScene(bell.boundingRect().center()).toPoint()
+                QTest.touchEvent(window, touch).press(0, bell_point, window).commit()
+                QTest.touchEvent(window, touch).release(0, bell_point, window).commit()
+                assert not bell_received.is_set(), "Bell must preserve normal command order behind Reset"
+                unblock.set()
+                for _ in range(100):
+                    QTest.qWait(10)
+                    if bell_received.is_set():
+                        break
+                assert bell_received.is_set()
+                QTest.qWait(100)
+                assert len(packets) >= 6, "The real Reset dependencies and Bell must all reach TCP"
+                assert pane.cab.speed == 0 and "FORWARD" in pane.cab.direction
+                assert updates == [0], (
+                    "Reset's feedback burst must notify only its actual visible state change",
+                    updates,
+                )
+                assert configurations == [], "Reset must not rebuild the engine's configuration and action models"
+        except BaseException:
+            traceback.print_exc()
+            failures.append(True)
+        finally:
+            unblock.set()
+            if sender is not None:
+                sender.close()
+            app.quit()
+    QTimer.singleShot(350, checks)
+    return app
+"""
+    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+    .replace(
+        "result = run_deck(CommandScope.ENGINE, 1, [], full_screen=False)",
+        'result = _run(CommandScope.ENGINE, 1, [], deck=(mode == "deck"), full_screen=False)',
+    )
+    .replace("    stop.assert_called_once_with()", '    if mode == "deck":\n        stop.assert_called_once_with()')
+)
+
+
+@pytest.mark.qt_gui
+@pytest.mark.parametrize("mode", ["single", "deck"])
+def test_reset_feedback_and_tcp_wait_do_not_block_release_or_rebuild_controls(mode: str) -> None:
+    result = subprocess.run(
+        [sys.executable, "-c", TCP_FEEDBACK_CHILD, mode],
+        env=dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"),
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
     assert "Binding loop detected" not in result.stderr, result.stderr

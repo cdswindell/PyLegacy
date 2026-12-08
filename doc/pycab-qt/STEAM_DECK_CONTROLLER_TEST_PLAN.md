@@ -561,3 +561,45 @@ checks actual command selection, 100 ms cadence, visible repeat decoration,
 and immediate release on Pi, Mac, and Deck profiles with mouse and touch.
 Continue the physical checks above; native results do not certify device
 acceptance of the earlier Reset freeze or throttle pauses.
+
+
+## Reset feedback and transport investigation, December 8
+
+The user reported that Reset froze/redrew late on Pi and Deck and also lagged
+on Mac. Linux mouse behavior is untested; the user clarified that those devices
+have no mice. They requested a fresh direct FunctionButton Reset, normal RESET
+on press, and RESET_ONLY on hold, and asked whether state updates blocked Qt.
+
+A real TCP/feedback probe reproduced two GUI-thread costs: unconditional state
+notifications rebuilt QML controls for duplicate Reset feedback (20–36 ms per
+callback), and single-pane command delivery waited for TCP acknowledgments on
+the GUI thread. See [RESET_LATENCY.md](RESET_LATENCY.md) for before/after timing,
+method, implementation, and regression coverage. Earlier send-mocked tests did
+not exercise this feedback/transport interaction.
+
+Reset now uses direct FunctionButton and the standard triggerAction path; its
+dedicated Qt controller, command adapter, and command-port Reset methods are gone.
+Normal RESET dependency expansion, 100 ms RESET_ONLY repeats, decoration, gestures,
+and All Stop popup access remain. Ordinary Qt cab transport now runs in the
+background sender in every display mode, with FIFO requests on Pi/Mac and
+unchanged Deck throttle coalescing. Feedback bursts present the latest cab snapshot, duplicate views do
+not notify, and configuration models no longer rebuild for speed/direction alone.
+Live gauges, capability updates, and preview retirement remain covered.
+
+On each physical platform, pull and restart, then press/release Reset repeatedly
+before moving a throttle. Compare release/redraw and Bell/Smoke response while
+Reset feedback arrives. Hold Reset, confirm 100 ms repeats and the indicator,
+release, and confirm a fresh press sends full RESET again. Check All Stop with
+an open popup. Physical acceptance is still pending; local measured improvement
+does not certify the separate historical Deck throttle pauses.
+
+
+Final software verification: all 11,228 unit tests passed (35 skipped), and all
+69 native Qt scenarios passed. The two existing fixture-order warnings remain
+in unrelated tests. Ruff lint and format checks pass across 640 Python files.
+Fresh-index PyCharm inspections, including warnings and weak warnings, are clean
+for all six modified test files. Actual TCP Reset cases passed again after the
+final American English review. Native tests retain the existing geometry,
+gestures, popup access, throttle speed-rate checks, and ownership assertions;
+the sustained test now stays below TMCC1's speed ceiling and waits for actual
+ramp completion/claim release. Physical Pi/Deck confirmation is still pending.

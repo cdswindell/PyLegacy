@@ -655,7 +655,7 @@ Rectangle {
             Layout.preferredHeight: Math.max(titleControls.implicitHeight, root.headerCompact ? 76 : 96)
             Layout.maximumHeight: Layout.preferredHeight
             spacing: 8
-            CabButton {
+            FunctionButton {
                 Layout.preferredWidth: root.headerCompact ? 106 : 132
                 Layout.preferredHeight: root.headerCompact ? 72 : 88
                 objectName: "cabResetButton"
@@ -667,7 +667,7 @@ Rectangle {
                 enabled: !bellHornPanel.visible && (!root.stateInfoVisible || !root.stateInfoFromRoster)
                 font.pixelSize: root.headerCompact ? 20 : 24
                 font.bold: true
-                onClicked: keyCab.reset(repeatTriggered)
+                onClicked: keyCab.triggerAction(repeatTriggered ? "reset_only" : "reset")
             }
             CabMenuTitle {
                 id: titleControls

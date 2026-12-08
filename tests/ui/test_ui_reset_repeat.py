@@ -36,15 +36,15 @@ def test_reset_only_preserves_wire_command_and_skips_dependency_expansion(engine
 
 @pytest.mark.parametrize("is_legacy", [False, True])
 @pytest.mark.parametrize("scope", [CommandScope.ENGINE, CommandScope.TRAIN])
-def test_reset_adapter_sends_full_reset_once_and_reset_only_on_repeat(is_legacy, scope):
+def test_reset_uses_standard_action_dispatch_for_press_and_repeat(is_legacy, scope):
     state_adapter = Mock()
     state_adapter.state = SimpleNamespace(tmcc_id=7, scope=scope, is_legacy=is_legacy)
     sender = Mock()
     adapter = PyTrainCabCommandAdapter(state_adapter, request_sender=sender)
-    adapter.reset()
-    adapter.reset(repeat=True)
-    adapter.reset(repeat=True)
-    adapter.reset()
+    assert adapter.perform("reset")
+    assert adapter.perform("reset_only")
+    assert adapter.perform("reset_only")
+    assert adapter.perform("reset")
     requests = [call.args[0] for call in sender.call_args_list]
     engine_commands = TMCC2EngineCommandEnum if is_legacy else TMCC1EngineCommandEnum
     assert [request.command for request in requests] == [

@@ -130,3 +130,87 @@ def test_current_target_feedback_is_applied_on_the_main_thread(selected_cab) -> 
     assert cab.roadName == "Selected engine"
     assert cab.speed == 12
     assert update_threads == [main_thread()]
+
+
+def test_identical_feedback_does_not_rebuild_the_cab(selected_cab) -> None:
+    cab, adapters, _commands, application = selected_cab
+    listener = adapters[-1].listener
+    assert listener is not None
+    updates = []
+    cab.stateChanged.connect(lambda: updates.append(cab.speed))
+    for _ in range(6):
+        listener(adapters[-1].current())
+    application.processEvents()
+    application.processEvents()
+    assert updates == [], "Repeated feedback with unchanged presentation must not rebuild QML"
+
+
+def test_feedback_burst_presents_the_latest_snapshot_once(selected_cab) -> None:
+    cab, adapters, _commands, application = selected_cab
+    listener = adapters[-1].listener
+    assert listener is not None
+    updates = []
+    configurations = []
+    cab.stateChanged.connect(lambda: updates.append(cab.speed))
+    cab.configurationChanged.connect(lambda: configurations.append(True))
+    for speed in (1, 2, 3, 4):
+        listener(EngineViewState(scope="ENGINE", tmcc_id=10, road_name="Engine 10", speed=speed))
+    assert cab.speed == 0
+    application.processEvents()
+    application.processEvents()
+    assert cab.speed == 4
+    assert updates == [4], "A queued feedback burst must apply its final value once"
+    assert configurations == [], "Speed feedback must not rebuild action models or equipment controls"
+
+
+def test_equipment_change_with_identical_snapshot_still_updates_controls(selected_cab) -> None:
+    cab, adapters, _commands, application = selected_cab
+    adapter = adapters[-1]
+    listener = adapter.listener
+    assert listener is not None
+    before = cab.primaryActionModel
+    assert cab.isLegacy
+    updates = []
+    configurations = []
+    cab.stateChanged.connect(lambda: updates.append(cab.isLegacy))
+    cab.configurationChanged.connect(lambda: configurations.append(cab.isLegacy))
+    adapter.state.is_legacy = False
+    listener(adapter.current())
+    application.processEvents()
+    application.processEvents()
+    assert not cab.isLegacy
+    assert cab.primaryActionModel != before
+    assert updates == [False], "Equipment capability changes are not represented in EngineViewState"
+    assert configurations == [False], "Equipment metadata must still rebuild the supported controls"
+
+
+def test_live_gauge_change_with_identical_snapshot_still_updates_display(selected_cab) -> None:
+    cab, adapters, _commands, application = selected_cab
+    adapter = adapters[-1]
+    listener = adapter.listener
+    assert listener is not None
+    updates = []
+    cab.stateChanged.connect(lambda: updates.append(cab.fuelLevel))
+    adapter.state.fuel_level_pct = 42
+    listener(adapter.current())
+    application.processEvents()
+    application.processEvents()
+    assert cab.fuelLevel == 42
+    assert updates == [42], "Live values outside the snapshot must still notify QML"
+
+
+def test_identical_feedback_still_notifies_when_a_throttle_preview_is_retired(selected_cab) -> None:
+    cab, adapters, _commands, application = selected_cab
+    listener = adapters[-1].listener
+    assert listener is not None
+    cab.previewControllerThrottle(12, committed=True)
+    adapters[-1].state.is_remote_ramping = True
+    updates = []
+    cab.controllerThrottleChanged.connect(lambda: updates.append(cab.controllerThrottleSpeed))
+
+    listener(adapters[-1].current())
+    application.processEvents()
+    application.processEvents()
+
+    assert cab.controllerThrottleSpeed == 0
+    assert updates == [0], "Retiring a preview must notify its binding even when the engine snapshot is unchanged"

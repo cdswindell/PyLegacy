@@ -25,13 +25,22 @@ Their content and appearance remain separate from their common input behavior.
 Reset invokes normal RESET immediately, including its dependencies. Subsequent
 100 ms hold repeats use RESET_ONLY for the selected TMCC1/TMCC2 engine or train,
 so they skip dependency expansion. A new press starts with normal RESET again.
-The shared FunctionButton repeat flag selects the command through the same
-Reset handler and normal queue. Physical controller Reset holds likewise use
+Reset is a direct FunctionButton. Its shared repeat flag selects the ordinary
+`triggerAction("reset")` or `triggerAction("reset_only")` path used by other engine
+actions. There is no dedicated Reset method in the Qt controller, command
+adapter, or command-port contract. Physical controller Reset holds likewise use
 RESET_ONLY after their initial RESET. Its upper-right repeat indicator uses the
 shared ↻ decoration. Releasing, hiding, disabling, or dragging a repeating
 button cancels further repeats.
-The dependency-expansion code, command queue, and throttle implementation are
-unchanged; RESET_ONLY uses the existing ignore_impacts flag on normal send().
+RESET_ONLY uses the existing ignore_impacts flag on normal send(); dependency
+expansion remains in the protocol layer. Ordinary Qt cab actions now use background
+transport so a TCP acknowledgment cannot block the GUI. Pi/Mac preserve FIFO
+delivery for every request, including ramps; Deck retains its existing throttle
+coalescing. Feedback bursts are coalesced to the latest cab presentation, and
+unchanged feedback does not notify QML. Action models and equipment controls
+use configuration notifications, so speed/direction feedback does not replace
+button delegates. Live gauges, capability changes, and preview retirement still
+notify their bindings.
 
 ## Remaining gesture and native Qt controls
 
@@ -64,11 +73,12 @@ The seven original FunctionButton declarations are CabView's ActionTile
 AccessoryOperatingView, CommandPanelPopup, ManagePanel's PanelButton,
 RosterSearchSortKey, and the SteamDeckMain help action.
 
-CabButton now adds one FunctionButton declaration as its appearance wrapper;
-all 79 existing CabButton declarations therefore inherit the shared input.
+CabButton adds one FunctionButton declaration as its appearance wrapper.
 ScopeBar, CabMenuTitle, the cab state-tile delegate, and the layout action-tile
-delegate add four more direct FunctionButton declarations. There are now 12
-direct declarations, with delegates generating their runtime controls.
+delegate add four more direct FunctionButton declarations. Reset now also uses
+FunctionButton directly. The current inventory is **78 CabButton declarations
+and 13 direct FunctionButton declarations**, with delegates generating their
+runtime controls. The table below lists the remaining CabButton declarations.
 
 | QML file | Declarations | Uses |
 | --- | ---: | --- |
@@ -80,7 +90,7 @@ direct declarations, with delegates generating their runtime controls.
 | [Amc2Controls.qml](../../src/pytrain_ui/qt/qml/Amc2Controls.qml) | 1 | AMC2 motor/light On and Off keys, including double-tap choices. |
 | [Amc2SynchronizeButton.qml](../../src/pytrain_ui/qt/qml/Amc2SynchronizeButton.qml) | 1 | AMC2 Synchronize. |
 | [Asc2RelayControls.qml](../../src/pytrain_ui/qt/qml/Asc2RelayControls.qml) | 7 | ASC2 relay configuration, channel choices, and editor actions. |
-| [CabView.qml](../../src/pytrain_ui/qt/qml/CabView.qml) | 5 | Reset, direction keys, throttle +/- keys, and secondary-slider step keys. |
+| [CabView.qml](../../src/pytrain_ui/qt/qml/CabView.qml) | 4 | Direction keys, throttle +/- keys, and secondary-slider step keys. |
 | [CabWorkspace.qml](../../src/pytrain_ui/qt/qml/CabWorkspace.qml) | 4 | Title-menu choices, Close, Keep Editing, and Discard. |
 | [CommandPanelPopup.qml](../../src/pytrain_ui/qt/qml/CommandPanelPopup.qml) | 1 | The command panel footer action. |
 | [DeckTargetSidebar.qml](../../src/pytrain_ui/qt/qml/DeckTargetSidebar.qml) | 1 | Target dismiss keys. |
@@ -118,5 +128,9 @@ visible repeat indicator, and ensure release stops repetition with mouse and
 touch on all three profiles and both engine command generations. They verify
 normal RESET on each new press and only RESET_ONLY during repetition. Unit tests
 verify identical wire bytes, dependency suppression, engine/train selection,
-and controller-button rearming after release. Physical Deck acceptance remains
-necessary.
+and controller-button rearming after release. Native TCP tests keep a real
+Reset acknowledgment blocked while checking touch release and a changed rendered
+image, then verify FIFO Bell delivery and state feedback without rebuilding its
+delegate. These run in single-pane and Deck startup modes. See
+[RESET_LATENCY.md](RESET_LATENCY.md) for the measured sources and limits.
+Physical Pi/Deck acceptance remains necessary.

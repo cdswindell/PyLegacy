@@ -78,6 +78,8 @@ def _equipment_action(action: EquipmentAction) -> CabAction:
 
 
 CAB_ACTIONS: tuple[CabAction, ...] = (
+    CabAction("reset", "Reset", "RESET", scope_tag="*", group="header"),
+    CabAction("reset_only", "Reset", "RESET_ONLY", scope_tag="*", group="header"),
     CabAction(
         "bell",
         "Bell",
