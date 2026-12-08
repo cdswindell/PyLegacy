@@ -71,9 +71,13 @@ class CabController(QObject):
         *,
         remember_initial: bool = True,
         request_sender=None,
+        throttle_canceler=None,
+        throttle_pending=None,
     ) -> None:
         super().__init__(parent)
         self.request_sender = request_sender
+        self._throttle_canceler = throttle_canceler
+        self._throttle_pending = throttle_pending
         self.stateChanged.connect(self.controllerThrottleChanged.emit)
         self._artwork_loader = ArtworkLoader(self)
         self._artwork_loader.artworkReady.connect(self._on_artwork_ready)
@@ -85,7 +89,7 @@ class CabController(QObject):
         self._controller_throttle_preview_timer = QTimer(self)
         self._controller_throttle_preview_timer.setSingleShot(True)
         self._controller_throttle_preview_timer.setInterval(1500)
-        self._controller_throttle_preview_timer.timeout.connect(lambda: self.previewControllerThrottle(None))
+        self._controller_throttle_preview_timer.timeout.connect(self._expire_controller_throttle_preview)
         self.stateUpdateReceived.connect(self._on_state)
         self._state_port = None
         self._command_port = None
@@ -128,6 +132,7 @@ class CabController(QObject):
             self.stateChanged.emit()
 
     def _release_target(self) -> None:
+        self.cancelControllerThrottle()
         self._controller_throttle_preview_timer.stop()
         self._controller_throttle_preview = None
         self._transformer_full_on = False
@@ -665,6 +670,18 @@ class CabController(QObject):
         ramp = getattr(state, "ramp", None)
         return ramp.requested_speed if ramp is not None and ramp.is_active else self.speed
 
+    def controller_throttle_pending(self) -> bool:
+        if self._throttle_pending is None or self._state_port is None:
+            return False
+        state = self._state_port.state
+        return self._throttle_pending(state.scope, state.tmcc_id)
+
+    def _expire_controller_throttle_preview(self) -> None:
+        if self.controller_throttle_pending():
+            self._controller_throttle_preview_timer.start()
+        else:
+            self.previewControllerThrottle(None)
+
     def previewControllerThrottle(self, value: float | None, *, committed: bool = False) -> None:
         self._controller_throttle_preview_timer.stop()
         preview = None if value is None else round(value)
@@ -869,6 +886,8 @@ class CabController(QObject):
 
     def cancelControllerThrottle(self) -> None:
         """Invalidate only an active Deck joystick gesture, including its pending release."""
+        if self._throttle_canceler is not None and self._state_port is not None:
+            self._throttle_canceler(self._state_port.state.scope, self._state_port.state.tmcc_id)
         if self._controller_throttle_engaged or self._controller_throttle_preview is not None:
             self._controller_throttle_generation += 1
             self._controller_throttle_engaged = False

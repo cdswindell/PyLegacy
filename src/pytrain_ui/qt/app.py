@@ -188,11 +188,9 @@ def _run(
     bundles = []
     request_sender = None
     if deck:
-        from pytrain.comm.comm_buffer import CommBuffer
         from .command_sender import QueuedCommandSender
 
-        if CommBuffer.is_built():
-            request_sender = QueuedCommandSender()
+        request_sender = QueuedCommandSender()
     sides = (
         tuple(f"pane{index}" for index in range(len(layout_panels)))
         if layout_panels
@@ -220,6 +218,8 @@ def _run(
             tmcc_id,
             remember_initial=not show_catalog,
             request_sender=request_sender.submit if request_sender is not None else None,
+            throttle_canceler=request_sender.cancel_throttle if request_sender is not None else None,
+            throttle_pending=request_sender.throttle_pending if request_sender is not None else None,
         )
         accessories = AccessoryCatalogController()
         catalog = EngineCatalogController()

@@ -42,7 +42,6 @@ class QtDeckPane:
         self.controllers = controllers
         self.workspace = None
         self._pending_speed = None
-        self._queued_throttle = None
         self._committed_speed = None
         self._committed_at = 0.0
         self._committed_generation = None
@@ -240,19 +239,6 @@ class QtDeckPane:
         return (self.cab._target_generation, self.cab._controller_throttle_generation)
 
     @property
-    def _own_claim_finishing(self):
-        state = self.throttle_state
-        claim = getattr(state, "ramp_claim", None)
-        ramp = getattr(state, "ramp", None)
-        return (
-            claim is not None
-            and ramp is not None
-            and getattr(ramp, "claim", None) == claim
-            and ramp.is_active is False
-            and ramp.abort_reason is None
-        )
-
-    @property
     def throttle_remote_owner(self):
         state = self.throttle_state
         claim = getattr(state, "ramp_claim", None)
@@ -266,43 +252,15 @@ class QtDeckPane:
 
     def _submit_throttle(self, value):
         if self.throttle_remote_owner:
-            self._queued_throttle = None
             return False
-        if self._own_claim_finishing:
-            self._queued_throttle = (value, self.throttle_generation)
-            return True
-        state = self.throttle_state
-        ramp = getattr(state, "ramp", None)
-        current = getattr(state, "speed", None)
-        ramp_speed = ramp.requested_speed if ramp is not None and ramp.is_active else None
-        try:
-            # Match the legacy facade: no new request when both speed and ramp agree.
-            if current != value or (ramp_speed is not None and ramp_speed != value):
-                self.cab.setControllerTargetSpeed(value)
-        except ValueError:
-            # Completion can race the check above. Preserve intent until the existing
-            # claim is released; never send through the core ownership guard.
-            if not self._own_claim_finishing:
-                raise
-            self._queued_throttle = (value, self.throttle_generation)
-        else:
-            self._queued_throttle = None
+        self.cab.setControllerTargetSpeed(value)
         return True
-
-    def flush_throttle(self):
-        if self._queued_throttle is None:
-            return
-        value, generation = self._queued_throttle
-        if generation != self.throttle_generation or self.input_state.get("blocked") or self.catalog_visible:
-            self._queued_throttle = None
-            return
-        self._submit_throttle(value)
 
     def _committed_throttle_valid(self):
         return (
             self._committed_speed is not None
             and self._committed_generation == self.throttle_generation
-            and time.monotonic() - self._committed_at < 1.5
+            and (self.cab.controller_throttle_pending() or time.monotonic() - self._committed_at < 1.5)
             and not self.throttle_remote_owner
         )
 
@@ -351,7 +309,7 @@ class QtDeckPane:
 
     def clear_throttle(self):
         if self.throttle_remote_owner:
-            self._queued_throttle = None
+            self.cab.cancelControllerThrottle()
         self.cab._controller_throttle_engaged = False
         self._pending_speed = None
         if self._committed_throttle_valid():
@@ -383,7 +341,6 @@ class QtDeckPane:
             for name in names
         ):
             self.cab.cancelControllerThrottle()
-            self._queued_throttle = None
             self._committed_speed = None
             self.clear_throttle()
         for name in names:
@@ -529,8 +486,8 @@ class QtDeckPane:
         self.evaluate("window.controllerRevertSensor()")
 
     def release(self):
-        self._queued_throttle = None
         self._committed_speed = None
+        self.cab.cancelControllerThrottle()
         self._roster_scroll_pixels = 0
         self._release_admin_press()
         self.on_asc2_momentary(False)
@@ -756,8 +713,6 @@ class QtDeckController(QObject):
                     self.release()
                 else:
                     self._router.handle(action)
-            self.left.flush_throttle()
-            self.right.flush_throttle()
             self._router.tick(time.monotonic())
         except Exception as exc:
             self.release()

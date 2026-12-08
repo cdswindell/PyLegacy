@@ -74,6 +74,13 @@ def visual_named(parent, name):
             return found
     return None
 
+def wait_until(predicate, message="Background Deck delivery did not complete"):
+    for _ in range(100):
+        if predicate():
+            return
+        QTest.qWait(10)
+    assert predicate(), message
+
 def factory(argv):
     app = QGuiApplication(argv)
     def checks():
@@ -907,6 +914,7 @@ def factory(argv):
                                     deck._router.handle(DeckAction(direction, target, 0.0, "released"))
                                     assert build.call_count == 1
                                     assert build.call_args.args[:2] == (expected_level, address)
+                                    wait_until(lambda: build.return_value.send.called)
                                     build.return_value.send.assert_called_once()
                 else:
                     for direction, expected_command in (("dpad_right", TMCC1EngineCommandEnum.SMOKE_ON),
@@ -916,6 +924,7 @@ def factory(argv):
                             deck._router.handle(DeckAction(direction, target, 0.0, "released"))
                             assert build.call_count == 1
                             assert build.call_args.args[:2] == (expected_command, address)
+                            wait_until(lambda: build.return_value.send.called)
                             build.return_value.send.assert_called_once()
 
                 deck._router.clear()
@@ -1031,17 +1040,19 @@ def factory(argv):
                 return original_ramp_to(component, speed, sender=ramp_sender, peer=peer, delay_scale=.3)
             with ExitStack() as stack:
                 stack.callback(peer.close)
-                stack.callback(lambda: registry.abort_all(reason="Deck regression cleanup"))
                 stack.enter_context(patch.object(CommandReq, "send", capture))
                 stack.enter_context(patch.object(registry, "ramp_to", side_effect=ramp_to))
                 stack.enter_context(patch("pytrain.protocol.sequence.ramp_speed_req.RampSpeedReq.send", real_ramp_send))
                 stack.enter_context(patch("pytrain.pdi.base_req.BaseReq.do_update_field"))
                 stack.enter_context(patch("pytrain.protocol.sequence.speed_ramp.Base3DbRefreshManager.flush"))
+                stack.enter_context(patch("pytrain.protocol.sequence.speed_ramp.Base3DbRefreshManager.request_refresh"))
+                stack.callback(lambda: registry.abort_all(reason="Deck regression cleanup"))
                 deck._router.clear()
                 deck._router.tick(0)
                 deck._router.handle(DeckAction("throttle", "right", 1., "changed"))
                 for index in range(1, 21): deck._router.tick(index / 50)
                 assert pane.cab.controllerThrottleSpeed == 17
+                wait_until(lambda: bool(targets))
                 assert targets == [17], "Dwell must start a real ramp while the stick is held"
                 QTest.qWait(100)
                 assert state.speed > 3, "The locomotive must begin accelerating before release"
@@ -1061,6 +1072,7 @@ def factory(argv):
                 assert pane.cab.controllerThrottleSpeed == 16
                 deck._router.handle(DeckAction("throttle", "right", 0., "changed"))
                 deck._router.tick(.46)
+                wait_until(lambda: targets[-1] == 16)
                 assert targets[-1] == 16
                 for _ in range(50):
                     if state.speed == 16: break
@@ -1070,6 +1082,7 @@ def factory(argv):
                 deck._router.tick(2.)
                 deck._router.handle(DeckAction("throttle", "right", -1., "changed"))
                 for index in range(1, 21): deck._router.tick(2. + index / 50)
+                wait_until(lambda: targets[-1] == 2)
                 assert targets[-1] == 2
                 QTest.qWait(100)
                 assert state.speed < 16
@@ -1116,6 +1129,7 @@ def factory(argv):
                     QTest.qWait(30)
                     before = sum(request.command == TMCC1HaltCommandEnum.HALT for request in sent)
                     QTest.mousePress(window, Qt.LeftButton, Qt.NoModifier, point)
+                    wait_until(lambda: sum(request.command == TMCC1HaltCommandEnum.HALT for request in sent) == before + 1)
                     assert sum(request.command == TMCC1HaltCommandEnum.HALT for request in sent) == before + 1
                     QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, point)
                     pane.evaluate(close_panel)
@@ -1123,6 +1137,7 @@ def factory(argv):
                 QTest.qWait(30)
                 before = len(sent)
                 QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point)
+                wait_until(lambda: len(sent) == before + 1)
                 assert len(sent) == before + 1 and sent[-1].command == TMCC1HaltCommandEnum.HALT
                 deck.closeControls()
                 # A second touch on ALL STOP cancels a slider held by the first finger.
@@ -1134,13 +1149,16 @@ def factory(argv):
                     QTest.qWait(20)
                     before = len(sent)
                     QTest.touchEvent(window, touch).stationary(0).press(1, point, window).commit()
+                    wait_until(lambda: len(sent) == before + 1)
                     assert len(sent) == before + 1 and sent[-1].command == TMCC1HaltCommandEnum.HALT
                     QTest.touchEvent(window, touch).release(0, grip_point, window).release(1, point, window).commit()
                     finger_speed.assert_not_called()
                 # A held joystick cannot restart the engine after emergency stop.
                 deck._router.handle(DeckAction("throttle", "right", 1., "changed"))
                 deck._router.tick(1.)
+                before = len(sent)
                 deck.halt()
+                wait_until(lambda: len(sent) == before + 1)
                 before = len(sent)
                 deck._router.handle(DeckAction("throttle", "right", .9, "changed"))
                 deck._router.tick(1.02)
@@ -1300,6 +1318,8 @@ def factory(argv):
             registry = RampRegistry.build()
             start_ramp = registry.ramp_to
             targets, packets = [], []
+            startup_blocked, allow_startup = Event(), Event()
+            stall_startup = False
             peer = RampPeer("127.0.0.1", publisher=lambda request: None)
             release_claim = peer._release_claim
             allow_release = Event()
@@ -1314,6 +1334,9 @@ def factory(argv):
                 if command in (TMCC1EngineCommandEnum.ABSOLUTE_SPEED, TMCC2EngineCommandEnum.ABSOLUTE_SPEED):
                     store.get_state(scope, address).update(request)
             def ramp_to(state, speed, **kwargs):
+                if stall_startup:
+                    startup_blocked.set()
+                    assert allow_startup.wait(5), "The native probe must release stalled ramp startup"
                 targets.append((state.tmcc_id, speed))
                 return start_ramp(state, speed, sender=sender, peer=peer, delay_scale=.01)
             def poll_for(milliseconds):
@@ -1326,13 +1349,15 @@ def factory(argv):
                 deck.poll()
             with ExitStack() as stack:
                 stack.callback(peer.close)
-                stack.callback(lambda: registry.abort_all(reason="Sustained Deck regression cleanup"))
                 stack.callback(allow_release.set)
+                stack.callback(allow_startup.set)
                 stack.enter_context(patch.object(peer, "_release_claim", side_effect=delayed_release))
                 stack.enter_context(patch.object(registry, "ramp_to", side_effect=ramp_to))
                 stack.enter_context(patch("pytrain.protocol.sequence.ramp_speed_req.RampSpeedReq.send", real_ramp_send))
                 stack.enter_context(patch("pytrain.pdi.base_req.BaseReq.do_update_field"))
                 stack.enter_context(patch("pytrain.protocol.sequence.speed_ramp.Base3DbRefreshManager.request_refresh"))
+                stack.enter_context(patch("pytrain.protocol.sequence.speed_ramp.Base3DbRefreshManager.flush"))
+                stack.callback(lambda: registry.abort_all(reason="Sustained Deck regression cleanup"))
                 stack.enter_context(patch.object(deck._provider, "poll", side_effect=lambda: [queue.pop(0)] if queue else []))
                 for target, pane, address in (("left", deck.left, 1), ("right", deck.right, 2)):
                     assert pane.cab.selectAddress("ENGINE", address)
@@ -1341,7 +1366,28 @@ def factory(argv):
                     state = pane.throttle_state
                     allow_release.clear()
                     finished.clear()
+                    stall_startup = True
+                    startup_blocked.clear()
+                    allow_startup.clear()
                     stick(target, 1.)
+                    poll_for(500)
+                    assert startup_blocked.wait(1)
+                    first_selection = pane.cab.controllerThrottleSpeed
+                    poll_for(650)
+                    assert pane.cab.controllerThrottleSpeed > first_selection, "TARGET must move during blocked production ramp startup"
+                    stick(target, 0.)
+                    held_selection = pane.cab.controllerThrottleSpeed
+                    poll_for(1700)
+                    assert pane.cab.controllerThrottleSpeed == held_selection, "Final intent must remain visible beyond the old preview timeout during blocked startup"
+                    assert pane.cab.controller_throttle_pending()
+                    stick(target, -1.)
+                    poll_for(200)
+                    assert pane.cab.controllerThrottleSpeed < held_selection, "Reversal must remain responsive during startup"
+                    stick(target, 0.)
+                    stick(target, 1.)
+                    poll_for(200)
+                    stall_startup = False
+                    allow_startup.set()
                     poll_for(1100)
                     assert finished.is_set(), "Force a completed local ramp whose release is still pending"
                     assert state.is_remote_ramping, "The unchanged core guard must remain locked until release"
@@ -1355,13 +1401,11 @@ def factory(argv):
                         assert selected > 50, "A sustained Legacy hold must continue beyond both 19 and 50"
                     before = len(targets)
                     stick(target, 0.)
-                    assert pane._queued_throttle[0] == selected
                     assert len(targets) == before, "Do not send a new ramp through a pending claim"
                     assert pane.cab.controllerThrottleSpeed == selected
                     allow_release.set()
                     peer._work.set()
                     poll_for(300)
-                    assert pane._queued_throttle is None
                     assert state.speed == selected
                     assert any(request.address == address and request.data == selected
                                for request in packets if request.command in
@@ -1395,13 +1439,12 @@ def factory(argv):
                     poll_for(800)
                     assert finished.is_set()
                     stick(target, 0.)
-                    assert pane._queued_throttle is not None
                     deck.halt()
                     before = len(targets)
                     allow_release.set()
                     peer._work.set()
                     poll_for(200)
-                    assert pane._queued_throttle is None and len(targets) == before
+                    assert len(targets) == before
                     deck.release()
         except BaseException:
             traceback.print_exc()
@@ -1500,7 +1543,7 @@ from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1EngineCommandEnum, TMCC1
 def factory(argv):
     app = QGuiApplication(argv)
     def checks():
-        sender = QueuedCommandSender()
+        sender = None
         reset_started, unblock, halted, stale = (Event() for _ in range(4))
         try:
             from PySide6.QtQml import QQmlEngine
@@ -1508,8 +1551,8 @@ def factory(argv):
             deck = QQmlEngine.contextForObject(window).contextProperty("deckController")
             deck._timer.stop()
             pane = deck.right
-            pane.cab.request_sender = sender.submit
-            pane.cab._command_port._request_sender = sender.submit
+            sender = pane.cab.request_sender.__self__
+            assert isinstance(sender, QueuedCommandSender), "Production Deck startup must always install queued delivery"
             pane.evaluate('window.changeScope("ENGINE", false); window.engineCatalogVisible = false')
             QTest.qWait(80)
             reset = pane.workspace.findChild(QObject, "cabResetButton")
@@ -1553,7 +1596,87 @@ def factory(argv):
             failures.append(True)
         finally:
             unblock.set()
-            sender.close()
+            if sender is not None:
+                sender.close()
+            app.quit()
+    QTimer.singleShot(250, checks)
+    return app
+"""
+    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+)
+
+
+# Exercise actual provider button edges through routing and the real three-second guard.
+# noinspection SpellCheckingInspection
+ADMIN_CHORD_CHILD = (
+    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    + r"""
+from types import SimpleNamespace
+from pytrain.gui.controller.steam_deck_input import SteamDeckInputProvider
+
+def factory(argv):
+    app = QGuiApplication(argv)
+    def checks():
+        try:
+            from PySide6.QtQml import QQmlEngine
+            window = next(w for w in app.allWindows() if w.isVisible())
+            deck = QQmlEngine.contextForObject(window).contextProperty("deckController")
+            deck._timer.stop()
+            events = []
+            def drain():
+                batch = events[:]
+                events.clear()
+                return batch
+            pygame = SimpleNamespace(JOYAXISMOTION=1, JOYBUTTONDOWN=2, JOYBUTTONUP=3,
+                                     JOYHATMOTION=6, JOYDEVICEADDED=4, JOYDEVICEREMOVED=5,
+                                     event=SimpleNamespace(get=drain))
+            provider = SteamDeckInputProvider(deck._router.profile, pygame_module=pygame)
+            def edge(button, pressed):
+                events.append(SimpleNamespace(type=2 if pressed else 3, button=button))
+                deck.poll()
+            def press(button):
+                edge(4, True)
+                edge(button, True)
+            def release(button):
+                edge(button, False)
+                edge(4, False)
+            with patch.object(deck, "_provider", provider):
+                for target, pane in (("left", deck.left), ("right", deck.right)):
+                    deck.focusPane(target)
+                    pane.evaluate('window.manageVisible = true')
+                    deck.poll()
+                    admin = pane.controllers["managePyTrainController"]
+                    with patch.object(admin, "canRun", return_value=True), patch.object(admin, "run") as run, \
+                         patch.object(pane.cab, "sendControllerCommand") as engine_command:
+                        admin.changed.emit()
+                        QTest.qWait(50)
+                        for button, command in ((2, "QUIT"), (0, "SHUTDOWN"), (1, "REBOOT"), (3, "UPDATE")):
+                            press(button)
+                            QTest.qWait(60)
+                            release(button)
+                            run.assert_not_called()
+                            press(button)
+                            QTest.qWait(3100)
+                            run.assert_called_once_with(command, False)
+                            release(button)
+                            run.reset_mock()
+                        # Disconnect and panel exit must cancel a partially held chord.
+                        press(0)
+                        with patch.object(provider, "poll", return_value=[DeckAction("disconnect", "global", 0., "disconnected")]):
+                            deck.poll()
+                        release(0)
+                        press(1)
+                        pane.evaluate('window.manageVisible = false')
+                        deck.poll()
+                        release(1)
+                        QTest.qWait(100)
+                        run.assert_not_called()
+                        assert pane._admin_press is None
+                        engine_command.assert_not_called()
+        except BaseException:
+            traceback.print_exc()
+            failures.append(True)
+        finally:
             app.quit()
     QTimer.singleShot(250, checks)
     return app
@@ -1577,6 +1700,7 @@ def factory(argv):
         SUSTAINED_CHILD,
         DISABLED_THROTTLE_CHILD,
         RESPONSIVE_CHILD,
+        ADMIN_CHORD_CHILD,
     ],
     ids=[
         "workspaces",
@@ -1588,6 +1712,7 @@ def factory(argv):
         "sustained-throttle",
         "disabled-throttle",
         "responsive-keys",
+        "admin-chords",
     ],
 )
 def test_deck_workspaces_and_profile_targets_are_independent(scenario: str) -> None:
@@ -1597,7 +1722,7 @@ def test_deck_workspaces_and_profile_targets_are_independent(scenario: str) -> N
         env=dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"),
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=60,
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr

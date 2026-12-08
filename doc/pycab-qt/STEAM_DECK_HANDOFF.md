@@ -1,6 +1,6 @@
 # Steam Deck GUI handoff
 
-Updated December 7, 2026. Working branch: `qt-ui-rearchitecture`.
+Updated December 8, 2026. Working branch: `qt-ui-rearchitecture`.
 
 ## Preserve the approved Pi GUI
 
@@ -397,3 +397,48 @@ is needed because interception bypasses the normal button handler. Pi/Mac use
 the normal handler. The user questions this separation; revisit its necessity
 and simplicity after the throttle is usable, rather than changing its safety
 behavior during the throttle investigation.
+
+
+## December 8 background intent delivery
+
+The Deck sender is now installed unconditionally by production Deck startup.
+Ordinary engine commands, including Reset, use its ordered background queue;
+HALT retains independent delivery and invalidates older queued requests.
+Pure local throttle requests use a separate worker per target. Each target has
+one replaceable pending intent, so blocked startup/retargeting cannot build a
+backlog of obsolete destinations or stall the other pane. Idle workers retire.
+Local claim-release waits and retries now belong to delivery, rather than the
+Qt pane. Core ownership guards remain in force. Pi/Mac dispatch is unchanged.
+
+Qt retains display intent while delivery is pending, including beyond the old
+1.5-second preview lifetime. Reset/direction, target changes, pane/panel exit,
+disconnection, foreign ownership, and HALT invalidate pending intent. A canceled
+startup retires its late local ramp on its worker; a HALT cancellation uses a
+hard stop. Normal shutdown never joins a blocked delivery worker.
+
+Admin chord actions now route before the blocked accessory context. The native
+regression drives actual SDL-style provider button edges through the router and
+existing three-second QML hold guard for all four commands in both panes,
+including early release, disconnect, panel exit, and no engine-command leakage.
+Reset responsiveness is tested through the production startup sender rather
+than a manually injected sender. The sustained native throttle probe blocks
+production ramp startup, keeps polling through holds, reversal and center/restart,
+checks final preview retention, then tests delayed local release and foreign
+ownership with real ramps. Unit delivery gates cover latest-target coalescing,
+independent targets, cancellation during startup, and independent emergency stop.
+
+Physical Deck acceptance remains required. Start with the updated short plan:
+held throttle through 19/24/50, final settling and repeated reversal/restart,
+Reset compared with Bell/couplers, All Stop feedback, and guarded Admin chords.
+Application haptics remain deferred.
+
+
+## December 8 verification
+
+All 11,214 unit tests passed (35 skipped; 62 native scenarios deselected).
+All 62 native Qt scenarios passed against the final source. The release/stop
+scenario also passed five consecutive isolated runs after its background Base 3
+refresh isolation and cleanup ordering were corrected. Both modified test files
+passed PyCharm inspections, including warnings and weak warnings. Ruff formatting
+and patch whitespace checks passed. The suites retain two existing fixture-order
+warnings in unrelated tests. Physical Deck confirmation remains outstanding.

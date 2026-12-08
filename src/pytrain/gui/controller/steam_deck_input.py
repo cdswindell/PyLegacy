@@ -2087,6 +2087,11 @@ class DeckInputRouter:
             return
         if self._list_scrolled(action, list_context):
             return
+        if action.name in ADMIN_COMMANDS:
+            # Both phases matter: the press starts the panel button's hold and the
+            # release cancels it, so handle this before the pressed-only guard.
+            self._handle_admin_command(action)
+            return
         if self._handle_contexts(action):
             return
         if action.name == "throttle":
@@ -2111,11 +2116,6 @@ class DeckInputRouter:
             # open) command while the key is held and stop on release; handle it
             # before the pressed-only guard below.
             self._handle_scroll_boost(action)
-            return
-        if action.name in ADMIN_COMMANDS:
-            # Both phases matter: the press starts the panel button's hold and the
-            # release cancels it, so handle this before the pressed-only guard.
-            self._handle_admin_command(action)
             return
         if action.name in (DPAD_LEFT, DPAD_RIGHT):
             # D-pad left/right select/close the catalog (when open) or adjust the

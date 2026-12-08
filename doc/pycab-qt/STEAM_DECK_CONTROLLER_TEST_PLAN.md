@@ -1,6 +1,6 @@
 # Steam Deck controller verification and manual test plan
 
-Updated December 7, 2026 with sustained-hold and responsiveness fixes. Application:
+Updated December 8, 2026 with background throttle delivery and Admin chord fixes. Application:
 **PyCab Qt**, branch `qt-ui-rearchitecture` (controller fixes following
 `07c320e02`). This is the source/Conda installation, not the legacy Tk GUI or
 Flatpak launcher. Record the actual pulled commit when running the plan.
@@ -15,14 +15,16 @@ The detailed tables below are reference material for later testing.
    selected number should increase smoothly, and the engine should begin moving
    while the stick is still held (after roughly 0.35 seconds of steady deflection).
    Keep holding through several ramp updates; on Legacy, pass the previously
-   reported 19 and 50 points when within your normal operating range. TARGET
+   reported 19, 24, and 50 points when within your normal operating range. TARGET
    must keep moving without needing a pause or a fresh gesture. Hold Down and
    confirm deceleration starts before release too.
 2. **Release and reverse:** select a modest target such as 17, then let the
    stick center. The ramp must finish at 17, not its intermediate speed.
    Immediately move Down; selection should decrease from 17 and the ramp should
    respond without a long pause. Repeat with TMCC and Legacy when available.
-   TARGET stays inside the thumb directly above the number.
+   Repeat center/restart gestures and reverse immediately after each release.
+   TARGET must keep the final selection visible while delivery is delayed and
+   restart from that selection. TARGET stays inside the thumb above the number.
 3. **Cancel and stop:** while moving the joystick, press Reset or change
    direction, then center it. The canceled selection must not be sent on release.
    All Stop must act on its first press, including with Search/Sort or Help open
@@ -45,7 +47,8 @@ The detailed tables below are reference material for later testing.
 
 
 8. **Key feedback and response:** press/release Reset. Its face must release
-   when your finger lifts, even if the engine response takes longer. All Stop
+   when your finger lifts, even if the engine response takes longer. Compare
+   its response with Bell and the coupler keys. All Stop
    must visibly depress while pressed and release immediately, including with
    a popup open. Verify that it still fires while another command is waiting.
 9. **Scope and car state:** a Deck scope key changes scope on the first release;
@@ -53,6 +56,13 @@ The detailed tables below are reference material for later testing.
    standalone passenger car: its throttle is visibly gray and the +/- keys are
    disabled. Selecting an engine restores touch dragging. Check this appearance
    in Pi, PyCab/Mac, and Deck profiles.
+
+10. **Admin chords:** in each pane, open Admin and verify L1+X Quit,
+    L1+A Shutdown, L1+B Reboot, and L1+Y Update. These invoke real system actions;
+    run each only when you intend that action. First release before three seconds
+    and confirm cancellation. Holding through three seconds must run only the
+    selected command. Check cancellation on disconnect, switching panes, and
+    leaving Admin. No engine action may leak through either chord edge.
 
 Report the step number, Engine/Train ID and control type, and what differed.
 You do not need to finish every detailed case before reporting a problem.
@@ -446,3 +456,14 @@ warnings. Physical Deck confirmation of this build remains necessary.
 The user confirmed that All Stop's existing visual feedback worked on Pi/Mac,
 while the missing feedback was on Deck. The explicit feedback covers the Deck
 interception path; the normal Pi/Mac button handler remains in use.
+
+
+## December 8 verification
+
+All 11,214 unit tests passed (35 skipped; 62 native scenarios deselected).
+All 62 native Qt scenarios passed against the final source. The release/stop
+scenario also passed five consecutive isolated runs after its background Base 3
+refresh isolation and cleanup ordering were corrected. Both modified test files
+passed PyCharm inspections, including warnings and weak warnings. Ruff formatting
+and patch whitespace checks passed. The suites retain two existing fixture-order
+warnings in unrelated tests. Physical Deck confirmation remains outstanding.
