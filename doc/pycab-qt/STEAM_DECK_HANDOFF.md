@@ -1265,3 +1265,31 @@ file reported zero findings, including warnings and weak warnings. Whole-
 repository Ruff lint/format checks passed across 651 Python files. The actual
 two-pane Pad39A regression probe also retained its throttle height, exact
 15-percent key dimensions, original key spacing, and 44-pixel Info footer gap.
+
+
+## Tab-specific configured-accessory layout, December 8
+
+The user clarified the intended Deck behavior after viewing the implementation:
+the compact artwork and full-height vertical boom belong only to the ACC tab.
+Controls and Info should retain the Raspberry Pi arrangement with a full-width
+artwork area and no vertical throttle column. A shallow full-width ACC image
+banner was considered as an alternative, but the tab-specific layout preserves
+more slider travel and matches the clarified request.
+
+The full-height layout condition now includes ACC selection. Its existing
+bindings automatically restore the normal artwork width, tab strip, and content
+width on Controls/Info. Switching away from ACC still releases held input to
+neutral on its captured target. Pi and ordinary Mac profiles are unchanged.
+
+Native tests explicitly verify full-width Controls and Info artwork, absence of
+the vertical column there, restoration when returning to ACC, and neutral
+release while physical tab navigation occurs during a held command. The test
+invokes the tab action while the original mouse pointer is held, avoiding an
+invalid second left-button press. Real two-pane renders use the user's Keystone
+artwork/configuration and confirm each tab's geometry.
+
+Validation: all 11,312 unit tests passed (35 skipped, 81 native scenarios
+deselected, the same two preexisting fixture-order warnings). Both affected
+native accessory scenarios passed. Fresh-index PyCharm inspection of the updated
+test file reported zero findings, including warnings and weak warnings. Whole-
+repository Ruff lint and formatting checks passed across 651 Python files.

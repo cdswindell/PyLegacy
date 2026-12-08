@@ -36,7 +36,8 @@ Rectangle {
     readonly property string kind: accessory.kind || ""
     readonly property bool hasAccessoryCab: !controlsOnly && kind === "OPERATING" && (accessory.sharedCommandAddress === true || accessory.uncoupler === true)
     readonly property int infoTabIndex: accessory.uncoupler ? 3 : hasAccessoryCab ? 2 : 1
-    readonly property bool fullHeightAccessoryThrottle: deckLayout && hasAccessoryCab && !accessory.uncoupler
+    readonly property bool fullHeightAccessoryThrottle: deckLayout && hasAccessoryCab
+        && !accessory.uncoupler && accessoryCabSelected
     readonly property bool accessoryCabSelected: hasAccessoryCab && operatingTabs.currentIndex === (accessory.uncoupler ? 2 : 1)
     readonly property real accessoryCabArtworkLimit: Math.max(0,
         pageLayout.height - visibleHeaderHeight - visibleTabHeight - 2 * pageLayout.spacing

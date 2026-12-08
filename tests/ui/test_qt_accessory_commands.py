@@ -2205,7 +2205,7 @@ throttle = find_visible(window.contentItem(), "deckAccessoryThrottle")
 slider = find_visible(throttle, "tmccAccessoryThrottleSlider")
 touch = QTest.createTouchDevice()
 point = slider.mapToScene(slider.boundingRect().center()).toPoint()
-from PySide6.QtCore import QPoint
+from PySide6.QtCore import QMetaObject, QPoint
 QTest.touchEvent(window, touch).press(0, point, window).commit()
 for distance in (30, 65, 100):
     QTest.touchEvent(window, touch).move(0, point - QPoint(0, distance), window).commit()
@@ -2222,16 +2222,29 @@ point = plus.mapToScene(plus.boundingRect().center()).toPoint()
 QTest.mousePress(window, Qt.LeftButton, pos=point)
 QTest.qWait(250)
 assert window.property("calls").count("29:RELATIVE_SPEED:1;") >= 2
-click(find_visible(window.contentItem(), "operatingInfoTab"))
+# Invoke the same tab action used by physical navigation while the pointer is held.
+info_tab = find_visible(window.contentItem(), "operatingInfoTab")
+assert QMetaObject.invokeMethod(info_tab, "clicked", Qt.DirectConnection)
 QTest.mouseRelease(window, Qt.LeftButton, pos=point)
 QTest.qWait(80)
-assert find_visible(window.contentItem(), "deckAccessoryThrottle") is throttle
+assert info_tab.property("checked")
+assert find_visible(window.contentItem(), "deckAccessoryThrottle") is None
 assert window.property("calls").endswith("29:RELATIVE_SPEED:0;")
 stopped = window.property("calls")
 QTest.qWait(240)
 assert window.property("calls") == stopped, "Changing tabs must retire a held throttle intent"
 
+for tab_name in ("operatingControlsTab", "operatingInfoTab"):
+    click(find_visible(window.contentItem(), tab_name))
+    assert find_visible(window.contentItem(), "deckAccessoryThrottle") is None
+    artwork = find_visible(window.contentItem(), "accessoryArtwork")
+    image_x, _, image_width, _ = bounds(artwork)
+    assert abs(image_x - 6) <= 1 and abs(image_width - window.width() + 12) <= 1, (
+        "Controls and Info must restore the Pi-style full-width image")
+    tabs = find_visible(window.contentItem(), "operatingAccessoryTabs")
+    assert artwork.width() > tabs.width()
 click(find_visible(window.contentItem(), "operatingAccTab"))
+assert find_visible(window.contentItem(), "deckAccessoryThrottle") is throttle
 window.setProperty("calls", "")
 plus = find_visible(throttle, "accessoryRelativePlusButton")
 point = plus.mapToScene(plus.boundingRect().center()).toPoint()
