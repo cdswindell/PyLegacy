@@ -46,6 +46,51 @@ Popup {
     property var controllerUndo: null
     property int controllerGeometryRevision: 0
 
+    component ConfigurationScrollView: ScrollView {
+        id: scroll
+        readonly property bool overflows: contentHeight > availableHeight + 0.5
+        readonly property bool moreAbove: overflows && contentItem.contentY > 1
+        readonly property bool moreBelow: overflows
+            && contentItem.contentY < contentHeight - availableHeight - 1
+        clip: true
+        rightPadding: root.steamDeckLayout && overflows ? 20 : 0
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical.policy: root.steamDeckLayout && overflows ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+        ScrollBar.vertical.width: root.steamDeckLayout ? 14 : ScrollBar.vertical.implicitWidth
+
+        Binding {
+            target: scroll.contentItem
+            property: "interactive"
+            when: root.steamDeckLayout
+            value: scroll.overflows
+            restoreMode: Binding.RestoreBindingOrValue
+        }
+        Binding {
+            target: scroll.contentItem
+            property: "boundsBehavior"
+            when: root.steamDeckLayout
+            value: Flickable.StopAtBounds
+            restoreMode: Binding.RestoreBindingOrValue
+        }
+        // Support drags delivered as mouse events without replacing native touch
+        // flicking, using the same mouse drag path as Admin.
+        DragHandler {
+            enabled: root.steamDeckLayout && scroll.overflows
+            target: null
+            acceptedDevices: PointerDevice.Mouse
+            acceptedButtons: Qt.LeftButton
+            xAxis.enabled: false
+            property real initialContentY: 0
+            onActiveChanged: if (active) {
+                scroll.contentItem.cancelFlick()
+                initialContentY = scroll.contentItem.contentY
+            }
+            onActiveTranslationChanged: if (active)
+                scroll.contentItem.contentY = Math.max(0, Math.min(
+                    Math.max(0, scroll.contentHeight - scroll.availableHeight), initialContentY - activeTranslation.y))
+        }
+    }
+
     function controllerChoices() {
         const result = []
         function collect(item) {
@@ -271,7 +316,7 @@ Popup {
             wrapMode: Text.WordWrap
         }
 
-        ScrollView {
+        ConfigurationScrollView {
             id: detailsScroll
             objectName: "lcsDeviceDetailsScroll"
             Layout.fillWidth: true
@@ -281,8 +326,6 @@ Popup {
             Layout.maximumHeight: deviceDetails.implicitHeight
             contentHeight: deviceDetails.implicitHeight
             visible: !root.showingModules && root.page === 1
-            clip: true
-            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
             ColumnLayout {
                 id: deviceDetails
@@ -513,8 +556,9 @@ Popup {
             }
         }
 
-        ScrollView {
+        ConfigurationScrollView {
             id: optionsScroll
+            objectName: "lcsDeviceOptionsScroll"
             Layout.fillWidth: true
             Layout.fillHeight: root.steamDeckLayout
             Layout.minimumHeight: root.steamDeckLayout ? 0 : optionsPage.implicitHeight
@@ -522,8 +566,6 @@ Popup {
             Layout.maximumHeight: optionsPage.implicitHeight
             visible: !root.showingModules && root.page === 2
             contentHeight: optionsPage.implicitHeight
-            clip: true
-            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             ColumnLayout {
                 id: optionsPage
                 width: optionsScroll.availableWidth
@@ -606,8 +648,9 @@ Popup {
             }
         }
 
-        ScrollView {
+        ConfigurationScrollView {
             id: reviewScroll
+            objectName: "lcsDeviceReviewScroll"
             Layout.fillWidth: true
             Layout.fillHeight: root.steamDeckLayout
             Layout.minimumHeight: root.steamDeckLayout ? 0 : reviewPage.implicitHeight
@@ -615,8 +658,6 @@ Popup {
             Layout.maximumHeight: reviewPage.implicitHeight
             visible: !root.showingModules && root.page === 3
             contentHeight: reviewPage.implicitHeight
-            clip: true
-            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             ColumnLayout {
                 id: reviewPage
                 width: reviewScroll.availableWidth
@@ -884,6 +925,19 @@ Popup {
             font.pixelSize: 16
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
+        }
+
+        Label {
+            objectName: "lcsConfigurationScrollHint"
+            readonly property var pageScroll: root.page === 1 ? detailsScroll
+                : root.page === 2 ? optionsScroll : root.page === 3 ? reviewScroll : null
+            Layout.fillWidth: true
+            visible: root.steamDeckLayout && !root.showingModules && pageScroll !== null && pageScroll.overflows
+            text: pageScroll && pageScroll.moreAbove
+                ? (pageScroll.moreBelow ? "▲ More above    More below ▼" : "▲ More above") : "More below ▼"
+            color: "#bcd9f0"
+            font.pixelSize: 16
+            horizontalAlignment: Text.AlignHCenter
         }
 
         RowLayout {

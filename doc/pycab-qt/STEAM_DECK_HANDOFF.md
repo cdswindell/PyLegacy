@@ -1098,3 +1098,33 @@ Shell syntax, wrapper dispatch, and changed-file Ruff checks passed.
 Final combined verification: all 11,309 unit tests passed (35 skipped, 78 native
 scenarios deselected, the same two preexisting fixture-order warnings), and
 whole-repository Ruff lint and formatting checks passed.
+
+
+## LCS configurator pointer scrolling and overflow cues, December 8
+
+The user approved the revised AMC2 motor controls but reported that the LCS
+configurator opened by Configure would scroll with the joystick, not a finger.
+A real Deck-window probe found native touch drags working but mouse-event drags
+failing, both on blank space and when starting over an option key. The physical
+Deck's event delivery was not captured, so that distinction is recorded rather
+than claiming its touchscreen event type was established.
+
+The three LCS configuration scroll pages now share Deck pointer handling that
+keeps native touch flicking and adds the mouse drag path already used by Admin.
+Drags starting on option keys scroll without changing their selections; ordinary
+taps still select an option. Joystick scrolling and opposite-pane input remain
+available. Non-Deck input behavior and layout are preserved.
+
+When a Deck configuration page overflows, it reserves space for a persistent,
+wider scrollbar and shows a pinned More below/More above cue above the footer.
+The cue follows the scroll position and disappears when the content fits. The
+scrollbar remains visible while idle rather than fading away. Native renders
+verified the cue, thumb, reserved gutter, and unobscured option keys.
+
+Validation: all 11,309 unit tests passed (35 skipped, 79 native scenarios
+deselected, the same two preexisting fixture-order warnings). All four focused
+native scenarios passed: the new real two-pane scrolling test, existing LCS
+readback/layout coverage for Pi and Deck dimensions, and both popup-isolation
+profiles. Fresh-index PyCharm inspections and a final inspection rerun of the
+new test file reported zero findings, including warnings and weak warnings.
+Whole-repository Ruff lint/format checks passed across 651 Python files.
