@@ -21,7 +21,11 @@ response.
 
 The output helper uses the first SDL controller that accepts rumble, including
 the built-in Deck controller when exposed by its current Steam/SDL driver. It
-requests 20 ms at 25% strength on both channels. Unsupported devices are skipped;
+requests 180 ms at 70% strength on both channels for a Steam Deck install
+(`PYTRAIN_PLATFORM=steamdeck`). Other platforms keep 20 ms at 25% strength.
+The stronger Deck setting is a candidate adjustment after the user felt only
+one of the two diagnostic pulses; screen-press acceptance is still pending.
+Unsupported devices are skipped;
 hotplug removal/reconnection refreshes the handles. SDL updates continue so
 finite pulses expire even when no further buttons are pressed. Existing Steam
 controller/haptics settings remain in control; the app does not change them.
@@ -87,3 +91,9 @@ accepted or rejected SDL result. Parent launch/forwarding messages use PyTrain's
 normal logging; helper messages go to the launcher's stderr log. These identify
 where a request stops without logging every press. Periodic faulthandler thread
 dumps from an earlier startup-debug wrapper are not haptic device results.
+
+Successful SDL calls do not clear earlier error strings. The probe and backend
+now clear the old message before rumble and report an SDL error only when the
+request fails. An accepted request accompanied by an old `/dev/input/event17`
+message is not evidence that the rumble failed. See
+[SDL_GetError](https://wiki.libsdl.org/SDL2/SDL_GetError).

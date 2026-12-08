@@ -20,8 +20,10 @@ for index in range(pygame.joystick.get_count()):
     print("Device:", pad.get_name(), "GUID:", pad.get_guid(), flush=True)
     for name, strength, duration in (("short", 0.25, 20), ("stronger", 0.7, 180)):
         try:
-            print(name, "accepted:", pad.rumble(strength, strength, duration),
-                  "SDL error:", pygame.get_error(), flush=True)
+            pygame.set_error("")
+            accepted = pad.rumble(strength, strength, duration)
+            error = pygame.get_error() if not accepted else ""
+            print(name, "accepted:", accepted, "SDL error:", error, flush=True)
             end = time.monotonic() + 0.6
             while time.monotonic() < end:
                 pygame.event.pump()

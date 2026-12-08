@@ -11,9 +11,13 @@ import sys
 import threading
 import time
 
+from pytrain.utils.host_info import is_steam_deck
+
 log = logging.getLogger(__name__)
 PULSE_MS = 20
 PULSE_STRENGTH = 0.25
+DECK_PULSE_MS = 180
+DECK_PULSE_STRENGTH = 0.7
 MAX_PRESS_AGE = 0.15
 
 
@@ -64,6 +68,9 @@ class ControllerHaptics:
         import pygame
 
         self._pygame = pygame
+        self._pulse_strength, self._pulse_ms = (
+            (DECK_PULSE_STRENGTH, DECK_PULSE_MS) if is_steam_deck() else (PULSE_STRENGTH, PULSE_MS)
+        )
         self._devices = {}
         self._unsupported = set()
         self._reported = set()
@@ -101,17 +108,18 @@ class ControllerHaptics:
             if instance_id in self._unsupported:
                 continue
             try:
-                if device.rumble(PULSE_STRENGTH, PULSE_STRENGTH, PULSE_MS):
+                self._pygame.set_error("")
+                if device.rumble(self._pulse_strength, self._pulse_strength, self._pulse_ms):
                     if instance_id not in self._reported:
                         log.info(
                             "SDL accepted button haptics: instance=%s strength=%s duration_ms=%s",
                             instance_id,
-                            PULSE_STRENGTH,
-                            PULSE_MS,
+                            self._pulse_strength,
+                            self._pulse_ms,
                         )
                         self._reported.add(instance_id)
                     return True
-                log.info("SDL rejected button haptics: instance=%s", instance_id)
+                log.info("SDL rejected button haptics: instance=%s error=%s", instance_id, self._pygame.get_error())
             except RuntimeError as exc:
                 log.info("SDL button haptics failed: instance=%s error=%s", instance_id, exc)
             self._unsupported.add(instance_id)

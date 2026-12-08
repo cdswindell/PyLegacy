@@ -877,3 +877,29 @@ fix physical output. Await the probe output and which pulse was felt before
 changing the hardware backend or strength. All 11,265 unit tests, shell syntax,
 the local diagnostic invocation, and whole-repository Ruff checks passed. No
 test files or GUI/input/command behavior were changed in this diagnostic commit.
+
+
+## Deck accepted rumble and pulse adjustment, December 8
+
+The user ran the probe on SDL 2.32.10: one controller, both pulse requests
+accepted, but only one short pulse was felt. They did not identify which probe
+pulse it was. The accompanying event17 message may be stale: SDL success does
+not clear earlier errors. The probe/backend now clear the error before rumble
+and read it only after failure. No permission or raw-HID workaround is justified
+by that successful result.
+
+The Deck install now tries the stronger probe profile (70%, 180 ms). Other
+platforms retain 25%, 20 ms; Mac native feedback and all pointer/physical routing
+are unchanged. This is a candidate perceptibility adjustment, not confirmation
+that screen presses are reaching the actuator. After pulling, toggle Button
+Haptics off/on to reload the output helper, then try Bell. Confirm perceived
+feedback and inspect the existing one-time parent/helper/SDL logs if absent.
+
+The 20 focused haptic tests passed in under one second, including actual install
+platform selection and stale-error handling. All 11,268 unit tests passed (35
+skipped; the same two fixture-order warnings). Whole-repository Ruff checks and
+fresh-index PyCharm inspection of the changed test file passed. The probe's shell
+syntax and local invocation passed. No GUI/input changes were made, so the full
+native Qt suite was not repeated for this backend adjustment. The user's focused
+test workflow preference is recorded in AGENTS.md. Physical screen feedback still
+needs confirmation after the helper is reloaded.

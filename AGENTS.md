@@ -27,3 +27,5 @@
 - Bevel the roster Cab and LCS header buttons and the accessory panel Back button. Keep the Route Builder's inline Add action flat so it matches Remove and Clear All. Keep roster header Add buttons the same width across scopes.
 
 - In PyCab Qt, never use scrolling panels for StateInfo, whether embedded in an Info tab or opened separately, in any scope. Keep all fields, configuration, board information, and footer visible in a fixed layout. Reclaim section-header whitespace and use compact layouts on small screens; do not reserve scrollbar space.
+
+- During targeted feature development, run the smallest relevant unit and native Qt test selection first. Run only affected native scenarios for isolated changes; reserve the complete native Qt suite for broad shared-input/navigation changes or final regression checks. Do not rerun the complete native suite after a formatting-only edit when affected scenarios cover the edit and production behavior is unchanged. Retain the full unit-suite and whole-repository Ruff requirements before check-in, and broaden testing when failures or unresolved concerns justify it.

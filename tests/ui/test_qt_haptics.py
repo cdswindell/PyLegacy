@@ -136,6 +136,7 @@ def test_helper_eof_discards_pending_feedback():
 
 @pytest.fixture
 def controller_devices(monkeypatch):
+    monkeypatch.delenv("PYTRAIN_PLATFORM", raising=False)
     for key in ("PYGAME_HIDE_SUPPORT_PROMPT", "SDL_VIDEODRIVER", "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS"):
         monkeypatch.setenv(key, "test")
     devices = []
@@ -144,6 +145,8 @@ def controller_devices(monkeypatch):
         JOYDEVICEADDED=1,
         JOYDEVICEREMOVED=2,
         display=Mock(),
+        set_error=Mock(),
+        get_error=Mock(return_value=""),
         joystick=SimpleNamespace(init=Mock(), get_count=lambda: len(devices), Joystick=lambda index: devices[index]),
         event=Mock(get=lambda: events[:]),
     )
@@ -260,3 +263,34 @@ def test_controller_generated_pointer_events_remain_silent_and_restore_pointer_f
     feedback.press()
     output.press.assert_called_once_with()
     feedback.close()
+
+
+@pytest.mark.parametrize(("deck", "strength", "duration"), [(False, 0.25, 20), (True, 0.7, 180)])
+def test_controller_feedback_uses_the_installed_platform_pulse_profile(
+    monkeypatch, controller_devices, deck, strength, duration
+):
+    devices, _events = controller_devices
+    device = Mock(get_instance_id=lambda: 11, rumble=Mock(return_value=True))
+    devices.append(device)
+    monkeypatch.setenv("PYTRAIN_PLATFORM", "steamdeck" if deck else "pi")
+    controller = haptic_output.ControllerHaptics()
+    assert controller.press()
+    device.rumble.assert_called_once_with(strength, strength, duration)
+
+
+def test_successful_rumble_does_not_report_stale_device_discovery_errors(monkeypatch, controller_devices, caplog):
+    devices, _events = controller_devices
+    device = Mock(get_instance_id=lambda: 11, rumble=Mock(return_value=True))
+    devices.append(device)
+    pygame = sys.modules["pygame"]
+    error = ["Unable to open /dev/input/event17"]
+    monkeypatch.setitem(vars(pygame), "set_error", lambda value: error.__setitem__(0, value))
+    get_error = Mock(side_effect=AssertionError("A successful SDL call must not report an old error"))
+    monkeypatch.setitem(vars(pygame), "get_error", get_error)
+    caplog.set_level("INFO", logger=haptic_output.__name__)
+    controller = haptic_output.ControllerHaptics()
+    assert controller.press()
+    assert error == [""]
+    get_error.assert_not_called()
+    assert "SDL accepted button haptics" in caplog.text
+    assert "event17" not in caplog.text
