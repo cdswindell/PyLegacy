@@ -17,6 +17,8 @@
 import os
 from pathlib import Path
 
+import pytest
+
 from src.pytrain.utils import path_utils
 from src.pytrain.utils.path_utils import (
     EXCLUDE,
@@ -24,6 +26,12 @@ from src.pytrain.utils.path_utils import (
     find_file,
     reset_path_index,
 )
+
+
+@pytest.fixture(autouse=True)
+def isolated_path_index(monkeypatch):
+    """Keep each index test cold while preserving indexes owned by other tests."""
+    monkeypatch.setattr(path_utils, "_INDEX_CACHE", {})
 
 
 def norm(p: str | None) -> str | None:

@@ -4,7 +4,7 @@ import pytest
 import requests
 
 from src.pytrain.db import prod_info as mod
-from src.pytrain.utils.path_utils import reset_path_index
+from src.pytrain.utils import path_utils
 
 
 class DummyResponse:
@@ -63,11 +63,12 @@ def _prod_info(image_url: str = "https://example.invalid/resources/images/engine
     )
 
 
-# noinspection PyProtectedMember
-def setup_function() -> None:
-    mod.ProdInfo._bt_cache.clear()
-    mod.ProdInfo._failed_bt_cache.clear()
-    reset_path_index()
+@pytest.fixture(autouse=True)
+def isolated_caches(monkeypatch):
+    """Give every case fresh caches without discarding other tests' asset indexes."""
+    monkeypatch.setattr(mod.ProdInfo, "_bt_cache", {})
+    monkeypatch.setattr(mod.ProdInfo, "_failed_bt_cache", set())
+    monkeypatch.setattr(path_utils, "_INDEX_CACHE", {})
 
 
 def test_get_info_uses_configured_timeouts(monkeypatch) -> None:
@@ -85,6 +86,8 @@ def test_get_info_uses_configured_timeouts(monkeypatch) -> None:
     monkeypatch.setattr(mod, "PROD_INFO_CONNECT_TIMEOUT", 2.5, raising=True)
     monkeypatch.setattr(mod, "PROD_INFO_READ_TIMEOUT", 7.5, raising=True)
     monkeypatch.setattr(mod, "ENGINE_INFO_CACHE_DIR", None, raising=True)
+    # Replace the dynamically exported HTTP function while checking that it exists.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod.requests, "get", fake_get, raising=True)
 
     payload = mod.ProdInfo.get_info("ABCD")
@@ -112,6 +115,8 @@ def test_by_btid_caches_successful_lookup(monkeypatch) -> None:
     monkeypatch.setattr(mod, "API_KEY", "tests-key", raising=True)
     monkeypatch.setattr(mod, "PROD_INFO_URL", "https://example.invalid/{}", raising=True)
     monkeypatch.setattr(mod, "ENGINE_INFO_CACHE_DIR", None, raising=True)
+    # Replace the dynamically exported HTTP function while checking that it exists.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod.requests, "get", fake_get, raising=True)
 
     first = mod.ProdInfo.by_btid("BEEF")
@@ -134,6 +139,8 @@ def test_by_btid_failure_is_negative_cached(monkeypatch) -> None:
     monkeypatch.setattr(mod, "API_KEY", "tests-key", raising=True)
     monkeypatch.setattr(mod, "PROD_INFO_URL", "https://example.invalid/{}", raising=True)
     monkeypatch.setattr(mod, "ENGINE_INFO_CACHE_DIR", None, raising=True)
+    # Replace the dynamically exported HTTP function while checking that it exists.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod.requests, "get", fake_get, raising=True)
 
     first = mod.ProdInfo.by_btid("DEAD")
@@ -166,6 +173,8 @@ def test_get_info_reads_from_cache_file(monkeypatch, tmp_path) -> None:
     (cache_dir / "ABCD.json").write_text(json.dumps(payload), encoding="utf-8")
 
     monkeypatch.setattr(mod, "ENGINE_INFO_CACHE_DIR", str(cache_dir), raising=True)
+    # Replace the dynamically exported HTTP function while checking that it exists.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod.requests, "get", lambda *_args, **_kwargs: pytest.fail("Unexpected product lookup"))
 
     assert mod.ProdInfo.get_info("ABCD") == payload
@@ -176,12 +185,16 @@ def test_get_info_writes_to_cache_file(monkeypatch, tmp_path) -> None:
     payload = _product_payload("ABCD")
     notifications = []
 
+    # Preserve the HTTP callback's keyword parameters in this constant-response double.
+    # noinspection PyUnusedParameter
     def fake_get(url, headers=None, timeout=None):
         return DummyResponse(200, payload)
 
     monkeypatch.setattr(mod, "API_KEY", "tests-key", raising=True)
     monkeypatch.setattr(mod, "PROD_INFO_URL", "https://example.invalid/{}", raising=True)
     monkeypatch.setattr(mod, "ENGINE_INFO_CACHE_DIR", str(cache_dir), raising=True)
+    # Replace the dynamically exported HTTP function while checking that it exists.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod.requests, "get", fake_get, raising=True)
     monkeypatch.setattr(mod, "_notify_cache_changed", lambda cleared=False: notifications.append(cleared), raising=True)
 
@@ -193,6 +206,8 @@ def test_get_info_writes_to_cache_file(monkeypatch, tmp_path) -> None:
 def test_get_info_does_not_cache_when_info_cache_dir_is_empty(monkeypatch, tmp_path) -> None:
     payload = _product_payload("ABCD")
 
+    # Preserve the HTTP callback's keyword parameters in this constant-response double.
+    # noinspection PyUnusedParameter
     def fake_get(url, headers=None, timeout=None):
         return DummyResponse(200, payload)
 
@@ -200,6 +215,8 @@ def test_get_info_does_not_cache_when_info_cache_dir_is_empty(monkeypatch, tmp_p
     monkeypatch.setattr(mod, "API_KEY", "tests-key", raising=True)
     monkeypatch.setattr(mod, "PROD_INFO_URL", "https://example.invalid/{}", raising=True)
     monkeypatch.setattr(mod, "ENGINE_INFO_CACHE_DIR", "", raising=True)
+    # Replace the dynamically exported HTTP function while checking that it exists.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod.requests, "get", fake_get, raising=True)
 
     assert mod.ProdInfo.get_info("ABCD") == payload
@@ -213,6 +230,8 @@ def test_image_content_reads_from_cache_file(monkeypatch, tmp_path) -> None:
     (cache_dir / "engine.png").write_bytes(image_bytes)
 
     monkeypatch.setattr(mod, "ENGINE_IMAGES_CACHE_DIR", str(cache_dir), raising=True)
+    # Replace the dynamically exported HTTP function while checking that it exists.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod.requests, "get", lambda *_args, **_kwargs: pytest.fail("Unexpected image lookup"))
 
     assert _prod_info().image_content == image_bytes
@@ -223,10 +242,14 @@ def test_image_content_writes_to_cache_file(monkeypatch, tmp_path) -> None:
     image_bytes = b"downloaded image bytes"
     notifications = []
 
+    # Preserve the HTTP callback's keyword parameters in this constant-response double.
+    # noinspection PyUnusedParameter
     def fake_get(url, timeout=None):
         return DummyResponse(200, content=image_bytes)
 
     monkeypatch.setattr(mod, "ENGINE_IMAGES_CACHE_DIR", str(cache_dir), raising=True)
+    # Replace the dynamically exported HTTP function while checking that it exists.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod.requests, "get", fake_get, raising=True)
     monkeypatch.setattr(mod, "_notify_cache_changed", lambda cleared=False: notifications.append(cleared), raising=True)
 
@@ -238,11 +261,15 @@ def test_image_content_writes_to_cache_file(monkeypatch, tmp_path) -> None:
 def test_image_content_does_not_cache_when_image_cache_dir_is_empty(monkeypatch, tmp_path) -> None:
     image_bytes = b"downloaded image bytes"
 
+    # Preserve the HTTP callback's keyword parameters in this constant-response double.
+    # noinspection PyUnusedParameter
     def fake_get(url, timeout=None):
         return DummyResponse(200, content=image_bytes)
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(mod, "ENGINE_IMAGES_CACHE_DIR", "", raising=True)
+    # Replace the dynamically exported HTTP function while checking that it exists.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod.requests, "get", fake_get, raising=True)
 
     assert _prod_info().image_content == image_bytes
@@ -253,9 +280,13 @@ def test_no_file_caching_when_both_cache_dirs_are_empty(monkeypatch, tmp_path) -
     payload = _product_payload("ABCD")
     image_bytes = b"downloaded image bytes"
 
+    # Preserve the HTTP callback's keyword parameters in this constant-response double.
+    # noinspection PyUnusedParameter
     def fake_get_info(url, headers=None, timeout=None):
         return DummyResponse(200, payload)
 
+    # Preserve the HTTP callback's keyword parameters in this constant-response double.
+    # noinspection PyUnusedParameter
     def fake_get_image(url, timeout=None):
         return DummyResponse(200, content=image_bytes)
 
@@ -264,10 +295,14 @@ def test_no_file_caching_when_both_cache_dirs_are_empty(monkeypatch, tmp_path) -
     monkeypatch.setattr(mod, "PROD_INFO_URL", "https://example.invalid/{}", raising=True)
     monkeypatch.setattr(mod, "ENGINE_INFO_CACHE_DIR", "", raising=True)
     monkeypatch.setattr(mod, "ENGINE_IMAGES_CACHE_DIR", "", raising=True)
+    # Replace the dynamically exported HTTP function while checking that it exists.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod.requests, "get", fake_get_info, raising=True)
 
     assert mod.ProdInfo.get_info("ABCD") == payload
 
+    # Replace the dynamically exported HTTP function while checking that it exists.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod.requests, "get", fake_get_image, raising=True)
 
     assert _prod_info().image_content == image_bytes
@@ -281,7 +316,7 @@ def test_clear_caches_removes_cache_files_and_clears_memory(monkeypatch, tmp_pat
     image_cache_dir.mkdir()
     (info_cache_dir / "ABCD.json").write_text("{}", encoding="utf-8")
     (image_cache_dir / "engine.png").write_bytes(b"image bytes")
-    mod.ProdInfo._bt_cache["ABCD"] = {"cached": True}
+    mod.ProdInfo._bt_cache["ABCD"] = _prod_info()
     mod.ProdInfo._failed_bt_cache.add("DEAD")
     notifications = []
 
