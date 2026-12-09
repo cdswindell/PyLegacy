@@ -25,7 +25,7 @@ See [CommBufferProxy.enqueue_command](../../src/pytrain/comm/comm_buffer.py).
 | G05 | High | Layout power and launchpad command delivery | Fixed and verified in the layout-delivery revision |
 | G06 | High | Catalog rebuilds and refresh bursts during synchronization | Partly fixed; production live catalogs capture in workers; layout and application costs remain open |
 | G07 | High | State-lock acquisition in GUI refresh paths | Partly fixed; production Ops roster locks moved to workers; other paths remain open |
-| G08 | Medium | Artwork file discovery and metadata reads | Open |
+| G08 | Medium | Artwork file discovery and metadata reads | Fixed and verified in the asset-discovery revision |
 | G09 | High | Admin status polling and closing during synchronization | Fixed in controlled blocked-work tests; physical sync confirmation remains |
 | G10 | Low | Synchronous OS interface enumeration exposed by Admin | Open; current QML does not use this property |
 | G11 | Low | File and platform probes during initial application construction | Open; acceptance may be appropriate after measurement |
@@ -228,17 +228,28 @@ Sources: [OpsController](../../src/pytrain_ui/qt/ops_controller.py),
 
 ## G08 Artwork discovery and metadata
 
-Image preparation runs in `ArtworkLoader`'s worker, but source discovery still
-runs from `CabController.artworkSource`/`artworkKind`. Those paths search files
-and read product JSON. A reset or cold path index can walk directories.
-`ArtworkLoader.request()` also resolves paths and calls filesystem stat before
-enqueuing preparation. A slow filesystem can therefore delay a GUI property
-read before the image worker is involved.
+Fixed and verified. Cab artwork resolution captures the target's immutable
+identity and resolves custom/product/generic sources in a background cache.
+Product JSON, file discovery, and file existence checks run there. Live cab,
+accessory, LCS, and layout icon/image getters use asynchronous asset caches;
+accessory roster discovery remains in its catalog worker. Cache completions
+are coalesced before notifying QML.
 
-Resolve source paths and metadata asynchronously and cache the result by target
-and configuration revision. Show a placeholder or the previous image until the
-result arrives. Verify navigation and repainting while file discovery, JSON
-reading, and stat are each blocked.
+`ArtworkLoader.request()` now performs only in-memory lookup and enqueueing.
+Path resolution, stat, image preparation, and cache-file checks run in its
+worker. Repeated getters do not stat the prepared image. Refresh Images
+invalidates the source/preparation caches and resets the path index in the
+worker; revision checks discard older results. Cached files are not polled
+from QML. An empty placeholder is shown until the result is available.
+
+Units verify coalescing, cached/negative results, revision fencing, errors,
+blocked discovery, and owner-thread-free resolve/stat. Three real Deck cases
+block source search, product JSON reading, and stat in turn, while the opposite
+pane's real scope button, repainting, and close remain responsive. Existing
+image-preparation and complete layout native scenarios pass, retaining all
+geometry assertions. See
+[asset discovery checks](../../tests/ui/test_qt_asset_discovery.py) and
+[artwork preparation checks](../../tests/ui/test_qt_artwork.py).
 
 Sources: [CabController](../../src/pytrain_ui/qt/cab_controller.py),
 [ArtworkLoader](../../src/pytrain_ui/qt/artwork.py), and
@@ -345,3 +356,5 @@ unit suite, the existence of a worker elsewhere, or a decision to defer work.
 | December 8, 2026 | Layout-delivery revision | G05 fixed and verified for layout power, generic accessory, and Launch Pad actions/timers. G04 and G06–G08 remain open or partially addressed. |
 
 | December 8, 2026 | Record-transaction revision | G04 delivery isolated and verified, with captured drafts, queued completion, and retryable failures. G06–G08 remain open or partially addressed; G10/G11 await discussion. |
+
+| December 8, 2026 | Asset-discovery revision | G08 fixed and verified for source lookup, product metadata, icons, path/stat, and revision-aware cache refresh. G06/G07 remain partially addressed; G10/G11 await discussion. |

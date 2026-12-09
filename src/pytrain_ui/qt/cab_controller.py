@@ -6,6 +6,7 @@ from dataclasses import replace
 import json
 from pathlib import Path, PurePosixPath
 from time import monotonic
+from types import SimpleNamespace
 from urllib.parse import urlparse
 
 from PySide6.QtCore import Property, QObject, QSettings, Qt, QTimer, QUrl, Signal, Slot
@@ -31,6 +32,7 @@ from ..contracts import EngineViewState
 from ..panels import panel_actions, panel_title
 from ..profiles import equipment_flag
 from .artwork import ArtworkLoader
+from .asset_cache import AssetCache
 from .command_sender import QueuedCommandSender
 from .presentation import format_road_number, is_pseudo_train, target_kind
 
@@ -82,6 +84,9 @@ class CabController(QObject):
         self._throttle_canceler = throttle_canceler
         self._throttle_pending = throttle_pending
         self.stateChanged.connect(self.controllerThrottleChanged.emit)
+        self._assets = AssetCache(self)
+        self._assets.ready.connect(self._on_asset_ready)
+        self._last_artwork_source = None
         self._artwork_loader = ArtworkLoader(self)
         self._artwork_loader.artworkReady.connect(self._on_artwork_ready)
         self._target_generation = 0
@@ -145,17 +150,21 @@ class CabController(QObject):
 
     def close(self) -> None:
         try:
+            self._assets.close()
             self._artwork_loader.close()
             self._release_target()
         finally:
             if self._owned_sender is not None:
                 self._owned_sender.close()
 
+    @Slot(object)
+    def _on_asset_ready(self, _key) -> None:
+        self.configurationChanged.emit()
+
     @Slot(str)
     def _on_artwork_ready(self, source: str) -> None:
-        path, _ = self._resolved_artwork(self._artwork_state())
-        if path and str(Path(path).resolve()) == source:
-            self._notify_state_changed(force=True)
+        if source == self._last_artwork_source:
+            self.configurationChanged.emit()
 
     def _release_target(self) -> None:
         self._state_update_timer.stop()
@@ -332,7 +341,7 @@ class CabController(QObject):
             return None
         return find_file(filename, places=(Path.cwd(), ENGINE_IMAGES_CACHE_DIR))
 
-    def _resolved_artwork(self, state) -> tuple[str | None, str]:
+    def _resolve_artwork_files(self, state) -> tuple[str | None, str]:
         path = self._custom_artwork(state)
         if path:
             return path, "custom"
@@ -342,6 +351,15 @@ class CabController(QObject):
         engine_type = getattr(state, "engine_type_enum", None)
         name = str(getattr(engine_type, "name", "DIESEL") or "DIESEL")
         return find_file(_ENGINE_ARTWORK.get(name, "generic_diesel.jpg")), "generic"
+
+    def _resolved_artwork(self, state) -> tuple[str | None, str]:
+        identity = SimpleNamespace(
+            tmcc_id=getattr(state, "tmcc_id", 0),
+            bt_id=getattr(state, "bt_id", ""),
+            engine_type_enum=getattr(state, "engine_type_enum", None),
+        )
+        key = ("engine", getattr(state, "scope", None), identity.tmcc_id, identity.bt_id, identity.engine_type_enum)
+        return self._assets.request(key, lambda: self._resolve_artwork_files(identity), (None, "generic"))
 
     def _action_model(self, group: str, *, volume: bool = False) -> list[dict]:
         if self._command_port is None:
@@ -368,7 +386,7 @@ class CabController(QObject):
                 else:
                     label = "- Smoke" if profile.is_legacy else "Smoke Off"
             icon = "whistle.jpg" if whistle else action.icon
-            icon_path = find_file(icon) if icon else None
+            icon_source = self._assets.image(icon, resolver=find_file)
             hold_enabled = action.hold and not (action.hold_legacy_only and not profile.is_legacy)
             if hold_enabled and action.hold_target == "bell_horn":
                 hold_enabled = (
@@ -383,7 +401,7 @@ class CabController(QObject):
                     "key": action.key,
                     **({"disabled": not supported} if volume else {}),
                     "label": label,
-                    "iconSource": QUrl.fromLocalFile(str(icon_path)).toString() if icon_path else "",
+                    "iconSource": icon_source,
                     "hold": hold_enabled,
                     "holdThreshold": action.hold_threshold_ms,
                     "holdKind": action.hold_kind if hold_enabled else "",
@@ -526,12 +544,14 @@ class CabController(QObject):
     def refreshArtwork(self) -> None:
         from pytrain.utils.path_utils import reset_path_index
 
-        reset_path_index()
+        self._assets.invalidate(before_read=reset_path_index)
+        self._artwork_loader.invalidate()
         self._notify_state_changed(force=True)
 
     @Property(str, notify=configurationChanged)
     def artworkSource(self) -> str:
         path, _ = self._resolved_artwork(self._artwork_state())
+        self._last_artwork_source = str(path) if path else None
         path = self._artwork_loader.request(path)
         return QUrl.fromLocalFile(str(path)).toString() if path else ""
 
@@ -828,13 +848,17 @@ class CabController(QObject):
             hold_command = item.hold_command
             if hold_command and not self._command_port.supports_panel_command(hold_command):
                 hold_command = ""
-            icon_path = find_file("rail_crossing.jpg") if item.command == "GRADE_CROSSING_SEQ" else None
+            icon_source = (
+                self._assets.image("rail_crossing.jpg", resolver=find_file)
+                if item.command == "GRADE_CROSSING_SEQ"
+                else ""
+            )
             model.append(
                 {
                     "section": item.section,
                     "label": item.label,
                     "command": item.command,
-                    "iconSource": QUrl.fromLocalFile(str(icon_path)).toString() if icon_path else "",
+                    "iconSource": icon_source,
                     "holdCommand": hold_command,
                     "holdThreshold": item.hold_threshold_ms,
                 }

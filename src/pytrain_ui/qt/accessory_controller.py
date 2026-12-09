@@ -43,6 +43,7 @@ from ..accessory_contracts import (
     AnimationPolicy,
     animation_policy,
 )
+from .asset_cache import AssetCache
 from .command_sender import QueuedCommandSender
 from .layout_config import PANELS
 from .presentation import format_road_number
@@ -127,7 +128,7 @@ class AccessoryDescriptor:
             return "SENSOR"
         return self.lcs_labels[0].split(" ", 1)[0] if self.lcs_labels else "TMCC"
 
-    def as_row(self) -> dict:
+    def as_row(self, image_source=None) -> dict:
         uncoupler = bool(AccessoryCatalogController._uncoupler_address(self))
         accent = {
             "BPC2": PANELS["power"][1],
@@ -160,7 +161,7 @@ class AccessoryDescriptor:
             "quickActions": AccessoryCatalogController._quick_actions(self),
             "kind": self.kind,
             "categoryAccent": accent,
-            "imageSource": AccessoryCatalogController._image_source(image),
+            "imageSource": (image_source or AccessoryCatalogController._image_source)(image),
         }
 
 
@@ -183,6 +184,8 @@ class AccessoryCatalogController(QObject):
         self._command_sender = (
             command_sender if command_sender is not None else QueuedCommandSender(coalesce_throttles=False)
         )
+        self._assets = AssetCache(self)
+        self._assets.ready.connect(self._on_asset_ready)
         self._rows: list[dict] = []
         self._asc2_relays: dict[int, Asc2RelayFeedback] = {}
         self._relay_generation = 0
@@ -217,6 +220,7 @@ class AccessoryCatalogController(QObject):
 
     def close(self) -> None:
         self._closed = True
+        self._assets.close()
         if self._loader is not None:
             self._loader.close()
         cleanup = []
@@ -240,6 +244,14 @@ class AccessoryCatalogController(QObject):
         finally:
             self._cleanup_requests = None
             self._command_sender.close(cleanup=cleanup)
+
+    @Slot(object)
+    def _on_asset_ready(self, _key) -> None:
+        if not self._closed:
+            self.operatingChanged.emit()
+
+    def _operating_image(self, filename) -> str:
+        return self._assets.image(filename, resolver=find_file)
 
     def _send(self, request, *, on_complete=None) -> None:
         if self._cleanup_requests is not None:
@@ -750,9 +762,9 @@ class AccessoryCatalogController(QObject):
                     behavior=assets.behavior,
                     state=power,
                     state_authoritative=authoritative,
-                    image=self._image_source(assets.image),
-                    off_image=self._image_source(assets.off_image),
-                    on_image=self._image_source(assets.on_image),
+                    image=self._operating_image(assets.image),
+                    off_image=self._operating_image(assets.off_image),
+                    on_image=self._operating_image(assets.on_image),
                     animation_policy=policy,
                     animation_running=held
                     or (
@@ -783,7 +795,7 @@ class AccessoryCatalogController(QObject):
         return AccessoryOperatingViewState(
             key=key,
             title=configured.label,
-            artwork=self._image_source(configured.image_path),
+            artwork=self._operating_image(configured.image_path),
             artwork_aspect_ratio=3.0,
             power_state=power,
             power_state_authoritative=authoritative,
@@ -1135,7 +1147,7 @@ class AccessoryCatalogController(QObject):
             "kind": descriptor.kind,
             "tmccId": descriptor.primary_tmcc_id,
             "title": title,
-            "artworkSource": self._image_source(_DEVICE_IMAGES.get(descriptor.kind)),
+            "artworkSource": self._operating_image(_DEVICE_IMAGES.get(descriptor.kind)),
         }
         panel["uncouplerAddress"] = self._uncoupler_address(descriptor)
         panel["uncoupler"] = bool(panel["uncouplerAddress"])
@@ -1286,7 +1298,7 @@ class AccessoryCatalogController(QObject):
     @Slot(str, result="QVariantMap")
     def descriptor(self, key: str) -> dict:
         descriptor = self._descriptors.get(key)
-        return descriptor.as_row() if descriptor is not None else {}
+        return descriptor.as_row(self._operating_image) if descriptor is not None else {}
 
     @Property(list, notify=changed)
     def rows(self) -> list[dict]:

@@ -16,7 +16,11 @@ Rectangle {
     readonly property var launch: controller.launch
     readonly property var state: launch.model
     color: "white"
-    FontLoader { id: digital; source: root.controller.imageSource("DIGITALDREAM.ttf") }
+    function asset(filename) {
+        controller.imageRevision
+        return controller.imageSource(filename)
+    }
+    FontLoader { id: digital; source: root.asset("DIGITALDREAM.ttf") }
     component ArtworkKey: CabButton {
         id: artworkKey
         property bool flashing: false
@@ -45,7 +49,7 @@ Rectangle {
                 objectName: "launchArtworkImage"
                 anchors.fill: parent
                 source: artworkKey.flashing && !artworkKey.flashOn
-                    ? root.controller.imageSource("red_light_off.jpg") : artworkKey.artwork
+                    ? root.asset("red_light_off.jpg") : artworkKey.artwork
                 fillMode: Image.PreserveAspectFit
                 opacity: parent.parent.enabled ? 1 : 0.4
             }
@@ -82,7 +86,7 @@ Rectangle {
                     objectName: "layoutLaunchButton"
                     Layout.preferredWidth: root.launchSize
                     Layout.preferredHeight: width
-                    artwork: root.controller.imageSource("launch.jpg")
+                    artwork: root.asset("launch.jpg")
                     enabled: root.state.available && root.state.powered && !root.state.running
                     Accessible.name: "Launch"
                     onClicked: root.launch.launch()
@@ -106,7 +110,7 @@ Rectangle {
                     objectName: "layoutAbortButton"
                     Layout.preferredWidth: root.launchSize
                     Layout.preferredHeight: width
-                    artwork: root.controller.imageSource("abort.jpg")
+                    artwork: root.asset("abort.jpg")
                     enabled: root.state.available && root.state.powered
                     Accessible.name: "Abort"
                     onClicked: root.launch.abort()
@@ -156,22 +160,22 @@ Rectangle {
                         onClicked: root.launch.operate("lights")
                     }
                 }
-                ColumnLayout { GroupLabel { text: "Siren" } ArtworkKey { enabled: root.state.powered; action: "siren"; flashing: root.state.siren; artwork: root.controller.imageSource(root.state.siren ? "red_light.jpg" : "red_light_off.jpg"); Accessible.name: "Siren" } }
-                ColumnLayout { GroupLabel { text: "Klaxon" } ArtworkKey { enabled: root.state.powered; action: "klaxon"; flashing: root.state.klaxon; artwork: root.controller.imageSource(root.state.klaxon ? "red_light.jpg" : "red_light_off.jpg"); Accessible.name: "Klaxon" } }
+                ColumnLayout { GroupLabel { text: "Siren" } ArtworkKey { enabled: root.state.powered; action: "siren"; flashing: root.state.siren; artwork: root.asset(root.state.siren ? "red_light.jpg" : "red_light_off.jpg"); Accessible.name: "Siren" } }
+                ColumnLayout { GroupLabel { text: "Klaxon" } ArtworkKey { enabled: root.state.powered; action: "klaxon"; flashing: root.state.klaxon; artwork: root.asset(root.state.klaxon ? "red_light.jpg" : "red_light_off.jpg"); Accessible.name: "Klaxon" } }
                 ColumnLayout {
                     visible: root.showComms
                     GroupLabel { text: "Comms" }
                     RowLayout {
-                        ArtworkKey { enabled: root.state.powered; action: "engineer"; artwork: root.controller.imageSource("walkie_talkie.png"); Accessible.name: "Engineer communications" }
-                        ArtworkKey { enabled: root.state.powered; action: "tower"; artwork: root.controller.imageSource("tower.png"); Accessible.name: "Tower communications" }
+                        ArtworkKey { enabled: root.state.powered; action: "engineer"; artwork: root.asset("walkie_talkie.png"); Accessible.name: "Engineer communications" }
+                        ArtworkKey { enabled: root.state.powered; action: "tower"; artwork: root.asset("tower.png"); Accessible.name: "Tower communications" }
                     }
                 }
                 ColumnLayout {
                     Layout.alignment: Qt.AlignHCenter
                     GroupLabel { text: "Gantry" }
                     RowLayout {
-                        ArtworkKey { enabled: root.state.powered; action: "left"; artwork: root.controller.imageSource("left_arrow.jpg"); Accessible.name: "Retract gantry" }
-                        ArtworkKey { enabled: root.state.powered; action: "right"; artwork: root.controller.imageSource("right_arrow.jpg"); Accessible.name: "Extend gantry" }
+                        ArtworkKey { enabled: root.state.powered; action: "left"; artwork: root.asset("left_arrow.jpg"); Accessible.name: "Retract gantry" }
+                        ArtworkKey { enabled: root.state.powered; action: "right"; artwork: root.asset("right_arrow.jpg"); Accessible.name: "Extend gantry" }
                     }
                 }
             }

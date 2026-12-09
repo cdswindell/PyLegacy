@@ -103,9 +103,10 @@ class ArtworkLoader(QObject):
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
-        self._results: dict[tuple[str, int, int], str] = {}
-        self._pending: set[tuple[str, int, int]] = set()
-        self._requests: Queue[tuple[str, int, int] | None] = Queue()
+        self._results: dict[str, str] = {}
+        self._pending: set[str] = set()
+        self._generation = 0
+        self._requests: Queue[tuple[int, str] | None] = Queue()
         self._worker: Thread | None = None
         self._closed = False
         self.prepared.connect(self._record, Qt.ConnectionType.QueuedConnection)
@@ -114,29 +115,31 @@ class ArtworkLoader(QObject):
         """Return immediately; prepare any missing display image in the worker."""
         if source is None:
             return None
-        try:
-            path = Path(source).resolve()
-            stat = path.stat()
-        except OSError:
-            return str(source)
-        key = (str(path), stat.st_mtime_ns, stat.st_size)
-        result = self._results.get(key)
-        if result is not None and Path(result).is_file():
-            return result
-        if not self._closed and key not in self._pending:
-            self._pending.add(key)
-            self._requests.put(key)
+        source = str(source)
+        if source in self._results:
+            return self._results[source]
+        if not self._closed and source not in self._pending:
+            self._pending.add(source)
+            self._requests.put((self._generation, source))
             if self._worker is None:
                 self._worker = Thread(target=_load_requests, args=(self._requests, ref(self)), daemon=True)
                 self._worker.start()
-        return str(source)
+        return source
 
     @Slot(object, str)
-    def _record(self, key: tuple[str, int, int], result: str) -> None:
-        self._pending.discard(key)
+    def _record(self, key: tuple[int, str], result: str) -> None:
+        generation, source = key
+        if generation != self._generation:
+            return
+        self._pending.discard(source)
         if not self._closed:
-            self._results[key] = result
-            self.artworkReady.emit(key[0])
+            self._results[source] = result
+            self.artworkReady.emit(source)
+
+    def invalidate(self) -> None:
+        self._generation += 1
+        self._results.clear()
+        self._pending.clear()
 
     def close(self) -> None:
         """Never wait for image work during GUI shutdown."""
@@ -149,8 +152,10 @@ def _load_requests(requests: Queue, receiver: ReferenceType[ArtworkLoader]) -> N
         loader = receiver()
         if loader is None or loader._closed:
             return
+        if key[0] != loader._generation:
+            continue
         del loader
-        result = cached_artwork(key[0]) or key[0]
+        result = cached_artwork(key[1]) or key[1]
         loader = receiver()
         if loader is None:
             return

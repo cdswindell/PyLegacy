@@ -7,7 +7,7 @@ from functools import partial
 import logging
 from typing import Callable
 
-from PySide6.QtCore import Property, QObject, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 
 from pytrain.pdi.lcs_req import LcsReq
 from pytrain.pdi.pdi_req import PdiReq
@@ -33,6 +33,7 @@ from pytrain.gui.controller.lcs_device_registry import (
 from pytrain.gui.controller.lcs_sequence_builder import LcsProgram, build_program
 from pytrain.gui.controller.lcs_id_map import occupants, occupants_of, overlaps, train_overlaps, trains_of
 
+from .asset_cache import AssetCache
 from .command_sender import QueuedCommandSender
 
 log = logging.getLogger(__name__)
@@ -63,6 +64,8 @@ class LcsConfigController(QObject):
 
     def __init__(self, parent: QObject | None = None, *, command_sender: QueuedCommandSender | None = None) -> None:
         super().__init__(parent)
+        self._assets = AssetCache(self)
+        self._assets.ready.connect(lambda _key: self.changed.emit())
         self._command_sender = command_sender
         self._device_key = ""
         self._mode_key = ""
@@ -128,8 +131,7 @@ class LcsConfigController(QObject):
         filename = images.get(self._device_key)
         if not filename:
             return ""
-        path = find_file(filename)
-        return QUrl.fromLocalFile(str(path)).toString() if path else ""
+        return self._assets.image(filename, resolver=find_file)
 
     @Property(str, notify=changed)
     def modeKey(self) -> str:
@@ -410,6 +412,7 @@ class LcsConfigController(QObject):
             QTimer.singleShot(READBACK_TIMEOUT_MSEC, lambda: self._readback_timeout(generation))
 
     def close(self) -> None:
+        self._assets.close()
         try:
             self.clearConfigureStatus()
         finally:

@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
-from PySide6.QtCore import QObject, Property, Signal, Slot, QUrl
+from PySide6.QtCore import QObject, Property, Signal, Slot
 
 from pytrain.db.component_state_store import ComponentStateStore
 from pytrain.protocol.command_req import CommandReq
@@ -14,6 +13,7 @@ from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1AuxCommandEnum
 from pytrain.protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum
 from pytrain.utils.path_utils import find_file
 
+from .asset_cache import AssetCache
 from .command_sender import QueuedCommandSender
 from .launch_controller import LaunchPadController
 
@@ -45,6 +45,9 @@ class LayoutController(QObject):
         super().__init__()
         if not panels or any(panel not in PANELS for panel in panels):
             raise ValueError("Invalid layout panel configuration")
+        self._assets = AssetCache(self)
+        self._image_revision = 0
+        self._assets.ready.connect(self._on_asset_ready)
         self._tile_view = tile_view if tile_view is not None else TileViewPreferences(parent=self)
         self._owned_sender = QueuedCommandSender(coalesce_throttles=False) if request_sender is None else None
         self._request_sender = request_sender or self._owned_sender.submit
@@ -140,8 +143,17 @@ class LayoutController(QObject):
 
     @Slot(str, result=str)
     def imageSource(self, filename: str) -> str:
-        path = find_file(filename) if filename else None
-        return QUrl.fromLocalFile(str(Path(path).resolve())).toString() if path else ""
+        return self._assets.image(filename, resolver=find_file)
+
+    @Property(int, notify=changed)
+    def imageRevision(self) -> int:
+        return self._image_revision
+
+    @Slot(object)
+    def _on_asset_ready(self, _key) -> None:
+        if not self._closed:
+            self._image_revision += 1
+            self.changed.emit()
 
     @Slot(str, str, result=str)
     def objectLabel(self, name: str, road_number: str) -> str:
@@ -398,6 +410,7 @@ class LayoutController(QObject):
 
     def close(self) -> None:
         self._closed = True
+        self._assets.close()
         for cleanup in (
             self.back,
             self._launch.close,

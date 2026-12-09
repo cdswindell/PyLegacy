@@ -105,6 +105,13 @@ def pump_events(milliseconds):
         sleep(.002)
 
 
+def wait_until(predicate):
+    deadline = monotonic() + 2
+    while not predicate() and monotonic() < deadline:
+        pump_events(5)
+    assert predicate()
+
+
 def capture(request, **kwargs):
     sent.append(request)
     if isinstance(request, Amc2Req) and request.pdi_command == PdiCommand.AMC2_SET:
@@ -284,6 +291,7 @@ def app_factory(argv):
             assert scroll_bar.isVisible()
             window.setHeight(1800)
             pump_events(60)
+            wait_until(lambda: not scroll_bar.isVisible() and evaluate("gutterWidth", scroll_bar) == 0)
             assert not scroll_bar.isVisible()
             assert evaluate("gutterWidth", scroll_bar) == 0
             assert abs(grid.property("cellWidth") * 2 - grid.width()) <= 1
