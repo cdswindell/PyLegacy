@@ -1,8 +1,12 @@
 # PyCab Qt User Manual
 
-PyCab is the touchscreen cab for operating a Lionel layout through PyTrain. This guide covers the Engine, Train, Switch, Accessory, and Route views and their shared tools. The images are simulated captures of the current Qt interface at **720 × 1280**, the layout for the 5-inch Raspberry Pi display. They use sample records and may differ from the Pi in font rendering and touch behavior.
+PyCab is the touchscreen cab for operating a Lionel layout through PyTrain. This guide covers the Engine, Train, Switch, Accessory, and Route views and their shared tools on Raspberry Pi and Steam Deck. Updated December 9, 2026.
 
-<img src="screens/engine-controls-pi.png" width="360" alt="Diesel Engine Controls and throttle on the 5-inch Pi layout">
+The screenshots render the current Qt interface with sample records and no train-command delivery. Pi images use the **720 × 1280** portrait layout. Deck images show the complete **1280 × 800** landscape window with two independent panes. These are software captures, so fonts and touch behavior can differ from the physical displays.
+
+<img src="screens/engine-controls-pi.png" width="300" alt="Diesel Engine Controls and throttle in the Raspberry Pi portrait layout">
+
+<img src="screens/deck-overview.png" width="900" alt="Steam Deck landscape window with independent engine and accessory panes">
 
 ## Table of Contents
 
@@ -32,7 +36,7 @@ python -m pip install -e '.[qt-gui]'
 pycab -qt -client
 ```
 
-PyCab starts fullscreen on a detected Raspberry Pi or an installation configured for Steam Deck. Use **Manage PyTrain → Quit** to exit from the touchscreen. The desktop app also supports the normal window close action.
+PyCab starts fullscreen on a detected Raspberry Pi or an installation configured for Steam Deck. Use **Manage PyTrain → Quit** to exit from the touchscreen. The desktop app also supports the normal window close action. Steam Deck source/Conda installations can launch with `pycab-qt -client -deck`; use the same Python environment in which PyTrain and the Qt extra are installed.
 
 | Startup option | What it does |
 | --- | --- |
@@ -72,14 +76,16 @@ Captions on the lower key bevel use a 30° perspective tilt in PyCab and PyContr
 
 The title menu blocks controls beneath it. Its Close button waits for you to release the mouse button or lift your finger before dismissing the menu. The TMCC keypad grid uses the control-key top and bottom bevels; its Close action keeps a flat face.
 
+On Deck, editors and popups stay within the pane that opened them and below its existing **ALL STOP** header. The opposite pane remains operational. **Controls & Bindings** is a window-wide guide below both emergency headers. **Manage PyTrain** replaces its pane and has its own All Stop header. Background queries and command delivery leave the other pane available.
+
 - Tap a scope button along the bottom to change scope. **Engine**, **Train**, and **Acc** return to the current selected cab or accessory, when available. Tapping the active scope again toggles between its controls and roster. A previously operated roster-based accessory returns to its roster entry.
 - Hold or quickly double-tap a scope button to open its TMCC ID keypad. A double-tap consists of two taps within 400 ms anywhere on that same button. Dragging is not a double-tap.
 - **Cab** returns from the Engine or Train roster to its current selection; it is disabled when no selection exists.
 - Tap the title chevron for **Roster**, **Manage PyTrain**, **Route Builder**, and **LCS Device Manager**. Choosing a menu destination closes the current panel and its child dialogs. If a draft has unsaved changes, **Keep Editing** or Escape cancels navigation; **Discard** continues to the destination.
 - **ALL STOP** sends the layout-wide halt command. The **Emergency** stop on the Speed/Volume tab targets the selected engine.
-- **Reset** is the selected engine's reset control. Leave a dialog with **Close**, **Cancel**, or **Back**, as shown on that screen.
+- **Reset** sends the selected engine's normal reset on press. Holding repeats the reset-only command every 100 ms, without repeating its dependent commands. The clockwise-arrow decorator marks the repeat action. Leave a dialog with **Close**, **Cancel**, or **Back**, as shown on that screen.
 - On a Mac, the device preview controls stay visible on every scope page and apply the selected size across rosters, operating panels, and management. A displayed percentage below 100% means the preview is scaled to fit.
-- Roster road names use regular weight. Roster widths and headers align with the operating panels so All Stop stays in place when switching scopes. Operating titles prefix road numbers with `#` and omit numeric leading zeros. Wrapped titles keep the road number with the last name word whenever the pair fits.
+- Every roster uses a stacked identity badge: category, prominent TMCC ID, and the available road number below with **#** and its leading zeros. Road numbers have up to four digits. Roster titles use regular weight and can contain up to 32 characters. Roster widths and headers align with operating panels so All Stop stays in place when switching scopes. Operating-page titles omit numeric leading zeros and keep the road number with the last name word whenever the pair fits.
 
 <img src="screens/navigation.png" width="300" alt="Title menu with Roster, Manage PyTrain, Route Builder, and LCS Device Manager">
 
@@ -93,17 +99,21 @@ Engine and Train rows have a muted green background when the engine or train is 
 
 Tap a sort button to change order. Double-tap or hold a sort button to apply that order and return to the first row. The same behavior applies across scopes. Train and Route rosters leave the **Set** position blank so the search field, delete key, and keypad key remain aligned with the other scopes.
 
-Tap a row to open its cab. Enter a numeric TMCC ID with the keypad or the search field and use **Set** to go directly to it. If the engine is missing, PyCab opens Engine Information for that ID. The engine keypad accepts up to four digits. **Set Address** is a programming command, separate from selecting a roster entry.
+Tap a row to open its cab. Enter a numeric TMCC ID in the roster search field and use its **Set** key to select that target, or enter it on the numeric keypad and tap **↵**. If the engine is missing, PyCab opens Engine Information for that ID. The engine keypad accepts up to four digits. The numeric keypad's **Set** key and the cab's **Set Address** key are programming actions, separate from selecting a roster entry.
 
-On the Pi, tap the search field to open the on-screen keyboard. Use the backspace key to delete a character and hold it to clear the field. **Close** on a keypad leaves without submitting. The touchscreen keyboard has a wide **Space** bar with **#**, **&**, **-**, and **+** on the same row. **Done** dismisses a roster or route field keyboard. **Save** confirms Road Name in Engine or Train Information.
+On the Pi, tap the search field to open the on-screen keyboard. Use the backspace key to delete a character and hold it to clear the field. **Close** on a keypad leaves without submitting. The equal-width **Close** and **Set** buttons are centered at the bottom with space between them. The touchscreen keyboard has a wide **Space** bar with **#**, **&**, **-**, and **+** on the same row. **Done** dismisses a roster or route field keyboard. **Save** confirms Road Name in Engine or Train Information.
 
-<img src="screens/engine-roster.png" width="280" alt="Engine roster with search, sorting, and type filters"> <img src="screens/engine-keypad.png" width="280" alt="Engine TMCC ID keypad and Set Address">
+Engine and Train address keypads also offer **Start Up** and **Shut Down** below the numeric keys, using the same power icons, bevel captions, and hold behavior as the cab. Enter an address first. Start Up opens Controls for that target; Shut Down operates that target and returns Controls to the engine or train selected when the keypad opened. Holding uses the supported alternate startup/shutdown action.
+
+<img src="screens/engine-roster.png" width="280" alt="Engine roster with search, sorting, type filters, and stacked address badges"> <img src="screens/engine-keypad.png" width="280" alt="Engine TMCC ID keypad with Start Up, Shut Down, Close, and Set">
 
 <img src="screens/roster-touch-keyboard.png" width="420" alt="On-screen search keyboard">
 
+<img src="screens/deck-popup.png" width="900" alt="Deck Engine TMCC ID keypad confined to the right pane, with both original All Stop keys visible">
+
 ## Engine Controls
 
-The cab shows the selected engine's name, road number, and TMCC ID above the locomotive image. **Current Speed** shows reported speed. The throttle thumb shows the target. Drag or tap the throttle track to set a target, or use **+** and **−** for individual speed steps when ramping is idle. The second slider controls the selected function, such as horn, brake, or momentum. A single supported function appears as a label. The horn slider returns to zero on release. The throttle scale uses 20-step labels for Legacy and 5-step labels for TMCC. While ramping, the trough shows the remaining span between reported speed and target.
+The cab shows the selected engine's name, road number, and TMCC ID above the locomotive image. **Current Speed** shows reported speed. The throttle thumb shows the target. Drag or tap the throttle track to set a target, or use **+** and **−** for individual speed steps when ramping is idle. The second slider controls the selected function, such as horn, brake, or momentum. A single supported function appears as a label. The horn slider returns to zero on release. Cab-1 engine and accessory relative throttles use **−5 through +5**, with zero at the center, and spring back immediately on release. Horizontal relative controls have **← / →** step keys when space permits; vertical controls use **− / +**. The throttle scale uses 20-step labels for Legacy and 5-step labels for TMCC. While ramping, the trough shows the remaining span between reported speed and target.
 
 For absolute-speed throttles, **−** is disabled at zero and **+** at the maximum speed step. Cab-1 relative throttles keep both available because zero is the center.
 
@@ -135,7 +145,7 @@ Swipe the locomotive image to cycle through active engine tiles. Tap a tile to s
 
 ## Button Decorators
 
-<img src="screens/button-decorators.png" width="900" alt="Enlarged button corner markers beside the original Crew, Start Up, and Boost buttons">
+<img src="screens/button-decorators.png" width="900" alt="Current Crew, Start Up, and Boost buttons showing panel, alternate-action, and repeat decorators">
 
 | Corner Mark | What Holding Does |
 | --- | --- |
@@ -183,7 +193,7 @@ Tap an enabled state tile below the controls to edit its value. Dimmed tiles are
 
 <img src="screens/speed-limit.png" width="225" alt="Speed Limit"> <img src="screens/effort.png" width="225" alt="Effort"> <img src="screens/rpm.png" width="225" alt="RPM">
 
-**Info** is an Engine/Train cab tab and shows roster fields, live status, and consist details. The other tabs remain available; the cab image keeps the same size, shape, and position across Controls, Speed/Volume, and Info. Info opened this way has no redundant **Close** button. Double-tapping the image also opens information. Leaving a tab or choosing a title-menu destination with a pending draft prompts before discarding it.
+**Info** is an Engine/Train cab tab and shows roster fields, live status, and consist details. The other tabs remain available; the cab image keeps the same size, shape, and position across Controls, Speed/Volume, and Info. **Close**, beside Clear, returns to Controls, including when Info was opened from Speed/Volume. Double-tapping the image also opens information. Leaving a tab or choosing a title-menu destination with a pending draft prompts before discarding it.
 
 **Engine Information** shows roster fields, live status, and consist details. Tap a field to edit it. On the Pi, **Road Name** opens a touchscreen keyboard with **Save**. **Road Number** opens a numeric editor. **Engine Type**, **Control Type**, and **Sound Type** show selectable choices. Scroll the engine type list as needed. For an existing engine, confirm the field editor to write the change. For a new engine, field edits are staged until you tap **Add Engine**. Its compact panel keeps **Set Address** in the upper-right corner and places equal-size Cancel and Add Engine buttons below the fields. Hold **Clear** for three seconds to clear an existing record. Leaving with pending changes can prompt you to keep editing or discard them.
 
@@ -195,7 +205,7 @@ After Set Address, incoming identity and configuration fill unedited Add Engine 
 
 <img src="screens/road-number.png" width="225" alt="Road Number keypad"> <img src="screens/engine-type.png" width="225" alt="Scrollable Engine Type choices"> <img src="screens/control-type.png" width="225" alt="Control Type choices"> <img src="screens/sound-type.png" width="225" alt="Sound Type choices">
 
-On desktop, **Road Name** opens a text editor for the physical keyboard.
+In a regular Mac/PyCab window, **Road Name** opens a text editor for the physical keyboard.
 
 <img src="screens/road-name.png" width="225" alt="Road Name">
 
@@ -242,23 +252,31 @@ Filters with no entries under the current search and Show Unnamed choice are hid
 
 **Show Unnamed** follows the same user-defined-record rule as Switches; an LCS association does not make an unnamed record named. Entering an exact TMCC ID can still reach a hidden device. For AMC2, Sensor Track, and TMCC/Command Control accessories, submitting an ID opens its controls directly.
 
-**Row Height** shares the saved **Small** or **Large** choice with Switches and Routes. Small preserves the existing accessory row sizes; Large enlarges the rows, labels, badges, and action buttons. Open the pinned **Options** tab to change these settings. Its panel is centered over the top of the roster, with Show Unnamed above Row Height in separate left-aligned rows. Changes update the roster immediately behind the panel; its tiles stay disabled and dimmed until Options closes.
+**Row Height** shares the saved **Small** or **Large** choice with Switches and Routes. Small preserves the existing accessory row sizes; Large uses an easier-to-read layout with an enlarged ID badge at the left, a larger road name, and operating buttons below it on the right. Small is the default; saved Medium choices migrate to Small. Open the pinned **Options** tab to change these settings. Its panel is centered over the top of the roster, with Show Unnamed above Row Height in separate left-aligned rows. Changes update the roster immediately behind the panel; its tiles stay disabled and dimmed until Options closes.
 
-Operating accessories appear first, alphabetically, under **All**. Each configured instance appears once, with its image as a badge and no road number. Other rows use a rounded address badge with an LCS type or **ACC** prefix. Sensor Tracks retain their thumbnail; other LCS board thumbnails are omitted while device and port labels remain visible. A long name scrolls within its row. TMCC rows omit raw AUX state dumps.
+Operating accessories appear first, alphabetically, under **All**. Each configured instance appears once, with its **OP** identity badge and a uniform white artwork card. On Pi and Deck, the card is as tall as the badge and uses a fixed width so names line up across differently shaped images. Other rows use the same stacked badge with an LCS type or **ACC** prefix. TMCC rows omit raw AUX state dumps, and AMC2 configuration details stay on Info rather than filling the roster.
+
+In **Small**, Pi and Deck use compact tiles and inline control keys. Operating status sits under the title; Sensor Track rows show the configured action instead of a repeated device label. Names scroll when they do not fit. **Large**, on every platform, keeps the badge flush left, enlarges its ID and secondary labels, and places the larger name above right-aligned action buttons. Names wrap into available space beside the buttons. ASC2 keeps its larger title font and scrolls when necessary because its On, Off, Hold, and Edit keys need more room. Module/port information appears immediately below the road name, following its last wrapped line, in the smaller font. On/Off status stays centered below the ID badge.
 
 BPC2 and ASC2 tiles use muted green for On and amber for Off across the whole background. An unknown state uses a neutral background. Address badge borders and hardware tab sublabels use category colors: purple for Track Power, amber for Accessories, silver for Sensor Tracks, and light teal for Motor Control. Operating accessory badges stay neutral.
 
-Sensor Track summaries show each action with its travel direction, for example **R → L: Crossing Gate · L → R: None**. Long summaries wrap within the tile.
+Sensor Track rows distinguish the configured action from live track activity. Directional actions retain their Right ➟ Left and Left ➟ Right meanings. The configured option wraps when space is available; live activity does not repeat the configuration.
 
-<img src="screens/accessory-roster.png" width="300" alt="Accessories roster with configured artwork badges, sort buttons, and scrollable filter tabs"> <img src="screens/accessory-keypad.png" width="300" alt="Accessory address keypad">
+<img src="screens/accessory-roster.png" width="280" alt="Pi Small Accessory roster with aligned artwork cards and stacked ID badges"> <img src="screens/accessory-roster-large-pi.png" width="280" alt="Pi Large Accessory roster with wrapped names and controls below"> <img src="screens/accessory-keypad.png" width="280" alt="Accessory address keypad">
+
+<img src="screens/deck-accessories.png" width="900" alt="Steam Deck Small operating and ASC2 accessory rosters in separate panes">
+
+<img src="screens/deck-accessories-large.png" width="900" alt="Steam Deck Large operating and ASC2 accessory rosters with larger names and controls below">
 
 ### ASC2 and BPC2 roster controls
 
-<img src="screens/accessory-lcs-roster.png" width="300" alt="LCS accessory roster with power icons, ASC2 Hold, and state feedback">
+<img src="screens/accessory-lcs-roster.png" width="300" alt="Pi ASC2 accessory roster with power icons, Hold, and state feedback">
+
+<img src="screens/deck-relays-large.png" width="900" alt="Deck Large BPC2 and ASC2 rows with port information beneath each name and power state below each badge">
 
 Operate relay-backed accessories directly from their row. **On** and **Off** use the standard power icons, and their filled backgrounds show the reported state. ASC2 mixed-mode ports also have **Hold** with the clockwise-arrow decorator: pressing sends On, releasing sends Off. Holding the row body for the standard hold threshold performs the same momentary operation until release or cancellation; ordinary taps and scrolling do not energize it. On, Off, Hold, and Edit keep their own actions when pressed. BPC2 rows offer On/Off. Unknown state highlights neither action. Operation feedback keeps your place in the roster.
 
-**Edit** opens State Info with direct Road Name and Road Number fields, configuration details, board information, and firmware. **Aa** title-cases the name. On a Mac, type with the system keyboard; on Pi/Deck, tap for the touch keyboard or numeric keypad. LCS-backed records show **Clear** disabled. Changes are written only with **Save**.
+The pencil **Edit** key opens State Info with direct Road Name and Road Number fields, configuration details, board information, and firmware. **Aa** title-cases the name. On a Mac, type with the system keyboard; on Pi/Deck, tap for the touch keyboard or numeric keypad. LCS-backed records show **Clear** disabled. Changes are written only with **Save**.
 
 <img src="screens/asc2-info.png" width="280" alt="ASC2 accessory State Info with direct identity fields, mixed mode, port, and firmware"> <img src="screens/bpc2-info.png" width="280" alt="BPC2 State Info with numeric and named mode and board details">
 
@@ -299,7 +317,7 @@ Stations use Power and a second latched operation. Passenger variants show **Arr
 
 ### TMCC/Command Control accessories
 
-Unassigned TMCC accessories open a four-column numeric/function keypad with coupler, Boost/Brake, Aux, Set, and Cab-1 relative throttle controls. Numeric keys and Aux 1 repeat at 100 ms while held, marked with clockwise arrows. These commands address **ACC**, not Engine scope. Horn, Bell, Startup, and Shutdown positions are not supplied for TMCC accessories. **Set** programs the current address. The **Info** tab displays editable State Info in the same page, with Controls still available and no redundant Close button.
+Unassigned TMCC accessories open a four-column numeric/function keypad with coupler, Boost/Brake, Aux, Set, and Cab-1 relative throttle controls. Numeric keys and Aux 1 repeat at 100 ms while held, marked with clockwise arrows. These commands address **ACC**, not Engine scope. Horn, Bell, Startup, and Shutdown positions are not supplied for TMCC accessories. **Set** programs the current address. The **Info** tab displays editable State Info in the same page, with Controls still available and no redundant Close button. The roster's pencil Edit key opens this Info tab directly; Save leaves you on that accessory's Info page.
 
 <img src="screens/tmcc-accessory.png" width="280" alt="TMCC accessory Controls and Info tabs above the keypad and relative throttle"> <img src="screens/tmcc-accessory-info.png" width="280" alt="TMCC accessory State Info with direct name and road-number inputs">
 
@@ -307,7 +325,11 @@ A configured TMCC operating accessory has **Controls / ACC / Info** tabs. **ACC*
 
 The ACC throttle keeps its function label above larger **Direction**, **+**, and **−** buttons. Its relative command value remains visible in the slider handle.
 
-For the Smoke Fluid Loader, Lights use numeric 9 On and 8 Off. Because reliable light state is unavailable, separate On/Off buttons do not pretend to indicate feedback. The horizontal Fluid Boom control is spring-centered −5…+5, with its current relative command value in the throttle-style handle. Tap the trough to send the relative command at that position, or drag and hold to repeat it. Dispense sends Brake.
+For the Smoke Fluid Loader, Lights use numeric 9 On and 8 Off. Because reliable light state is unavailable, separate On/Off buttons do not pretend to indicate feedback. The Fluid Boom control is spring-centered **−5…+5**, with its current relative command value in the handle. Tap the trough to send the relative command at that position, or drag and hold to repeat it. Release returns the thumb to zero immediately. Dispense sends Brake.
+
+On Deck, **Controls** and **Info** keep the full-width accessory image. Selecting **ACC** uses a smaller image beside a full-height vertical boom throttle. Direction, +, and − keep their font size while giving more height to the trough. The pane's joystick follows the visible slider: left/right for a horizontal slider, up/down for a vertical slider. The other axis controls direction when a Direction key is available. Returning the Deck joystick to center stops repetition without sending an unnecessary RELATIVE_SPEED 0 command.
+
+<img src="screens/deck-boom.png" width="900" alt="Deck Fluid Boom ACC tab with its full-height spring-centered throttle and smaller artwork">
 
 <img src="screens/operating-smoke-loader.png" width="280" alt="Smoke Fluid Loader Lights, Dispense, and horizontal relative boom control"> <img src="screens/operating-smoke-acc.png" width="280" alt="Smoke Fluid Loader ACC tab with full keypad and throttle"> <img src="screens/operating-smoke-info.png" width="280" alt="Smoke Fluid Loader Info with overall ID, registry type, and command-key table">
 
@@ -315,19 +337,23 @@ For the Smoke Fluid Loader, Lights use numeric 9 On and 8 Off. Because reliable 
 
 **Motors** and **Lights** are separate tabs. Each channel has a vertical 0–100% slider with green On and red Off power icons above it. The whole channel uses a muted green background when on and amber when off. Off keeps the remembered slider level; On returns to it. Double-tap On to set 100%, or Off to set 0%, regardless of the previous value. An off channel's slider is dimmed but remains movable; moving it turns the channel on at the new level. Slider commands are sent on release.
 
-The AMC2 controls fill the available height above the scope buttons. Taller screens get longer sliders; shorter screens compress the panel.
+The AMC2 controls fill the available height above the scope buttons. Taller screens get longer sliders; shorter screens compress the panel. Deck omits the large board image and uses smaller square power keys to leave more slider travel.
 
-**Synchronize**, below the two motor controls, raises the slower motor to the faster motor's speed while preserving its direction. Off motors count as zero, regardless of their remembered slider level. The button is disabled whenever their running speeds already match, including both off or both at 100%.
+**Synchronize** raises the slower motor to the faster motor's speed while preserving its direction. It is below the motor controls on Pi/Mac; Deck labels it **Sync** and places it between the two motor panels to free their lower space for longer sliders. Off motors count as zero, regardless of their remembered slider level. The button is disabled whenever their running speeds already match, including both off or both at 100%.
 
-**Info** is a third tab beside Motors and Lights. Its fixed layout shows editable name/number plus read-only AMC2 configuration, board information, and firmware without a scroll panel. On compact screens, the fields are arranged more tightly to keep them visible above the footer. **Configure**, beside the image, opens the current AMC2 configuration options, including output type and restore-on-power-up settings. Double-clicking, double-tapping, or holding an accessory image opens its Info tab; this applies to AMC2, Sensor Track, and configured Operating accessories.
+**Info** is a third tab beside Motors and Lights. Its fixed layout shows editable name/number plus read-only AMC2 configuration, board information, and firmware without a scroll panel. On compact screens, the fields are arranged more tightly to keep them visible above the footer. **Configure**, right-aligned in the tabs row on Deck and beside the image on Pi/Mac, is a button that opens the current AMC2 configuration options, including output type and restore-on-power-up settings. Double-clicking, double-tapping, or holding an accessory image opens its Info tab; this applies to AMC2, Sensor Track, and configured Operating accessories.
 
-<img src="screens/amc2.png" width="280" alt="AMC2 Motors tab with vertical sliders and remembered On/Off levels"> <img src="screens/amc2-lights.png" width="280" alt="AMC2 Lights tab with four separate lamp controls"> <img src="screens/amc2-info.png" width="280" alt="AMC2 State Info with identity and underlying configuration">
+<img src="screens/amc2.png" width="280" alt="Pi AMC2 Motors tab with vertical sliders and remembered On/Off levels"> <img src="screens/amc2-lights.png" width="280" alt="AMC2 Lights tab with four separate lamp controls"> <img src="screens/amc2-info.png" width="280" alt="AMC2 State Info with identity and underlying configuration">
+
+<img src="screens/deck-motors.png" width="900" alt="Deck AMC2 motor controls with smaller power keys, longer sliders, and Sync between the panels">
 
 ### IR Sensor Track
 
-The **Action** tab contains the available track actions in a scrolling list, with paired Right ➟ Left and Left ➟ Right entries aligned in columns. The selected action has a filled background. The **Info** tab sits beside Action and shows editable name/number, current configuration, board information, and firmware in the same page. Leaving an Info tab with unsaved changes prompts you to keep editing or discard the draft. There is no redundant Configure button for the action list.
+The **Action** tab contains the available track actions, with paired Right ➟ Left and Left ➟ Right entries aligned in columns. On Deck, the track image is hidden and the options use tighter spacing so more fit; the list scrolls if needed. Pi/Mac retain the track image. The selected action has a filled background. The **Info** tab sits beside Action and shows editable name/number, current configuration, board information, and firmware in the same page. Leaving an Info tab with unsaved changes prompts you to keep editing or discard the draft. There is no redundant Configure button for the action list.
 
-<img src="screens/sensor.png" width="280" alt="IR Sensor Track Action list with aligned directional labels"> <img src="screens/sensor-info.png" width="280" alt="Sensor Track State Info including action configuration and firmware">
+<img src="screens/sensor.png" width="280" alt="Pi IR Sensor Track Action list with aligned directional labels and the track image"> <img src="screens/sensor-info.png" width="280" alt="Sensor Track State Info including action configuration and firmware">
+
+<img src="screens/deck-sensor.png" width="900" alt="Deck Sensor Track options without the large image, beside an independently usable engine pane">
 
 ### Add an accessory
 
@@ -339,7 +365,7 @@ The **Action** tab contains the available track actions in a scrolling list, wit
 
 Search the switch roster by name, road number, or TMCC ID. Sort with **TMCC ID / Name / Road #**, initially TMCC ID. The **All / Thru / Out** tabs filter by reported position and update as switch feedback arrives. Enable **Show Unnamed** to include records that are not user-defined. Where known, LCS module information appears under the road name.
 
-Large Switch and Route rows use enlarged badges at the left, with the reported state centered below. The larger name wraps above and beside the right-aligned action keys instead of scrolling. Other roster presentations retain marquee scrolling.
+Large Switch and Route rows use enlarged badges at the left, with the reported state centered below. The larger name wraps above and beside the right-aligned action keys instead of scrolling. Small Switch and Route rows retain marquee scrolling.
 
 Switch and Route state tabs remain visible when empty and show **None found** in the roster. Empty Engine/Train and Accessory type tabs are hidden instead.
 
@@ -347,10 +373,10 @@ Use **Row Height** to choose **Small** or **Large**. Row text and buttons resize
 
 - Tap **Thru** for the straight path or **Out** for the diverging path. The selected action and rounded **SW** badge use green for Thru and amber for Out. Unknown state uses a neutral badge and highlights neither action. Unselected buttons retain their standard background.
 - Double-tap the body of a tile to toggle the switch. An unknown switch goes to **Thru**. Swipe to scroll.
-- Tap **Edit…** to change the road name or number, then **Save**. On the Pi, tap **Road Name** for the on-screen keyboard or **Road Number** for the four-digit keypad. **Add Switch** also opens a numeric keypad for its TMCC ID. Hold **Clear** for three seconds to clear the record.
+- Tap the pencil **Edit** key to change the road name or number, then **Save**. On the Pi, tap **Road Name** for the on-screen keyboard or **Road Number** for the four-digit keypad. **Add Switch** also opens a numeric keypad for its TMCC ID. Hold **Clear** for three seconds to clear the record.
 - Tap **Add…** to create a record. For a Lionel Command Control switch, follow the PROGRAM-mode instruction before adding. If its address belongs to an ASC2 switch port, programming is disabled: the Command Control checkbox is unchecked/disabled and the action becomes **Save** for identity fields. **Set** is also disabled for ASC2 switch ports on the roster/keypad.
 
-<img src="screens/switch-roster.png" width="225" alt="Switch roster"> <img src="screens/switch-keypad.png" width="225" alt="Switch keypad with Set Address"> <img src="screens/switch-edit.png" width="225" alt="Edit Switch"> <img src="screens/switch-add.png" width="225" alt="Add Switch">
+<img src="screens/switch-roster.png" width="225" alt="Switch roster"> <img src="screens/switch-keypad.png" width="225" alt="Switch keypad with Close and Set"> <img src="screens/switch-edit.png" width="225" alt="Edit Switch"> <img src="screens/switch-add.png" width="225" alt="Add Switch">
 
 <img src="screens/switch-overwrite.png" width="225" alt="Switch Overwrite"> <img src="screens/switch-road-number.png" width="225" alt="Switch Road Number"> <img src="screens/switch-address-editor.png" width="225" alt="Switch Address Editor">
 
@@ -360,17 +386,25 @@ Use **Row Height** to choose **Small** or **Large**. Row text and buttons resize
 
 The roster shows **Aligned** or **Unset** when alignment is known. Rounded **RTE** badges use green for Aligned and amber for Unset; unknown alignment has a neutral badge and blank status. Sort with **TMCC ID / Name / Road #**, initially TMCC ID. **All / Aligned / Unset** tabs filter the roster rather than changing its sort order. Tap **Align** or double-tap the body of a tile to align the route. Swipe to scroll the roster. **Add…** sits to the left of the title. The unused Set-key position remains blank to align search controls across scopes.
 
+After you request alignment, the route row blinks until it reports **Aligned** or the request times out. This feedback appears on every platform. In Large, Aligned/Unset sits centered below the ID badge; equal-width Align and Edit keys are right-aligned below the name, with extra space between them. A long name wraps around the button area.
+
 The **Options** tab opens Row Height above the roster tiles. The selector uses the same saved **Small** or **Large** setting as Switches and resizes row text and buttons together.
 
-1. Tap **Edit…** on a route, **Add…** on the roster, or **Route Builder** in the title menu.
+1. Tap the pencil **Edit** key on a route, **Add…** on the roster, or **Route Builder** in the title menu.
 2. Enter the route TMCC ID (1–98), name, and route number. Tap a field on the Pi for its keyboard or keypad.
 3. Use **Add…** to pick elements. A route holds up to 16 elements.
 4. Tap an element to select it. Set a turnout to **Thru** or **Out**. Double-tap an Out tile, or double-tap or hold **Out**, to flip the left/right diagram. This edits the route element. **Move Left** and **Move Right** change its position in the sequence.
 5. **Remove** deletes the selected element from the draft. **Clear All** empties the draft's element list. **Save** writes the route. Holding the footer **Clear** clears the stored record. **Cancel** leaves the editor and prompts before discarding unsaved changes.
 
+While a route is being edited, its roster Add and Search/Sort actions are disabled. Deck gives Route Name more width than the ID/number fields and keeps the editor inside its originating pane. See [Steam Deck controls](#steam-deck-controls) for the Route Builder's physical bindings.
+
 <img src="screens/route-roster.png" width="225" alt="Route roster"> <img src="screens/route-keypad.png" width="225" alt="Route TMCC ID keypad"> <img src="screens/route-builder.png" width="225" alt="Route Builder with three-rail element graphics"> <img src="screens/route-picker.png" width="225" alt="Add to Route element picker">
 
 <img src="screens/discard-changes.png" width="225" alt="Keep Editing or Discard confirmation">
+
+<img src="screens/route-roster-large-pi.png" width="280" alt="Pi Large Route roster with wrapped titles, state below each badge, and matching Align/Edit keys"> <img src="screens/switch-roster-large-pi.png" width="280" alt="Pi Large Switch roster with wrapped names and evenly spaced Thru/Out/Edit keys">
+
+<img src="screens/deck-rosters-large.png" width="900" alt="Deck Large Switch and Route rosters in separate panes">
 
 <img src="screens/route-address-editor.png" width="225" alt="Route Address Editor"> <img src="screens/route-name-touch-keyboard.png" width="225" alt="Route Name Editor"> <img src="screens/route-number-editor.png" width="225" alt="Route Number Editor">
 
@@ -380,10 +414,16 @@ Open **Manage PyTrain** from the title menu. The panel shows the layout name, lo
 
 - Hold **Reload Database** for one second to resync the Base 3 database. **Reloading…** flashes while the sync is active.
 - **Reload Accessories** and **Refresh Images** update their respective data and briefly display a status message.
+- **Button Haptics**, under Local Feedback, enables optional local feedback on supported hardware. The setting is hidden or disabled when no supported output is available. Deck output comes from its trackpad actuators; physical/controller-generated actions remain silent. The saved preference is retained if hardware becomes unavailable. Perceived strength depends on the hardware and is still being evaluated.
+- **Controls & Bindings**, on Deck, opens the profile-aware physical-control guide.
 - **Logging** and **Debugging** show their active state with checkboxes. Choose **Local** or **All** before a maintenance action to target this node or the layout's PyTrain nodes.
 - **Restart**, **Reboot**, **Update PyTrain**, **Upgrade Pi OS**, **Quit**, and **Shutdown** require a three-second hold. The progress bar fills across the top of the key and turns amber during the final half-second. Stop trains before actions that interrupt control.
 
-<img src="screens/manage.png" width="300" alt="Manage PyTrain with database, logging, and maintenance controls">
+You can close Manage PyTrain while a sync or refresh is in progress; its watcher continues to report completion without holding the GUI open. Deck shows a scrollbar and one directional **↑ More Above** or **↓ More Below** hint. The hint follows the last scroll direction midway through the panel. X closes Manage PyTrain with the default profile.
+
+<img src="screens/manage.png" width="300" alt="Manage PyTrain with database, logging, local feedback, and maintenance controls">
+
+<img src="screens/deck-admin.png" width="900" alt="Deck Manage PyTrain with a directional scroll hint, its own emergency header, and the other pane visible">
 
 ## LCS Device Manager
 
@@ -391,20 +431,63 @@ Open **LCS Device Manager** from the title menu or **LCS…** in Switches or Acc
 
 To configure a module, select its type and tap **Next**. Choose its base TMCC ID and mode, then review the assigned addresses, any overlaps, and the options for that device. Changing the address recalculates the current assignment and overlap information. Follow the programming instructions on **Review and Configure** before tapping **Configure**. Use **Back** to revise a choice or **Cancel** to leave.
 
-Review and Configure uses larger manual-step text, status feedback, and action buttons, with additional spacing on tall screens.
+Review and Configure uses larger manual-step text, status feedback, and action buttons, with additional spacing on tall screens. If there are more modules or options than fit, the body scrolls while Cancel, Back/My Modules, and Next/Configure remain visible. On Deck, drag with a finger, use the pane's joystick or trackpad, or follow the single More Above/Below hint and scrollbar. Sending Configure and waiting for its response do not block scrolling or the other pane.
 
 <img src="screens/lcs.png" width="280" alt="LCS module type selection"> <img src="screens/lcs-modules.png" width="280" alt="My LCS Modules inventory">
 
 <img src="screens/lcs-device.png" width="225" alt="LCS device address and mode"> <img src="screens/lcs-options.png" width="225" alt="LCS configuration options"> <img src="screens/lcs-review.png" width="225" alt="LCS Review and Configure">
 
+<img src="screens/deck-lcs.png" width="900" alt="Deck pane-local LCS configuration with a scrolling body, More Below hint, and fixed Cancel/Back/Next footer">
+
 ## Steam Deck
 
-A Steam Deck installation opens a single 1280 × 800 Qt window with two independent cab panes. Each pane uses the same rosters, controls, Info pages, and tools described above. The focused pane has a cyan border, starts on the right, and changes when a pane is touched or a profile focus binding is used. Keyboard shortcuts apply to the focused pane.
+A Steam Deck installation opens a single **1280 × 800** Qt window with two independent cab panes. Each pane can show a different scope, engine, accessory, or editor. The focused pane has a cyan border and starts on the right. Touching a pane or using a focus binding changes focus; most face-button actions apply to that pane, while each joystick and trackpad has its own pane target.
 
-Roster filter tabs use narrower widths and gaps on Steam Deck, including its Mac preview, so more categories fit at once. Captions and touch height retain their normal size, and Options stays pinned beside the filters.
+Engine and Train operating panels place active targets in a scrollable column to the right of the throttle. Train-linked cars appear in that column. The engine image has more height, control keys are slightly shorter, and the scope bar is more compact than on Pi. Pi and regular Mac layouts retain their portrait arrangement. Deck accessory motor panels and vertical relative throttles also use the available height rather than reserving space for a large board image.
 
-Engine and Train operating panels place active targets in a scrollable column to the right of the throttle. Train-linked cars are selectable in that column. The controls and sliders use the space released by the lower target bar, the slider thumbs are larger, and the scope keys are shorter. These changes apply only to Deck panes and the Mac's Steam Deck preview; Raspberry Pi and regular PyCab layouts retain their existing arrangement. See the [Steam Deck handoff](STEAM_DECK_HANDOFF.md) for the approved Pi baseline, remaining roster decisions, and device testing.
+Every Deck roster has a beveled **Search/Sort** key. Its lower caption shows the selected sort order. The pane-sized panel contains the familiar search field, address/keypad controls, and TMCC ID / Name / Road # sorting. Closing it retains the query and order. An active query and clear key appear beneath the roster title. Pi/Mac keep these controls inline. Filter tabs can scroll horizontally and reserve scrollbar space only when needed; Options stays pinned beside them.
 
-The Qt adapter uses the existing Steam Deck controller profile and input provider/router. Left/right stick targets, focused controls, repeating actions, catalog navigation, and profile help are supported. Changing focus, scope, or selection, disconnecting, or exiting releases held/repeating actions. Admin chords retain the normal hold guard. Deep choosers, Route Builder, and LCS wizard navigation currently use the touchscreen; these editors block engine commands.
+<img src="screens/deck-search-sort.png" width="900" alt="Deck Search/Sort panel confined to its originating pane below All Stop">
 
-The primary Deck deployment is Flatpak. That external package must include the Qt extra/platform plugins, preserve controller/device access, and set `PYTRAIN_PLATFORM=steamdeck` or launch with `-deck`. This checkout does not contain its Flatpak manifest, so these captures and Python tests do not verify the installed Flatpak. Physical controller, Gamescope, font, and touch behavior still need a Deck test. The legacy frontend remains available with `-legacy` or `PYTRAIN_LEGACY_GUI=1`.
+<img src="screens/deck-rosters-small.png" width="900" alt="Deck Small Switch and Route rosters with compact actions and more entries visible">
+
+### Steam Deck controls
+
+The defaults below describe the bundled controller profile. Context can change a key's action; the in-app **Controls & Bindings** guide is the authoritative display of your loaded bindings.
+
+| Control | Default behavior |
+| --- | --- |
+| Left / right joystick | Operates or navigates its corresponding pane. On an engine, up/down adjusts throttle and left/right controls direction. Relative sliders follow their visible horizontal or vertical orientation. |
+| Left / right trackpad | Quilling horn for its pane where supported; scrolls supported long panels while they are open. |
+| L3 / R3 | Focuses the corresponding pane. Press again when that pane is already active to open contextual Help. |
+| L3 + R3 | Opens Controls & Bindings. |
+| L1 + R1 | Layout-wide All Stop. |
+| Menu (three lines) | Toggles a roster or its Options/previous operating page as appropriate. From Switch, Route, and Accessory rosters it opens Options; press again to return to the previous filter, or All if none is known. |
+| A / B / X / Y on an engine | Sequence Control / Bell / Reset / Horn. X and Y repeat where supported. |
+| D-pad on an engine | Up Boost, Down Brake, Left Smoke Down, Right Smoke Up. |
+| L2 / R2 on an engine | Shutdown / Startup, with supported short/held variants. On BPC2/ASC2 they operate Off/On immediately. |
+| B on Operating or TMCC accessories | Back. From Options, returns to the previously open accessory page. |
+| D-pad Up/Down in a roster | Changes the highlighted row; A or Right normally selects it. Switches use Right for Thru and Left for Out. |
+| X in an editor or popup | Close/Cancel, preserving unsaved-edit confirmation where applicable. |
+
+On the Sensor Track Action page, Up/Down previews a highlighted option. **A or D-pad Right** applies it and returns to the roster. **X or D-pad Left** cancels and returns without changing the previous option. **B** returns to the roster.
+
+In Route Builder, D-pad Left/Right and the pane's joystick Left/Right select an element. Hold **L1 or R1** while moving the joystick horizontally to reorder it. **Y** sets the selected switch element Out; **A** sets it Thru; **B** flips an already-Out element between its left/right drawings. **X** uses Cancel and its unsaved-edit guard. These edit the draft rather than sending turnout commands.
+
+<img src="screens/deck-route-builder.png" width="900" alt="Deck Route Builder in one pane while an engine remains visible in the other">
+
+### Controls & Bindings
+
+Open the guide from **Manage PyTrain**, the configured help chord, or another press of the active pane's joystick. It opens to the appropriate tab and puts the current roster, operating panel, or editor context first. Its two columns have a subtle divider, a scrollbar, and one arrowed More Above/Below hint. Both original All Stop keys stay visible and operational.
+
+Swipe vertically or use either joystick up/down to scroll. Either joystick left/right or D-pad Left/Right changes tabs; a stick must return to center between tab changes. D-pad Up/Down pages through the content. X closes with the default profile and restores the existing page and pane focus.
+
+<img src="screens/deck-help.png" width="900" alt="Two-column Deck Controls and Bindings guide opened to the Accessories context below both emergency headers">
+
+Both Qt and the legacy Deck frontend use the same JSON profile format. Copy [steam_deck_default.json](../../src/pytrain/gui/controller/steam_deck_default.json), customize the copy, and launch with `-controller-profile /path/to/my-deck.json`. Restart to load it. Operating commands, axes, touchpads, chords, context-specific actions, and `ui` navigation roles are configurable; there is no graphical binding editor. The guide is generated from the resolved profile, including custom assignments. [BUTTON_INPUT.md](BUTTON_INPUT.md) describes the format and input behavior in more detail.
+
+### Installation and device checks
+
+Use the source/Conda launch command above, or launch an installed package with `PYTRAIN_PLATFORM=steamdeck` or `-deck`. An external Flatpak must include the Qt extra/platform plugins and preserve controller/device access; this checkout does not contain its manifest. Software screenshots and native Qt tests do not verify physical touch precision, haptic strength, SteamOS-reserved controls, Gamescope behavior, or the installed package. See the [controller test plan](STEAM_DECK_CONTROLLER_TEST_PLAN.md) for physical checks and the [handoff](STEAM_DECK_HANDOFF.md) for implementation history.
+
+The legacy frontend remains available with `-legacy` or `PYTRAIN_LEGACY_GUI=1`.

@@ -2416,3 +2416,17 @@ commands, short/held gestures, selection restoration, and footer widths remain
 covered. Ruff and PyCharm inspections of the modified test file are clean,
 including warnings and weak warnings. The regenerated Deck screenshot was
 visually checked with the real font and resource configuration.
+
+## Documentation refresh and independent consolidation review, December 9
+
+README.md now covers both Pi and Steam Deck and links 138 regenerated images,
+including 15 full two-pane Deck captures. They use the current QML, isolated
+settings, sample records, and mocked train delivery. Software capture does not
+replace physical touch/controller/haptic acceptance.
+
+QT_CONSOLIDATION_REVIEW.md records four unresolved behavior findings and four
+preventive consolidation opportunities. Its highest priorities are invalidating
+queued motion across HALT and completing the shared keyboard ASC2 Hold release
+lifecycle. Record-replacement fencing and action-key haptic coverage also need
+follow-up. These are reviewed findings, not fixes in the documentation commit;
+accepted G10/G11 decisions remain unchanged.
