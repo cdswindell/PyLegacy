@@ -2304,3 +2304,23 @@ selection, Out/Thru/direction changes, both shoulder modifiers, custom controls,
 Help context, Cancel protection, and no command delivery. The new test file has
 clean PyCharm inspections including warnings and weak warnings. Whole-repository
 Ruff checks pass. Physical Deck acceptance remains an operator check.
+
+
+## Larger Large-Route badge text and action gap, December 9
+
+On Pi, Mac/PyCab, and Deck, Large Route rows enlarge the TMCC ID from 22 to 33
+pixels (+50%), the RTE label from 12 to 15 (+25%), and the road number from 13 to
+16 (25% scaling rounded to whole pixels). Their shared badge grows vertically
+from 64 to 84 pixels and retains its 68-pixel width. Aligned/Unset stays centered
+below it. The row remains 156 pixels tall and keeps the full title area beside
+the badge, state colors, marquee scrolling, and action sizes.
+
+The Large Route Align/Edit gap doubles from 12 to 24 pixels on all platforms.
+Other row sizes and scopes retain their existing badge typography and gaps.
+
+Verification: all 11,490 unit tests pass (35 skipped, 114 native deselected).
+The native all-platform badge/layout/marquee scenario verifies the larger fonts,
+84-pixel badges, 24-pixel action gap, unchanged row heights, centered status,
+four-digit road numbers, and unchanged typography in other modes/scopes. The
+modified test file has clean PyCharm inspections, including warnings and weak
+warnings. Repository-wide Ruff checks pass.

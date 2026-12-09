@@ -935,6 +935,8 @@ RosterPanel {
                         spacing: 5
                         RosterIdBadge {
                             objectName: "operationsIdBadge"
+                            numberScale: root.largeRouteRows ? 1.5 : 1
+                            secondaryScale: root.largeRouteRows ? 1.25 : 1
                             color: row.aligned ? "#23694c" : row.unaligned ? "#4b3920" : "#18232e"
                             border.color: row.aligned ? "#6abb86" : row.unaligned ? "#bd914b" : "#596574"
                             Layout.preferredWidth: implicitWidth
@@ -1021,7 +1023,7 @@ RosterPanel {
                         Layout.row: root.largeRouteRows ? 1 : 0
                         Layout.column: root.largeRouteRows ? 1 : row.isRoute ? 3 : 2
                         Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                        spacing: root.largeRouteRows ? 12 : 6
+                        spacing: root.largeRouteRows ? 24 : 6
                         RosterTurnoutButton {
                             visible: !row.isRoute
                             symbol: "thru"

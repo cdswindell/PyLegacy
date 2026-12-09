@@ -109,8 +109,13 @@ def app_factory(argv):
                             road = labels["rosterBadgeRoadNumber"]
                             category = labels["rosterBadgeCategory"]
                             tight = badge.height() < 60
-                            assert category.property("font").pixelSize()==(11 if tight else 12)
-                            assert road.property("font").pixelSize()==(12 if tight else 13)
+                            large_route = scope=="ROUTE" and size=="large"
+                            assert category.property("font").pixelSize()==(15 if large_route else 11 if tight else 12)
+                            assert road.property("font").pixelSize()==(16 if large_route else 12 if tight else 13)
+                            assert labels["rosterBadgeId"].property("font").pixelSize()==(
+                                33 if large_route else 20 if tight else 22)
+                            if large_route:
+                                assert badge.width()==68 and badge.height()==84
                             assert category.mapToItem(badge,QPointF(0,0)).y() >= 3, (
                                 profile,scope,size,badge.height(),category.mapToItem(badge,QPointF(0,0)).y())
                             assert road.isVisible() and road.property("text")=="#9999", (
@@ -158,7 +163,7 @@ def app_factory(argv):
                                 assert name_top.y()+name.height()<=align_top.y()-8
                                 assert align.height()==edit.height()==64
                                 assert abs(align.width()-108)<=0.5
-                                assert abs(edit_top.x()-align_top.x()-align.width()-12)<=0.5
+                                assert abs(edit_top.x()-align_top.x()-align.width()-24)<=0.5
                                 assert row.width()-edit_top.x()-edit.width()==10
                                 assert status.property("text") in ("Aligned","Unset","")
                             if profile=="pi" and scope=="ACCESSORY" and not name.property("overflowing"):
