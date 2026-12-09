@@ -85,11 +85,13 @@ CabWindow {
         modal: true
         closePolicy: Popup.CloseOnEscape
         onClosed: if (deckController.controlsVisible) deckController.closeControls()
+        onOpened: if (helpScroll.contentItem) helpScroll.contentItem.contentY = 0
         background: Rectangle { color: "#102858"; border.color: "#6bc9f1"; radius: 12 }
         ColumnLayout {
             anchors.fill: parent
             ScrollView {
                 id: helpScroll
+                objectName: "deckControlsScroll"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true

@@ -707,3 +707,141 @@ def controls_summary(profile: ControlProfile) -> tuple[ControlSection, ...]:
         ControlSection(CATALOG_PANEL_TITLE, FIXED_CATALOG_ENTRIES, fixed=True),
     )
     return tuple(section for section in sections if section.entries)
+
+
+def binding_context_sections(profile: ControlProfile) -> tuple[ControlSection, ...]:
+    """Describe the exact UI selectors and operating dispatch tables in force."""
+    titles = {
+        "popup": "Popups",
+        "help": "Controls guide",
+        "chooser": "Info choices",
+        "catalog": "Rosters",
+        "lcs": "LCS configurator",
+        "route_picker": "Route picker",
+        "accessory": "Accessory navigation",
+        "admin": "Manage PyTrain",
+        "list": "Scrolling lists",
+        "switch": "Switch controls",
+        "route": "Route controls",
+        "acc": "Accessory defaults",
+        "acc_generic": "TMCC accessories",
+        "acc_bpc2": "BPC2/ASC2 power",
+        "acc_asc2": "ASC2 momentary output",
+        "acc_sensor_track": "Sensor Track",
+    }
+    descriptions = {
+        "previous": "Move up",
+        "next": "Move down",
+        "select": "Select highlighted entry",
+        "cancel": "Cancel; keep the previous selection",
+        "back": "Back",
+        "jump_modifier": "Hold with navigation to jump to first / last entry",
+        "mark": "Choose / mark",
+        "revert": "Undo choice",
+        "advance": "Next / Configure",
+        "add": "Add highlighted entry",
+        "clear": "Clear",
+        "close": "Close",
+        "modifier": "Maintenance chord modifier",
+        "scroll": "Scroll while held",
+        "scroll_pad": "Scroll by touch movement",
+        "ignore": "No action",
+    }
+    verbs = {
+        "switch_thru": "Thru",
+        "switch_out": "Out",
+        "route_fire": "Align route",
+        "lcs_on": "On",
+        "lcs_off": "Off",
+        "asc2_momentary": "Hold On; release Off",
+        "acc_throttle": "Relative throttle",
+        "sensor_track_step": "Move option highlight",
+        "sensor_track_select": "Apply highlighted option",
+        "sensor_track_revert": "Cancel; restore the previous option",
+        "claim": "No action",
+    }
+
+    def controls_for(action: str) -> list[str]:
+        runtime = {
+            "startup_immediate": "startup",
+            "startup_delayed": "startup",
+            "shutdown_immediate": "shutdown",
+            "shutdown_delayed": "shutdown",
+        }
+        base = runtime.get(action, action)
+        suffix = ""
+        for axis in ("direction", "throttle"):
+            if base.startswith(axis + "_"):
+                suffix = " (" + base.removeprefix(axis + "_") + ")"
+                base = axis
+                break
+        if base.startswith("dpad_"):
+            return ["D-pad " + base.removeprefix("dpad_").title()]
+        labels = [button_label(i) for i, b in profile.buttons.items() if b.action == base]
+        labels.extend(axis_label(i) + suffix for i, b in profile.axes.items() if b.action == base)
+        labels.extend(touchpad_label(i) for i, b in profile.touchpads.items() if b.action == base)
+        return labels
+
+    def selector_labels(context: str, role: str, selector: str) -> list[str]:
+        kind, _, value = selector.partition(":")
+        if kind == "button":
+            index = int(value)
+            binding = profile.buttons.get(index)
+            if binding is not None and binding.target == "global" and role != "jump_modifier":
+                return []
+            action = binding.action if binding else "ui_control"
+            return [button_label(index)] if profile.ui.action(context, action, index) == role else []
+        if kind == "dpad":
+            return ["D-pad " + value.title()] if profile.ui.action(context, "dpad_" + value) == role else []
+        labels = [
+            button_label(i)
+            for i, binding in profile.buttons.items()
+            if binding.action == value and binding.target != "global" and profile.ui.action(context, value, i) == role
+        ]
+        if profile.ui.action(context, value) == role:
+            labels.extend(
+                axis_label(i)
+                for i, binding in profile.axes.items()
+                if binding.action == value and binding.target != "global"
+            )
+            labels.extend(touchpad_label(i) for i, binding in profile.touchpads.items() if binding.action == value)
+            labels.extend(
+                chord_label(chord.buttons)
+                for chord in profile.chords
+                if chord.action == value and chord.target != "global"
+            )
+        return labels
+
+    sections = []
+    for name in profile.ui.contexts:
+        entries = []
+        for role, selectors in profile.ui.roles(name).items():
+            labels = list(
+                dict.fromkeys(label for selector in selectors for label in selector_labels(name, role, selector))
+            )
+            if labels:
+                entries.append(ControlEntry(" / ".join(labels), descriptions[role]))
+        sections.append(ControlSection(titles[name], tuple(entries)))
+    for name, context in profile.contexts.items():
+        entries = []
+        seen = set()
+        for action, dispatch in context.bindings.items():
+            controls = controls_for(action)
+            if not controls:
+                continue
+            caption = " / ".join(controls)
+            behavior = "No action" if dispatch is None else verbs.get(dispatch.verb, "")
+            if dispatch is not None and dispatch.command is not None:
+                commands = (dispatch.command,) if isinstance(dispatch.command, str) else dispatch.command
+                behavior = " / ".join(action_label(command.lower()) for command in commands)
+            if dispatch is not None and dispatch.data:
+                behavior += " up" if dispatch.data < 0 else " down"
+            if dispatch is not None and dispatch.repeat:
+                behavior += f"; repeat every {profile.repeat_interval:g} seconds"
+            if (caption, behavior) in seen:
+                continue
+            seen.add((caption, behavior))
+            entries.append(ControlEntry(caption, behavior or action_label(action)))
+        if entries:
+            sections.append(ControlSection(titles.get(name, name.replace("_", " ").title()), tuple(entries)))
+    return tuple(sections)

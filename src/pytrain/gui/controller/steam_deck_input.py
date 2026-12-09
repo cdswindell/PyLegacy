@@ -53,6 +53,8 @@ from .accessory_bindings import (
     resolve_axis,
 )
 
+from .ui_bindings import UiBindings
+
 log = logging.getLogger(__name__)
 
 Target = Literal["left", "right", "focused", "global"]
@@ -90,6 +92,7 @@ AXIS_ACTIONS = {"throttle", "direction", "quilling_horn"}
 # must be released and squeezed again before it fires anew. They target the
 # global panel router, mirroring the same actions when bound to a button.
 TRIGGER_BUTTON_ACTIONS = {"focus_left", "focus_right", "focus_toggle"}
+# Compatibility aliases for the default layout; runtime UI routing uses profile.ui.
 # SDL "A" button. While the catalog panel is open it confirms the highlighted
 # entry; otherwise it performs whatever action the profile assigns to it.
 SELECT_BUTTON = 0
@@ -626,7 +629,7 @@ class DeckAction:
     phase: str
     button: int | None = None
     # True when the CATALOG_JUMP_MODIFIER button (R1) was held as this action was
-    # produced. Only D-pad up/down presses set it. The provider reports only the
+    # produced. Button and D-pad presses set it. The provider reports only the
     # physical fact that the modifier was held, so the router keeps sole ownership of
     # what is on screen -- the flag is ignored when the catalog is closed.
     jump_modifier: bool = False
@@ -729,12 +732,19 @@ class ControlProfile:
     # section laid over them.
     contexts: Mapping[str, ContextSpec] = field(default_factory=lambda: dict(DEFAULT_CONTEXTS))
 
+    ui: UiBindings = field(default_factory=UiBindings)
+
+    def ui_action(self, context, action):
+        if action.target == "global":
+            return None
+        return self.ui.action(context, action.name, action.button)
+
     @property
     def catalog_jump_modifier_buttons(self) -> frozenset[int]:
         # Button indices whose action makes them the catalog-jump modifier (R1 in the
         # bundled profile). Usually one, but a profile may bind several and any of
         # them held enables the jump.
-        return frozenset(index for index, binding in self.buttons.items() if binding.action == CATALOG_JUMP_MODIFIER)
+        return self.ui.buttons_for("catalog", "jump_modifier", {i: b.action for i, b in self.buttons.items()})
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "ControlProfile":
@@ -898,7 +908,13 @@ class ControlProfile:
             buttons_set = frozenset(cls._index(button, "button") for button in raw_buttons)
             chords.append(ChordBinding(buttons_set, action, target))
 
+        try:
+            ui = UiBindings.from_dict(data.get("ui"), SUPPORTED_ACTIONS | set(DPAD_DIRECTIONS.values()))
+        except ValueError as exc:
+            raise ProfileError(str(exc)) from exc
+
         return cls(
+            ui=ui,
             axes=axes,
             buttons=buttons,
             chords=tuple(chords),
@@ -1012,6 +1028,8 @@ class SteamDeckInputProvider:
         # None means every panel holds an engine, which is what the profile-only tests and
         # any non-landscape caller want.
         self._fires_on_press = fires_on_press
+        self._ui_resolver: Callable[[DeckAction], bool] | None = None
+        self._ui_held_buttons: set[int] = set()
         self._joysticks: dict[int, Any] = {}
         # The optional pygame._sdl2.controller module used to open devices as
         # game controllers (required for touchpad events); None when SDL's
@@ -1336,6 +1354,7 @@ class SteamDeckInputProvider:
         self._trigger_long_press_pressed_at.clear()
         self._trigger_long_press_fired.clear()
         self._held_buttons.clear()
+        self._ui_held_buttons.clear()
         self._fired_chords.clear()
         self._hat_y = 0
         self._hat_x = 0
@@ -1415,9 +1434,13 @@ class SteamDeckInputProvider:
         actions.extend(self._held_long_press_actions())
         return actions
 
+    def set_ui_resolver(self, resolver: Callable[[DeckAction], bool]) -> None:
+        """Let navigation keys bypass command hold timing in the active UI context."""
+        self._ui_resolver = resolver
+
     def capability_warnings(self, *, axis_count: int, button_count: int) -> str:
         warnings = [f"axis {axis}" for axis in self.profile.axes if axis >= axis_count]
-        configured_buttons = set(self.profile.buttons)
+        configured_buttons = set(self.profile.buttons) | self.profile.ui.button_indices
         for chord in self.profile.chords:
             configured_buttons.update(chord.buttons)
         # The back paddles are served by the raw HID reader, not SDL, so they are
@@ -1765,6 +1788,10 @@ class SteamDeckInputProvider:
             # down *and* run sequence control on the engine.
             return actions
         binding = self.profile.buttons.get(button)
+        if binding is None and button in self.profile.ui.button_indices:
+            return actions + [
+                DeckAction("ui_control", "focused", float(pressed), "pressed" if pressed else "released", button)
+            ]
         if binding is None:
             if pressed and button not in self._logged_unbound:
                 # Log unbound presses so the physical-button-to-index mapping of a
@@ -1774,18 +1801,17 @@ class SteamDeckInputProvider:
                 self._logged_unbound.add(button)
                 log.info("Steam Deck button %s pressed but not bound by the profile", button)
             return actions
+        event = DeckAction(binding.action, binding.target, float(pressed), "pressed" if pressed else "released", button)
+        if pressed and self._ui_resolver is not None and self._ui_resolver(event):
+            self._ui_held_buttons.add(button)
+        if button in self._ui_held_buttons:
+            if not pressed:
+                self._ui_held_buttons.discard(button)
+            return actions + [event]
         if binding.action in LONG_PRESS_ACTIONS:
             actions.extend(self._long_press_button_actions(button, binding, pressed))
             return actions
-        actions.append(
-            DeckAction(
-                binding.action,
-                binding.target,
-                1.0 if pressed else 0.0,
-                "pressed" if pressed else "released",
-                button,
-            )
-        )
+        actions.append(event)
         return actions
 
     def _long_press_button_actions(self, button: int, binding: ButtonBinding, pressed: bool) -> list[DeckAction]:
@@ -1848,13 +1874,13 @@ class SteamDeckInputProvider:
             binding = self.profile.dpad.get(name)
             return binding.target if binding is not None else "focused"
 
+        jump = bool(self.profile.catalog_jump_modifier_buttons & self._held_buttons)
         if y != self._hat_y:
             previous_y = self._hat_y
             self._hat_y = y
             # Report whether the catalog-jump modifier (R1) is held as this direction
             # is pressed, so the router can turn the press into a jump to the
             # first/last catalog entry rather than a one-entry scroll.
-            jump = bool(self.profile.catalog_jump_modifier_buttons & self._held_buttons)
             # Emit a release for the previously held vertical direction so the
             # router can stop repeating the catalog scroll it fires while the
             # D-pad up/down is held.
@@ -1877,9 +1903,9 @@ class SteamDeckInputProvider:
             elif previous_x < 0:
                 actions.append(DeckAction(DPAD_LEFT, target_for(DPAD_LEFT), 0.0, "released"))
             if x > 0:
-                actions.append(DeckAction(DPAD_RIGHT, target_for(DPAD_RIGHT), 1.0, "pressed"))
+                actions.append(DeckAction(DPAD_RIGHT, target_for(DPAD_RIGHT), 1.0, "pressed", jump_modifier=jump))
             elif x < 0:
-                actions.append(DeckAction(DPAD_LEFT, target_for(DPAD_LEFT), 1.0, "pressed"))
+                actions.append(DeckAction(DPAD_LEFT, target_for(DPAD_LEFT), 1.0, "pressed", jump_modifier=jump))
         return actions
 
     def _add_device(self, device_index: int) -> None:
@@ -1948,6 +1974,7 @@ class SteamDeckInputProvider:
         self._trigger_long_press_pressed_at.clear()
         self._trigger_long_press_fired.clear()
         self._held_buttons.clear()
+        self._ui_held_buttons.clear()
         self._fired_chords.clear()
         self._hat_y = 0
         self._hat_x = 0
@@ -2076,6 +2103,10 @@ class DeckInputRouter:
         if action.name == "disconnect":
             self.clear()
             return
+        if action.phase == "released" and (action.target, action.name) in self._momentary_holds:
+            # Releases keep ownership when a popup or roster opens over a held output.
+            self._release_momentary(self._target_gui(action.target), (action.target, action.name))
+            return
         list_context = self._sync_list_scrolling(action.target)
         if self._controls_only(action):
             return
@@ -2086,6 +2117,12 @@ class DeckInputRouter:
         if self._route_picker_only(action):
             return
         if self._list_scrolled(action, list_context):
+            return
+        if self._popup_only(action) or self._catalog_only(action):
+            return
+        gui = self._target_gui(action.target)
+        if getattr(gui, "admin_visible", False) and self.profile.ui_action("admin", action) == "modifier":
+            self._held_commands.pop(action.button, None)
             return
         if action.name in ADMIN_COMMANDS:
             # Both phases matter: the press starts the panel button's hold and the
@@ -2168,7 +2205,6 @@ class DeckInputRouter:
             # SEQUENCE_CONTROL_DURATION seconds. The command is fired once
             # immediately and tick() re-sends the remainder of the burst.
             if getattr(gui, "catalog_visible", False):
-                gui.select_catalog_entry()
                 return
             repeats = max(1, round(SEQUENCE_CONTROL_DURATION / self.profile.repeat_interval))
             gui.on_engine_command(SEQUENCE_CONTROL_COMMAND)
@@ -2180,20 +2216,20 @@ class DeckInputRouter:
         if action.name == "scope_catalog":
             gui.show_scope_catalog()
             return
-        if action.button == SELECT_BUTTON and getattr(gui, "catalog_visible", False):
+        if self.profile.ui_action("catalog", action) == "select" and getattr(gui, "catalog_visible", False):
             # While the catalog panel is open, the A button confirms the
             # highlighted entry instead of performing its assigned action.
             gui.select_catalog_entry()
             return
-        if action.button == CLOSE_POPUP_BUTTON and getattr(gui, "popup_visible", False):
+        if self.profile.ui_action("popup", action) == "close" and getattr(gui, "popup_visible", False):
             # While a popup panel is displayed, the X button closes it instead
             # of performing its assigned action.
             gui.close_popup()
             return
-        if action.name == ADMIN_CHORD_MODIFIER and getattr(gui, "admin_visible", False):
+        if self.profile.ui_action("admin", action) == "modifier" and getattr(gui, "admin_visible", False):
             # L1 is the admin chord modifier while that panel is up: no coupler.
             return
-        if action.name == CATALOG_JUMP_MODIFIER and getattr(gui, "catalog_visible", False):
+        if self.profile.ui_action("catalog", action) == "jump_modifier" and getattr(gui, "catalog_visible", False):
             # While the catalog panel is open, R1 is the jump modifier rather than a
             # coupler button: it performs no action of its own, and the D-pad press
             # made while it is held does the jumping.
@@ -2442,7 +2478,7 @@ class DeckInputRouter:
         gui = self._target_gui(action.target)
         if gui is None:
             return
-        if action.button == CLOSE_POPUP_BUTTON and getattr(gui, "popup_visible", False):
+        if self.profile.ui_action("popup", action) == "close" and getattr(gui, "popup_visible", False):
             # While a popup panel is displayed, the X button closes it instead of
             # performing (or repeating) its assigned command.
             self._held_commands.pop(action.button, None)
@@ -2475,16 +2511,57 @@ class DeckInputRouter:
             # Global-target actions (HALT, focus) resolve no gui and are never gated:
             # HALT in particular has to work whatever is on screen.
             return False
-        if action.name in (DPAD_UP, DPAD_DOWN):
+        role = self.profile.ui_action("help", action)
+        if role in {"previous", "next"}:
             if action.phase == "pressed":
-                gui.page_controls(forward=action.name == DPAD_DOWN)
+                gui.page_controls(forward=role == "next")
             return True
-        if action.button == CLOSE_POPUP_BUTTON:
+        if role == "close":
             # The controls screen is owned by the host GUI, not by this pane's popup
             # manager, so the popup_visible path below would not see it.
             if action.phase == "pressed" and hasattr(gui, "close_controls"):
                 gui.close_controls()
             return True
+        return True
+
+    def _popup_only(self, action: DeckAction) -> bool:
+        gui = self._target_gui(action.target)
+        if gui is None or not getattr(gui, "popup_visible", False):
+            return False
+        if self.profile.ui_action("popup", action) != "close":
+            return False
+        self._held_commands.pop(action.button, None)
+        if action.phase == "pressed":
+            gui.close_popup()
+        return True
+
+    def _catalog_only(self, action: DeckAction) -> bool:
+        gui = self._target_gui(action.target)
+        if gui is None or not getattr(gui, "catalog_visible", False):
+            return False
+        role = self.profile.ui_action("catalog", action)
+        if role is None:
+            return False
+        self._context_repeats.pop((action.target, action.name), None)
+        self._held_commands.pop(action.button, None)
+        self._sequences.pop(action.target, None)
+        self._boosts.pop(action.target, None)
+        if action.phase != "pressed":
+            if role in {"previous", "next"}:
+                self._scrolls.pop(action.target, None)
+            return True
+        if role in {"previous", "next"}:
+            if action.jump_modifier:
+                self._scrolls.pop(action.target, None)
+                gui.scroll_catalog_to_end(to_top=role == "previous")
+            else:
+                delta = -1 if role == "previous" else 1
+                self._scrolls[action.target] = [delta, None]
+                gui.scroll_catalog(delta)
+        elif role == "select":
+            gui.select_catalog_entry()
+        elif role == "back":
+            gui.hide_scope_catalog()
         return True
 
     def _chooser_only(self, action: DeckAction) -> bool:
@@ -2505,13 +2582,14 @@ class DeckInputRouter:
             # Swallowed rather than ignored: a release that reached the layout would clear a
             # throttle or latch that the press never set.
             return True
-        if action.name in (DPAD_UP, DPAD_DOWN):
-            gui.move_chooser(forward=action.name == DPAD_DOWN)
+        role = self.profile.ui_action("chooser", action)
+        if role in {"previous", "next"}:
+            gui.move_chooser(forward=role == "next")
             return True
-        if action.name == DPAD_RIGHT or action.button == SELECT_BUTTON:
+        if role == "select":
             gui.select_chooser()
             return True
-        if action.name == DPAD_LEFT:
+        if role in {"cancel", "close"}:
             gui.cancel_chooser()
             return True
         return True
@@ -2545,11 +2623,12 @@ class DeckInputRouter:
     def _list_scrolled(self, action: DeckAction, context: tuple[Any, Any] | None) -> bool:
         if context is None:
             return False
-        if action.name == "direction":
+        role = self.profile.ui_action("list", action)
+        if role == "ignore":
             # A diagonal scroll gesture must not change direction or switch accessory power.
             return True
-        stick = action.name == "throttle"
-        if not stick and not (action.name == QUILLING_HORN and self._touchpad_bound(action)):
+        stick = role == "scroll"
+        if not stick and not (role == "scroll_pad" and self._touchpad_bound(action)):
             return False
         panel, view = context
         if view is None:
@@ -2574,7 +2653,7 @@ class DeckInputRouter:
 
     def _route_picker_only(self, action: DeckAction) -> bool:
         if action.phase != "pressed":
-            if action.name in (DPAD_UP, DPAD_DOWN):
+            if self.profile.ui_action("route_picker", action) in {"previous", "next"}:
                 self._picker_scrolls.pop(action.target, None)
             # Let releases clean up any layout command held before the picker opened.
             return False
@@ -2582,27 +2661,23 @@ class DeckInputRouter:
         if panel is None or not self._picker_control(action):
             return False
         self._stop_picker_commands(action.target)
-        if action.name in (DPAD_UP, DPAD_DOWN):
-            delta = -1 if action.name == DPAD_UP else 1
+        role = self.profile.ui_action("route_picker", action)
+        if role in {"previous", "next"}:
+            delta = -1 if role == "previous" else 1
             if panel.pad_step(delta):
                 self._picker_scrolls[action.target] = [panel, delta, None]
-        elif action.button == BACK_PAGE_BUTTON:
+        elif role == "clear":
             panel.pad_clear()
-        elif action.name == DPAD_RIGHT or action.button == SELECT_BUTTON:
+        elif role == "add":
             self._picker_scrolls.pop(action.target, None)
             panel.pad_add()
-        elif action.name == DPAD_LEFT or action.button == CLOSE_POPUP_BUTTON:
+        elif role in {"cancel", "close"}:
             self._picker_scrolls.pop(action.target, None)
             panel.cancel()
         return True
 
-    @staticmethod
-    def _picker_control(action: DeckAction) -> bool:
-        return action.name in (DPAD_UP, DPAD_DOWN, DPAD_LEFT, DPAD_RIGHT) or action.button in (
-            SELECT_BUTTON,
-            BACK_PAGE_BUTTON,
-            CLOSE_POPUP_BUTTON,
-        )
+    def _picker_control(self, action: DeckAction) -> bool:
+        return self.profile.ui_action("route_picker", action) is not None
 
     def _stop_picker_commands(self, target: Target) -> None:
         # These keys now work the picker, not commands started behind it before it opened.
@@ -2613,7 +2688,15 @@ class DeckInputRouter:
             if key[0] == target and self._picker_control(action):
                 self._context_repeats.pop(key, None)
         for button, entry in tuple(self._held_commands.items()):
-            if entry[0] == target and button in (SELECT_BUTTON, BACK_PAGE_BUTTON, CLOSE_POPUP_BUTTON):
+            if (
+                entry[0] == target
+                and self.profile.ui.action(
+                    "route_picker",
+                    self.profile.buttons[button].action if button in self.profile.buttons else "ui_control",
+                    button,
+                )
+                is not None
+            ):
                 self._held_commands.pop(button, None)
 
     def _config_panel_only(self, action: DeckAction) -> bool:
@@ -2658,19 +2741,20 @@ class DeckInputRouter:
             return True
         if action.phase != "pressed":
             return False
-        if action.name in (DPAD_UP, DPAD_DOWN):
-            gui.move_lcs_config(forward=action.name == DPAD_DOWN)
+        role = self.profile.ui_action("lcs", action)
+        if role in {"previous", "next"}:
+            gui.move_lcs_config(forward=role == "next")
             return True
-        if action.name == DPAD_RIGHT:
+        if role == "mark":
             gui.mark_lcs_config()
             return True
-        if action.name == DPAD_LEFT:
+        if role == "revert":
             gui.revert_lcs_config()
             return True
-        if action.button == SELECT_BUTTON:
+        if role == "advance":
             gui.advance_lcs_config()
             return True
-        if action.button == BACK_PAGE_BUTTON:
+        if role == "back":
             gui.back_lcs_config()
             return True
         return False
@@ -2699,14 +2783,15 @@ class DeckInputRouter:
         so the engine's hold is dropped the moment the panel takes the control over. The same
         for the pad and a horn already sounding.
         """
-        if action.name == "throttle":
+        role = self.profile.ui_action("lcs", action)
+        if role == "scroll":
             self._release_engine_analog(action.target)
             if action.value:
                 self._config_scrolls[action.target] = max(-1.0, min(1.0, action.value))
             else:
                 self._config_scrolls.pop(action.target, None)
             return True
-        if action.name == QUILLING_HORN and self._touchpad_bound(action):
+        if role == "scroll_pad" and self._touchpad_bound(action):
             self._release_engine_analog(action.target)
             self._scroll_config_by_pad(action, gui)
             return True
@@ -2932,28 +3017,6 @@ class DeckInputRouter:
         gui = self._target_gui(action.target)
         if gui is None:
             return
-        if getattr(gui, "catalog_visible", False):
-            # While the catalog panel is open, D-pad up/down scroll the
-            # highlighted catalog entry (never the bound command).
-            self._boosts.pop(action.target, None)
-            if action.jump_modifier:
-                # R1 is held: jump the highlight to the first (up) or last (down)
-                # entry without selecting it (the user confirms the entry
-                # separately). Cancel any pending auto-repeat so a still-held D-pad
-                # does not scroll away from the entry just jumped to.
-                self._scrolls.pop(action.target, None)
-                gui.scroll_catalog_to_end(to_top=action.name == DPAD_UP)
-                return
-            # Single press: scroll one entry immediately for responsiveness, then
-            # tick() arms the auto-repeat only after the key has been held for
-            # CATALOG_SCROLL_INITIAL_DELAY (500 ms) and thereafter re-scrolls
-            # every CATALOG_SCROLL_REPEAT_INTERVAL (200 ms) while held, so catalog
-            # selection is not too quick. next_scroll_time starts as None (armed
-            # on the next tick).
-            delta = -1 if action.name == DPAD_UP else 1
-            self._scrolls[action.target] = [delta, None]
-            gui.scroll_catalog(delta)
-            return
         # Otherwise the direction sends whatever the profile binds it to -- boost and brake by
         # default, each flagged to repeat. A repeating binding fires once immediately for
         # responsiveness and tick() re-sends it every repeat_interval while it is held.
@@ -2998,15 +3061,6 @@ class DeckInputRouter:
             return
         gui = self._target_gui(action.target)
         if gui is None:
-            return
-        if getattr(gui, "catalog_visible", False):
-            # While the catalog panel is open, D-pad right confirms the
-            # highlighted entry (mirroring the A button) and D-pad left
-            # cancels/closes the panel; neither repeats.
-            if action.name == DPAD_RIGHT:
-                gui.select_catalog_entry()
-            else:
-                gui.hide_scope_catalog()
             return
         # Otherwise the direction sends whatever the profile binds it to, which by default is
         # the smoke output as a one-shot: right raises it (SMOKE_ON) and left lowers it
@@ -3112,7 +3166,7 @@ class DeckInputRouter:
             return False
         spec = resolution.context
         dispatch = resolution.dispatch
-        if action.name == ADMIN_CHORD_MODIFIER and getattr(gui, "admin_visible", False):
+        if self.profile.ui_action("admin", action) == "modifier" and getattr(gui, "admin_visible", False):
             # L1 is the admin chord modifier while that panel is up, whatever the pane is
             # showing: a context that binds it has to let go, or the first half of a chord
             # would work the accessory as well as arming the chord.
@@ -3367,6 +3421,22 @@ class DeckInputRouter:
             # An unknown verb is logged and dropped rather than raised, matching the profile
             # loader's fallback discipline: a bad table entry must not take the gamepad out.
             log.warning(f"Unknown dispatch verb: {verb}")
+
+    def ui_claims(self, action: DeckAction) -> bool:
+        gui = self._target_gui(action.target)
+        if gui is None:
+            return False
+        if getattr(gui, "controls_visible", False) or getattr(gui, "chooser_visible", False):
+            return True
+        contexts = (
+            ("lcs", getattr(gui, "lcs_config_visible", False)),
+            ("route_picker", getattr(gui, "route_picker", None) is not None),
+            ("popup", getattr(gui, "popup_visible", False)),
+            ("catalog", getattr(gui, "catalog_visible", False)),
+            ("admin", getattr(gui, "admin_visible", False)),
+            ("list", getattr(gui, "list_scroll_panel", None) is not None),
+        )
+        return any(active and self.profile.ui_action(name, action) is not None for name, active in contexts)
 
     def fires_on_press(self, target: Target) -> bool:
         """Whether a trigger aimed at this target acts the moment it is squeezed.

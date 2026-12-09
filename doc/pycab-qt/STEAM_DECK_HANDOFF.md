@@ -1,6 +1,6 @@
 # Steam Deck GUI handoff
 
-Updated December 8, 2026. Working branch: `qt-ui-rearchitecture`.
+Updated December 9, 2026. Working branch: `qt-ui-rearchitecture`.
 
 ## Preserve the approved Pi GUI
 
@@ -2072,3 +2072,33 @@ The getter now has a comment warning that a direct call or QML binding on Qt's
 GUI thread can delay input and painting while OS interface enumeration runs.
 Its runtime behavior is unchanged. Revisit before introducing a GUI-thread
 caller. Leave both runtime paths unchanged.
+
+## Configurable navigation and controls-guide proposal, December 9
+
+The shared Deck profile now has a `ui` section for formerly fixed navigation
+assignments. Both input frontends resolve Select, Back/Cancel/Close, D-pad UI
+movement, roster jump and Admin modifiers, route-picker actions, and analog list
+scrolling from it. Missing sections preserve old behavior; the bundled JSON also
+lists all existing operating `contexts`. See `BUTTON_INPUT.md` for selectors,
+role replacement, inheritance, validation, and examples.
+
+Navigation runs before operating command repeats. Held accessory outputs retain
+release ownership when a roster opens. UI-only buttons work without an engine
+binding, and a startup/shutdown button assigned to UI navigation acts on press.
+Emergency HALT remains global and bypasses modal overrides.
+
+Qt's current text help now derives UI and operating-context rows from the loaded
+profile. It captures the focused pane's context on each opening and puts that
+section first. Two- and three-column full-width guides are mockups under review;
+keep both existing All Stop headers visible and live in the eventual guide.
+Haptics remains deferred while this documentation/binding work is completed.
+
+Verification: all 11,470 unit tests passed. The complete 110-scenario native Qt
+selection was exercised; 108 passed initially. The two failures were an old
+help-text punctuation expectation and fixed-delay assumptions in the two-pane
+layout feedback test. The updated accessory navigation, custom-profile help,
+and all three layout variants then passed together. State, delegate identity,
+filtering, and viewport assertions remain in place; the layout test now awaits
+the authoritative background snapshot. Fresh PyCharm inspections of all four
+new/modified test files were clean, including warnings and weak warnings.
+Physical Deck validation of customized JSON remains a manual follow-up.

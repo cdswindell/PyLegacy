@@ -120,7 +120,7 @@ def factory(argv):
                     accessory_command.assert_not_called()
                 assert (other.workspace.property("activeScope"), other.workspace.property("activeAccessoryKey"),
                         other.workspace.property("accessoryOperatingVisible")) == other_before
-            assert "B = Back" in deck.controlsText
+            assert "B: Back" in deck.controlsText
         except BaseException:
             traceback.print_exc()
             failures.append(True)

@@ -20,11 +20,11 @@ from pytrain.gui.controller.control_labels import (
     action_note,
     axis_label,
     button_label,
+    binding_context_sections,
     chord_label,
     touchpad_label,
 )
 from pytrain.gui.controller.steam_deck_input import (
-    BACK_PAGE_BUTTON,
     ControlProfile,
     DeckInputRouter,
     SteamDeckInputProvider,
@@ -561,8 +561,18 @@ class QtDeckPane:
 class QtDeckInputRouter(DeckInputRouter):
     """Route Qt accessory navigation and visible sliders before shared bindings."""
 
+    def ui_claims(self, action):
+        if super().ui_claims(action):
+            return True
+        pane = self._target_gui(action.target)
+        return (
+            pane is not None
+            and self.profile.ui_action("accessory", action) == "back"
+            and pane.input_state.get("scope") == "ACCESSORY"
+        )
+
     def handle(self, action):
-        if action.button == BACK_PAGE_BUTTON and action.phase == "pressed":
+        if self.profile.ui_action("accessory", action) == "back" and action.phase == "pressed":
             pane = self._target_gui(action.target)
             if pane is not None and not pane.controls_visible and pane.evaluate("window.controllerAccessoryBack()"):
                 return
@@ -586,6 +596,7 @@ class QtDeckController(QObject):
         self.right = QtDeckPane(right)
         self.left.host = self.right.host = self
         self._controls_visible = False
+        self._controls_context = "Engine / Train"
         self._focused = "right"
         self._profile = ControlProfile.load(profile_path)
         self._router = QtDeckInputRouter(
@@ -602,6 +613,8 @@ class QtDeckController(QObject):
             },
         )
         self._provider = provider_factory(self._profile, fires_on_press=self._router.fires_on_press)
+        if hasattr(self._provider, "set_ui_resolver"):
+            self._provider.set_ui_resolver(self._router.ui_claims)
         self._timer = QTimer(self)
         self._timer.setInterval(20)
         self._timer.timeout.connect(self.poll)
@@ -641,9 +654,18 @@ class QtDeckController(QObject):
     def controlsVisible(self):
         return self._controls_visible
 
-    @Property(str, constant=True)
+    @Property(str, notify=controlsChanged)
+    def controlsContext(self):
+        return self._controls_context
+
+    @Property(str, notify=controlsChanged)
     def controlsText(self):
         rows = ["Steam Deck controls", "Touch a pane to focus it. HALT affects the entire layout."]
+        sections = binding_context_sections(self._profile)
+        for section in sections:
+            if section.title == self._controls_context:
+                rows.extend(["", section.title])
+                rows.extend(f"{entry.input}: {entry.action}" for entry in section.entries)
         for title, bindings, label in (
             ("Sticks and triggers", self._profile.axes, axis_label),
             ("Trackpads", self._profile.touchpads, touchpad_label),
@@ -665,36 +687,19 @@ class QtDeckController(QObject):
         rows.extend(["", "Button chords"])
         for chord in self._profile.chords:
             rows.append(f"{chord_label(chord.buttons)}: {action_label(chord.action)} ({chord.target})")
+        rows.append("Maintenance chords work only in Manage PyTrain; hold for three seconds. Release early to cancel.")
+        for section in sections:
+            if section.title == self._controls_context:
+                continue
+            rows.extend(["", section.title])
+            rows.extend(f"{entry.input}: {entry.action}" for entry in section.entries)
         rows.extend(
             [
-                "Maintenance chords work only in Manage PyTrain; hold for three seconds. Release early to cancel.",
                 "",
-                "Rosters",
-                "D-pad Up/Down: move highlight. R1 + Up/Down: first/last entry.",
-                "Each vertical stick and trackpad navigates its own pane, regardless of focus.",
-                "A or Right: open Engine/Train/Accessory; operate highlighted Switch/Route.",
-                "Switch: sequence-control key = Thru; horn key = Out; L2/R2 = Thru/Out.",
-                "Route: sequence-control key or either trigger = Align; horn key does nothing.",
-                "Left returns to a retained cab/accessory where available.",
-                "Menu: Engine/Train roster toggle; Switch/Route/Accessory roster Options toggle.",
-                "",
-                "Accessory controls",
-                "Accessory sliders: stick follows the visible slider axis; the other axis operates Dir when shown.",
-                "Operating/TMCC: B = Back. Menu opens Options; Menu or B returns to the previous accessory tab.",
-                "TMCC: coupler keys and Boost/Brake retain their meanings.",
-                "BPC2/ASC2: R2 or Right = On; L2 or Left = Off, immediately on squeeze/press.",
-                "ASC2: A, Up, or vertical stick holds the output; release turns it off.",
-                "Sensor Track: Up/Down previews a Sequence; A/Right applies; X/Left restores the previous choice.",
-                "AMC2: use the touch controls; no dedicated motor/light bindings.",
-                "Info choices: Up/Down highlights; A/Right saves; Left cancels.",
-                "LCS: Up/Down highlights; Right marks; Left undoes; A Next/Configure; B Back.",
-                "LCS sticks/trackpads scroll. Route picker: Up/Down highlights; "
-                "A/Right adds; B clears; Left/X cancels.",
-                "Joystick throttle ramps while held; centering settles at the selected speed.",
-                "",
-                "Popups and help",
-                "X closes the top popup. Other pane commands are blocked while an overlay is open.",
-                "D-pad Up/Down scrolls this help; X closes it. Both stick clicks toggle help.",
+                "Analog controls",
+                "Accessory sliders use the matching stick axis; the other axis operates Dir when shown.",
+                "Relative sliders return to zero on release. Absolute throttle retains the selected speed.",
+                "AMC2 motors and lights use on-screen controls.",
                 "Steam, Quick Access, hardware volume, Power, and trackpad clicks have no PyCab assignment.",
             ]
         )
@@ -702,6 +707,32 @@ class QtDeckController(QObject):
 
     @Slot()
     def showControls(self):
+        if not self._controls_visible:
+            pane = self.left if self._focused == "left" else self.right
+            state = pane.input_state
+            kind = state.get("accessory", {}).get("kind")
+            self._controls_context = next(
+                (
+                    title
+                    for condition, title in (
+                        (state.get("chooser"), "Info choices"),
+                        (state.get("lcs"), "LCS configurator"),
+                        (state.get("routePicker"), "Route picker"),
+                        (state.get("manage"), "Manage PyTrain"),
+                        (state.get("blocked"), "Popups"),
+                        (state.get("catalog"), "Rosters"),
+                        (state.get("scope") == "SWITCH", "Switch controls"),
+                        (state.get("scope") == "ROUTE", "Route controls"),
+                        (state.get("scope") == "ACCESSORY" and kind == "SENSOR", "Sensor Track"),
+                        (state.get("scope") == "ACCESSORY" and kind == "BPC2", "BPC2/ASC2 power"),
+                        (state.get("scope") == "ACCESSORY" and kind == "ASC2", "ASC2 momentary output"),
+                        (state.get("scope") == "ACCESSORY" and kind == "TMCC", "TMCC accessories"),
+                        (state.get("scope") == "ACCESSORY", "Accessory navigation"),
+                    )
+                    if condition
+                ),
+                "Engine / Train",
+            )
         self.release()
         self._controls_visible = not self._controls_visible
         self.controlsChanged.emit()

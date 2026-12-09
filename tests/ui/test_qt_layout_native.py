@@ -339,7 +339,9 @@ def app_factory(argv):
                     Bpc2Req(15, PdiCommand.BPC2_RX, Bpc2Action.CONTROL3, state=next_state)
                 )
                 controller.refresh()
-                pump_events(60)
+                # The background reader may need its coalesced follow-up after an in-flight capture.
+                # Wait for authoritative feedback; delegate and viewport assertions remain unchanged.
+                wait_until(lambda: evaluate("modelData.state", active_tile) == next_state)
                 assert named("layoutTile:ACC:15", pane) is active_tile
                 assert evaluate("modelData.state", active_tile) == next_state
                 assert named("layoutTileStatus:ACC:15", active_tile).property("text") == ("On" if next_state else "Off")
@@ -349,7 +351,7 @@ def app_factory(argv):
                     Bpc2Req(3, PdiCommand.BPC2_RX, Bpc2Action.CONTROL3, state=0)
                 )
                 controller.refresh()
-                pump_events(30)
+                wait_until(lambda: next(row["state"] for row in controller.rows if row["key"] == "ACC:3") == 0)
                 assert abs(grid.property("contentY") - scroll_y) <= 1
             choose_columns(1)
             click(named("layoutFilterOn", pane))
@@ -360,7 +362,7 @@ def app_factory(argv):
             click(named("layoutTile:ACC:13", pane))
             store.get_state(CommandScope.ACC, 13).update(Bpc2Req(13, PdiCommand.BPC2_RX, Bpc2Action.CONTROL3, state=0))
             controller.refresh()
-            pump_events(60)
+            wait_until(lambda: grid.property("count") == 7)
             assert grid.property("count") == 7
             assert abs(grid.property("contentY") - filtered_y) <= grid.property("cellHeight")
             assert grid.property("contentY") > 0
@@ -369,6 +371,7 @@ def app_factory(argv):
                     Bpc2Req(address, PdiCommand.BPC2_RX, Bpc2Action.CONTROL3, state=1)
                 )
             controller.refresh()
+            wait_until(lambda: sum(row["state"] == 1 for row in controller.rows) == 9)
             click(named("layoutFilterAll", pane))
             choose_columns(2)
             controller.selectPanel("switches")

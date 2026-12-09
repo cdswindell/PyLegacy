@@ -167,3 +167,62 @@ roster TapHandler signals, with drag cancellation, hold behavior, and nested-key
 exclusions. Neither dispatches commands or replaces gesture processing. The Qt
 haptic service sends optional local feedback through an output-only helper.
 Physical/controller-generated actions remain silent. See [HAPTICS.md](HAPTICS.md).
+
+## Steam Deck controller profiles
+
+Both Deck frontends load the same controller profile format. Qt accepts
+`-controller-profile /path/to/my-deck.json`. The complete bundled profile is
+`src/pytrain/gui/controller/steam_deck_default.json`; copy it before customizing
+it. Restart the app to load changes. There is no graphical binding editor.
+
+The existing `buttons`, `axes`, `touchpads`, `dpad`, and `chords` sections assign
+engine/global actions and targets. `contexts` overrides those actions for
+Switch, Route, TMCC accessory, BPC2, ASC2, and Sensor Track controls. The bundled
+JSON now includes these operating-context defaults explicitly.
+
+The `ui` section assigns navigation roles independently of engine commands:
+
+```json
+{
+  "ui": {
+    "popup": { "close": ["button:16"] },
+    "catalog": { "select": ["button:3", "dpad:right"] },
+    "accessory": { "back": ["button:1"] }
+  }
+}
+```
+
+This example uses R4 to close popups and help, Y/Right to select roster entries,
+and B for accessory Back. Merge it with a complete controller profile; the
+fragment alone does not supply the required engine/axis settings.
+
+A selector is `button:N` (SDL joystick button index), `dpad:up`, `dpad:down`,
+`dpad:left`, `dpad:right`, or `action:name`. An action selector follows the
+physical controls assigned that engine action; the default catalog jump
+modifier follows `front_coupler`, and the Admin modifier follows `rear_coupler`.
+Buttons used only for navigation need no engine-command binding. Global HALT,
+focus, and help actions retain their global routing rather than being swallowed
+by a modal override. SteamOS-reserved controls remain outside the app's control.
+
+UI contexts are `popup`, `help`, `chooser`, `catalog`, `lcs`, `route_picker`,
+`accessory`, `admin`, and `list`. Each role's array replaces that role's defaults;
+`null` or an empty array removes its UI override, leaving its ordinary binding
+eligible where the current panel permits it. Omitted contexts and roles retain
+their defaults, so existing profile files continue to work. Help, choices, LCS,
+and route pickers inherit popup Close unless overridden. More specific roles
+win over inherited roles; physical selectors win over action selectors. Assign
+a selector to one role within a context. Invalid UI configuration is rejected;
+an invalid custom profile logs a warning and falls back to the bundled profile.
+
+The available role names are listed in the bundled JSON. They include selection,
+Back/Cancel/Close, previous/next movement, roster jump modifier, LCS mark/revert/
+advance, route-picker Add/Clear, Admin modifier, and stick/trackpad scrolling.
+The router processes navigation before command repetition and preserves releases
+owned by an already-held accessory output. A startup/shutdown button used for
+navigation acts on press rather than waiting for its engine-command hold timer.
+
+Qt help derives navigation labels and operating-context descriptions from the
+resolved profile. Opening help captures the focused pane's current roster,
+operating scope, or topmost editor and puts that section first. Both original
+All Stop headers stay accessible. The new two-/three-column visual guide remains
+a design proposal until its layout is selected.
