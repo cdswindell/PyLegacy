@@ -6,14 +6,14 @@ import sys
 
 import pytest
 
-from tests.ui.test_qt_deck import DECK_CHILD
+from tests.ui.native_deck_support import DECK_RUN, DECK_SETUP
 
 
 # Run real QML and both Deck panes in the existing hardware-isolated window.
 # Embedded Qt identifiers retain their framework spelling.
 # noinspection SpellCheckingInspection
-LCS_SCROLL_CHILD = (
-    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+LCS_CHOOSER_SETUP = (
+    DECK_SETUP
     + r"""
 from time import monotonic, sleep
 from PySide6.QtCore import QMetaObject, QPoint
@@ -71,6 +71,13 @@ def tap(window, device, item):
         QGuiApplication.processEvents()
         sleep(.002)
 
+"""
+)
+
+# noinspection SpellCheckingInspection
+LCS_SCROLL_CHILD = (
+    LCS_CHOOSER_SETUP
+    + r"""
 def factory(argv):
     app = QGuiApplication(argv)
     def checks():
@@ -179,19 +186,35 @@ def factory(argv):
                         assert evaluate(other_scroll, "ScrollBar.vertical.policy === ScrollBar.AlwaysOn")
                 panel.setProperty("page", 0)
                 QTest.qWait(80)
-                selection = panel.findChild(QObject, "lcsDeviceSelectionScroll")
+                selection = panel.findChild(QObject, "lcsDeviceSelection")
                 footer = panel.findChild(QObject, "lcsConfigurationFooter")
                 content = panel.property("contentItem")
                 footer_top = footer.mapToItem(content, QPointF(0, 0)).y()
                 footer_bottom = footer.mapToItem(content, QPointF(0, footer.height())).y()
                 assert footer_bottom <= content.height() + 1, "The first-page actions must stay inside the editor"
                 assert selection.mapToItem(content, QPointF(0, selection.height())).y() <= footer_top
-                view = selection.property("contentItem")
-                assert view.property("contentHeight") > view.height(), "Device choices must overflow in a Deck pane"
-                top(view)
+                assert not hint.isVisible(), "All module types must fit without a scrolling hint"
+                choices = [item for item in descendants(selection)
+                           if item.objectName().startswith("lcsDeviceChoice-") and item.isVisible()]
+                assert len(choices) == 5
+                positions = [item.mapToItem(selection, QPointF(0, 0)).y() for item in choices]
+                for button, position in zip(choices, positions):
+                    assert button.height() >= 44, "Keep every module choice large enough for touch"
+                    assert position >= 0 and position + button.height() <= selection.height() + 1, (
+                        "All five module choices must stay visible above the footer")
                 pane.scroll_lcs_config(100)
-                assert view.property("contentY") > 0
                 pane.move_lcs_config(True)
+                assert positions == [item.mapToItem(selection, QPointF(0, 0)).y() for item in choices], (
+                    "Controller navigation must not pan the fixed module choices")
+                for button in choices:
+                    tap(window, device, button)
+                    expected_key = button.property("modelData")["key"]
+                    wait_until(lambda: controller.deviceKey == expected_key,
+                               "Every visible module type must be selectable without scrolling")
+                    for choice in choices:
+                        bottom = choice.mapToItem(selection, QPointF(0, choice.height())).y()
+                        assert choice.height() >= 44 and bottom <= selection.height() + 1, (
+                            "Module warnings must leave all five touch targets visible")
                 pane.evaluate("accessoryLcsConfig.close()")
             CommandReq.send.assert_not_called()
             PdiReq.send.assert_not_called()
@@ -203,7 +226,7 @@ def factory(argv):
     QTimer.singleShot(250, checks)
     return app
 """
-    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+    + DECK_RUN
 )
 
 
@@ -227,7 +250,7 @@ def test_deck_lcs_editor_scrolls_by_touch_mouse_and_joystick_with_visible_overfl
 # Embedded Qt identifiers retain their framework spelling.
 # noinspection SpellCheckingInspection
 LCS_DELIVERY_CHILD = (
-    LCS_SCROLL_CHILD[: LCS_SCROLL_CHILD.index("def factory(argv):")]
+    LCS_CHOOSER_SETUP
     + r"""
 from threading import Event
 
@@ -297,7 +320,7 @@ def factory(argv):
     QTimer.singleShot(250, checks)
     return app
 """
-    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+    + DECK_RUN
 )
 
 

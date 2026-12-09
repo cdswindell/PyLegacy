@@ -2581,3 +2581,17 @@ all five passed together in the final rerun. Two additional QML cleanup-failure
 cases also pass, bringing the verified native matrix to 139 scenarios across
 the full run and affected reruns. All modified/new test files have zero PyCharm
 findings, including warnings and weak warnings; repository Ruff checks are clean.
+
+## Fixed LCS module-type chooser, December 9
+
+The Steam Deck's first LCS configuration page now uses a fixed layout rather
+than a scrolling viewport. All five module types share the available pane
+height, retaining at least 44-pixel touch targets, visible module warnings, and
+the Cancel/My Modules/Next footer. The unused footer spacer no longer takes
+height from these choices. Pi and Mac retain their existing choice heights.
+My Modules and longer configuration/review pages still scroll as needed.
+
+Native touch checks exercise all five module choices in both panes, including
+the BPC2 warning, and verify that controller navigation cannot pan this fixed
+page. Existing configuration scrolling and blocked-transport responsiveness
+checks remain in place.
