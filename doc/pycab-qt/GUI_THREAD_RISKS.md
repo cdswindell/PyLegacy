@@ -20,7 +20,7 @@ See [CommBufferProxy.enqueue_command](../../src/pytrain/comm/comm_buffer.py).
 | --- | --- | --- | --- |
 | G01 | Critical | Route command delivery | Fixed and verified in this revision |
 | G02 | Critical | Switch operations and direct All Stop delivery | Fixed and verified in the emergency-delivery revision |
-| G03 | Critical | Accessory quick actions, relay operations, and IR Track selection delivery | Open; production IR selection now queued |
+| G03 | Critical | Accessory quick actions, relay operations, and IR Track selection delivery | Fixed and verified in the accessory-delivery revision |
 | G04 | High | Info, address programming, and record editing delivery | Open |
 | G05 | High | Layout power and launchpad command delivery | Open |
 | G06 | High | Catalog rebuilds and refresh bursts during synchronization | Partly fixed; production live catalogs capture in workers; layout and application costs remain open |
@@ -85,21 +85,30 @@ Sources: [QueuedCommandSender](../../src/pytrain_ui/qt/command_sender.py),
 
 ## G03 Accessory and IR Track delivery
 
-The accessory controller already queues its relative throttles, AMC2 controls,
-and some configured actions through `_send()`. Other paths still call
-`send()` directly: quick power actions, uncoupler pulses and relay queries or
-writes, IR Track sequence selection, and configured operations that bypass
-`_send()`.
+Fixed and verified. Every accessory delivery entry now uses the background
+sender: quick BPC2/ASC2 power, uncoupler pulse/read/write, configured command
+and pulse operations, and IR Track selection, alongside the existing relative
+and AMC2 paths. Captured addresses and ordinary FIFO ordering are preserved.
 
-The sensor GUI cleanup routes IR Track selection through `_send()` and verifies
-Back and repainting while its production sender is blocked. Standalone Qt controllers now also create a background sender under G02.
-The other direct-delivery paths listed above remain open. This partial change does not close G03.
+Relay writes display Sending until the transport acknowledgment completes;
+only then does the hardware-confirmation deadline start. A queued completion
+checks the request generation and ignores stale results or an earlier device
+readback. Delivery errors clear pending state and allow retry. Closing captures
+held-output releases and starts independent best-effort cleanup without joining
+blocked ordinary delivery. Failed cleanup requests remain owned for explicit
+retry.
 
-Move every remaining GUI entry path to background delivery. Preserve captured
-targets, gesture repetition, relay confirmation deadlines, and failure status.
-The deadline for a hardware response must account for when delivery actually
-finishes. Block each transport boundary in a test and exercise release,
-Cancel/Back, and the opposite pane before allowing the send to return.
+Nine parameterized blocked-transport cases cover the public entry paths, target
+capture, and held-output ordering. Additional tests cover late acknowledgment,
+early authoritative readback, delivery errors, and nonblocking shutdown. The
+native two-pane test proves Back, another pane's scope key, and repainting work
+while a real BPC2 delivery is held. Existing emergency-halt and Sensor Track
+navigation scenarios also pass. See
+[accessory delivery tests](../../tests/ui/test_qt_accessory_delivery.py) and
+[sender completion/cleanup tests](../../tests/ui/test_qt_command_sender.py).
+
+This closes delivery isolation only; remaining live state/property capture is
+tracked under G06/G07.
 
 Source: [AccessoryCatalogController](../../src/pytrain_ui/qt/accessory_controller.py).
 
@@ -309,3 +318,5 @@ unit suite, the existence of a worker elsewhere, or a decision to defer work.
 | December 8, 2026 | Sensor GUI cleanup revision | Production IR selection queued; G03 remains partially open. David requested implementation of G02–G09 after the GUI cleanup push; G10/G11 require discussion and are not accepted. |
 | December 8, 2026 | Background snapshot revision | G09 passes controlled blocked-work verification. G06/G07 partially addressed; their remaining paths and G02–G08 stay open. G10/G11 await discussion. |
 | December 8, 2026 | Emergency-delivery revision | G02 fixed and verified across scopes/platforms; ordinary ordering and normal button processing preserved. G03–G08 remain open or partially addressed; G10/G11 await discussion. |
+
+| December 8, 2026 | Accessory-delivery revision | G03 fixed and verified, including delivery-aware relay confirmation and nonblocking held-output cleanup. G04–G08 remain open or partially addressed; G10/G11 await discussion. |

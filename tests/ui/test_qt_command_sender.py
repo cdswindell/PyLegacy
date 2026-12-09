@@ -1,6 +1,7 @@
 """Deck commands share ordered delivery while throttle intent stays coalesced."""
 
-from threading import Event
+from threading import Event, get_ident
+from time import monotonic, sleep
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -191,4 +192,68 @@ def test_single_pane_ramp_delivery_keeps_every_request_in_order():
         assert delivered == [1, 2, 3], "Single-pane delivery must preserve existing FIFO ramp requests"
     finally:
         unblock.set()
+        sender.close()
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_completion_reports_delivery_result_from_the_worker(failure):
+    sender = QueuedCommandSender()
+    entered, release, completed = Event(), Event(), Event()
+    error = OSError("offline") if failure else None
+    results = []
+
+    def send():
+        entered.set()
+        assert release.wait(2)
+        if error is not None:
+            raise error
+
+    def delivered(result):
+        results.append((get_ident(), result))
+        completed.set()
+
+    try:
+        sender.submit(SimpleNamespace(command="WRITE", send=send), on_complete=delivered)
+        assert entered.wait(1)
+        assert not completed.is_set()
+        release.set()
+        assert completed.wait(1)
+        assert results[0][0] != get_ident() and results[0][1] is error
+    finally:
+        release.set()
+        sender.close()
+
+
+def test_cleanup_runs_without_waiting_for_normal_transport_and_retains_failed_ownership():
+    sender = QueuedCommandSender()
+    entered, release, failed, cleaned = (Event() for _ in range(4))
+    attempts = []
+
+    def ordinary():
+        entered.set()
+        assert release.wait(2)
+
+    def cleanup():
+        attempts.append(get_ident())
+        if len(attempts) == 1:
+            failed.set()
+            raise OSError("temporary cleanup failure")
+        cleaned.set()
+
+    try:
+        sender.submit(SimpleNamespace(command="ON", send=ordinary))
+        assert entered.wait(1)
+        sender.close(cleanup=[SimpleNamespace(send=cleanup)])
+        assert failed.wait(1) and not release.is_set()
+        # Wait for failure bookkeeping before asking for an explicit retry.
+        deadline = monotonic() + 1
+        # noinspection PyProtectedMember
+        while sender._cleanup_running and monotonic() < deadline:
+            sleep(0.001)
+        sender.close()
+        assert cleaned.wait(1), "The failed release request must remain owned for retry"
+        assert len(attempts) == 2 and all(thread != get_ident() for thread in attempts)
+        assert not release.is_set(), "Shutdown must not wait for an ordinary acknowledgment"
+    finally:
+        release.set()
         sender.close()

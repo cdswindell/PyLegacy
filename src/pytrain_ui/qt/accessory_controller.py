@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from enum import Enum
 from time import monotonic
 
-from PySide6.QtCore import Property, QCoreApplication, QObject, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QCoreApplication, QObject, Qt, QTimer, QUrl, Signal, Slot
 
 from pytrain.comm.command_listener import CommandDispatcher
 from pytrain.db.accessory_state import AccessoryState
@@ -77,6 +77,7 @@ class Asc2RelayFeedback:
     requested: int = 0
     deadline: float = 0.0
     status: str = ""
+    generation: int = 0
 
 
 _DEVICE_IMAGES = {
@@ -170,6 +171,7 @@ class AccessoryCatalogController(QObject):
     operatingChanged = Signal()
     commandReceived = Signal()
     relayFeedbackReceived = Signal(object)
+    _relayDelivered = Signal(int, int, object)
     operated = Signal(str, bool)
 
     def __init__(self, parent: QObject | None = None, *, command_sender=None, background_refresh: bool = False) -> None:
@@ -183,6 +185,9 @@ class AccessoryCatalogController(QObject):
         )
         self._rows: list[dict] = []
         self._asc2_relays: dict[int, Asc2RelayFeedback] = {}
+        self._relay_generation = 0
+        self._cleanup_requests = None
+        self._relayDelivered.connect(self._on_relay_delivered, Qt.ConnectionType.QueuedConnection)
         self._relay_timer = QTimer(self)
         self._relay_timer.setInterval(250)
         self._relay_timer.timeout.connect(self._expire_relay_requests)
@@ -214,6 +219,8 @@ class AccessoryCatalogController(QObject):
         self._closed = True
         if self._loader is not None:
             self._loader.close()
+        cleanup = []
+        self._cleanup_requests = cleanup
         try:
             self._amc2_timer.stop()
             self._relay_timer.stop()
@@ -231,11 +238,14 @@ class AccessoryCatalogController(QObject):
                 self._pdi_dispatcher.unsubscribe(self._pdi_command, CommandScope.IRDA)
                 self._pdi_dispatcher = None
         finally:
-            if self._command_sender is not None:
-                self._command_sender.close()
+            self._cleanup_requests = None
+            self._command_sender.close(cleanup=cleanup)
 
-    def _send(self, request) -> None:
-        self._command_sender.submit(request)
+    def _send(self, request, *, on_complete=None) -> None:
+        if self._cleanup_requests is not None:
+            self._cleanup_requests.append(request)
+        elif not self._closed:
+            self._command_sender.submit(request, on_complete=on_complete)
 
     def _accessory_command(self, command) -> None:
         if command.command == TMCC1AuxCommandEnum.RELATIVE_SPEED:
@@ -440,7 +450,9 @@ class AccessoryCatalogController(QObject):
         address = self._uncoupler_address(descriptor)
         if not address:
             return False
-        Asc2Req(address, PdiCommand.ASC2_SET, Asc2Action.CONTROL3, sub_id=sub_id, time=UNCOUPLER_PULSE_SECONDS).send()
+        self._send(
+            Asc2Req(address, PdiCommand.ASC2_SET, Asc2Action.CONTROL3, sub_id=sub_id, time=UNCOUPLER_PULSE_SECONDS)
+        )
         feedback = self._asc2_relays.setdefault(address, Asc2RelayFeedback())
         feedback.pulse_active |= 1 << (sub_id - 1)
         self.changed.emit()
@@ -453,7 +465,7 @@ class AccessoryCatalogController(QObject):
         address = self._uncoupler_address(descriptor) if descriptor else 0
         if not address:
             return False
-        Asc2Req(address, PdiCommand.ASC2_GET, Asc2Action.CONTROL2).send()
+        self._send(Asc2Req(address, PdiCommand.ASC2_GET, Asc2Action.CONTROL2))
         return True
 
     @Slot(str, int, int, result=bool)
@@ -467,15 +479,43 @@ class AccessoryCatalogController(QObject):
         feedback = self._asc2_relays.setdefault(address, Asc2RelayFeedback())
         if feedback.pending:
             return False
-        Asc2Req(address, PdiCommand.ASC2_SET, Asc2Action.CONTROL2, values=values & valids, valids=valids).send()
+        request = Asc2Req(address, PdiCommand.ASC2_SET, Asc2Action.CONTROL2, values=values & valids, valids=valids)
+        self._relay_generation += 1
+        generation = feedback.generation = self._relay_generation
         feedback.pending = valids
         feedback.requested = values & valids
-        feedback.deadline = monotonic() + 2.0
-        feedback.status = "Waiting for relay state confirmation…"
+        feedback.deadline = 0.0
+        feedback.status = "Sending relay command…"
         self._relay_timer.start()
+
+        def delivered(error):
+            if not self._closed:
+                self._relayDelivered.emit(address, generation, error)
+
+        try:
+            self._send(request, on_complete=delivered)
+        except Exception as exc:
+            self._on_relay_delivered(address, generation, exc)
+            return False
         self.changed.emit()
         self.operated.emit(key, False)
         return True
+
+    @Slot(int, int, object)
+    def _on_relay_delivered(self, address: int, generation: int, error: Exception | None) -> None:
+        if self._closed:
+            return
+        feedback = self._asc2_relays.get(address)
+        if feedback is None or feedback.generation != generation or not feedback.pending:
+            return
+        if error is not None:
+            feedback.known &= ~feedback.pending
+            feedback.pending = 0
+            feedback.status = f"Unable to send relay command: {error}"
+        else:
+            feedback.deadline = monotonic() + 2.0
+            feedback.status = "Waiting for relay state confirmation…"
+        self.changed.emit()
 
     @Slot(object)
     def _receive_relay_feedback(self, command) -> None:
@@ -505,7 +545,7 @@ class AccessoryCatalogController(QObject):
         changed = False
         now = monotonic()
         for feedback in self._asc2_relays.values():
-            if feedback.pending and now >= feedback.deadline:
+            if feedback.pending and feedback.deadline > 0 and now >= feedback.deadline:
                 feedback.known &= ~feedback.pending
                 feedback.pending = 0
                 feedback.status = "Relay state was not confirmed. Refresh to check the device."
@@ -792,9 +832,8 @@ class AccessoryCatalogController(QObject):
     def halt(self) -> None:
         self._send(CommandReq.build(TMCC1HaltCommandEnum.HALT))
 
-    @staticmethod
-    def _send_asc2(tmcc_id: int, on: bool) -> None:
-        Asc2Req(tmcc_id, PdiCommand.ASC2_SET, Asc2Action.CONTROL1, values=int(on), time=0).send()
+    def _send_asc2(self, tmcc_id: int, on: bool) -> None:
+        self._send(Asc2Req(tmcc_id, PdiCommand.ASC2_SET, Asc2Action.CONTROL1, values=int(on), time=0))
 
     def _remember_roster_operation(self, tmcc_id: int, kind: str) -> None:
         for descriptor in self._descriptors.values():
@@ -831,7 +870,7 @@ class AccessoryCatalogController(QObject):
         if not self._supports_relay(tmcc_id, kind):
             return
         if kind == "BPC2":
-            Bpc2Req(tmcc_id, PdiCommand.BPC2_SET, Bpc2Action.CONTROL3, state=int(action == "ON")).send()
+            self._send(Bpc2Req(tmcc_id, PdiCommand.BPC2_SET, Bpc2Action.CONTROL3, state=int(action == "ON")))
         elif kind == "ASC2":
             self._send_asc2(tmcc_id, action == "ON")
         else:
@@ -897,7 +936,7 @@ class AccessoryCatalogController(QObject):
             command = {"fire": operation.command, "on": operation.command_on, "off": operation.command_off}.get(action)
             if command is None:
                 return False
-            CommandReq.build(command, address, operation.command_data or 0).send()
+            self._send(CommandReq.build(command, address, operation.command_data or 0))
             self.operated.emit(key, False)
             return True
 
@@ -914,9 +953,11 @@ class AccessoryCatalogController(QObject):
             self._configured_holds[identity] = address
             self.changed.emit()
         elif operation.behavior == PortBehavior.MOMENTARY_PULSE and action == "fire":
-            Asc2Req(
-                address, PdiCommand.ASC2_SET, Asc2Action.CONTROL1, values=1, time=operation.pulse_duration / 1000
-            ).send()
+            self._send(
+                Asc2Req(
+                    address, PdiCommand.ASC2_SET, Asc2Action.CONTROL1, values=1, time=operation.pulse_duration / 1000
+                )
+            )
         else:
             return False
         self.operated.emit(key, False)

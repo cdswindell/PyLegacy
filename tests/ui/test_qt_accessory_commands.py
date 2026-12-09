@@ -9,6 +9,8 @@ import pytest
 
 pytest.importorskip("PySide6.QtCore")
 
+from PySide6.QtCore import QCoreApplication
+
 from pytrain.db.component_state import ComponentStateDict
 from pytrain.db.irda_state import IrdaState
 from pytrain.gui.accessories.accessory_gui_catalog import AccessoryGuiCatalog, GuiCatalogEntry
@@ -38,7 +40,19 @@ def controller(monkeypatch):
     monkeypatch.setitem(vars(module), "occupants_of", lambda *_args, **_kwargs: [])
     monkeypatch.setitem(vars(module), "occupants", lambda *_args, **_kwargs: [])
     # Model/action tests use deterministic delivery; separate tests cover the real worker.
-    sender = SimpleNamespace(submit=lambda request: request.send(), close=lambda: None)
+    application = QCoreApplication.instance() or QCoreApplication([])
+
+    def deliver(request, *, on_complete=None):
+        request.send()
+        if on_complete is not None:
+            on_complete(None)
+            application.processEvents()
+
+    def close_sender(*, cleanup=()):
+        for request in cleanup:
+            request.send()
+
+    sender = SimpleNamespace(submit=deliver, close=close_sender)
     catalog = AccessoryCatalogController(command_sender=sender)
     yield catalog
     catalog.close()

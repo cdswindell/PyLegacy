@@ -21,6 +21,8 @@ class QueuedCommandSender:
         self._normal = Queue()
         self._emergency = Queue()
         self._emergency_started = False
+        self._cleanup_pending = {}
+        self._cleanup_running = False
         self._lock = Condition()
         self._throttles = {}
         self._inflight_throttles = {}
@@ -29,12 +31,13 @@ class QueuedCommandSender:
         self._closed = False
         Thread(target=self._run, name="PyCab commands", daemon=True).start()
 
-    def submit(self, request, **kwargs) -> None:
+    def submit(self, request, *, on_complete=None, **kwargs) -> None:
         with self._lock:
             if self._closed:
                 return
         if (
             self._coalesce_throttles
+            and on_complete is None
             and isinstance(request, RampSpeedReqBase)
             and request.is_ramp
             and not request.requests
@@ -49,7 +52,7 @@ class QueuedCommandSender:
                 TMCC2HaltCommandEnum.HALT,
                 TMCC2EngineCommandEnum.SYSTEM_HALT,
             ):
-                self._emergency.put((request, kwargs))
+                self._emergency.put((request, kwargs, on_complete))
                 if not self._emergency_started:
                     self._emergency_started = True
                     Thread(
@@ -59,7 +62,7 @@ class QueuedCommandSender:
                         daemon=True,
                     ).start()
             else:
-                self._normal.put((request, kwargs))
+                self._normal.put((request, kwargs, on_complete))
 
     def _submit_throttle(self, request, kwargs):
         key = (request.scope, request.address)
@@ -165,19 +168,45 @@ class QueuedCommandSender:
             try:
                 if item is None:
                     return
-                request, kwargs = item
+                request, kwargs, on_complete = item
                 with self._lock:
                     # Accepted halt requests remain best effort during shutdown.
                     if self._closed and not emergency:
                         continue
+                error = None
                 try:
                     request.send(**kwargs)
-                except Exception:
+                except Exception as exc:
+                    error = exc
                     log.exception("Error sending queued cab command")
+                if on_complete is not None:
+                    try:
+                        on_complete(error)
+                    except Exception:
+                        log.exception("Unable to report command delivery completion")
             finally:
                 requests.task_done()
 
-    def close(self) -> None:
+    def _run_cleanup(self) -> None:
+        attempted = set()
+        while True:
+            with self._lock:
+                batch = [(key, request) for key, request in self._cleanup_pending.items() if key not in attempted]
+                if not batch:
+                    self._cleanup_running = False
+                    return
+            for key, request in batch:
+                attempted.add(key)
+                try:
+                    request.send()
+                except Exception:
+                    # Keep failed ownership for a later explicit close/retry.
+                    log.exception("Unable to deliver cleanup request")
+                else:
+                    with self._lock:
+                        self._cleanup_pending.pop(key, None)
+
+    def close(self, *, cleanup=()) -> None:
         # A socket acknowledgment may be outstanding. Daemon workers must never
         # hold application shutdown; discard pending work rather than joining.
         with self._lock:
@@ -188,3 +217,8 @@ class QueuedCommandSender:
                 self._normal.put(None)
                 if self._emergency_started:
                     self._emergency.put(None)
+            for request in cleanup:
+                self._cleanup_pending[id(request)] = request
+            if self._cleanup_pending and not self._cleanup_running:
+                self._cleanup_running = True
+                Thread(target=self._run_cleanup, name="PyCab output cleanup", daemon=True).start()
