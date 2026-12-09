@@ -10,6 +10,7 @@ from pytrain.db.state_changes import StateChange
 from pytrain.protocol.constants import CommandScope
 
 from .presentation import format_road_number, is_pseudo_train
+from .snapshot_loader import SnapshotLoader
 
 
 _ENGINE_TYPE_ALIASES = {
@@ -37,22 +38,28 @@ class EngineCatalogController(QObject):
     operatingStatesChanged = Signal()
     commandReceived = Signal()
 
-    def __init__(self, parent: QObject | None = None) -> None:
+    def __init__(self, parent: QObject | None = None, *, background_refresh: bool = False) -> None:
         super().__init__(parent)
         self._closed = False
         self._engines: list[dict] = []
         self._trains: list[dict] = []
         self._type_filters: list[dict] = []
         self._operating_states: dict[str, dict] = {}
+        self._loader = SnapshotLoader(self._read_catalog, self) if background_refresh else None
+        if self._loader is not None:
+            self._loader.ready.connect(self._apply_catalog)
         self.commandReceived.connect(self.reload, Qt.ConnectionType.QueuedConnection)
         self._dispatcher = CommandDispatcher.get() if CommandDispatcher.is_built() else None
         if self._dispatcher is not None:
             self._dispatcher.subscribe(self._engine_command, CommandScope.ENGINE)
             self._dispatcher.subscribe(self._engine_command, CommandScope.TRAIN)
-        self.reload()
+        # Preserve the initial pre-event-loop load; live refreshes use the worker.
+        self._apply_catalog(self._read_catalog())
 
     def close(self) -> None:
         self._closed = True
+        if self._loader is not None:
+            self._loader.close()
         if self._dispatcher is not None:
             self._dispatcher.unsubscribe(self._engine_command, CommandScope.ENGINE)
             self._dispatcher.unsubscribe(self._engine_command, CommandScope.TRAIN)
@@ -89,6 +96,13 @@ class EngineCatalogController(QObject):
     def reload(self) -> None:
         if self._closed:
             return
+        if self._loader is not None:
+            self._loader.refresh()
+        else:
+            self._apply_catalog(self._read_catalog())
+
+    @classmethod
+    def _read_catalog(cls) -> tuple:
         rows: list[dict] = []
         type_labels: dict[str, str] = {}
         operating_states: dict[str, dict] = {}
@@ -105,7 +119,7 @@ class EngineCatalogController(QObject):
                 operating_states[f"{state.scope.name}:{state.tmcc_id}"] = {"speed": speed, "direction": direction}
             road_name = str(getattr(state, "road_name", "") or getattr(state, "name", "") or "").strip()
             road_number = format_road_number(getattr(state, "road_number", None))
-            type_key, type_label = self._engine_type(state)
+            type_key, type_label = cls._engine_type(state)
             control_type = getattr(state, "control_type_label", None)
             type_labels[type_key] = type_label
             rows.append(
@@ -125,8 +139,15 @@ class EngineCatalogController(QObject):
         engines = [row for row in rows if row["scope"] == CommandScope.ENGINE.name]
         trains = [row for row in rows if row["scope"] == CommandScope.TRAIN.name]
         type_filters = [
-            {"key": key, "label": label} for key, label in sorted(type_labels.items(), key=self._type_sort_key)
+            {"key": key, "label": label} for key, label in sorted(type_labels.items(), key=cls._type_sort_key)
         ]
+        return engines, trains, type_filters, operating_states
+
+    @Slot(object)
+    def _apply_catalog(self, snapshot: tuple) -> None:
+        if self._closed:
+            return
+        engines, trains, type_filters, operating_states = snapshot
         if (engines, trains, type_filters) != (self._engines, self._trains, self._type_filters):
             self._engines, self._trains, self._type_filters = engines, trains, type_filters
             self.catalogChanged.emit()

@@ -25,6 +25,7 @@ from pytrain.protocol.tmcc2.tmcc2_constants import TMCC2RouteCommandEnum
 
 from .command_sender import QueuedCommandSender
 from .presentation import format_road_number, lcs_board_details
+from .snapshot_loader import SnapshotLoader
 from .state_info_controller import start_record_clear
 
 log = logging.getLogger(__name__)
@@ -47,10 +48,14 @@ class OpsController(QObject):
         *,
         submit: Callable[[Callable[[], None]], None] = start_record_clear,
         request_sender: Callable | None = None,
+        background_refresh: bool = False,
     ) -> None:
         if scope not in {CommandScope.SWITCH, CommandScope.ROUTE}:
             raise ValueError(f"Unsupported operations scope: {scope}")
         super().__init__(parent)
+        self._loader = SnapshotLoader(self._read_rows, self) if background_refresh else None
+        if self._loader is not None:
+            self._loader.ready.connect(self._apply_rows)
         self._scope = scope
         self._closed = False
         self._owned_route_sender = (
@@ -80,10 +85,13 @@ class OpsController(QObject):
         self._pdi_dispatcher = PdiDispatcher.get() if PdiDispatcher.is_built() else None
         if self._pdi_dispatcher is not None and self._scope in {CommandScope.SWITCH, CommandScope.ROUTE}:
             self._pdi_dispatcher.subscribe(self._pdi_received, CommandScope.SWITCH)
-        self.reload()
+        # Preserve the initial pre-event-loop load; live refreshes use the worker.
+        self._apply_rows(self._read_rows())
 
     def close(self) -> None:
         self._closed = True
+        if self._loader is not None:
+            self._loader.close()
         self._route_timer.stop()
         self._pending_routes.clear()
         if self._owned_route_sender is not None:
@@ -102,6 +110,9 @@ class OpsController(QObject):
             return
         addresses = {change.address for change in changes if change.scope == self._scope}
         if not addresses:
+            return
+        if self._loader is not None:
+            self.reload()
             return
         existing = {row["tmccId"] for row in self._rows}
         states = [ComponentStateStore.get_state(self._scope, address, create=False) for address in addresses]
@@ -163,6 +174,9 @@ class OpsController(QObject):
     def _refresh_row(self, tmcc_id: int) -> None:
         if self._closed or self._clear_pending is not None:
             return
+        if self._loader is not None:
+            self.reload()
+            return
         state = ComponentStateStore.get_state(self._scope, tmcc_id, create=False)
         if state is None or state.is_deleted:
             self.reload()
@@ -206,20 +220,35 @@ class OpsController(QObject):
         # Cleanup can hold a state lock. Keep the current roster until completion.
         if self._closed or self._clear_pending is not None:
             return
+        if self._loader is not None:
+            self._loader.refresh()
+        else:
+            self._apply_rows(self._read_rows())
+
+    def _read_rows(self) -> list[dict]:
         states = sorted(
             (state for state in ComponentStateStore.get().get_all(self._scope) if not state.is_deleted),
             key=lambda item: item.tmcc_id,
         )
-        self._rows = []
+        rows = []
         for state in states:
             with state.synchronizer:
                 if not state.is_deleted:
-                    self._rows.append(self._row(state))
-        state_ids = {int(state.tmcc_id) for state in states}
+                    rows.append(self._row(state))
+        return rows
+
+    @Slot(object)
+    def _apply_rows(self, rows: list[dict]) -> None:
+        if self._closed or self._clear_pending is not None:
+            return
+        state_ids = {row["tmccId"] for row in rows}
         if self._selected_id and self._selected_id not in state_ids:
             self._selected_id = 0
+        changed = rows != self._rows
+        self._rows = rows
         self._settle_route_requests()
-        self.changed.emit()
+        if changed:
+            self.changed.emit()
 
     @Slot(int)
     def select(self, tmcc_id: int) -> None:

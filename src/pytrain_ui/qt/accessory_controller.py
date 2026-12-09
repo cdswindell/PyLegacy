@@ -45,6 +45,7 @@ from ..accessory_contracts import (
 )
 from .layout_config import PANELS
 from .presentation import format_road_number
+from .snapshot_loader import SnapshotLoader
 
 
 log = logging.getLogger(__name__)
@@ -170,8 +171,12 @@ class AccessoryCatalogController(QObject):
     relayFeedbackReceived = Signal(object)
     operated = Signal(str, bool)
 
-    def __init__(self, parent: QObject | None = None, *, command_sender=None) -> None:
+    def __init__(self, parent: QObject | None = None, *, command_sender=None, background_refresh: bool = False) -> None:
         super().__init__(parent)
+        self._closed = False
+        self._loader = SnapshotLoader(self._read_catalog, self) if background_refresh else None
+        if self._loader is not None:
+            self._loader.ready.connect(self._apply_catalog)
         self._command_sender = command_sender
         self._rows: list[dict] = []
         self._asc2_relays: dict[int, Asc2RelayFeedback] = {}
@@ -199,9 +204,13 @@ class AccessoryCatalogController(QObject):
             # queued Qt refresh reads the newly observed state.
             self._pdi_dispatcher.subscribe(self._pdi_command, CommandScope.ACC)
             self._pdi_dispatcher.subscribe(self._pdi_command, CommandScope.IRDA)
-        self.reload()
+        # Preserve the initial pre-event-loop load; live refreshes use the worker.
+        self._apply_catalog(self._read_catalog())
 
     def close(self) -> None:
+        self._closed = True
+        if self._loader is not None:
+            self._loader.close()
         try:
             self._amc2_timer.stop()
             self._relay_timer.stop()
@@ -1122,6 +1131,14 @@ class AccessoryCatalogController(QObject):
 
     @Slot()
     def reload(self) -> None:
+        if self._closed:
+            return
+        if self._loader is not None:
+            self._loader.refresh()
+        else:
+            self._apply_catalog(self._read_catalog())
+
+    def _read_catalog(self) -> tuple:
         configured_set = ConfiguredAccessorySet.from_file()
         descriptors: list[AccessoryDescriptor] = []
         configured_ids: set[int] = set()
@@ -1191,14 +1208,10 @@ class AccessoryCatalogController(QObject):
             )
 
         descriptors.sort(key=lambda item: (item.name.lower(), item.primary_tmcc_id))
-        self._descriptors = {descriptor.key: descriptor for descriptor in descriptors}
+        descriptor_map = {descriptor.key: descriptor for descriptor in descriptors}
         relay_addresses = {self._uncoupler_address(item) for item in descriptors} - {0}
-        self._asc2_relays = {
-            address: state for address, state in self._asc2_relays.items() if address in relay_addresses
-        }
-        self._release_invalid_configured_holds()
-        self._rows = [descriptor.as_row() for descriptor in self._descriptors.values()]
-        for row in self._rows:
+        rows = [descriptor.as_row() for descriptor in descriptor_map.values()]
+        for row in rows:
             if row["key"].startswith("irda:"):
                 state = ComponentStateStore.get_state(CommandScope.IRDA, row["primaryTmccId"], create=False)
                 row["lcsTypes"] = ["SENSOR_TRACK"]
@@ -1214,6 +1227,19 @@ class AccessoryCatalogController(QObject):
                 row["sensorActivity"] = (
                     self._sensor_summary(state, include_sequence=False) if isinstance(state, IrdaState) else ""
                 )
+        return descriptor_map, rows, relay_addresses
+
+    @Slot(object)
+    def _apply_catalog(self, snapshot: tuple) -> None:
+        if self._closed:
+            return
+        descriptors, rows, relay_addresses = snapshot
+        self._descriptors = descriptors
+        self._asc2_relays = {
+            address: state for address, state in self._asc2_relays.items() if address in relay_addresses
+        }
+        self._release_invalid_configured_holds()
+        self._rows = rows
         self.changed.emit()
 
     @Slot(str, result="QVariantMap")

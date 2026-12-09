@@ -14,6 +14,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
+from threading import RLock
 
 from .accessory_type import AccessoryType
 from ...db.accessory_state import AccessoryState
@@ -228,19 +229,22 @@ class AccessoryRegistry:
     def __init__(self) -> None:
         self._specs: dict[AccessoryType, AccessoryTypeSpec] = {}
         self._bootstrapped: bool = False
+        self._bootstrap_lock = RLock()
 
     # -------------------------------------------------------------------------
     # Bootstrap / lifecycle
     # -------------------------------------------------------------------------
 
     def bootstrap(self) -> None:
-        if self._bootstrapped:
-            return
+        # Two Deck catalog readers can discover an uninitialized registry at once.
+        with self._bootstrap_lock:
+            if self._bootstrapped:
+                return
 
-        from .bootstrap_accessories import register_all_accessory_types  # local import
+            from .bootstrap_accessories import register_all_accessory_types  # local import
 
-        register_all_accessory_types(self)
-        self._bootstrapped = True
+            register_all_accessory_types(self)
+            self._bootstrapped = True
 
     @property
     def is_bootstrapped(self) -> bool:

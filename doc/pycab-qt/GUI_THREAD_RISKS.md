@@ -23,10 +23,10 @@ See [CommBufferProxy.enqueue_command](../../src/pytrain/comm/comm_buffer.py).
 | G03 | Critical | Accessory quick actions, relay operations, and IR Track selection delivery | Open; production IR selection now queued |
 | G04 | High | Info, address programming, and record editing delivery | Open |
 | G05 | High | Layout power and launchpad command delivery | Open |
-| G06 | High | Catalog rebuilds and refresh bursts during synchronization | Open |
-| G07 | High | State-lock acquisition in GUI refresh paths | Open |
+| G06 | High | Catalog rebuilds and refresh bursts during synchronization | Partly fixed; production live catalogs capture in workers; layout and application costs remain open |
+| G07 | High | State-lock acquisition in GUI refresh paths | Partly fixed; production Ops roster locks moved to workers; other paths remain open |
 | G08 | Medium | Artwork file discovery and metadata reads | Open |
-| G09 | High | Admin status polling and closing during synchronization | Open |
+| G09 | High | Admin status polling and closing during synchronization | Fixed in controlled blocked-work tests; physical sync confirmation remains |
 | G10 | Low | Synchronous OS interface enumeration exposed by Admin | Open; current QML does not use this property |
 | G11 | Low | File and platform probes during initial application construction | Open; acceptance may be appropriate after measurement |
 
@@ -128,8 +128,8 @@ Sources: [LayoutController](../../src/pytrain_ui/qt/layout_controller.py) and
 
 ## G06 Catalog rebuilds during synchronization
 
-`EngineCatalogController.reload()` enumerates and transforms the engine/train
-store on Qt's thread. `AccessoryCatalogController.reload()` reloads accessory
+At the audit baseline, `EngineCatalogController.reload()` enumerates and transforms
+the engine/train store on Qt's thread. `AccessoryCatalogController.reload()` reloads accessory
 configuration and rebuilds descriptors, LCS associations, and rows. That
 configuration loader constructs a new set and reads the file; it is not a
 cached lookup. Switch/route reloads and `LayoutController.refresh()` also build
@@ -149,6 +149,18 @@ stable snapshot is available. Preserve live discovery, deletions, selection,
 scroll position, and ordinary operating feedback. Validate populated rosters
 and sustained feedback while interacting with both panes.
 
+Production application wiring now enables background capture for live Engine,
+Train, Accessory, Switch, and Route catalog refreshes. `SnapshotLoader` keeps
+one reader in flight, coalesces bursts, discards invalidated results, and applies
+completed data on Qt. Closing discards results without joining a blocked reader.
+Accessory registry bootstrap is guarded against concurrent readers. Initial
+pre-event-loop loads remain unchanged under G11; direct controller construction
+without background refresh also retains its synchronous behavior.
+
+G06 remains open for `LayoutController.refresh()`, other live model/property
+paths, and bounding GUI-side application costs under sustained load. Moving
+capture does not by itself prove those remaining paths are safe.
+
 Sources: [EngineCatalogController](../../src/pytrain_ui/qt/catalog_controller.py),
 [AccessoryCatalogController](../../src/pytrain_ui/qt/accessory_controller.py),
 [ConfiguredAccessorySet.from_file](../../src/pytrain/gui/accessories/configured_accessory.py),
@@ -157,8 +169,9 @@ Sources: [EngineCatalogController](../../src/pytrain_ui/qt/catalog_controller.py
 
 ## G07 State lock waits
 
-`OpsController.reload()` and `_refresh_row()` explicitly acquire each state's
-`synchronizer` on Qt's thread. Other refresh and draft paths consult state
+At the audit baseline, `OpsController.reload()` and `_refresh_row()` explicitly
+acquire each state's `synchronizer` on Qt's thread. Production Ops roster refreshes
+now capture those rows in a worker, preserving the locks. Other refresh and draft paths consult state
 properties or helpers that can acquire locks. A background update or cleanup
 that owns one of these locks can consequently delay the GUI, even though the
 network work itself is elsewhere.
@@ -190,23 +203,31 @@ Sources: [CabController](../../src/pytrain_ui/qt/cab_controller.py),
 [ArtworkLoader](../../src/pytrain_ui/qt/artwork.py), and
 [path lookup](../../src/pytrain/utils/path_utils.py).
 
-## G09 Admin synchronization and Close
+## G09 Admin status and closing during synchronization
 
-Admin's RESYNC transport already runs in `AdminController._dispatch()` on a
-worker. Moving that send alone would not address the reported freeze.
-`ManagePanel` currently polls `refresh()` every 500 ms; `changed` causes GUI
-properties to read runtime/state data again. At the same time, synchronization
-notifications can drive the catalog work described in G06 and G07.
+Admin's RESYNC command already used a worker at the audit baseline. Its status
+properties consulted runtime/state data on Qt, and synchronization could trigger
+repeated GUI-side catalog work. Moving that existing send alone was insufficient.
 
-Use a background watcher with cached status and queued notifications. Closing
-Admin must neither wait for synchronization nor trigger a blocking refresh of
-the page it reveals. Cover Close, physical X, reopening during sync, and the
-other pane while transport/state access is held at a test barrier. Keep the
-request open until that complete path is verified; a responsive status watcher
-alone is insufficient evidence.
+Admin now returns cached status, captures updates outside Qt, and receives
+BASE 0/SYNC 99 invalidations through the application's shared state bridge. Its
+visible refresh timer schedules a coalesced background read. Closing or hiding
+Admin does not wait for the sync send, status capture, or roster capture; showing
+the underlying page requests a background refresh instead of doing that capture
+inline. G10's legacy addresses property is unchanged pending discussion.
+
+The native regression blocks the real RESYNC send and the status/catalog capture
+boundaries simultaneously. It verifies on-screen Close, physical X, reopening,
+repainting, and a real scope-button press in the opposite pane before releasing
+any blocked work. It exercises Pi/PyCab/Deck presentation, then verifies cached
+Reloading/Loaded status and reload availability after completion. Unit tests
+cover coalescing, invalidated results, read failure recovery, and late-result
+suppression. Physical-device sync confirmation is still requested; this does
+not close the separately listed G06/G07/G08 paths.
 
 Sources: [AdminController](../../src/pytrain_ui/qt/admin_controller.py),
-[ManagePanel](../../src/pytrain_ui/qt/qml/ManagePanel.qml), and G06/G07.
+[SnapshotLoader](../../src/pytrain_ui/qt/snapshot_loader.py),
+[the responsiveness tests](../../tests/ui/test_qt_snapshot_loader.py), and G06/G07.
 
 ## G10 Admin interface enumeration
 
@@ -275,3 +296,4 @@ unit suite, the existence of a worker elsewhere, or a decision to defer work.
 | December 8, 2026 | Route feedback revision containing this entry | G01 fixed and verified; G02 through G11 remain open, with no acceptance decisions. |
 
 | December 8, 2026 | Sensor GUI cleanup revision | Production IR selection queued; G03 remains partially open. David requested implementation of G02–G09 after the GUI cleanup push; G10/G11 require discussion and are not accepted. |
+| December 8, 2026 | Background snapshot revision | G09 passes controlled blocked-work verification. G06/G07 partially addressed; their remaining paths and G02–G08 stay open. G10/G11 await discussion. |

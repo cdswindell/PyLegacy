@@ -1780,3 +1780,27 @@ The affected sensor, button/navigation, and thumbnail native tests pass.
 The full unit suite passes, all three modified test files have clean PyCharm
 inspections, and repository-wide Ruff lint/format and whitespace checks pass.
 These GUI changes precede the separate G02–G09 background-work revisions.
+
+
+## Background Admin status and live catalog capture, December 8
+
+Admin now reads its status through cached background snapshots and watches
+BASE 0/SYNC 99 via the existing shared state bridge. Production live Engine,
+Train, Accessory, Switch, and Route catalog captures also run in workers.
+Invalidations coalesce, stale results are discarded, and closing does not join
+readers. Startup loads remain unchanged for the separate G11 discussion.
+Accessory registry bootstrap is serialized for concurrent catalog readers.
+
+The native Admin regression holds RESYNC transport and status/catalog capture
+at barriers while proving Close, physical X, reopening, repainting, and the
+other pane's scope button work. Existing roster/filter/color/gesture tests pass
+with explicit asynchronous completion waits; their event pump yields to Python
+workers. Live identity changes, creation, deletion, colors, and delegates remain
+covered. The application retains one shared state-change receiver.
+
+The full unit suite passes, as do Admin responsiveness, route feedback, and
+roster native scenarios. All three changed test files have clean fresh-index
+PyCharm inspections; whole-repository Ruff and whitespace checks pass. G09 is
+verified with controlled blocking; physical sync evaluation remains. G06/G07
+are partially addressed, with layout/application and other state-read paths
+still open. Continue G02–G09 implementation; G10/G11 are awaiting discussion.

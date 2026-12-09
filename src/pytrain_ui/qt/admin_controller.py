@@ -5,6 +5,7 @@ from socket import AF_INET
 from threading import Thread
 
 import psutil
+
 from PySide6.QtCore import QObject, Property, Signal, Slot
 
 from pytrain import get_version
@@ -19,6 +20,8 @@ from pytrain.utils.update_policy import self_update_disabled
 
 
 from .network_monitor import NetworkMonitor
+from .snapshot_loader import SnapshotLoader
+from .state_change_bridge import QtStateChangeBridge
 
 
 class AdminController(QObject):
@@ -26,7 +29,9 @@ class AdminController(QObject):
     finished = Signal(str)
     exitRequested = Signal()
 
-    def __init__(self, network: NetworkMonitor | None = None) -> None:
+    def __init__(
+        self, network: NetworkMonitor | None = None, *, state_bridge: QtStateChangeBridge | None = None
+    ) -> None:
         super().__init__()
         self._network = network if network is not None else NetworkMonitor(self)
         self._owns_network = network is None
@@ -35,9 +40,17 @@ class AdminController(QObject):
         self._deck = is_steam_deck()
         self._pi = is_linux() and HostInfo().is_pi
         self._updates_disabled = self_update_disabled()
+        self._closed = False
+        self._reading = ("", "", False, False)
+        self._loader = SnapshotLoader(self._read_status, self)
+        self._loader.ready.connect(self._apply_status)
+        self._owns_state_bridge = state_bridge is None
+        self._state_bridge = state_bridge or QtStateChangeBridge({CommandScope.BASE, CommandScope.SYNC}, self)
+        self._state_bridge.changesReady.connect(self._state_changed)
         self._busy = False
         self._status = ""
         self.finished.connect(self._finish)
+        self.refresh()
 
     @Property(QObject, constant=True)
     def network(self) -> NetworkMonitor:
@@ -48,6 +61,12 @@ class AdminController(QObject):
         self._network.set_active(self, visible)
 
     def close(self) -> None:
+        self._closed = True
+        self._loader.close()
+        if self._owns_state_bridge:
+            self._state_bridge.close()
+        else:
+            self._state_bridge.changesReady.disconnect(self._state_changed)
         self._network.set_active(self, False)
         if self._owns_network:
             self._network.close()
@@ -60,13 +79,11 @@ class AdminController(QObject):
 
     @Property(str, notify=changed)
     def serverVersion(self) -> str:
-        version = self._runtime.server_version if self._runtime is not None else None
-        return "PyTrain Server v" + ".".join(map(str, version)) if version else ""
+        return self._reading[0]
 
     @Property(str, notify=changed)
     def layoutName(self) -> str:
-        state = ComponentStateStore.get_state(CommandScope.BASE, 0, create=False)
-        return getattr(state, "base_name", None) or ""
+        return self._reading[1]
 
     @Property(str, notify=changed)
     def addresses(self) -> str:
@@ -84,12 +101,36 @@ class AdminController(QObject):
 
     @Property(bool, notify=changed)
     def synchronized(self) -> bool:
-        return bool(self._runtime and self._runtime.is_synchronized())
+        return self._reading[2]
 
     @Property(bool, notify=changed)
     def databaseLoading(self) -> bool:
-        state = ComponentStateStore.get_state(CommandScope.SYNC, 99, create=False)
-        return state is not None and state.is_synchronizing()
+        return self._reading[3]
+
+    def _read_status(self) -> tuple[str, str, bool, bool]:
+        version = self._runtime.server_version if self._runtime is not None else None
+        server = "PyTrain Server v" + ".".join(map(str, version)) if version else ""
+        base = ComponentStateStore.get_state(CommandScope.BASE, 0, create=False)
+        sync = ComponentStateStore.get_state(CommandScope.SYNC, 99, create=False)
+        return (
+            server,
+            str(getattr(base, "base_name", None) or ""),
+            bool(self._runtime and self._runtime.is_synchronized()),
+            bool(sync is not None and sync.is_synchronizing()),
+        )
+
+    @Slot(object)
+    def _apply_status(self, reading: tuple) -> None:
+        if not self._closed and reading != self._reading:
+            self._reading = reading
+            self.changed.emit()
+
+    @Slot(object)
+    def _state_changed(self, changes) -> None:
+        if any(
+            (change.scope, change.address) in {(CommandScope.BASE, 0), (CommandScope.SYNC, 99)} for change in changes
+        ):
+            self.refresh()
 
     @Property(str, notify=changed)
     def databaseStatus(self) -> str:
@@ -111,7 +152,7 @@ class AdminController(QObject):
 
     @Slot()
     def refresh(self) -> None:
-        self.changed.emit()
+        self._loader.refresh()
 
     @Slot(bool)
     def setLogging(self, enabled: bool) -> None:
@@ -129,7 +170,7 @@ class AdminController(QObject):
 
     @Slot(str, bool, result=bool)
     def canRun(self, name: str, all_nodes: bool) -> bool:
-        if self._runtime is None or self._busy:
+        if self._closed or self._runtime is None or self._busy:
             return False
         if name == "RESYNC":
             return self.synchronized and not self.databaseLoading
@@ -196,6 +237,9 @@ class AdminController(QObject):
 
     @Slot(str)
     def _finish(self, message: str) -> None:
+        if self._closed:
+            return
+        self.refresh()
         self._status = message
         self._busy = False
         self.changed.emit()

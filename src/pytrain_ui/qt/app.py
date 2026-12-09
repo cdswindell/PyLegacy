@@ -180,7 +180,14 @@ def _run(
         scope = CommandScope.ENGINE
         tmcc_id = restored_id
 
-    scopes = {CommandScope.SWITCH, CommandScope.ROUTE, CommandScope.ENGINE, CommandScope.TRAIN}
+    scopes = {
+        CommandScope.SWITCH,
+        CommandScope.ROUTE,
+        CommandScope.ENGINE,
+        CommandScope.TRAIN,
+        CommandScope.BASE,
+        CommandScope.SYNC,
+    }
     if layout_panels:
         scopes.update({CommandScope.ACC, CommandScope.IRDA, CommandScope.BASE, CommandScope.SYNC})
     state_bridge = QtStateChangeBridge(scopes, app)
@@ -222,20 +229,22 @@ def _run(
             throttle_canceler=request_sender.cancel_throttle if deck else None,
             throttle_pending=request_sender.throttle_pending if deck else None,
         )
-        accessories = AccessoryCatalogController(command_sender=QueuedCommandSender(coalesce_throttles=False))
-        catalog = EngineCatalogController()
+        accessories = AccessoryCatalogController(
+            command_sender=QueuedCommandSender(coalesce_throttles=False), background_refresh=True
+        )
+        catalog = EngineCatalogController(background_refresh=True)
         state_bridge.changesReady.connect(catalog.applyStateChanges)
         selection = SelectedEngineController(cab)
         state_bridge.changesReady.connect(selection.applyTrainStateChanges)
         train_links = TrainLinkController(cab)
         state_bridge.changesReady.connect(train_links.applyStateChanges)
-        switches = OpsController(CommandScope.SWITCH)
-        routes = OpsController(CommandScope.ROUTE, request_sender=request_sender.submit)
+        switches = OpsController(CommandScope.SWITCH, background_refresh=True)
+        routes = OpsController(CommandScope.ROUTE, request_sender=request_sender.submit, background_refresh=True)
         if not layout_panels:
             state_bridge.changesReady.connect(switches.applyStateChanges)
             state_bridge.changesReady.connect(routes.applyStateChanges)
         lcs = LcsConfigController(command_sender=QueuedCommandSender(coalesce_throttles=False))
-        admin = AdminController(network)
+        admin = AdminController(network, state_bridge=state_bridge)
         admin.exitRequested.connect(app.quit)
         state_info = StateInfoController()
         state_bridge.changesReady.connect(state_info.applyStateChanges)

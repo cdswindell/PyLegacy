@@ -8,6 +8,7 @@ import pytest
 pytest.importorskip("PySide6")
 
 from PySide6.QtCore import QCoreApplication
+from PySide6.QtTest import QTest
 
 from pytrain.cli.pytrain import PyTrain
 from pytrain.db.component_state_store import ComponentStateStore
@@ -19,12 +20,12 @@ from pytrain_ui.qt import admin_controller as module
 @pytest.mark.parametrize("loading", [False, True])
 def test_reload_is_disabled_during_sync_even_if_runtime_still_reports_loaded(monkeypatch, all_nodes, loading):
     app = QCoreApplication.instance() or QCoreApplication([])
-    runtime = Mock(is_synchronized=Mock(return_value=True))
+    runtime = Mock(is_synchronized=Mock(return_value=True), server_version=(2, 16, 7))
     monkeypatch.setattr(module.PyTrain, "current", Mock(return_value=runtime))
-    monkeypatch.setattr(module, "installed_flatpak_tag", lambda: None)
-    monkeypatch.setattr(module, "is_steam_deck", lambda: False)
-    monkeypatch.setattr(module, "is_linux", lambda: False)
-    monkeypatch.setattr(module, "self_update_disabled", lambda: False)
+    monkeypatch.setitem(vars(module), "installed_flatpak_tag", lambda: None)
+    monkeypatch.setitem(vars(module), "is_steam_deck", lambda: False)
+    monkeypatch.setitem(vars(module), "is_linux", lambda: False)
+    monkeypatch.setitem(vars(module), "self_update_disabled", lambda: False)
     monkeypatch.setattr(
         ComponentStateStore, "get_state", Mock(return_value=SimpleNamespace(is_synchronizing=lambda: loading))
     )
@@ -32,6 +33,10 @@ def test_reload_is_disabled_during_sync_even_if_runtime_still_reports_loaded(mon
     monkeypatch.setattr(module.CommandReq, "build", build)
     controller = module.AdminController(Mock())
     try:
+        for _ in range(100):
+            if controller.synchronized:
+                break
+            QTest.qWait(10)
         assert controller.databaseLoading is loading
         assert controller.databaseStatus == ("Reloading…" if loading else "Loaded")
         assert controller.canRun("RESYNC", all_nodes) is (not loading)
@@ -49,11 +54,13 @@ def test_quit_respects_node_selection_and_normal_shutdown(monkeypatch, server, a
     app = QCoreApplication.instance() or QCoreApplication([])
     runtime = Mock(is_server=server)
     monkeypatch.setattr(module.PyTrain, "current", Mock(return_value=runtime))
-    monkeypatch.setattr(module, "installed_flatpak_tag", lambda: None)
-    monkeypatch.setattr(module, "is_steam_deck", lambda: False)
-    monkeypatch.setattr(module, "is_linux", lambda: False)
-    monkeypatch.setattr(module, "self_update_disabled", lambda: False)
-    monkeypatch.setattr(module, "Thread", lambda target, args, daemon: SimpleNamespace(start=lambda: target(*args)))
+    monkeypatch.setitem(vars(module), "installed_flatpak_tag", lambda: None)
+    monkeypatch.setitem(vars(module), "is_steam_deck", lambda: False)
+    monkeypatch.setitem(vars(module), "is_linux", lambda: False)
+    monkeypatch.setitem(vars(module), "self_update_disabled", lambda: False)
+    monkeypatch.setitem(
+        vars(module), "Thread", lambda target, args, daemon: SimpleNamespace(start=lambda: target(*args))
+    )
     build = Mock()
     monkeypatch.setattr(module.CommandReq, "build", build)
     controller = module.AdminController(Mock())
