@@ -167,6 +167,22 @@ Rectangle {
         function onRefreshRequested() {
             root.controller.refresh(root.editorOpen)
         }
+        function onActionFinished(kind, error) {
+            if (kind === "identity") {
+                if (!error) {
+                    root.loadAccessoryIdentity()
+                    root.closeRequested()
+                }
+            } else if (kind === "field") {
+                if (error) {
+                    fieldEditor.errorText = error
+                    roadNameKeyboard.errorText = error
+                } else {
+                    fieldEditor.close()
+                    roadNameKeyboard.close()
+                }
+            }
+        }
     }
 
     component InfoButton: Button {
@@ -628,10 +644,7 @@ Rectangle {
                         edits.name = accessoryName.text
                     if (accessoryNumber.text !== root.initialAccessoryNumber)
                         edits.number = accessoryNumber.text
-                    if (root.controller.saveAccessoryIdentity(edits)) {
-                        root.loadAccessoryIdentity()
-                        root.closeRequested()
-                    }
+                    root.controller.saveAccessoryIdentity(edits)
                 }
             }
             RecordFooterButton {
@@ -639,7 +652,7 @@ Rectangle {
                 visible: root.addingAccessory
                 text: "Add Accessory"
                 selected: true
-                enabled: accessoryId.acceptableInput && root.newAccessoryAddressStatus !== "lcs" &&
+                enabled: !root.record.busy && accessoryId.acceptableInput && root.newAccessoryAddressStatus !== "lcs" &&
                          accessoryName.text.trim().length > 0 && accessoryNumber.acceptableInput &&
                          accessoryNumber.text.length > 0
                 onClicked: {
@@ -735,7 +748,7 @@ Rectangle {
         entryLimit: 31
         saveEntry: function(text) {
             if (root.controller.edit("name", text))
-                return true
+                return !root.record.busy
             errorText = root.controller.model.status || "Unable to save the road name."
             return false
         }
@@ -804,7 +817,7 @@ Rectangle {
             if (choice && picker.currentIndex < 0)
                 return false
             if (root.controller.edit(field.key, choice ? String(picker.currentValue) : entry.text)) {
-                close()
+                if (!root.record.busy) close()
                 return true
             }
             errorText = root.controller.model.status || "Unable to save this field."

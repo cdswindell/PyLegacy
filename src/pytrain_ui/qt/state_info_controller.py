@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from copy import copy
 from dataclasses import dataclass
 import logging
 from threading import Event, Thread
@@ -31,6 +32,7 @@ from pytrain.protocol.constants import CONTROL_TYPE, LOCO_TYPE, SOUND_TYPE, Comm
 from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1AuxCommandEnum, TMCC1EngineCommandEnum
 from pytrain.protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum
 
+from .background_tasks import BackgroundTasks
 from .presentation import format_road_number, lcs_board_details
 
 _FIELDS = (
@@ -58,6 +60,7 @@ def start_record_clear(work: Callable[[], None]) -> None:
 
 
 class StateInfoController(QObject):
+    actionFinished = Signal(str, str)
     changed = Signal()
     refreshRequested = Signal()
     recordReady = Signal(str, int)
@@ -65,8 +68,13 @@ class StateInfoController(QObject):
     _deletionReceived = Signal(str, int)
     _clearCompleted = Signal(object, bool, str)
 
-    def __init__(self, *, submit: Callable[[Callable[[], None]], None] = start_record_clear) -> None:
+    def __init__(
+        self, *, submit: Callable[[Callable[[], None]], None] = start_record_clear, action_submit=None
+    ) -> None:
         super().__init__()
+        self._tasks = BackgroundTasks(self)
+        self._submit_action = action_submit or self._tasks.submit
+        self._action = None
         self._submit_clear = submit
         self._clear_request: _ClearRequest | None = None
         self._clear_deletion_seen = False
@@ -125,6 +133,7 @@ class StateInfoController(QObject):
     def openFor(self, scope: str, tmcc_id: int, create: bool, device_kind: str = "") -> None:
         self._view_generation += 1
         generation = self._view_generation
+        self._action = None
         self._scope = CommandScope[scope]
         self._id = tmcc_id
         self._device_kind = device_kind
@@ -142,15 +151,14 @@ class StateInfoController(QObject):
             return
         if self._model["inlineIdentity"] and 1 <= tmcc_id <= 98:
             if state is None or not all(self._accessory_identity(state)):
-                try:
-                    BaseReq(tmcc_id, PdiCommand.BASE_MEMORY, scope=CommandScope.ACC).send()
-                except (OSError, RuntimeError) as exc:
-                    self._error = str(exc) or "Unable to read the accessory identity from Base 3."
-                    self.refresh(False)
+                self._start_action(
+                    "read", lambda: BaseReq(tmcc_id, PdiCommand.BASE_MEMORY, scope=CommandScope.ACC).send()
+                )
 
     @Slot()
     def close(self) -> None:
         self._view_generation += 1
+        self._action = None
         self._adding_accessory = False
         self._draft = None
         self._pending = None
@@ -163,7 +171,36 @@ class StateInfoController(QObject):
     def shutdown(self) -> None:
         """Ignore worker completions after exit without waiting for record cleanup."""
         self._shutdown.set()
+        self._tasks.close()
         self.close()
+
+    def _start_action(self, kind, work, complete=None) -> bool:
+        if self._shutdown.is_set() or self._action is not None:
+            return False
+        generation = self._view_generation
+        token = object()
+        self._action = token
+        self._error = ""
+        self.refresh(False)
+        accepted = [True]
+
+        def finished(value, error):
+            if self._shutdown.is_set() or generation != self._view_generation or self._action is not token:
+                return
+            self._action = None
+            accepted[0] = error is None
+            self._error = str(error) or "Unable to complete this operation." if error is not None else ""
+            if error is None and complete is not None:
+                complete(value)
+            if generation == self._view_generation:
+                self.refresh(True)
+                self.actionFinished.emit(kind, self._error)
+
+        try:
+            self._submit_action(work, finished)
+        except Exception as exc:
+            finished(None, exc)
+        return accepted[0]
 
     @staticmethod
     def _rows(values) -> list[dict]:
@@ -365,6 +402,12 @@ class StateInfoController(QObject):
 
     @Slot(bool)
     def refresh(self, editor_open: bool) -> None:
+        if self._action is not None:
+            model = dict(self._model, editable=False, canCreate=False, canClear=False, busy=True, status="Working…")
+            if model != self._model:
+                self._model = model
+                self.changed.emit()
+            return
         if self._adding_accessory:
             model = {
                 "scopeTitle": self._scope.title,
@@ -511,22 +554,27 @@ class StateInfoController(QObject):
 
     @Slot(int, str, str, bool, result=bool)
     def addAccessory(self, tmcc_id: int, road_name: str, road_number: str, overwrite: bool) -> bool:
-        if not self._adding_accessory:
+        if not self._adding_accessory or self._action is not None:
             return False
         name, number = road_name.strip(), road_number.strip()
-        try:
-            if not 1 <= tmcc_id <= 98:
-                raise ValueError("Enter a TMCC ID from 1 to 98.")
-            if not 1 <= len(name) <= 31:
-                raise ValueError("Road Name must contain 1 to 31 characters.")
-            if not number.isascii() or not number.isdecimal() or len(number) > 4:
-                raise ValueError("Road Number must contain one to four digits.")
+        if not 1 <= tmcc_id <= 98:
+            self._error = "Enter a TMCC ID from 1 to 98."
+        elif not 1 <= len(name) <= 31:
+            self._error = "Road Name must contain 1 to 31 characters."
+        elif not number.isascii() or not number.isdecimal() or len(number) > 4:
+            self._error = "Road Number must contain one to four digits."
+        else:
+            self._error = ""
+        if self._error:
+            self.refresh(True)
+            return False
+
+        def work():
             address_status = self.accessoryAddressStatus(tmcc_id)
             if address_status == "lcs":
                 raise ValueError("This address belongs to an LCS device. Edit its identity from the roster.")
             if address_status == "existing" and not overwrite:
                 raise ValueError(f"Accessory {tmcc_id} already exists.")
-
             scope = CommandScope.ACC
             CommandReq.build(TMCC1AuxCommandEnum.SET_ADDRESS, address=tmcc_id, scope=scope).send()
             state = ComponentStateStore.get_state(scope, tmcc_id, create=True)
@@ -534,62 +582,59 @@ class StateInfoController(QObject):
                 state.initialize(scope, tmcc_id)
             data = state.comp_data
             BaseReq.process_sync_reqs([data.set_road_name_req(name), data.set_road_number_req(int(number)), state])
-        except (AssertionError, OSError, RuntimeError, ValueError) as exc:
-            self._error = str(exc) or "Unable to add the accessory."
-            self.refresh(True)
-            return False
 
-        self._adding_accessory = False
-        self.recordReady.emit(CommandScope.ACC.name, tmcc_id)
-        return True
+        def complete(_value):
+            self._adding_accessory = False
+            self.recordReady.emit(CommandScope.ACC.name, tmcc_id)
+
+        return self._start_action("add", work, complete)
 
     @Slot("QVariantMap", result=bool)
     def saveAccessoryIdentity(self, edits: dict) -> bool:
-        state = self._lookup()
         if self._adding_accessory or not self._model.get("editable") or not self._model.get("inlineIdentity"):
             return False
         if edits.keys() - {"name", "number"}:
             return False
-        current_name, current_number = self._accessory_identity(state) if state is not None else ("", "")
+        changes = {}
         try:
-            changes = {}
             if "name" in edits:
                 name = edits["name"].strip()
                 if len(name) > 31:
                     raise ValueError("Road Name must contain no more than 31 characters.")
-                if name != current_name:
-                    changes["name"] = name
+                changes["name"] = name
             if "number" in edits:
                 number = edits["number"].strip()
                 if number and (not number.isascii() or not number.isdigit() or len(number) > 4):
                     raise ValueError("Road Number must contain no more than four digits.")
-                number = number.zfill(4) if number else ""
-                if number != current_number:
-                    changes["number"] = number
-            if changes:
-                if state is None:
-                    state = ComponentStateStore.get_state(CommandScope.ACC, self._id)
-                if state.comp_data is None:
-                    state.initialize(CommandScope.ACC, self._id)
-                data = state.comp_data
-                requests = []
-                if "name" in changes:
-                    requests.append(data.set_road_name_req(changes["name"]))
-                if "number" in changes:
-                    requests.append(data.set_road_number_req(int(changes["number"]) if changes["number"] else None))
-                BaseReq.process_sync_reqs([*requests, state], deduplicate_writes=True)
-                self._accessory_saved_values.update(changes)
-            self._error = ""
-        except (AssertionError, OSError, RuntimeError, ValueError) as exc:
-            self._error = str(exc) or "Unable to save the accessory identity."
+                changes["number"] = number.zfill(4) if number else ""
+        except ValueError as exc:
+            self._error = str(exc)
             self.refresh(True)
             return False
-        self.refresh(True)
-        return True
+        address = self._id
+
+        def work():
+            state = ComponentStateStore.get_state(CommandScope.ACC, address, create=False)
+            current = dict(zip(("name", "number"), self._accessory_identity(state) if state else ("", "")))
+            updates = {key: value for key, value in changes.items() if value != current[key]}
+            if updates:
+                if state is None:
+                    state = ComponentStateStore.get_state(CommandScope.ACC, address)
+                if state.comp_data is None:
+                    state.initialize(CommandScope.ACC, address)
+                data = copy(state.comp_data)
+                requests = []
+                if "name" in updates:
+                    requests.append(data.set_road_name_req(updates["name"]))
+                if "number" in updates:
+                    requests.append(data.set_road_number_req(int(updates["number"]) if updates["number"] else None))
+                BaseReq.process_sync_reqs([*requests, state], deduplicate_writes=True)
+            return updates
+
+        return self._start_action("identity", work, self._accessory_saved_values.update)
 
     @Slot(str, str, result=bool)
     def edit(self, key: str, text: str) -> bool:
-        state = self._lookup()
         if not self._model.get("editable") or self._model.get("inlineIdentity"):
             return False
         field = next((field for field in _FIELDS if field[0] == key), None)
@@ -617,66 +662,75 @@ class StateInfoController(QObject):
                     current = str(current).zfill(4)
                 if value != current:
                     self._draft.edit(key, value)
-            elif state is not None and state.comp_data is not None:
+                self._error = ""
+                self.refresh(True)
+                return True
+            scope, address = self._scope, self._id
+
+            def work():
+                state = ComponentStateStore.get_state(scope, address, create=False)
+                if state is None or state.comp_data is None or state.is_deleted:
+                    raise ValueError("The record is no longer available.")
                 current = getattr(state, attribute)
                 if key == "number":
                     current = format_road_number(current)
-                if value == current:
-                    self._error = ""
-                    self.refresh(True)
-                    return True
-                if command:
-                    BaseReq.do_update_field(command, value, state, do_async=False)
-                else:
-                    request = (
-                        state.comp_data.set_road_name_req(value)
-                        if key == "name"
-                        else state.comp_data.set_road_number_req(int(value))
-                    )
-                    BaseReq.process_sync_reqs([request, state], deduplicate_writes=True)
-            self._error = ""
+                if value != current:
+                    if command:
+                        BaseReq.do_update_field(command, value, state, do_async=False)
+                    else:
+                        data = copy(state.comp_data)
+                        request = (
+                            data.set_road_name_req(value) if key == "name" else data.set_road_number_req(int(value))
+                        )
+                        BaseReq.process_sync_reqs([request, state], deduplicate_writes=True)
+
+            return self._start_action("field", work)
         except (AssertionError, OSError, RuntimeError, ValueError) as exc:
             self._error = str(exc) or "Unable to save this field to Base 3."
             self.refresh(True)
             return False
-        self.refresh(True)
-        return True
 
     @Slot(int, result=str)
     def programEngineAddress(self, tmcc_id: int) -> str:
         if not 1 <= tmcc_id <= 9999 or tmcc_id == 99:
             return "Enter an engine address from 1 to 9999, excluding 99."
+        if not self._start_action("address", lambda: self._program_engine_address(tmcc_id)):
+            return self._error or "Another record operation is in progress."
+        return ""
+
+    @staticmethod
+    def _program_engine_address(tmcc_id: int) -> None:
         scope = CommandScope.ENGINE
         state = ComponentStateStore.get_state(scope, tmcc_id, create=False)
-        try:
-            command = TMCC2EngineCommandEnum.SET_ADDRESS if tmcc_id > 99 else TMCC1EngineCommandEnum.SET_ADDRESS
-            CommandReq.build(command, address=tmcc_id, scope=scope).send()
-            if tmcc_id < 99 or (state is not None and state.record_no is not None and 0 <= state.record_no < 0xFFFF):
-                BaseReq.create_base_query_request(state or ComponentStateDict(scope)[tmcc_id]).send()
-        except (AssertionError, OSError, RuntimeError, ValueError) as exc:
-            return str(exc) or "Unable to set the engine address."
-        return ""
+        command = TMCC2EngineCommandEnum.SET_ADDRESS if tmcc_id > 99 else TMCC1EngineCommandEnum.SET_ADDRESS
+        CommandReq.build(command, address=tmcc_id, scope=scope).send()
+        if tmcc_id < 99 or (state is not None and state.record_no is not None and 0 <= state.record_no < 0xFFFF):
+            BaseReq.create_base_query_request(state or ComponentStateDict(scope)[tmcc_id]).send()
 
     @Slot()
     def setAddress(self) -> None:
-        if self._draft is None or self._pending is not None:
-            return
-        self._error = self.programEngineAddress(self._id)
-        self.refresh(True)
+        if self._draft is not None and self._pending is None and self._action is None:
+            self.programEngineAddress(self._id)
 
     @Slot()
     def create(self) -> None:
-        draft = self._draft
-        if draft is None or self._pending is not None:
+        if self._draft is None or self._pending is not None or self._action is not None:
             return
-        try:
+        # The worker owns a detached draft; later Cancel/edit cannot alter its writes.
+        draft = copy(self._draft)
+        draft.values = dict(draft.values)
+        draft.edited = set(draft.edited)
+        draft.baseline = dict(draft.baseline)
+
+        def work():
             draft.create()
-            self._pending = draft.values.copy()
+            return draft.values.copy()
+
+        def complete(values):
+            self._pending = values
             self._waiting_until = monotonic() + _READBACK_TIMEOUT
-            self._error = ""
-        except (AssertionError, OSError, RuntimeError, ValueError) as exc:
-            self._error = str(exc)
-        self.refresh(False)
+
+        self._start_action("create", work, complete)
 
     @Slot()
     def clear(self) -> None:

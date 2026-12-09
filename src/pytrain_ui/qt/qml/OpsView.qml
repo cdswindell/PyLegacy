@@ -111,12 +111,38 @@ RosterPanel {
         (addSwitchPopup.visible && (addSwitchId.text.trim() !== "" || addRoadName.text.trim() !== "" ||
             addRoadNumber.text.trim() !== "" || addRoadName.keyboardDirty || !addCommandControl))
     readonly property bool hasUnsavedLcsChanges: lcsConfig.hasUnsavedChanges
+    property int savingRouteId: 0
+    property int savingSwitchId: 0
+    property int addingSwitchId: 0
+    property int programmingSwitchId: 0
     property int clearingRouteId: 0
     property int clearingSwitchId: 0
     signal routeCloseRequested()
 
     Connections {
         target: controller
+        function onEditFinished(kind, tmccId, error) {
+            if (kind === "route" && root.savingRouteId === tmccId && routeBuilder.visible) {
+                root.savingRouteId = 0
+                routeBuilderError.text = error
+                if (!error) routeBuilder.close()
+            } else if (kind === "identity" && root.savingSwitchId === tmccId && switchEditor.visible) {
+                root.savingSwitchId = 0
+                switchEditorError.text = error
+                if (!error) switchEditor.close()
+            } else if ((kind === "add" || kind === "identity") && root.addingSwitchId === tmccId && addSwitchPopup.visible) {
+                root.addingSwitchId = 0
+                addError.text = error
+                if (!error) {
+                    overwriteSwitchPopup.close()
+                    addSwitchPopup.close()
+                }
+            } else if (kind === "address" && root.programmingSwitchId === tmccId && tmccKeypad.visible) {
+                root.programmingSwitchId = 0
+                tmccKeypad.errorText = error
+                if (!error) tmccKeypad.close()
+            }
+        }
         function onClearFinished(tmccId, error) {
             if (root.clearingRouteId === tmccId && routeBuilder.visible) {
                 root.clearingRouteId = 0
@@ -494,16 +520,16 @@ RosterPanel {
             overwriteSwitchPopup.open()
             return
         }
+        if (controller.editBusy) return
+        root.addingSwitchId = tmccId
         const error = controller.addSwitch(tmccId,
                                            addRoadName.text,
                                            addRoadNumber.text,
                                            commandControlSwitch.checked,
                                            overwrite)
-        if (error.length > 0)
+        if (error.length > 0) {
+            root.addingSwitchId = 0
             addError.text = error
-        else {
-            overwriteSwitchPopup.close()
-            addSwitchPopup.close()
         }
     }
 
@@ -1012,12 +1038,15 @@ RosterPanel {
         title: (controller && controller.scope === "SWITCH" ? "Switch" : "Route") + " TMCC ID"
         showSetAddress: !!controller && controller.scope === "SWITCH"
         setAddressAllowed: root.canSetSwitchAddress(entryText)
+        onClosed: root.programmingSwitchId = 0
         onSetAddressRequested: function(tmccId) {
+            if (controller.editBusy) return
+            root.programmingSwitchId = tmccId
             const error = controller.programSwitchAddress(tmccId)
-            if (error)
+            if (error) {
+                root.programmingSwitchId = 0
                 errorText = error
-            else
-                close()
+            }
         }
         onSubmitted: root.submitTmccId()
     }
@@ -1026,7 +1055,7 @@ RosterPanel {
         id: routeBuilder
         PanePopupScope { popup: routeBuilder; owner: root }
         objectName: "routeBuilder"
-        onClosed: root.clearingRouteId = 0
+        onClosed: { root.clearingRouteId = 0; root.savingRouteId = 0 }
         readonly property bool compact: height < 920
         readonly property int minimumButtonHeight: compact ? 40 : 58
         readonly property int footerHeight: metrics.footerActionHeight(metrics.editorButtonFontSize)
@@ -1401,11 +1430,13 @@ RosterPanel {
                                 return
                             }
                         }
+                        if (controller.editBusy) return
+                        root.savingRouteId = controller.routeBuilderId
                         const error = controller.saveRouteBuilder(routeNameField.text, routeNumberField.text)
-                        if (error.length > 0)
+                        if (error.length > 0) {
+                            root.savingRouteId = 0
                             routeBuilderError.text = error
-                        else
-                            routeBuilder.close()
+                        }
                     }
                 }
             }
@@ -1696,6 +1727,7 @@ RosterPanel {
                 TouchSearchField {
                     popupOwner: root
                     id: addRoadName
+                    enabled: !controller.editBusy
                     objectName: "addSwitchRoadName"
                     titleCaseEnabled: true
                     Layout.minimumWidth: 0
@@ -1719,6 +1751,7 @@ RosterPanel {
             }
             IdentityNumberField {
                 id: addRoadNumber
+                    enabled: !controller.editBusy
                 objectName: "addSwitchRoadNumber"
                 keypadTitle: "Road Number"
                 onTextEdited: root.populatedSwitchNumber = ""
@@ -1830,7 +1863,7 @@ RosterPanel {
         PanePopupScope { popup: switchEditor; owner: root }
         readonly property bool roomyEditor: Overlay.overlay.height >= 900
         objectName: "switchEditor"
-        onClosed: root.clearingSwitchId = 0
+        onClosed: { root.clearingSwitchId = 0; root.savingSwitchId = 0 }
         x: Math.max(0, (Overlay.overlay.width - width) / 2)
         y: Math.max(0, Math.min(Math.max(76, (root.height - height) / 2), root.height - height - 8))
         width: Math.min(root.width - 16, 540)
@@ -1868,6 +1901,7 @@ RosterPanel {
                 TouchSearchField {
                     popupOwner: root
                     id: roadNameField
+                    enabled: !controller.editBusy
                     titleCaseEnabled: true
                     Layout.minimumWidth: 0
                     keyboardTitle: "Road Name"
@@ -1891,6 +1925,7 @@ RosterPanel {
             }
             IdentityNumberField {
                 id: roadNumberField
+                    enabled: !controller.editBusy
                 keypadTitle: "Road Number"
                 Layout.fillWidth: true
                 Layout.preferredHeight: switchEditor.roomyEditor ? 78 : 52
@@ -1955,13 +1990,15 @@ RosterPanel {
                     enabled: roadNameField.text !== root.editingSwitchOriginalName ||
                              roadNumberField.text !== root.editingSwitchOriginalNumber
                     onClicked: {
+                        if (controller.editBusy) return
+                        root.savingSwitchId = root.editingSwitchId
                         const error = controller.saveSwitchIdentity(root.editingSwitchId,
                                                                     roadNameField.text,
                                                                     roadNumberField.text)
-                        if (error)
+                        if (error) {
+                            root.savingSwitchId = 0
                             switchEditorError.text = error
-                        else
-                            switchEditor.close()
+                        }
                     }
                 }
             }

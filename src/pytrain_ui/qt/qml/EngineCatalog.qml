@@ -420,6 +420,21 @@ RosterPanel {
         id: tmccKeypad
         boundsItem: root
         objectName: "engineTmccKeypad"
+        property int programmingAddress: 0
+        onClosed: programmingAddress = 0
+        Connections {
+            target: root.infoController
+            function onActionFinished(kind, error) {
+                if (kind !== "address" || !tmccKeypad.visible || !tmccKeypad.programmingAddress) return
+                const address = tmccKeypad.programmingAddress
+                tmccKeypad.programmingAddress = 0
+                if (error) tmccKeypad.errorText = error
+                else {
+                    tmccKeypad.close()
+                    root.requestAddress(address)
+                }
+            }
+        }
         showPowerActions: true
         deckLayout: root.deckLayout
         powerCommand: (tmccId, startup, held) => cab.powerForAddress(root.scope, tmccId, startup, held)
@@ -440,13 +455,13 @@ RosterPanel {
         maximumId: 9999
         showSetAddress: root.scope === "ENGINE" && !!root.infoController
         onSetAddressRequested: function(tmccId) {
+            if (programmingAddress) return
+            programmingAddress = tmccId
             const error = root.infoController.programEngineAddress(tmccId)
             if (error) {
+                programmingAddress = 0
                 errorText = error
-                return
             }
-            close()
-            root.requestAddress(tmccId)
         }
         onSubmitted: function(tmccId) {
             close()

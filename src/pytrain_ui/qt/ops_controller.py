@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from copy import copy
 import logging
-from threading import Thread
 from time import monotonic
 
 from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
@@ -23,6 +23,7 @@ from pytrain.protocol.constants import CommandScope
 from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1HaltCommandEnum, TMCC1SwitchCommandEnum
 from pytrain.protocol.tmcc2.tmcc2_constants import TMCC2RouteCommandEnum
 
+from .background_tasks import BackgroundTasks
 from .command_sender import QueuedCommandSender
 from .presentation import format_road_number, lcs_board_details
 from .snapshot_loader import SnapshotLoader
@@ -39,6 +40,7 @@ class OpsController(QObject):
     ROUTE_REQUEST_TIMEOUT = 10.0
     commandReceived = Signal(int, str)
     clearFinished = Signal(int, str)
+    editFinished = Signal(str, int, str)
     _clearCompleted = Signal(object, bool, str)
 
     def __init__(
@@ -49,6 +51,7 @@ class OpsController(QObject):
         submit: Callable[[Callable[[], None]], None] = start_record_clear,
         request_sender: Callable | None = None,
         background_refresh: bool = False,
+        action_submit=None,
     ) -> None:
         if scope not in {CommandScope.SWITCH, CommandScope.ROUTE}:
             raise ValueError(f"Unsupported operations scope: {scope}")
@@ -56,6 +59,9 @@ class OpsController(QObject):
         self._loader = SnapshotLoader(self._read_rows, self) if background_refresh else None
         if self._loader is not None:
             self._loader.ready.connect(self._apply_rows)
+        self._tasks = BackgroundTasks(self)
+        self._submit_action = action_submit or self._tasks.submit
+        self._edit_pending = {}
         self._scope = scope
         self._closed = False
         self._owned_sender = QueuedCommandSender(coalesce_throttles=False) if request_sender is None else None
@@ -84,6 +90,7 @@ class OpsController(QObject):
 
     def close(self) -> None:
         self._closed = True
+        self._tasks.close()
         if self._loader is not None:
             self._loader.close()
         self._route_timer.stop()
@@ -307,29 +314,60 @@ class OpsController(QObject):
             return "Road Number must contain no more than four digits."
         road_number = road_number.zfill(4) if road_number else ""
 
-        state = ComponentStateStore.get_state(CommandScope.SWITCH, tmcc_id, create=False)
-        if state is None and self._is_asc2_switch(tmcc_id):
-            state = ComponentStateStore.get_state(CommandScope.SWITCH, tmcc_id, create=True)
-        if not isinstance(state, SwitchState):
-            return "The switch record is no longer available."
-        if state.comp_data is None:
-            if not self._is_asc2_switch(tmcc_id):
-                return "The switch record is no longer available."
-            state.initialize(CommandScope.SWITCH, tmcc_id)
-
-        try:
+        def work():
+            state = ComponentStateStore.get_state(CommandScope.SWITCH, tmcc_id, create=False)
+            if state is None and self._is_asc2_switch(tmcc_id):
+                state = ComponentStateStore.get_state(CommandScope.SWITCH, tmcc_id, create=True)
+            if not isinstance(state, SwitchState):
+                raise ValueError("The switch record is no longer available.")
+            if state.comp_data is None:
+                if not self._is_asc2_switch(tmcc_id):
+                    raise ValueError("The switch record is no longer available.")
+                state.initialize(CommandScope.SWITCH, tmcc_id)
             current_name, current_number = self._identity(state)
+            data = copy(state.comp_data)
             requests = []
             if road_name != current_name:
-                requests.append(state.comp_data.set_road_name_req(road_name))
+                requests.append(data.set_road_name_req(road_name))
             if road_number != current_number:
-                requests.append(state.comp_data.set_road_number_req(int(road_number) if road_number else None))
+                requests.append(data.set_road_number_req(int(road_number) if road_number else None))
             if requests:
-                BaseReq.process_sync_reqs([*requests, state], do_async=True)
-        except (AssertionError, OSError, RuntimeError, ValueError) as exc:
-            return str(exc) or "Unable to save switch information."
-        self._refresh_row(tmcc_id)
-        return ""
+                BaseReq.process_sync_reqs([*requests, state])
+
+        return self._start_edit("identity", tmcc_id, work)
+
+    @Property(bool, notify=changed)
+    def editBusy(self) -> bool:
+        return bool(self._edit_pending)
+
+    def _start_edit(self, kind, address, work, complete=None, current=None) -> str:
+        key = (kind, address)
+        if self._closed:
+            return "The controller is closed."
+        if self._edit_pending:
+            return "Another record operation is in progress."
+        token = object()
+        self._edit_pending[key] = token
+        self.changed.emit()
+        immediate_error = [""]
+
+        def finished(value, error):
+            if self._closed or self._edit_pending.get(key) is not token:
+                return
+            del self._edit_pending[key]
+            immediate_error[0] = str(error) or "Unable to save this record." if error is not None else ""
+            if current is None or current():
+                if error is None and complete is not None:
+                    complete(value)
+                self.editFinished.emit(kind, address, immediate_error[0])
+            self.reload()
+            self.changed.emit()
+
+        try:
+            self._submit_action(work, finished)
+        except Exception as exc:
+            finished(None, exc)
+        return immediate_error[0]
 
     @Slot(int, result=bool)
     def canClearRecord(self, tmcc_id: int) -> bool:
@@ -417,11 +455,7 @@ class OpsController(QObject):
             return "Enter a switch address from 1 to 98."
         if self._is_asc2_switch(tmcc_id):
             return "This switch address belongs to an ASC2 port."
-        try:
-            self._send_switch_set_address(tmcc_id)
-        except (AssertionError, OSError, RuntimeError, ValueError) as exc:
-            return str(exc) or "Unable to set the switch address."
-        return ""
+        return self._start_edit("address", tmcc_id, lambda: self._send_switch_set_address(tmcc_id))
 
     def _provision_switch(self, tmcc_id: int, road_name: str, road_number: str, command_control: bool) -> None:
         """Program the switch, persist its Base record, then request authoritative config."""
@@ -434,9 +468,10 @@ class OpsController(QObject):
         if state.comp_data is None:
             state.initialize(CommandScope.SWITCH, tmcc_id)
 
-        requests = [state.comp_data.set_road_name_req(road_name)]
+        data = copy(state.comp_data)
+        requests = [data.set_road_name_req(road_name)]
         if road_number:
-            requests.append(state.comp_data.set_road_number_req(road_number))
+            requests.append(data.set_road_number_req(road_number))
         for request in requests:
             request.send()
 
@@ -490,12 +525,9 @@ class OpsController(QObject):
             return "Road Number must contain no more than four digits."
         road_number = road_number.zfill(4) if road_number else ""
 
-        Thread(
-            target=self._provision_switch,
-            args=(tmcc_id, road_name, road_number, command_control),
-            daemon=True,
-        ).start()
-        return ""
+        return self._start_edit(
+            "add", tmcc_id, lambda: self._provision_switch(tmcc_id, road_name, road_number, command_control)
+        )
 
     @staticmethod
     def _existing_route(state) -> bool:
@@ -636,26 +668,42 @@ class OpsController(QObject):
     def saveRouteBuilder(self, road_name: str, road_number: str) -> str:
         if self._route_draft is None:
             return "Open a route before saving."
-        road_name = road_name.strip()
-        road_number = road_number.strip()
+        original = self._route_draft
         try:
-            self._route_draft.set_metadata(road_name, road_number)
-            self._route_draft.validate(self._lookup_route)
-            state = self._lookup_route(self._route_draft.tmcc_id)
-            if state is None:
-                state = ComponentStateStore.get_state(CommandScope.ROUTE, self._route_draft.tmcc_id, create=True)
-                if state is None:
-                    return "Unable to create the route state."
-                state.initialize(CommandScope.ROUTE, self._route_draft.tmcc_id)
-            requests = self._route_draft.build_requests(state, self._lookup_route)
-            BaseReq.process_sync_reqs([*requests, state], do_async=True)
-        except Exception as exc:
+            original.set_metadata(road_name.strip(), road_number.strip())
+            draft = RouteDraft(original.tmcc_id, original.components, original.road_name, original.road_number)
+        except ValueError as exc:
             return str(exc)
-        self._route_draft.mark_saved()
-        self._route_draft = None
-        self._route_component_index = -1
-        self.reload()
-        return ""
+
+        def work():
+            draft.validate(self._lookup_route)
+            state = self._lookup_route(draft.tmcc_id)
+            if state is None:
+                state = ComponentStateStore.get_state(CommandScope.ROUTE, draft.tmcc_id, create=True)
+                if state is None:
+                    raise ValueError("Unable to create the route state.")
+                state.initialize(CommandScope.ROUTE, draft.tmcc_id)
+            requests = draft.build_requests(state, self._lookup_route)
+            BaseReq.process_sync_reqs([*requests, state])
+
+        def complete(_value):
+            self._route_draft = None
+            self._route_component_index = -1
+
+        def current():
+            return self._route_draft is original and (
+                original.tmcc_id,
+                original.road_name,
+                original.road_number,
+                tuple((item.tmcc_id, item.flags) for item in original.components),
+            ) == (
+                draft.tmcc_id,
+                draft.road_name,
+                draft.road_number,
+                tuple((item.tmcc_id, item.flags) for item in draft.components),
+            )
+
+        return self._start_edit("route", draft.tmcc_id, work, complete, current)
 
     @Property(bool, notify=changed)
     def routeBuilderOpen(self) -> bool:

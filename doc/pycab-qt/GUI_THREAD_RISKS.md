@@ -21,7 +21,7 @@ See [CommBufferProxy.enqueue_command](../../src/pytrain/comm/comm_buffer.py).
 | G01 | Critical | Route command delivery | Fixed and verified in this revision |
 | G02 | Critical | Switch operations and direct All Stop delivery | Fixed and verified in the emergency-delivery revision |
 | G03 | Critical | Accessory quick actions, relay operations, and IR Track selection delivery | Fixed and verified in the accessory-delivery revision |
-| G04 | High | Info, address programming, and record editing delivery | Open |
+| G04 | High | Info, address programming, and record editing delivery | Fixed and verified in the record-transaction revision |
 | G05 | High | Layout power and launchpad command delivery | Fixed and verified in the layout-delivery revision |
 | G06 | High | Catalog rebuilds and refresh bursts during synchronization | Partly fixed; production live catalogs capture in workers; layout and application costs remain open |
 | G07 | High | State-lock acquisition in GUI refresh paths | Partly fixed; production Ops roster locks moved to workers; other paths remain open |
@@ -114,17 +114,28 @@ Source: [AccessoryCatalogController](../../src/pytrain_ui/qt/accessory_controlle
 
 ## G04 Info and record editing delivery
 
-`StateInfoController.openFor()` can request missing accessory identity directly.
-Accessory creation and identity saving, engine address programming, and
-EngineAddSession operations can also initiate delivery from GUI slots.
-Switch identity saving and parts of switch/route creation in `OpsController`
-have similar paths. Record clearing already uses workers and must retain that
-behavior.
+Fixed and verified. Info identity reads and writes, field saves, accessory
+creation, engine programming/creation, switch identity/programming/provisioning,
+and route record writes run as ordered background transactions. Each operation
+captures its target and draft. Request builders use detached identity data, so
+a failed send does not mutate the authoritative record or suppress an identical
+retry. Engine confirmation deadlines start after transaction completion.
 
-Queue these transactions and return results through queued Qt notifications.
-Keep the editor draft until confirmation, fence late results after navigation,
-and retain address-programming order. Verify that Close/Cancel, keyboard entry,
-and another pane remain responsive during a blocked read or write.
+Queued Qt completions update status and close a successful editor. A failed
+save retains entered text and restores editing. Close/Cancel and shutdown do
+not join workers. Info view generations suppress late results after navigation;
+route completion also checks the original draft and its contents before
+retiring it. Address keypads wait for their captured programming result.
+Existing asynchronous record clearing is preserved.
+
+Blocked-work tests cover Info read, field, identity, add, create and address
+entry points; switch identity/address and route saving; FIFO order, errors and
+same-draft retry, and closing/navigation before completion. A native test clicks
+the real Info Close key and the opposite pane's scope key and repaints while a
+Base write is blocked. Existing Info and roster native scenarios also pass.
+See [record transaction tests](../../tests/ui/test_qt_record_transactions.py).
+Remaining read-side draft/property locking is tracked under G07, rather than
+being implied closed by isolating writes.
 
 Sources: [StateInfoController](../../src/pytrain_ui/qt/state_info_controller.py),
 [OpsController](../../src/pytrain_ui/qt/ops_controller.py), and the draft/session
@@ -332,3 +343,5 @@ unit suite, the existence of a worker elsewhere, or a decision to defer work.
 | December 8, 2026 | Accessory-delivery revision | G03 fixed and verified, including delivery-aware relay confirmation and nonblocking held-output cleanup. G04–G08 remain open or partially addressed; G10/G11 await discussion. |
 
 | December 8, 2026 | Layout-delivery revision | G05 fixed and verified for layout power, generic accessory, and Launch Pad actions/timers. G04 and G06–G08 remain open or partially addressed. |
+
+| December 8, 2026 | Record-transaction revision | G04 delivery isolated and verified, with captured drafts, queued completion, and retryable failures. G06–G08 remain open or partially addressed; G10/G11 await discussion. |

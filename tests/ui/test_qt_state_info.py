@@ -1,5 +1,6 @@
 """Exercise the Qt StateInfo draft and Base 3 record actions without hardware."""
 
+from copy import copy
 import os
 import subprocess
 import sys
@@ -29,12 +30,21 @@ from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1AuxCommandEnum, TMCC1Swi
 from pytrain.protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum
 
 
+def inline_action(work, completed):
+    try:
+        value = work()
+    except Exception as error:
+        completed(None, error)
+    else:
+        completed(value, None)
+
+
 @pytest.fixture
 def state_info(monkeypatch):
     module = pytest.importorskip("pytrain_ui.qt.state_info_controller")
     states = ComponentStateDict(CommandScope.ENGINE)
     monkeypatch.setattr(ComponentStateStore, "get_state", lambda _scope, address, create=False: states.get(address))
-    return module.StateInfoController(), states
+    return module.StateInfoController(action_submit=inline_action), states
 
 
 @pytest.fixture
@@ -62,6 +72,15 @@ def populate(state, name: str, number: str) -> None:
         state.tmcc_id, PdiCommand.BASE_MEMORY, scope=CommandScope.ENGINE, data_bytes=state.comp_data.as_bytes()
     )
     state.update(BaseReq(request.as_bytes))
+
+
+def identity_readback(state, name, number):
+    """Apply a real Base record response after asserting the detached write payload."""
+    data = copy(state.comp_data)
+    data.road_name = name
+    data.road_number = number
+    packet = BaseReq(state.tmcc_id, PdiCommand.BASE_MEMORY, scope=state.scope, data_bytes=data.as_bytes())
+    state.update(BaseReq(packet.as_bytes))
 
 
 def test_create_stages_metadata_and_waits_for_base_readback(state_info, monkeypatch) -> None:
@@ -267,7 +286,7 @@ def test_amc2_state_info_reads_module_configuration_and_protects_clear(monkeypat
     monkeypatch.setitem(vars(module), "occupants_of", lambda *_args, **_kwargs: [occupant])
     clear = Mock()
     monkeypatch.setattr(ComponentState, "clear", clear)
-    controller = module.StateInfoController()
+    controller = module.StateInfoController(action_submit=inline_action)
     query = Mock()
     monkeypatch.setattr(PdiReq, "send", lambda packet: query(packet))
     controller.openFor("ACC", config.tmcc_id, False)
@@ -340,7 +359,7 @@ def test_tmcc_accessory_state_info_edits_identity_inline_and_can_clear(monkeypat
     monkeypatch.setattr(BaseReq, "process_sync_reqs", write)
     clear = Mock(return_value=True)
     monkeypatch.setattr(ComponentState, "clear", clear)
-    controller = module.StateInfoController()
+    controller = module.StateInfoController(action_submit=inline_action)
 
     controller.openFor("ACC", address, False, "TMCC")
 
@@ -380,7 +399,7 @@ def test_sensor_track_state_info_edits_accessory_identity_and_uses_sensor_board(
     monkeypatch.setattr(ComponentStateStore, "get_state", lambda scope, _address, create=False: states.get(scope))
     write = Mock()
     monkeypatch.setattr(BaseReq, "process_sync_reqs", write)
-    controller = module.StateInfoController()
+    controller = module.StateInfoController(action_submit=inline_action)
 
     controller.openFor("ACC", address, False, "SENSOR")
 
@@ -459,7 +478,7 @@ def test_relay_state_info_shows_module_configuration_and_saves_port_identity(
     monkeypatch.setitem(vars(module), "occupants_of", lambda address, **_kwargs: [occupant.at(address)])
     writes = Mock()
     monkeypatch.setattr(BaseReq, "process_sync_reqs", writes)
-    controller = module.StateInfoController()
+    controller = module.StateInfoController(action_submit=inline_action)
     controller.openFor("ACC", port.tmcc_id, False, device.label)
 
     assert controller.model["inlineIdentity"]
@@ -479,6 +498,10 @@ def test_relay_state_info_shows_module_configuration_and_saves_port_identity(
     assert controller.saveAccessoryIdentity({"number": "81"})
     number, state = writes.call_args.args[0]
     assert state is port and number.tmcc_id == port.tmcc_id
+    assert number.data_bytes == b"\x04" + PdiReq.encode_text("0081", 4)
+    assert port.comp_data.road_name == "Loader" and port.comp_data.road_number == "3"
+    identity_readback(port, "Loader", "0081")
+    controller.refresh(False)
     assert port.comp_data.road_name == "Loader"
     assert port.comp_data.road_number == "0081"
 
@@ -498,7 +521,7 @@ def test_add_accessory_sends_set_address_before_base_identity_writes(monkeypatch
     calls = Mock()
     monkeypatch.setattr(CommandReq, "send", lambda packet: calls.program(packet))
     monkeypatch.setattr(BaseReq, "process_sync_reqs", calls.write)
-    controller = module.StateInfoController()
+    controller = module.StateInfoController(action_submit=inline_action)
     controller.recordReady.connect(calls.ready)
     controller.openFor("ACC", 0, True)
 
@@ -551,7 +574,7 @@ def test_add_asc2_switch_saves_identity_without_programming(monkeypatch, mode, h
     program = Mock()
     monkeypatch.setattr(BaseReq, "process_sync_reqs", dispatch)
     monkeypatch.setattr(CommandReq, "build", program)
-    controller = module.OpsController(scope)
+    controller = module.OpsController(scope, action_submit=inline_action)
 
     identity = controller.switchIdentity(19)
     assert identity["asc2Switch"]
@@ -566,6 +589,11 @@ def test_add_asc2_switch_saves_identity_without_programming(monkeypatch, mode, h
     name, number, refresh_state = dispatch.call_args.args[0]
     assert name.tmcc_id == number.tmcc_id == 19
     assert refresh_state is states[19]
+    assert name.data_bytes == b"\x09" + PdiReq.encode_text("East yard", 31)
+    assert number.data_bytes == b"\x04" + PdiReq.encode_text("0083", 4)
+    assert controller.switchIdentity(19)["roadName"] == ("Yard turnout" if has_record else "")
+    identity_readback(states[19], "East yard", "0083")
+    controller.reload()
     assert controller.switchIdentity(19)["roadName"] == "East yard"
     assert controller.switchIdentity(19)["roadNumber"] == "0083"
     assert controller.programSwitchAddress(22) == ""
@@ -586,7 +614,7 @@ def test_switch_editor_cannot_clear_asc2_switch(monkeypatch) -> None:
     store = Mock()
     store.get_all.return_value = []
     monkeypatch.setattr(ComponentStateStore, "get", Mock(return_value=store))
-    controller = module.OpsController(scope)
+    controller = module.OpsController(scope, action_submit=inline_action)
     assert controller.canClearRecord(19)
 
     switch.update(Asc2Req(19, PdiCommand.ASC2_SET, Asc2Action.CONTROL4, values=0, scope=scope))
