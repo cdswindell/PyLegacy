@@ -19,6 +19,9 @@ class SnapshotLoader(QObject):
     """Keep one read in flight and at most one follow-up for an invalidation burst.
 
     The read callback must return detached data and never mutate Qt/UI state.
+    Live streams may publish each completed capture before the dirty follow-up,
+    avoiding starvation under continuous feedback. Target/draft readers keep
+    invalidation filtering unless they supply their own identity fences.
     Refresh and result application belong to the owner thread. Closing discards
     late results without joining a reader that may be waiting for a state lock.
     """
@@ -32,9 +35,11 @@ class SnapshotLoader(QObject):
         parent: QObject | None = None,
         *,
         submit: Callable[[Callable[[], None]], None] = start_snapshot,
+        publish_intermediate: bool = False,
     ) -> None:
         super().__init__(parent)
         self._read = read
+        self._publish_intermediate = publish_intermediate
         self._submit = submit
         self._closed = Event()
         self._pending = False
@@ -84,7 +89,9 @@ class SnapshotLoader(QObject):
         if self._closed.is_set():
             return
         if error is None:
-            if not self._dirty:
+            if not self._dirty or self._publish_intermediate:
+                # Live streams need progress even when another update arrives
+                # during every read. Consumers still fence target/draft identity.
                 self.ready.emit(value)
         else:
             log.warning("Unable to refresh GUI snapshot: %s", error)
@@ -94,3 +101,22 @@ class SnapshotLoader(QObject):
     def close(self) -> None:
         self._closed.set()
         self._timer.stop()
+
+
+class SnapshotChanges:
+    """Exchange invalidation identifiers without holding a lock during capture."""
+
+    def __init__(self):
+        from threading import Lock
+
+        self._lock = Lock()
+        self._changes = frozenset()
+
+    def add(self, changes=None):
+        with self._lock:
+            self._changes = None if changes is None or self._changes is None else self._changes | frozenset(changes)
+
+    def take(self):
+        with self._lock:
+            changes, self._changes = self._changes, frozenset()
+        return changes

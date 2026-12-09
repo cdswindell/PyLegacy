@@ -94,6 +94,7 @@ class CabController(QObject):
         self._cab_cache = presentation_cache
         self._owns_cab_cache = background_refresh and presentation_cache is None
         self._pending_target = None
+        self._navigation_revision = 0
         self._owned_sender = QueuedCommandSender(coalesce_throttles=False) if request_sender is None else None
         self.request_sender = request_sender if request_sender is not None else self._owned_sender.submit
         self._throttle_canceler = throttle_canceler
@@ -171,6 +172,10 @@ class CabController(QObject):
         self._switch_target(scope, tmcc_id, remember=remember_initial)
 
     @property
+    def navigation_revision(self):
+        return self._navigation_revision
+
+    @property
     def presentation_cache(self):
         return self._cab_cache
 
@@ -187,7 +192,7 @@ class CabController(QObject):
             and self._cab_cache is not None
             and any(change.scope in {CommandScope.ENGINE, CommandScope.TRAIN, CommandScope.SYNC} for change in changes)
         ):
-            self._cab_cache.refresh()
+            self._cab_cache.refresh(changes)
 
     @Slot()
     def _apply_cab_cache(self) -> None:
@@ -287,6 +292,7 @@ class CabController(QObject):
         self.rosterChanged.emit()
 
     def _switch_target(self, scope: CommandScope, tmcc_id: int, *, remember: bool = True) -> None:
+        self._navigation_revision += 1
         frame = self._cab_cache.get(scope, tmcc_id) if self._cab_cache is not None else None
         if self._cab_cache is not None and frame is None:
             self._pending_target = (scope, tmcc_id, remember)
@@ -542,10 +548,11 @@ class CabController(QObject):
             return False
         scope = CommandScope[scope_name]
         if self._cab_cache is not None:
-            self._cab_cache.refresh()
+            self._cab_cache.refresh(frozenset({StateChange(scope, tmcc_id)}))
         if self._target_state(scope, tmcc_id) is None:
             if self._cab_cache is None:
                 return False
+            self._navigation_revision += 1
             self._pending_target = (scope, tmcc_id, True)
             self._cab_cache.refresh()
             return True

@@ -12,7 +12,7 @@ import pytest
 DISCOVERY_CHILD = r"""
 import sys
 import traceback
-from time import monotonic
+from time import monotonic, sleep
 from unittest.mock import Mock, patch
 
 from PySide6.QtCore import QTimer, Qt
@@ -102,7 +102,8 @@ def factory(argv):
             def wait_for(predicate):
                 deadline = monotonic() + 2
                 while not predicate() and monotonic() < deadline:
-                    QTest.qWait(10)
+                    QGuiApplication.processEvents()
+                    sleep(.002)
                 assert predicate(), (mode, controller.model, ready)
 
             value('changeScope("ENGINE", true)')
@@ -114,12 +115,18 @@ def factory(argv):
             if mode != "before_open":
                 assert workspace.property("stateInfoVisible")
                 assert controller.model["creating"]
+                wait_for(lambda: bool(controller.model.get("identity")))
                 assert controller.model["identity"][0]["value"] == "Engine 8"
                 if mode == "edited":
                     assert controller.edit("name", "My Locomotive")
                 if mode == "editor_open":
-                    click(named("stateInfoIdentity-control"))
-                    QTest.qWait(20)
+                    field=named("stateInfoIdentity-control")
+                    stable_until=monotonic()+.08
+                    while monotonic()<stable_until:
+                        QGuiApplication.processEvents()
+                        sleep(.002)
+                    click(field)
+                    wait_for(lambda: value("controllerInfo.controllerChoiceVisible"))
                 report(8, complete=False)
                 wait_for(lambda: any(field["key"] == "control" and field["value"] == 2
                                      for field in controller.model.get("identity", [])))
@@ -158,6 +165,7 @@ def factory(argv):
                 assert not ready
             else:
                 assert ready == [("ENGINE", 8)], "Discovery must finish exactly once"
+                wait_for(lambda: title.property("title") == "Discovered Locomotive  #84")
                 assert title.property("title") == "Discovered Locomotive  #84"
             assert controller.model == {}, "Closing the creation panel must clear its draft model"
             controller.openFor("ENGINE", 9, True)

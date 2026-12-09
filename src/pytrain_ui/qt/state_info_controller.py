@@ -21,7 +21,7 @@ from pytrain.db.state_changes import StateChange
 from pytrain.gui.controller.engine_add_session import EngineAddSession
 from pytrain.gui.controller.engine_gui_conf import SENSOR_TRACK_OPTS
 from pytrain.gui.controller.lcs_device_registry import ASC2, BPC2
-from pytrain.gui.controller.lcs_id_map import occupants_of
+from pytrain.gui.controller.lcs_id_map import occupants, occupants_of
 from pytrain.pdi.amc2_req import Amc2Req
 from pytrain.pdi.asc2_req import Asc2Req
 from pytrain.pdi.base_req import BaseReq
@@ -721,7 +721,13 @@ class StateInfoController(QObject, _InfoReader):
             with state.synchronizer:
                 if not state.is_deleted and state.is_user_defined:
                     known.add(state.tmcc_id)
-        addresses = {address: StateInfoController._accessory_address_status(address) for address in range(1, 99)}
+        # One registry scan serves every keypad address. Scanning the complete
+        # registry separately for all 98 keys creates quadratic CPU contention.
+        modules = occupants(scope=CommandScope.ACC)
+        addresses = {
+            address: StateInfoController._accessory_address_status(address, known_occupants=modules)
+            for address in range(1, 99)
+        }
         return known, addresses
 
     @Slot(object)
@@ -736,7 +742,7 @@ class StateInfoController(QObject, _InfoReader):
         return self._accessory_address_status(tmcc_id)
 
     @staticmethod
-    def _accessory_address_status(tmcc_id: int) -> str:
+    def _accessory_address_status(tmcc_id: int, *, known_occupants=None) -> str:
         if not 1 <= tmcc_id <= 98:
             return "invalid"
         scope = CommandScope.ACC
@@ -747,7 +753,11 @@ class StateInfoController(QObject, _InfoReader):
             and not sensor.is_deleted
             or isinstance(state, AccessoryState)
             and state.is_lcs
-            or occupants_of(tmcc_id, scope=scope)
+            or (
+                occupants_of(tmcc_id, scope=scope)
+                if known_occupants is None
+                else any(module.claims(tmcc_id) for module in known_occupants)
+            )
         ):
             return "lcs"
         return "existing" if state is not None and not state.is_deleted else "available"

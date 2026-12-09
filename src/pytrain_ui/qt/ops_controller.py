@@ -114,7 +114,7 @@ class OpsController(QObject):
         if scope not in {CommandScope.SWITCH, CommandScope.ROUTE}:
             raise ValueError(f"Unsupported operations scope: {scope}")
         super().__init__(parent)
-        self._loader = SnapshotLoader(self._read_rows, self) if background_refresh else None
+        self._loader = SnapshotLoader(self._read_rows, self, publish_intermediate=True) if background_refresh else None
         if self._loader is not None:
             self._loader.ready.connect(self._apply_rows)
         self._tasks = BackgroundTasks(self)

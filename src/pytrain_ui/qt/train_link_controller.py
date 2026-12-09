@@ -36,7 +36,9 @@ class TrainLinkController(QObject):
         self._unavailable_train_id = 0
         self._train_id = cab.tmccId
         self._membership_target = (cab.scope, cab.tmccId)
-        self._loader = SnapshotLoader(self._read_membership, self) if background_refresh else None
+        self._loader = (
+            SnapshotLoader(self._read_membership, self, publish_intermediate=True) if background_refresh else None
+        )
         if self._loader is not None:
             self._loader.ready.connect(self._apply_membership)
         cab.stateChanged.connect(self.refresh)

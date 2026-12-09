@@ -23,8 +23,8 @@ See [CommBufferProxy.enqueue_command](../../src/pytrain/comm/comm_buffer.py).
 | G03 | Critical | Accessory quick actions, relay operations, and IR Track selection delivery | Fixed and verified in the accessory-delivery revision |
 | G04 | High | Info, address programming, and record editing delivery | Fixed and verified in the record-transaction revision |
 | G05 | High | Layout power and launchpad command delivery | Fixed and verified in the layout-delivery revision |
-| G06 | High | Catalog rebuilds and refresh bursts during synchronization | Partly fixed; catalog/editor capture uses workers; working-set/cab capture and application costs remain open |
-| G07 | High | State-lock acquisition in GUI refresh paths | Partly fixed; production Ops roster locks moved to workers; other paths remain open |
+| G06 | High | Catalog rebuilds and refresh bursts during synchronization | Fixed and verified for production Qt refresh paths, including sustained feedback |
+| G07 | High | State-lock acquisition in GUI refresh paths | Fixed and verified for production Qt state reads, target setup, preparation and retirement |
 | G08 | Medium | Artwork file discovery and metadata reads | Fixed and verified in the asset-discovery revision |
 | G09 | High | Admin status polling and closing during synchronization | Fixed in controlled blocked-work tests; physical sync confirmation remains |
 | G10 | Low | Synchronous OS interface enumeration exposed by Admin | Open; current QML does not use this property |
@@ -385,6 +385,60 @@ relative throttles, opposite-pane input, painting and exit. See
 Sustained-load publication/application and the final live-read audit remain
 open under G06/G07; G10/G11 are still deferred for discussion.
 
+### Final G06/G07 disposition, December 9
+
+G06 and G07 are fixed and verified for the production application on its shared
+Pi, Mac and Steam Deck paths. Earlier partial milestones above describe the
+sequence of fixes; their remaining-work statements are superseded here.
+Standalone controllers retain their existing inline API unless background
+refresh is enabled. The application enables it for every live controller.
+
+Live snapshots publish completed captures while coalescing one follow-up, so
+continuous feedback cannot indefinitely invalidate every result. Target/draft
+identity fences still reject stale navigation and edits. Cab and working-set
+readers capture only changed addresses during ordinary feedback, retaining
+other immutable records and updating dependent train heads. Explicit full
+refreshes and synchronization still discover additions/deletions. A small
+identifier-exchange lock is released before any component read. Pending engine
+selections survive discovery and cannot override newer navigation.
+
+The audit's final Launch Pad availability/light getter now uses a worker.
+Address availability scans the LCS registry once for all 98 keys, eliminating
+quadratic registry discovery. Engine feedback no longer refreshes the LCS
+address map. Unchanged accessory snapshots update operating capabilities without
+notifying/replacing roster rows. Relative feedback never requests a roster
+rebuild. Captured ramp claims expire using their recorded deadlines; a timer
+requests a worker refresh and notifies the UI without requiring another packet.
+
+Real lock/preparation barriers cover input, target/car setup, repainting,
+opposite-pane controls, shutdown and late results. Discovery, deletion, aliases,
+newer navigation, failed delivery preparation and ownership expiration have
+focused tests. Applying a 1,024-record cab capture took a maximum of 0.62 ms in
+one Mac measurement. A native two-pane test with 256 engines and 98 accessories
+observed 25 speed values during continuous feedback with a 57 ms maximum event
+loop gap after first-scene warmup; real buttons, repainting and Close worked.
+These are software checks, not physical Deck/Pi performance measurements.
+
+The complete unit suite passes 11,445 tests (35 skipped, 109 native deselected).
+The full native selection exercised 109 scenarios; after resolving three late
+failures, all affected accessory, popup, relative-throttle and load scenarios
+pass their targeted reruns. Existing command counts, Reset/RESET_ONLY timing,
+All Stop priority, ownership guards, geometry, gestures and scrolling assertions
+remain. Popup tests use the approved region below the original All Stop header.
+A preexisting PDI byte-comparison race now freezes each test case's timestamp;
+production timestamp behavior is unchanged. Whole-repository Ruff and PyCharm
+inspections of every modified test file are required before this check-in.
+
+G09's physical-device synchronization confirmation remains a manual follow-up;
+its blocked-work software proof is unchanged. G10/G11 remain open for discussion
+and have not been accepted or refactored. First-scene/startup work is excluded
+from the sustained-feedback measurement and remains under G11.
+
+See [live-load checks](../../tests/ui/test_qt_live_load.py),
+[cab snapshots](../../src/pytrain_ui/qt/cab_snapshot.py),
+[working-set snapshots](../../src/pytrain_ui/qt/working_set_snapshot.py), and
+[coalescing readers](../../src/pytrain_ui/qt/snapshot_loader.py).
+
 ## G08 Artwork discovery and metadata
 
 Fixed and verified. Cab artwork resolution captures the target's immutable
@@ -505,21 +559,14 @@ unit suite, the existence of a worker elsewhere, or a decision to defer work.
 | --- | --- | --- |
 | December 8, 2026 | Audit baseline `36d2f6525` | Eleven remaining risks recorded; none accepted. |
 | December 8, 2026 | Route feedback revision containing this entry | G01 fixed and verified; G02 through G11 remain open, with no acceptance decisions. |
-
 | December 8, 2026 | Sensor GUI cleanup revision | Production IR selection queued; G03 remains partially open. David requested implementation of G02–G09 after the GUI cleanup push; G10/G11 require discussion and are not accepted. |
 | December 8, 2026 | Background snapshot revision | G09 passes controlled blocked-work verification. G06/G07 partially addressed; their remaining paths and G02–G08 stay open. G10/G11 await discussion. |
 | December 8, 2026 | Emergency-delivery revision | G02 fixed and verified across scopes/platforms; ordinary ordering and normal button processing preserved. G03–G08 remain open or partially addressed; G10/G11 await discussion. |
-
 | December 8, 2026 | Accessory-delivery revision | G03 fixed and verified, including delivery-aware relay confirmation and nonblocking held-output cleanup. G04–G08 remain open or partially addressed; G10/G11 await discussion. |
-
 | December 8, 2026 | Layout-delivery revision | G05 fixed and verified for layout power, generic accessory, and Launch Pad actions/timers. G04 and G06–G08 remain open or partially addressed. |
-
 | December 8, 2026 | Record-transaction revision | G04 delivery isolated and verified, with captured drafts, queued completion, and retryable failures. G06–G08 remain open or partially addressed; G10/G11 await discussion. |
-
 | December 8, 2026 | Asset-discovery revision | G08 fixed and verified for source lookup, product metadata, icons, path/stat, and revision-aware cache refresh. G06/G07 remain partially addressed; G10/G11 await discussion. |
-
 | December 8, 2026 | State-retirement milestone | G07 watcher/subscription cleanup and notifier-to-Qt delivery fixed and verified. Remaining read-side G06/G07 paths remain open. |
-
 | December 8, 2026 | Artwork-notification milestone | G06 icon arrivals no longer rebuild cab action models or cancel in-progress presses; verified with real pointer input. Remaining G06/G07 read/projection paths are open. |
-
 | December 8, 2026 | Layout capture milestone | G06/G07 layout power/base capture and power-request validation moved to workers and verified. Accessory operating views, other live properties/drafts, and sustained application costs remain open. |
+| December 9, 2026 | Final live-capture revision | G06/G07 closed for production Qt paths after incremental capture, continuous-publication, availability-scan, ownership-expiration and notification fixes. G02–G09 implementation is complete; G09 physical confirmation remains a manual follow-up. G10/G11 remain open for discussion. |

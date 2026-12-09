@@ -81,6 +81,7 @@ def test_layout_live_read_is_coalesced_and_close_ignores_blocked_reader(layout, 
             states[CommandScope.ACC, 8].is_aux_on = True
             release.set()
             wait_for(lambda: controller.property("rows")[0]["state"] == 1)
+            wait_for(lambda: len(calls) == 2)
             assert len(calls) == 2, "An invalidation burst should need one follow-up capture"
             assert changes == [True]
             controller.selectPanel("routes")

@@ -87,10 +87,14 @@ class LayoutController(QObject):
         self._error = ""
         self._closed = False
         self._live_power_rows, self._live_power_states, self._layout_name = self._read_live()
-        self._live_loader = SnapshotLoader(self._read_live, self) if background_refresh else None
+        self._live_loader = (
+            SnapshotLoader(self._read_live, self, publish_intermediate=True) if background_refresh else None
+        )
         if self._live_loader is not None:
             self._live_loader.ready.connect(self._apply_live)
-        self._launch = LaunchPadController(launch_id, track_id, request_sender=self._request_sender)
+        self._launch = LaunchPadController(
+            launch_id, track_id, request_sender=self._request_sender, background_refresh=background_refresh
+        )
         bundle["accessoryCatalogController"].changed.connect(self.refresh)
         bundle["accessoryCatalogController"].operatingChanged.connect(self.refresh)
         bundle["accessoryCatalogController"].operated.connect(self._accessory_operated)

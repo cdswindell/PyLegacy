@@ -42,7 +42,7 @@ class AdminController(QObject):
         self._updates_disabled = self_update_disabled()
         self._closed = False
         self._reading = ("", "", False, False)
-        self._loader = SnapshotLoader(self._read_status, self)
+        self._loader = SnapshotLoader(self._read_status, self, publish_intermediate=True)
         self._loader.ready.connect(self._apply_status)
         self._owns_state_bridge = state_bridge is None
         self._state_bridge = state_bridge or QtStateChangeBridge({CommandScope.BASE, CommandScope.SYNC}, self)

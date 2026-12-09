@@ -45,7 +45,9 @@ class EngineCatalogController(QObject):
         self._trains: list[dict] = []
         self._type_filters: list[dict] = []
         self._operating_states: dict[str, dict] = {}
-        self._loader = SnapshotLoader(self._read_catalog, self) if background_refresh else None
+        self._loader = (
+            SnapshotLoader(self._read_catalog, self, publish_intermediate=True) if background_refresh else None
+        )
         if self._loader is not None:
             self._loader.ready.connect(self._apply_catalog)
         self.commandReceived.connect(self.reload, Qt.ConnectionType.QueuedConnection)

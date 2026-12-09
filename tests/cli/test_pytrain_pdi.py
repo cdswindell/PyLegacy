@@ -1,4 +1,5 @@
 import logging
+from typing import cast
 from unittest.mock import Mock
 
 import pytest
@@ -10,7 +11,15 @@ from src.pytrain.pdi.pdi_device import PdiDevice
 
 
 @pytest.fixture
-def transport(bare_pytrain):
+def transport(bare_pytrain, monkeypatch):
+    # D4 bytes include the current second; freeze one case's timestamp so the
+    # actual send and expected serialization cannot cross a clock boundary.
+    timestamp = cast(int, module.D4Req.lionel_timestamp(as_bytes=False))
+
+    def lionel_timestamp(as_bytes=True):
+        return timestamp.to_bytes(4, byteorder="little") if as_bytes else timestamp
+
+    monkeypatch.setattr(module.D4Req, "lionel_timestamp", staticmethod(lionel_timestamp))
     bare_pytrain._tmcc_buffer = Mock(spec=module.CommBufferSingleton)
     bare_pytrain._pdi_buffer = Mock(spec=module.PdiListener)
     return bare_pytrain

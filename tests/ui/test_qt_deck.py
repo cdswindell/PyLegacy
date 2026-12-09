@@ -34,6 +34,7 @@ def test_deck_rejects_invalid_window_dimensions(width: int, height: int) -> None
 DECK_CHILD = r"""
 import sys
 import traceback
+from time import monotonic, sleep
 from unittest.mock import Mock, patch
 
 from PySide6.QtCore import QObject, QPointF, QTimer, Qt
@@ -75,10 +76,10 @@ def visual_named(parent, name):
     return None
 
 def wait_until(predicate, message="Background Deck delivery did not complete"):
-    for _ in range(100):
-        if predicate():
-            return
-        QTest.qWait(10)
+    deadline=monotonic()+3
+    while not predicate() and monotonic()<deadline:
+        QGuiApplication.processEvents()
+        sleep(.002)
     assert predicate(), message
 
 def factory(argv):
@@ -461,6 +462,7 @@ def factory(argv):
                 selection.selectEngine(address)
             for address in range(2, 9):
                 selection.selectEngine(address)
+            wait_until(lambda: selection.count >= 10, "Newly discovered selections must enter the working set")
             QTest.qWait(30)
             target_list = left.findChild(QObject, "deckTargetList")
             assert target_list.property("overflow"), "Long target lists must remain scrollable"
@@ -492,6 +494,7 @@ def factory(argv):
             assert left.findChild(QObject, "deckTargetSidebar").isVisible()
             assert not left.findChild(QObject, "trainLinkedCarBar").isVisible()
             links = deck.left.controllers["trainLinkController"]
+            wait_until(lambda: [row["tmccId"] for row in links.rows] == [8])
             assert [row["tmccId"] for row in links.rows] == [8]
             target_list.setProperty("contentY", target_list.property("contentHeight") - target_list.height())
             QTest.qWait(20)
@@ -1075,8 +1078,12 @@ def factory(argv):
                               TMCC2EffectsControl.SMOKE_MEDIUM, TMCC2EffectsControl.SMOKE_HIGH)
                     for index, level in enumerate(levels):
                         with patch.object(
-                            type(pane.throttle_state), "smoke_level", new_callable=PropertyMock, return_value=level
+                            type(store.get_state(CommandScope.ENGINE,address)), "smoke_level",
+                            new_callable=PropertyMock, return_value=level
                         ):
+                            from pytrain.db.state_changes import StateChange
+                            pane.cab.applyStateChanges(frozenset({StateChange(CommandScope.ENGINE,address)}))
+                            wait_until(lambda: pane.throttle_state.smoke_level == level)
                             for direction, expected_level in (
                                 ("dpad_right", levels[index + 1] if index < 3 else levels[1]),
                                 ("dpad_left", levels[max(0, index - 1)]),
@@ -1084,9 +1091,9 @@ def factory(argv):
                                 with patch.object(CommandReq, "build") as build:
                                     deck._router.handle(DeckAction(direction, target, 1.0, "pressed"))
                                     deck._router.handle(DeckAction(direction, target, 0.0, "released"))
+                                    wait_until(lambda: build.return_value.send.called)
                                     assert build.call_count == 1
                                     assert build.call_args.args[:2] == (expected_level, address)
-                                    wait_until(lambda: build.return_value.send.called)
                                     build.return_value.send.assert_called_once()
                 else:
                     for direction, expected_command in (("dpad_right", TMCC1EngineCommandEnum.SMOKE_ON),
@@ -1094,9 +1101,9 @@ def factory(argv):
                         with patch.object(CommandReq, "build") as build:
                             deck._router.handle(DeckAction(direction, target, 1.0, "pressed"))
                             deck._router.handle(DeckAction(direction, target, 0.0, "released"))
+                            wait_until(lambda: build.return_value.send.called)
                             assert build.call_count == 1
                             assert build.call_args.args[:2] == (expected_command, address)
-                            wait_until(lambda: build.return_value.send.called)
                             build.return_value.send.assert_called_once()
 
                 deck._router.clear()
@@ -1141,8 +1148,7 @@ def factory(argv):
                     pane.release()
                     # An in-progress local ramp supplies the next seed when present.
                     state = pane.throttle_state
-                    with patch.object(type(state), "ramp", new_callable=PropertyMock,
-                                      return_value=SimpleNamespace(is_active=True, requested_speed=12)):
+                    with patch.object(state, "ramp", SimpleNamespace(is_active=True, requested_speed=12)):
                         position = pane.nudge_throttle(3.6)
                         assert abs(position - 13) < .01
                     pane.release()
@@ -1342,7 +1348,7 @@ def factory(argv):
                         'window.openStateInfo("ENGINE", 1, false)'
                     )
                 )
-                QTest.qWait(40)
+                wait_until(lambda: bool(pane.controllers["stateInfoController"].model.get("identity")))
                 editor = next(
                     item
                     for item in pane.workspace.findChildren(QObject, "stateInfoFieldEditor")
@@ -1536,7 +1542,7 @@ def factory(argv):
                     assert pane.cab.selectAddress("ENGINE", address)
                     pane.evaluate('window.changeScope("ENGINE", false); window.engineCatalogVisible = false')
                     deck.release()
-                    state = pane.throttle_state
+                    state = store.get_state(CommandScope.ENGINE,address)
                     allow_release.clear()
                     finished.clear()
                     stall_startup = True
@@ -1601,6 +1607,7 @@ def factory(argv):
                     # A genuinely foreign owner still cancels input until neutral/release.
                     foreign = RampClaim(state.scope, address, "127.0.0.2", 5110, 42)
                     state.update(foreign.request())
+                    poll_until(lambda: pane.throttle_remote_owner)
                     assert pane.throttle_remote_owner
                     before = len(targets)
                     stick(target, 1.)
@@ -1767,7 +1774,8 @@ def factory(argv):
                 QTest.touchEvent(window, touch).press(0, stop_point, window).commit()
                 assert stop.property("visualPressed"), "ALL STOP must visibly depress through its ordinary handler"
                 assert stop.findChild(QObject, "buttonBevel").property("depressed")
-                assert not halted.is_set(), "ALL STOP must share the normal command queue"
+                assert halted.wait(1), "ALL STOP must bypass blocked ordinary transport"
+                assert not bell.is_set(), "Ordinary commands must retain FIFO order behind Reset"
                 assert not unblock.is_set()
                 QTest.touchEvent(window, touch).release(0, stop_point, window).commit()
                 assert not stop.property("visualPressed"), "ALL STOP must release without a flash delay"
@@ -1782,8 +1790,8 @@ def factory(argv):
                 unblock.set()
                 QTest.qWait(80)
                 assert halted.wait(1) and bell.is_set()
-                assert delivered == [TMCC1EngineCommandEnum.RESET, TMCC1EngineCommandEnum.RING_BELL,
-                                     TMCC1EngineCommandEnum.SMOKE_ON, TMCC1HaltCommandEnum.HALT]
+                assert delivered == [TMCC1EngineCommandEnum.RESET, TMCC1HaltCommandEnum.HALT,
+                                     TMCC1EngineCommandEnum.RING_BELL, TMCC1EngineCommandEnum.SMOKE_ON]
             pane.evaluate('window.changeScope("ENGINE", false); window.engineCatalogVisible = false')
             QTest.qWait(30)
             click_times = []
@@ -1798,8 +1806,8 @@ def factory(argv):
                 sent.append(request.command)
             with patch.object(CommandReq, "send", capture_reset):
                 for engine_commands in (TMCC1EngineCommandEnum, TMCC2EngineCommandEnum):
-                    with patch.object(type(pane.cab._command_port), "_enum_type", new_callable=PropertyMock,
-                                      return_value=engine_commands):
+                    with patch("pytrain_ui.adapters.commands.PyTrainCabCommandAdapter._enum_type",
+                               new_callable=PropertyMock, return_value=engine_commands):
                         for profile in ("pi", "pycab", "deck"):
                             pane.workspace.setProperty("previewProfile", profile)
                             pane.evaluate('window.changeScope("ENGINE", false); window.engineCatalogVisible = false')
@@ -1827,6 +1835,7 @@ def factory(argv):
                                 assert len(click_times) == released_count, (
                                     "Reset must stop repeating immediately after release"
                                 )
+                                wait_until(lambda: len(sent) == released_count)
                                 assert sent == [engine_commands.RESET] + [engine_commands.RESET_ONLY] * (
                                     released_count - 1
                                 ), sent

@@ -181,11 +181,15 @@ class AccessoryCatalogController(QObject):
         super().__init__(parent)
         self._closed = False
         self._operating_snapshot = AccessoryStateSnapshot() if background_refresh else None
-        self._operating_loader = SnapshotLoader(AccessoryStateSnapshot, self) if background_refresh else None
+        self._operating_loader = (
+            SnapshotLoader(AccessoryStateSnapshot, self, publish_intermediate=True) if background_refresh else None
+        )
         if self._operating_loader is not None:
             self._operating_loader.ready.connect(self._apply_operating)
         self._operatingRefresh.connect(self._refresh_operating)
-        self._loader = SnapshotLoader(self._read_catalog, self) if background_refresh else None
+        self._loader = (
+            SnapshotLoader(self._read_catalog, self, publish_intermediate=True) if background_refresh else None
+        )
         if self._loader is not None:
             self._loader.ready.connect(self._apply_catalog)
         self._command_sender = (
@@ -1278,8 +1282,13 @@ class AccessoryCatalogController(QObject):
             address: state for address, state in self._asc2_relays.items() if address in relay_addresses
         }
         self._release_invalid_configured_holds()
-        self._rows = rows
-        self.changed.emit()
+        if self._loader is None or rows != self._rows:
+            self._rows = rows
+            self.changed.emit()
+        else:
+            # Refresh captured capabilities/configuration without replacing an
+            # unchanged roster or canceling its in-progress pointer gesture.
+            self.operatingChanged.emit()
 
     @Slot(str, result="QVariantMap")
     def descriptor(self, key: str) -> dict:

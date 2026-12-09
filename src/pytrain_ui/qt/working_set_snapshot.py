@@ -12,8 +12,9 @@ from .state_snapshot import detached_state
 class WorkingSetSnapshot:
     """Own scalar identity/activity values and immutable consist membership."""
 
-    def __init__(self) -> None:
-        self.states = {}
+    def __init__(self, previous=None, changes=None) -> None:
+        full = previous is None or changes is None or any(change.scope == CommandScope.SYNC for change in changes)
+        self.states = {} if full else {scope: dict(rows) for scope, rows in previous.states.items()}
         self.physical_keys = {}
         self.memberships = {}
         self.train_link_keys = set()
@@ -22,8 +23,18 @@ class WorkingSetSnapshot:
         store = ComponentStateStore.get()
         copies = {}
         for scope in (CommandScope.ENGINE, CommandScope.TRAIN, CommandScope.IRDA):
-            rows = {}
-            for live in store.get_all(scope):
+            rows = self.states.get(scope, {})
+            addresses = set() if full else {change.address for change in changes if change.scope == scope}
+            live_states = (
+                store.get_all(scope)
+                if full
+                else [ComponentStateStore.get_state(scope, address, create=False) for address in addresses]
+            )
+            for address in addresses:
+                rows.pop(address, None)
+            for live in live_states:
+                if live is None:
+                    continue
                 state = detached_state(live, copies)
                 fields = {
                     key: getattr(state, key, None)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 import logging
 from threading import Thread
 from time import monotonic
@@ -16,6 +17,7 @@ from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1AuxCommandEnum as Aux
 from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1EngineCommandEnum as Engine
 
 from .command_sender import QueuedCommandSender
+from .snapshot_loader import SnapshotLoader
 
 log = logging.getLogger(__name__)
 
@@ -25,7 +27,9 @@ class LaunchPadController(QObject):
     commandReceived = Signal(object)
     failed = Signal(str)
 
-    def __init__(self, tmcc_id: int = 39, track_id: int | None = None, *, request_sender=None):
+    def __init__(
+        self, tmcc_id: int = 39, track_id: int | None = None, *, request_sender=None, background_refresh=False
+    ):
         super().__init__()
         if not 1 <= tmcc_id <= 99 or (track_id is not None and not 1 <= track_id <= 99):
             raise ValueError("Launch Pad and track addresses must be between 1 and 99")
@@ -34,6 +38,12 @@ class LaunchPadController(QObject):
         self._id = tmcc_id
         self._track = track_id
         self._closed = False
+        self._live_state = self._read_live() if background_refresh else None
+        self._live_loader = (
+            SnapshotLoader(self._read_live, self, publish_intermediate=True) if background_refresh else None
+        )
+        if self._live_loader is not None:
+            self._live_loader.ready.connect(self._apply_live)
         self._powered = False
         self._running = False
         self._counter = 0
@@ -69,15 +79,26 @@ class LaunchPadController(QObject):
     def tmccId(self) -> int:
         return self._id
 
+    def _read_live(self):
+        state = ComponentStateStore.get_state(CommandScope.ENGINE, self._id, create=False)
+        with getattr(state, "synchronizer", nullcontext()):
+            return state is not None and not state.is_deleted, bool(state and state.is_aux2)
+
+    @Slot(object)
+    def _apply_live(self, values):
+        if not self._closed and values != self._live_state:
+            self._live_state = values
+            self.changed.emit()
+
     @Property("QVariantMap", notify=changed)
     def model(self) -> dict:
-        state = ComponentStateStore.get_state(CommandScope.ENGINE, self._id, create=False)
+        available, lights = self._live_state if self._live_state is not None else self._read_live()
         count = abs(self._counter)
         return {
             "title": "Pad 39A" if self._id == 39 else f"Pad {self._id}",
-            "available": state is not None and not state.is_deleted,
+            "available": available,
             "powered": self._powered,
-            "lights": bool(state and state.is_aux2),
+            "lights": lights,
             "siren": self._siren,
             "klaxon": self._klaxon,
             "running": self._running,
@@ -93,7 +114,10 @@ class LaunchPadController(QObject):
         if not self._closed and any(
             change.scope == CommandScope.ENGINE and change.address == self._id for change in changes
         ):
-            self.changed.emit()
+            if self._live_loader is not None:
+                self._live_loader.refresh()
+            else:
+                self.changed.emit()
 
     def _start(self, seconds=80):
         self._powered = True
@@ -255,6 +279,8 @@ class LaunchPadController(QObject):
 
     def close(self):
         self._closed = True
+        if self._live_loader is not None:
+            self._live_loader.close()
         self._running = False
         self._timer.stop()
         self._siren_timer.stop()

@@ -39,6 +39,8 @@ def factory(argv):
                               'window.activeAccessoryKey="irda:50";window.accessoryOperatingVisible=true')
                 QTest.qWait(80)
                 artwork = visual_named(pane.workspace,"accessoryArtwork")
+                if profile != "deck":
+                    wait_until(artwork.isVisible, "Sensor artwork must load on Pi and Mac")
                 assert artwork.isVisible() is (profile != "deck"), profile
                 choices = visual_named(pane.workspace,"sensorSequenceList")
                 assert choices.property("spacing") == (3 if profile == "deck" else 14)

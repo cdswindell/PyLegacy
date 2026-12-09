@@ -77,7 +77,8 @@ ApplicationWindow {
     Popup {
         id: editor; objectName: "editor"
         parent: Overlay.overlay; anchors.centerIn: parent
-        width: window.editorWidth; height: 360
+        // Keep the outside-dismiss button exposed below the reserved halt header.
+        width: window.editorWidth; height: 300
         modal: window.editorModal; focus: true
         z: 17
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -140,6 +141,15 @@ def inside(popup, pane, centered=True):
     origin = popup.property('contentItem').mapToScene(
         QPointF(-popup.property('leftPadding'),-popup.property('topPadding')))
     width, height = popup.property('width'), popup.property('height')
+    clear_top=first.y()
+    for key in window.findChildren(QObject,'allStopButton'):
+        if not key.isVisible():
+            continue
+        start=key.mapToScene(QPointF(0,0))
+        end=key.mapToScene(QPointF(key.width(),key.height()))
+        if start.x()<last.x() and end.x()>first.x() and start.y()<last.y() and end.y()>first.y():
+            clear_top=max(clear_top,end.y())
+    first=QPointF(first.x(),clear_top)
     assert first.x() <= origin.x() and origin.x()+width <= last.x(), (first,last,origin,width)
     assert first.y() <= origin.y() and origin.y()+height <= last.y(), (first,last,origin,height)
     if centered:
@@ -188,7 +198,9 @@ assert len(focus_controller.calls) == focus_calls + (0 if touch else 1), focus_c
 assert focus_controller.calls[-1] == ('right' if touch else 'left')
 show(right_editor)
 inside(right_editor,right,False)
-assert (right_editor.property('x'), right_editor.property('y')) == (540,100)
+assert right_editor.property('x') == 540
+stop=control('rightStop')
+assert right_editor.property('y') == stop.mapToScene(QPointF(0,stop.height())).y()+12
 click_item(control('rightClose'), touch)
 assert not right_editor.property('visible') and editor.property('visible')
 click_item(control('leftButton'), touch)

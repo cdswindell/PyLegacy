@@ -13,7 +13,7 @@ from pytrain.db.state_watcher import StateWatcher
 from pytrain.protocol.constants import CommandScope
 
 from .retirement import retirements
-from .snapshot_loader import SnapshotLoader
+from .snapshot_loader import SnapshotChanges, SnapshotLoader
 from .working_set_snapshot import WorkingSetSnapshot
 from .presentation import format_road_number, is_pseudo_train, target_kind
 
@@ -31,12 +31,19 @@ class SelectedEngineController(QObject):
         self._cab = cab
         self._closed = False
         self._working_snapshot = WorkingSetSnapshot() if background_refresh else None
-        self._working_loader = SnapshotLoader(WorkingSetSnapshot, self) if background_refresh else None
+        self._working_changes = SnapshotChanges()
+        self._working_loader = (
+            SnapshotLoader(self._read_working_snapshot, self, publish_intermediate=True) if background_refresh else None
+        )
         if self._working_loader is not None:
             self._working_loader.ready.connect(self._apply_working_snapshot)
         self._pending_engines = set()
         self._pending_trains = set()
-        self._cab_target = None
+        self._pending_selections = {}
+        self._selection_order = {}
+        self._selection_revision = 0
+        self._pending_selection_target = None
+        self._cab_target = (cab.scope, cab.tmccId)
         self._applying_snapshot = False
         self._active_train_ids: list[int] = []
         self._train_operating_state: dict[int, tuple] = {}
@@ -68,6 +75,13 @@ class SelectedEngineController(QObject):
         if self._dispatcher is not None:
             self._dispatcher.subscribe(self._engine_command, CommandScope.ENGINE)
             self._dispatcher.subscribe(self._train_command, CommandScope.TRAIN)
+
+    def _read_working_snapshot(self):
+        return WorkingSetSnapshot(self._working_snapshot, self._working_changes.take())
+
+    def _refresh_working_snapshot(self, changes=None):
+        self._working_changes.add(changes)
+        self._working_loader.refresh()
 
     def _state(self, scope, address):
         if self._working_snapshot is not None:
@@ -132,6 +146,25 @@ class SelectedEngineController(QObject):
                 getattr(old, "last_updated", None),
             ):
                 self._mark_active(int(state.last_engine_id or 0))
+        pending, self._pending_selections = self._pending_selections, {}
+        for address, revision in pending.items():
+            state = self._state(CommandScope.ENGINE, address)
+            if state is not None and not state.is_deleted:
+                self._selection_order[address] = revision
+                if address not in self._selected_ids:
+                    self._selected_ids.append(address)
+        if pending:
+            self._selected_ids.sort(key=lambda address: self._selection_order.get(address, -1), reverse=True)
+        if self._pending_selection_target is not None:
+            address, revision, navigation, origin = self._pending_selection_target
+            self._pending_selection_target = None
+            if (
+                revision == self._selection_revision
+                and navigation == getattr(self._cab, "navigation_revision", None)
+                and origin == (self._cab.scope, self._cab.tmccId)
+                and self._state(CommandScope.ENGINE, address) is not None
+            ):
+                self._cab._switch_target(CommandScope.ENGINE, address)
         engines, self._pending_engines = self._pending_engines, set()
         trains, self._pending_trains = self._pending_trains, set()
         for address in engines:
@@ -164,7 +197,7 @@ class SelectedEngineController(QObject):
         target = (self._cab.scope, self._cab.tmccId)
         if self._working_loader is not None and target != self._cab_target:
             self._cab_target = target
-            self._working_loader.refresh()
+            self._refresh_working_snapshot(frozenset({StateChange(CommandScope[self._cab.scope], self._cab.tmccId)}))
         if self._cab.scope == CommandScope.TRAIN.name:
             self._mark_active_train(self._cab.tmccId)
 
@@ -180,7 +213,7 @@ class SelectedEngineController(QObject):
         if state is None or state.is_deleted or self._pseudo_train(state):
             if self._working_loader is not None and state is None:
                 self._pending_trains.add(address)
-                self._working_loader.refresh()
+                self._refresh_working_snapshot()
             return
         self._dismissed_trains.pop(address, None)
         self._train_operating_state[address] = self._operating_signature(state)
@@ -198,7 +231,7 @@ class SelectedEngineController(QObject):
                 change.scope in {CommandScope.ENGINE, CommandScope.TRAIN, CommandScope.IRDA, CommandScope.SYNC}
                 for change in changes
             ):
-                self._working_loader.refresh()
+                self._refresh_working_snapshot(changes)
             return
         self._apply_train_changes(changes)
 
@@ -321,7 +354,7 @@ class SelectedEngineController(QObject):
         if self._state(CommandScope.ENGINE, tmcc_id) is None:
             if self._working_loader is not None:
                 self._pending_engines.add(tmcc_id)
-                self._working_loader.refresh()
+                self._refresh_working_snapshot()
             return
         if (
             self._cab.scope == "ENGINE"
@@ -562,11 +595,27 @@ class SelectedEngineController(QObject):
 
     @Slot(int)
     def selectEngine(self, tmcc_id: int) -> None:
+        self._selection_revision += 1
+        revision = self._selection_revision
+        self._pending_selection_target = None
         if self._working_loader is not None:
-            self._working_loader.refresh()
+            changes = {StateChange(CommandScope.ENGINE, tmcc_id)}
+            changes.update(
+                StateChange(CommandScope.TRAIN, state.tmcc_id) for state in self._all_states(CommandScope.TRAIN)
+            )
+            self._refresh_working_snapshot(frozenset(changes))
         state = self._state(CommandScope.ENGINE, tmcc_id)
         if state is None:
+            if self._working_loader is not None:
+                self._pending_selections[tmcc_id] = revision
+                self._pending_selection_target = (
+                    tmcc_id,
+                    revision,
+                    getattr(self._cab, "navigation_revision", None),
+                    (self._cab.scope, self._cab.tmccId),
+                )
             return
+        self._selection_order[tmcc_id] = revision
         if tmcc_id in self._selected_ids:
             self._selected_ids.remove(tmcc_id)
         self._selected_ids.insert(0, tmcc_id)
@@ -600,7 +649,7 @@ class SelectedEngineController(QObject):
     @Slot()
     def pruneDeleted(self) -> None:
         if self._working_loader is not None:
-            self._working_loader.refresh()
+            self._refresh_working_snapshot()
             return
         self.applyTrainStateChanges(
             frozenset(StateChange(CommandScope.TRAIN, address) for address in self._active_train_ids)

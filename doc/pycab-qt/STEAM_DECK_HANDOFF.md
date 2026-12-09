@@ -2020,3 +2020,39 @@ release, Train Link routing/gestures/scrolling, and relative throttles. The full
 suite passes 11,436 unit tests (35 skipped, 108 native deselected). G06/G07 still
 need sustained-load publication/application checks and a final live-read audit;
 G10/G11 remain deferred for discussion.
+
+
+## Remaining G02–G09 implementation completed, December 9
+
+The production Qt paths now isolate live state capture, target/car setup,
+command preparation/delivery and retirement from the GUI thread. G06/G07 are
+closed in the risk register with controlled verification. G02–G05 and G08 keep
+their earlier verified dispositions; G09's software proof stands, with physical
+sync confirmation still a manual follow-up. G10/G11 remain for discussion.
+
+The final load checks found and fixed continuous-snapshot starvation, full-roster
+recapture on each speed update, quadratic address-availability discovery, and
+unchanged accessory roster notifications. Normal feedback now captures changed
+addresses and dependent train heads, publishes progress, and keeps roster/control
+models stable. New discoveries retain selection intent without stealing newer
+navigation. Captured ownership expires and notifies the UI without another
+packet. Launch Pad model queries also use worker capture. Approved layouts,
+Aux sizes, artwork cards and shared button gestures are unchanged.
+
+Verification: 11,445 full unit tests pass, with 35 skipped and 109 native
+scenarios deselected. The complete native selection was exercised; three late
+failures were resolved and the affected accessory/popup/relative-throttle/load
+checks pass on rerun. Exact Reset/RESET_ONLY count/timing, emergency priority,
+Core ownership guards, input gestures, geometry and scrolling checks remain.
+The 1,024-record cab application measured at most 0.62 ms on this Mac. A native
+Deck test with 256 engines and 98 accessories advanced through 25 speed values
+under continuous updates with a 57 ms maximum event gap after first-scene warmup,
+while real input, painting and Close worked. Physical Deck/Pi timing still needs
+operator confirmation. All modified test files have PyCharm inspection coverage;
+whole-repository Ruff checks remain mandatory before commit.
+
+The PDI CLI test now freezes its per-case timestamp to avoid a one-second
+boundary race in exact packet comparison; production PDI code is unchanged.
+Next discussion items remain G10 (unused synchronous interface enumeration) and
+G11 (initial construction/first-scene probes). Do not infer acceptance from the
+completion of the live GUI work.

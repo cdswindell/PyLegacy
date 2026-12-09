@@ -75,7 +75,9 @@ class LcsConfigController(QObject):
         super().__init__(parent)
         self._closed = False
         self._address_snapshot = LcsAddressSnapshot() if background_refresh else None
-        self._address_loader = SnapshotLoader(LcsAddressSnapshot, self) if background_refresh else None
+        self._address_loader = (
+            SnapshotLoader(LcsAddressSnapshot, self, publish_intermediate=True) if background_refresh else None
+        )
         if self._address_loader is not None:
             self._address_loader.ready.connect(self._apply_addresses)
         self._edit_revision = 0
@@ -141,7 +143,7 @@ class LcsConfigController(QObject):
     @Slot(object)
     def applyStateChanges(self, changes):
         if self._address_loader is not None and any(
-            change.scope.name in {"ACCESSORY", "ACC", "ENGINE", "SWITCH", "TRAIN", "IRDA", "SYNC"} for change in changes
+            change.scope.name in {"ACCESSORY", "ACC", "SWITCH", "TRAIN", "IRDA", "SYNC"} for change in changes
         ):
             self.refreshModules()
 

@@ -149,7 +149,9 @@ def test_bluetooth_aliases_share_one_tile_and_unchanged_capture_does_not_reset_v
     selection.dismissTrain(41)
     selection.selectEngine(8)
     cab.select("ENGINE", 1)
-    selection.applyTrainStateChanges(frozenset({StateChange(CommandScope.ENGINE, 8)}))
+    selection.applyTrainStateChanges(
+        frozenset({StateChange(CommandScope.ENGINE, 8), StateChange(CommandScope.ENGINE, 9)})
+    )
     # Wait for the completed snapshot, even when the visible row remains identical.
     # noinspection PyProtectedMember
     loader = selection._working_loader
@@ -199,3 +201,17 @@ def test_working_set_capture_keeps_real_deck_input_painting_and_close_responsive
     assert result.returncode == 0, result.stdout + result.stderr
     for error in ("TypeError:", "ReferenceError:", "Binding loop detected"):
         assert error not in result.stderr, result.stderr
+
+
+def test_pending_discovered_selections_survive_but_do_not_replace_newer_navigation(working_set):
+    app, states, cab, selection = working_set
+    for address in (10, 11):
+        state = states[CommandScope.ENGINE][address]
+        state.initialize(CommandScope.ENGINE, address)
+        selection.selectEngine(address)
+    selection.selectEngine(8)
+    wait_for(app, lambda: {10, 11} <= {item["tmccId"] for item in selection.property("selectedEngines")})
+    assert cab.scope == "ENGINE" and cab.tmccId == 8
+    rows = selection.property("selectedEngines")
+    assert next(item for item in rows if item["tmccId"] == 10)["selected"]
+    assert next(item for item in rows if item["tmccId"] == 11)["selected"]
