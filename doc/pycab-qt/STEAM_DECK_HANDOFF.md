@@ -1444,3 +1444,45 @@ deselected, the same two preexisting fixture-order warnings). Seven affected
 native slider/accessory scenarios passed. Both modified test files had clean
 PyCharm inspections, including warnings and weak warnings. Whole-repository
 Ruff lint/format and patch-whitespace checks passed.
+
+
+## Compact Deck accessory roster, December 8
+
+The user approved the Inline actions proposal for Steam Deck only and asked to
+retain the existing color coding and usable touchscreen targets. The ordinary
+Pi and Mac layouts remain unchanged; explicit Mac Deck preview uses the Deck
+layout.
+
+Deck plain ACC rows now have base heights of 62, 86, and 112 pixels for Small,
+Medium, and Large. Other accessory rows use 76, 94, and 116 pixels as their
+base heights, growing when wrapped content needs more room. Row-size changes
+primarily add padding; Deck names use 20-pixel type, state summaries use 16,
+and LCS assignments use 14. ID badges retain category colors. Operating
+artwork stays in the badge, and the redundant Sensor Track image is omitted
+from Deck roster rows.
+
+BPC2 and ASC2 actions now sit beside the identity area. On, Off, and Hold are
+64 by 48 pixels; Edit is a 48-pixel square pencil key with an accessible Edit
+label. Green/red power icons, selected-button feedback, On/Off/unknown row
+colors, and the blue active-row border are preserved. The shared button and
+row-body gesture handlers still own taps, holds, drag cancellation, double
+taps, captured targets, and feedback arriving during a held touch.
+
+Small operating rows replace LCS assignments with their live operation summary
+under the name, inside the border. Medium and Large restore assignments and
+retain the summary. The row grows to contain its actual content instead of
+allowing status text to cross the border. Sensor rows display the configured
+option from the same choices used by their editor in place of Sensor Track ID
+metadata. Separate activity text avoids repeating the configured directions.
+The model retains the old summary and assignment fields for Pi and Mac.
+
+Validation: all 11,319 unit tests passed (35 skipped, 87 native scenarios
+deselected, the same two preexisting fixture-order warnings). The new native
+Deck regression checks all row sizes at 480, 639, and 720 pixels; button bounds
+and caption fit; touch presses and holds during feedback; row-body hold and
+double-tap behavior; scroll cancellation; category/state/focus colors; and
+restoration of the ordinary profile. The existing ordinary-profile roster
+regression also passed. A real QML Small render fits all six sample entries
+without status overlap. Both modified test files had clean PyCharm inspections,
+including warnings and weak warnings. Whole-repository Ruff lint/format and
+patch-whitespace checks passed.

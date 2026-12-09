@@ -145,6 +145,8 @@ RosterPanel {
     }
 
     function rosterRowHeight(row) {
+        if (root.deckLayout)
+            return (row.kind === "TMCC" ? [62, 86, 112] : [76, 94, 116])[root.rowSizeIndex]
         const baseHeight = !row.uncoupler && (row.kind === "ASC2" || row.kind === "BPC2") ? 146 : 112
         return Math.ceil(baseHeight * rowScale)
     }
@@ -458,8 +460,9 @@ RosterPanel {
                 objectName: "accessoryRosterRow-" + modelData.key
                 readonly property bool controllerHighlighted: root.deckLayout && ListView.isCurrentItem
                 width: listView.width - rosterScrollBar.gutterWidth
+                readonly property real contentInset: root.deckLayout ? 7 + 4 * root.rowSizeIndex : 12
                 height: Math.max(root.rosterRowHeight(modelData),
-                    modelData.kind === "SENSOR" ? rowContent.implicitHeight + 24 : 0)
+                    root.deckLayout || modelData.kind === "SENSOR" ? rowContent.implicitHeight + 2 * contentInset : 0)
                 radius: 8
                 readonly property bool statefulAccessory: modelData.kind === "BPC2" || modelData.kind === "ASC2"
                 readonly property bool stateOn: statefulAccessory && modelData.quickActions.some(action => action.key === "ON" && action.selected)
@@ -497,27 +500,29 @@ RosterPanel {
                 ColumnLayout {
                     id: rowContent
                     anchors.fill: parent
-                    anchors.margins: 12
-                    spacing: 8
+                    anchors.margins: row.contentInset
+                    spacing: root.deckLayout ? 4 : 8
                     RowLayout {
+                        id: identityRow
+                        objectName: "accessoryIdentityRow"
                         Layout.fillWidth: true
-                        spacing: 10
+                        spacing: root.deckLayout ? 8 : 10
                         RosterIdBadge {
                             objectName: "accessoryIdBadge"
                             readonly property string kind: row.modelData.kind
                             border.color: row.modelData.categoryAccent || "#596574"
                             border.width: 2
-                            Layout.preferredWidth: 70 + 8 * root.rowSizeIndex
-                            Layout.preferredHeight: 54 * root.rowScale
+                            Layout.preferredWidth: root.deckLayout ? 58 : 70 + 8 * root.rowSizeIndex
+                            Layout.preferredHeight: root.deckLayout ? (kind === "OPERATING" ? 52 : 44) : 54 * root.rowScale
                             abbreviation: kind === "OPERATING" ? "" : kind === "TMCC" ? "ACC" :
                                           kind === "SENSOR" ? "IRDA" : kind
                             tmccId: row.modelData.primaryTmccId
                             displayValue: kind === "OPERATING" ? "OP" : String(tmccId)
                             imageSource: kind === "OPERATING" ? row.modelData.imageSource : ""
-                            numberSize: 26 + 4 * root.rowSizeIndex
+                            numberSize: root.deckLayout ? 22 : 26 + 4 * root.rowSizeIndex
                         }
                         Image {
-                            visible: row.modelData.kind !== "OPERATING" && row.modelData.imageSource.length > 0
+                            visible: !root.deckLayout && row.modelData.kind !== "OPERATING" && row.modelData.imageSource.length > 0
                             source: visible ? row.modelData.imageSource : ""
                             Layout.preferredWidth: visible ? 68 + 8 * root.rowSizeIndex : 0
                             Layout.preferredHeight: 54 * root.rowScale
@@ -525,6 +530,7 @@ RosterPanel {
                             asynchronous: true
                         }
                         ColumnLayout {
+                            id: identityText
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             spacing: 2
@@ -537,32 +543,39 @@ RosterPanel {
                                     Layout.minimumWidth: 0
                                     text: row.modelData.roadName
                                     color: "#f4f6f8"
-                                    font.pixelSize: 28 + 4 * root.rowSizeIndex
+                                    font.pixelSize: root.deckLayout ? 20 : 28 + 4 * root.rowSizeIndex
                                     font.bold: false
                                 }
                                 Label {
                                     visible: !!row.modelData.roadNumber
                                     text: "#" + row.modelData.roadNumber
                                     color: "#b8c0ca"
-                                    font.pixelSize: 20 + 2 * root.rowSizeIndex
+                                    font.pixelSize: root.deckLayout ? 14 : 20 + 2 * root.rowSizeIndex
                                 }
                             }
                             Label {
+                                objectName: "accessoryAssociations"
                                 Layout.fillWidth: true
-                                visible: !!row.modelData.lcsAssociations
-                                text: row.modelData.lcsAssociations
+                                visible: !!text && !(root.deckLayout && root.rowSizeIndex === 0 && row.modelData.kind === "OPERATING")
+                                text: root.deckLayout && row.modelData.kind === "SENSOR"
+                                    ? row.modelData.sensorOption || "Not configured" : row.modelData.lcsAssociations
                                 color: "#b8c0ca"
-                                font.pixelSize: 20 + 2 * root.rowSizeIndex
+                                font.pixelSize: root.deckLayout ? (row.modelData.kind === "SENSOR" ? 16 : 14) : 20 + 2 * root.rowSizeIndex
+                                wrapMode: root.deckLayout && row.modelData.kind === "SENSOR" ? Text.WordWrap : Text.NoWrap
+                                maximumLineCount: root.deckLayout ? 2 : 1
                                 elide: Text.ElideRight
                             }
                         }
-                        Label { visible: !quickActions.visible; text: "›"; color: "#8fc9ef"; font.pixelSize: 42 }
+                        Label { visible: !quickActions.visible; text: "›"; color: "#8fc9ef"; font.pixelSize: root.deckLayout ? 28 : 42 }
                     }
                     RowLayout {
                         id: quickActions
-                        Layout.fillWidth: true
+                        objectName: "accessoryQuickActions"
+                        parent: root.deckLayout ? identityRow : rowContent
+                        Layout.fillWidth: !root.deckLayout
+                        Layout.minimumWidth: root.deckLayout ? implicitWidth : 0
                         visible: !row.modelData.uncoupler && (row.modelData.kind === "ASC2" || row.modelData.kind === "BPC2")
-                        spacing: 8
+                        spacing: root.deckLayout ? 6 : 8
                         Repeater {
                             model: row.modelData.quickActions
                             AccessoryActionButton {
@@ -577,37 +590,45 @@ RosterPanel {
                                     else
                                         Qt.callLater(() => --root.activeQuickActions)
                                 }
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: 0
-                                Layout.preferredWidth: 102
-                                Layout.preferredHeight: 57 * root.rowScale
+                                compact: root.deckLayout
+                                Layout.fillWidth: !root.deckLayout
+                                Layout.minimumWidth: root.deckLayout ? 64 : 0
+                                Layout.preferredWidth: root.deckLayout ? Layout.minimumWidth : 102
+                                Layout.minimumHeight: root.deckLayout ? 48 : 0
+                                Layout.preferredHeight: root.deckLayout ? 48 : 57 * root.rowScale
                                 text: modelData.label
                                 Accessible.name: modelData.label
-                                font.pixelSize: 23 + 2 * root.rowSizeIndex
+                                font.pixelSize: root.deckLayout ? 16 : 23 + 2 * root.rowSizeIndex
                                 font.bold: true
                                 selected: modelData.selected || heldAddress !== 0
                                 enabled: modelData.enabled === undefined || modelData.enabled
                             }
                         }
                         CabButton {
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 102
-                            Layout.preferredHeight: 57 * root.rowScale
-                            font.pixelSize: 20 + 2 * root.rowSizeIndex
-                            text: "Edit"
+                            objectName: "accessoryEditButton"
+                            Layout.fillWidth: !root.deckLayout
+                            Layout.minimumWidth: root.deckLayout ? 48 : 0
+                            Layout.preferredWidth: root.deckLayout ? 48 : 102
+                            Layout.minimumHeight: root.deckLayout ? 48 : 0
+                            Layout.preferredHeight: root.deckLayout ? 48 : 57 * root.rowScale
+                            font.pixelSize: root.deckLayout ? 24 : 20 + 2 * root.rowSizeIndex
+                            text: root.deckLayout ? "✎" : "Edit"
+                            Accessible.name: "Edit"
                             activateOnRelease: true
                             onClicked: root.editRequested(row.modelData.primaryTmccId, row.modelData.kind)
                         }
                     }
                     Label {
                         objectName: "accessoryStateSummary"
+                        parent: root.deckLayout ? identityText : rowContent
                         Layout.fillWidth: true
-                        visible: !quickActions.visible && !!row.modelData.stateSummary
-                        text: row.modelData.stateSummary
+                        visible: !quickActions.visible && !!text
+                        text: root.deckLayout && row.modelData.kind === "SENSOR"
+                            ? row.modelData.sensorActivity || "" : row.modelData.stateSummary
                         color: "#8fc9ef"
-                        font.pixelSize: 22 + 2 * root.rowSizeIndex
-                        wrapMode: row.modelData.kind === "SENSOR" ? Text.WordWrap : Text.NoWrap
-                        maximumLineCount: row.modelData.kind === "SENSOR" ? 2 : 1
+                        font.pixelSize: root.deckLayout ? 16 : 22 + 2 * root.rowSizeIndex
+                        wrapMode: root.deckLayout || row.modelData.kind === "SENSOR" ? Text.WordWrap : Text.NoWrap
+                        maximumLineCount: root.deckLayout || row.modelData.kind === "SENSOR" ? 2 : 1
                         elide: Text.ElideRight
                     }
                 }

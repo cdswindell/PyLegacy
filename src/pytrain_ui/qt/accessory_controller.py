@@ -530,12 +530,12 @@ class AccessoryCatalogController(QObject):
         return actions
 
     @staticmethod
-    def _sensor_summary(state: IrdaState) -> str:
+    def _sensor_summary(state: IrdaState, *, include_sequence: bool = True) -> str:
         parts: list[str] = []
         actions = _SENSOR_DIRECTION_ACTIONS.get(state.sequence)
-        if actions is not None:
+        if include_sequence and actions is not None:
             parts.append(f"R → L: {actions[0]} · L → R: {actions[1]}")
-        elif state.sequence_str and state.sequence_str != "NA":
+        elif include_sequence and state.sequence_str and state.sequence_str != "NA":
             parts.append(state.sequence_str.replace("_", " "))
         if state.is_train:
             parts.append(f"Train {state.last_train_id}")
@@ -543,7 +543,7 @@ class AccessoryCatalogController(QObject):
             parts.append(f"Engine {state.last_engine_id}")
         if state.last_direction.name != "UNKNOWN":
             parts.append(state.last_direction.name)
-        return " · ".join(parts) or "Waiting for sensor activity"
+        return " · ".join(parts) or ("Waiting for sensor activity" if include_sequence else "")
 
     @staticmethod
     def _image_source(filename: str | None) -> str:
@@ -1201,6 +1201,17 @@ class AccessoryCatalogController(QObject):
                 state = ComponentStateStore.get_state(CommandScope.IRDA, row["primaryTmccId"], create=False)
                 row["lcsTypes"] = ["SENSOR_TRACK"]
                 row["stateSummary"] = self._sensor_summary(state) if isinstance(state, IrdaState) else ""
+                row["sensorOption"] = next(
+                    (
+                        label
+                        for label, value in SENSOR_TRACK_OPTS
+                        if state and state.sequence is not None and state.sequence.value == value
+                    ),
+                    "Not configured",
+                )
+                row["sensorActivity"] = (
+                    self._sensor_summary(state, include_sequence=False) if isinstance(state, IrdaState) else ""
+                )
         self.changed.emit()
 
     @Slot(str, result="QVariantMap")

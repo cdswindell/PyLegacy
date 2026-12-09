@@ -16,15 +16,15 @@ CabButton {
     activateOnRelease: action !== "HOLD"
 
     contentItem: RowLayout {
-        spacing: 6
+        spacing: root.compact ? 4 : 6
         Item { Layout.fillWidth: true }
         PowerIcon {
             visible: root.action === "ON" || root.action === "OFF"
             powerOn: root.action === "ON"
             depressed: root.visualPressed
             opacity: root.enabled ? 1 : 0.5
-            Layout.preferredWidth: 32
-            Layout.preferredHeight: 32
+            Layout.preferredWidth: root.compact ? 18 : 32
+            Layout.preferredHeight: root.compact ? 18 : 32
         }
         Label {
             text: root.text
@@ -41,16 +41,16 @@ CabButton {
         visible: root.deviceKind === "ASC2" && root.action === "HOLD"
         anchors.top: parent.top
         anchors.right: parent.right
-        anchors.margins: 7
-        width: 17
-        height: 16
+        anchors.margins: root.compact ? 3 : 7
+        width: root.compact ? 12 : 17
+        height: root.compact ? 12 : 16
         opacity: root.enabled ? 1 : 0.45
 
         Text {
             anchors.centerIn: parent
             text: "↻"
             color: "#ffffff"
-            font.pixelSize: 18
+            font.pixelSize: root.compact ? 12 : 18
         }
     }
 

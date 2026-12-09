@@ -98,6 +98,33 @@ def test_sensor_roster_summary_names_each_action_direction(
     assert sent == []
 
 
+@pytest.mark.parametrize(
+    ("sequence", "option"),
+    [(None, "Not configured"), (IrdaSequence.NONE, "No Action"), (IrdaSequence.RECORDING, "Recorded Sequence")],
+)
+def test_sensor_roster_separates_the_configured_option_from_activity(controller, sent, monkeypatch, sequence, option):
+    state = IrdaState()
+    action = IrdaAction.SEQUENCE if sequence is not None else IrdaAction.CONFIG
+    state.update(IrdaReq(50, PdiCommand.IRDA_RX, action, sequence=sequence))
+    monkeypatch.setattr(
+        module.ComponentStateStore,
+        "get",
+        lambda: SimpleNamespace(get_all=lambda scope: [state] if scope == CommandScope.IRDA else []),
+    )
+    monkeypatch.setattr(
+        module.ComponentStateStore,
+        "get_state",
+        lambda scope, address, **_kwargs: state if scope == CommandScope.IRDA and address == 50 else None,
+    )
+    controller.reload()
+
+    assert controller.rows[0]["sensorOption"] == option
+    assert controller.rows[0]["sensorActivity"] == ""
+    assert controller.rows[0]["lcsAssociations"] == "Sensor Track 50"
+    assert controller.rows[0]["stateSummary"]
+    assert sent == []
+
+
 def test_configured_boom_slider_replaces_buttons_and_sends_selected_steps(controller, sent, monkeypatch):
     registry = AccessoryRegistry.get()
     registry.bootstrap()
