@@ -27,8 +27,8 @@ See [CommBufferProxy.enqueue_command](../../src/pytrain/comm/comm_buffer.py).
 | G07 | High | State-lock acquisition in GUI refresh paths | Fixed and verified for production Qt state reads, target setup, preparation and retirement |
 | G08 | Medium | Artwork file discovery and metadata reads | Fixed and verified in the asset-discovery revision |
 | G09 | High | Admin status polling and closing during synchronization | Fixed in controlled blocked-work tests; physical sync confirmation remains |
-| G10 | Low | Synchronous OS interface enumeration exposed by Admin | Open; current QML does not use this property |
-| G11 | Low | File and platform probes during initial application construction | Open; acceptance may be appropriate after measurement |
+| G10 | Low | Synchronous OS interface enumeration exposed by Admin | Accepted by David December 9, 2026 for current unused exposure; warning added; revisit before GUI-thread use |
+| G11 | Low | File and platform probes during initial application construction | Accepted by David December 9, 2026; startup delays are acceptable; do not refactor |
 
 ## G01 Route command delivery
 
@@ -430,9 +430,10 @@ production timestamp behavior is unchanged. Whole-repository Ruff and PyCharm
 inspections of every modified test file are required before this check-in.
 
 G09's physical-device synchronization confirmation remains a manual follow-up;
-its blocked-work software proof is unchanged. G10/G11 remain open for discussion
-and have not been accepted or refactored. First-scene/startup work is excluded
-from the sustained-feedback measurement and remains under G11.
+its blocked-work software proof is unchanged. G10's current dormant exposure
+has the explicit acceptance recorded below. G11 has the explicit startup-only acceptance recorded below; no startup
+refactoring is authorized. First-scene/startup work is excluded from the
+sustained-feedback measurement.
 
 See [live-load checks](../../tests/ui/test_qt_live_load.py),
 [cab snapshots](../../src/pytrain_ui/qt/cab_snapshot.py),
@@ -500,8 +501,24 @@ Sources: [AdminController](../../src/pytrain_ui/qt/admin_controller.py),
 Manage QML uses the background `NetworkMonitor` instead, so this exposed
 property is a dormant risk rather than a confirmed active freeze path.
 
-Remove/deprecate the property, return the cached network reading, or explicitly
-accept its limited use. If retained as an active API, test a blocked OS query.
+A source search on December 9 found no built-in QML binding or Python caller of
+this property. The visible Network card binds to `admin.network.reading`; its
+OS/interface queries run on the network worker. Opening Manage PyTrain, using
+its controls, or receiving normal network refreshes therefore does not exercise
+G10's synchronous getter.
+
+The remaining exposure is a future GUI binding, button handler, or external
+caller that reads `AdminController.addresses` on Qt's thread. A slow OS interface
+query would then pause input and repainting for the entire application window,
+including both Deck panes, until that call returns. It is local interface
+enumeration, not a query to the PyTrain server. No active user-facing blockage
+path was identified in the current GUI.
+
+Accepted by David on December 9, 2026: retain the method as it is because the
+current GUI does not exercise the synchronous path. A comment in the getter
+warns that direct GUI-thread use, including a QML binding, can delay input and
+painting. No runtime behavior was changed. Revisit before introducing any such
+caller; this acceptance does not cover activating the blocking path on Qt.
 
 Source: [AdminController.addresses](../../src/pytrain_ui/qt/admin_controller.py).
 
@@ -512,10 +529,12 @@ preference access, installed-version checks, and path/configuration discovery.
 These occur before normal interaction, so their primary impact is launch delay.
 Slow storage or unexpectedly expensive platform probes can extend that delay.
 
-Measure cold startup on Pi, Deck, and Mac. Move expensive probes to workers or
-record an explicit acceptance limited to startup, with the measured bound and
-revisit conditions. Acceptance here must not cover repeating the same work from
-a live GUI property or button handler.
+Accepted by David on December 9, 2026: “these delays happen at start-up and
+are acceptable.” Do not refactor these startup paths. This acceptance applies
+to initial construction/first-scene startup delays on Pi, Deck, and Mac; no
+startup timing bound was requested. It does not accept repeating the same work
+from a live GUI property or button handler. Revisit only if the work moves into
+normal interaction or David changes this decision.
 
 Sources: [application construction](../../src/pytrain_ui/qt/app.py),
 [AdminController construction](../../src/pytrain_ui/qt/admin_controller.py), and
@@ -550,7 +569,9 @@ Explicit acceptance must record:
 - User-visible consequences and any mitigation.
 - Conditions that require reopening the decision.
 
-No acceptance decisions have been made. Do not infer acceptance from a passing
+G10 has the explicit acceptance of its current dormant exposure recorded
+above; G11 has explicit startup-only acceptance. Neither acceptance covers new
+blocking work during normal interaction. Do not infer acceptance from a passing
 unit suite, the existence of a worker elsewhere, or a decision to defer work.
 
 ## Change record
@@ -570,3 +591,5 @@ unit suite, the existence of a worker elsewhere, or a decision to defer work.
 | December 8, 2026 | Artwork-notification milestone | G06 icon arrivals no longer rebuild cab action models or cancel in-progress presses; verified with real pointer input. Remaining G06/G07 read/projection paths are open. |
 | December 8, 2026 | Layout capture milestone | G06/G07 layout power/base capture and power-request validation moved to workers and verified. Accessory operating views, other live properties/drafts, and sustained application costs remain open. |
 | December 9, 2026 | Final live-capture revision | G06/G07 closed for production Qt paths after incremental capture, continuous-publication, availability-scan, ownership-expiration and notification fixes. G02–G09 implementation is complete; G09 physical confirmation remains a manual follow-up. G10/G11 remain open for discussion. |
+| December 9, 2026 | Explicit startup acceptance | David accepted G11 startup delays and directed that they not be fixed. G10 has no current built-in GUI caller; its decision was pending at this point. |
+| December 9, 2026 | Explicit dormant-API acceptance | David accepted G10's existing unused exposure, directed that the method remain, and requested a GUI-thread delay warning in its body. Future GUI-thread use requires review. |

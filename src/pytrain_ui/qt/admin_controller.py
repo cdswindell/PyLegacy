@@ -87,6 +87,9 @@ class AdminController(QObject):
 
     @Property(str, notify=changed)
     def addresses(self) -> str:
+        # Calling this getter on Qt's GUI thread, including through a QML binding,
+        # can delay input and painting while the synchronous OS interface query runs.
+        # The current Admin GUI reads the cached NetworkMonitor reading instead.
         try:
             interfaces = psutil.net_if_addrs()
         except OSError:

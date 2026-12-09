@@ -2056,3 +2056,19 @@ boundary race in exact packet comparison; production PDI code is unchanged.
 Next discussion items remain G10 (unused synchronous interface enumeration) and
 G11 (initial construction/first-scene probes). Do not infer acceptance from the
 completion of the live GUI work.
+
+
+## G10 and G11 accepted, December 9
+
+David explicitly accepted G11's startup delays and directed that they not be
+fixed. Leave initial construction/first-scene probes alone. This acceptance is
+limited to startup; repeating blocking work during normal interaction is not
+accepted. G11 no longer needs implementation or further acceptance discussion.
+
+David also accepted G10's current dormant exposure and directed that
+`AdminController.addresses` remain as it is. No built-in GUI caller was found;
+Manage PyTrain's Network card uses `admin.network.reading`, sampled in a worker.
+The getter now has a comment warning that a direct call or QML binding on Qt's
+GUI thread can delay input and painting while OS interface enumeration runs.
+Its runtime behavior is unchanged. Revisit before introducing a GUI-thread
+caller. Leave both runtime paths unchanged.
