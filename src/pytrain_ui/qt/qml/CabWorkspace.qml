@@ -92,6 +92,7 @@ Rectangle {
     Connections {
         target: accessoryCatalogController
         function onChanged() { window.accessoryRevision++ }
+        function onOperatingChanged() { window.accessoryRevision++ }
     }
 
     readonly property var controllerRoster: activeScope === "SWITCH" ? switchOpsView :

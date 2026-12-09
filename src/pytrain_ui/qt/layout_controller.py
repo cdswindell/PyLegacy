@@ -58,6 +58,7 @@ class LayoutController(QObject):
         self._closed = False
         self._launch = LaunchPadController(launch_id, track_id)
         bundle["accessoryCatalogController"].changed.connect(self.refresh)
+        bundle["accessoryCatalogController"].operatingChanged.connect(self.refresh)
         bundle["accessoryCatalogController"].operated.connect(self._accessory_operated)
         if self._panel == "launch":
             self._target = {"scope": "ENGINE", "tmccId": launch_id}

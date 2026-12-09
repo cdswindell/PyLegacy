@@ -2275,3 +2275,29 @@ window.close()
 @pytest.mark.qt_gui
 def test_deck_accessory_throttle_spans_artwork_and_tabs_without_changing_gestures_or_other_profiles() -> None:
     assert_qml_scenario(DECK_ACCESSORY_THROTTLE_CHILD)
+
+
+def test_relative_speed_feedback_never_rebuilds_the_accessory_roster(controller, monkeypatch):
+    roster_updates = []
+    controller.changed.connect(lambda: roster_updates.append(True))
+    for value in (-5, 0, -5, 0, 5, 0) * 5:
+        request = CommandReq.build(TMCC1AuxCommandEnum.RELATIVE_SPEED, 24, value)
+        # Deliver the actual dispatcher callback without requiring a running command bus.
+        # noinspection PyProtectedMember
+        controller._accessory_command(request)
+    assert roster_updates == [], "Relative feedback must not construct or notify the accessory roster"
+
+    operating_updates = []
+    controller.operatingChanged.connect(lambda: operating_updates.append(True))
+    add_descriptor(controller, monkeypatch, "AMC2")
+    roster_updates.clear()
+    request = CommandReq.build(TMCC1AuxCommandEnum.RELATIVE_SPEED, 24, -5)
+    # AMC2's live output values still need a notification, without rebuilding its roster.
+    # noinspection PyProtectedMember
+    controller._accessory_command(request)
+    assert operating_updates == [True] and roster_updates == []
+    request = CommandReq.build(TMCC1AuxCommandEnum.NUMERIC, 24, 2)
+    # Discovery and non-throttle state changes retain their existing catalog path.
+    # noinspection PyProtectedMember
+    controller._accessory_command(request)
+    assert roster_updates == [True]

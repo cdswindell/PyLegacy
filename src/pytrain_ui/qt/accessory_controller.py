@@ -165,6 +165,7 @@ class AccessoryCatalogController(QObject):
     """Merge configured, LCS-backed, and Base accessories into one catalog."""
 
     changed = Signal()
+    operatingChanged = Signal()
     commandReceived = Signal()
     relayFeedbackReceived = Signal(object)
     operated = Signal(str, bool)
@@ -227,7 +228,17 @@ class AccessoryCatalogController(QObject):
         else:
             self._command_sender.submit(request)
 
-    def _accessory_command(self, _command) -> None:
+    def _accessory_command(self, command) -> None:
+        if command.command == TMCC1AuxCommandEnum.RELATIVE_SPEED:
+            # Throttle echoes carry no roster identity. Never enqueue a catalog
+            # rebuild for them; a populated roster can starve pointer release.
+            # AMC2 relative packets also change live output levels, so notify
+            # only its operating controls while retaining the current roster.
+            if any(
+                item.kind == "AMC2" and command.address in item.tmcc_ids for item in tuple(self._descriptors.values())
+            ):
+                self.operatingChanged.emit()
+            return
         # Queue the reload onto Qt's thread. Command traffic may introduce a new
         # accessory state, and ComponentStateStore is another dispatcher subscriber.
         self.commandReceived.emit()

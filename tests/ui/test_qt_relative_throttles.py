@@ -455,11 +455,142 @@ def factory(argv):
 )
 
 
+# Repeat real provider polls and worker-thread echoes against a populated two-pane window.
+# Embedded Qt identifiers retain their framework spelling.
+# noinspection SpellCheckingInspection
+FEEDBACK_REENTRY_CHILD = (
+    RELATIVE_DELIVERY_CHILD[: RELATIVE_DELIVERY_CHILD.index("def factory(argv):")]
+    + r"""
+from threading import get_ident
+from types import SimpleNamespace
+from PySide6.QtCore import QMetaObject
+from pytrain.gui.controller.steam_deck_input import SteamDeckInputProvider
+
+for address in range(1, 99):
+    state = store.get_state(CommandScope.ACC, address)
+    state.initialize(CommandScope.ACC, address)
+    state.comp_data.road_name = "Feedback accessory " + str(address)
+
+def factory(argv):
+    app = QGuiApplication(argv)
+    def checks():
+        try:
+            window = next(w for w in app.allWindows() if w.isVisible())
+            deck = QQmlEngine.contextForObject(window).contextProperty("deckController")
+            deck._timer.stop()
+            pane, other = deck.right, deck.left
+            pane.evaluate('window.changeScope("ACCESSORY", false)')
+            pane.workspace.setProperty("activeAccessoryKey", "configured:slider-test")
+            pane.workspace.setProperty("accessoryOperatingVisible", True)
+            other.evaluate('window.changeScope("ENGINE", false); window.engineCatalogVisible = false')
+            catalogs = [p.controllers["accessoryCatalogController"] for p in (pane, other)]
+            gui_thread = get_ident()
+            deliveries, roster_updates = [], []
+            for catalog in catalogs:
+                catalog.changed.connect(lambda: roster_updates.append(True))
+            def send(request, **_kwargs):
+                if request.scope == CommandScope.ACC:
+                    store.get_state(CommandScope.ACC, request.address).update(request)
+                    for _ in range(25):
+                        for catalog in catalogs:
+                            # Exercise the exact dispatcher callback used by incoming feedback.
+                            # noinspection PyProtectedMember
+                            catalog._accessory_command(request)
+                deliveries.append((request, get_ident()))
+            events = []
+            pygame = SimpleNamespace(JOYAXISMOTION=1, JOYBUTTONDOWN=2, JOYBUTTONUP=3, JOYHATMOTION=6,
+                                     JOYDEVICEADDED=4, JOYDEVICEREMOVED=5)
+            pygame.event = SimpleNamespace(get=lambda: list(events))
+            provider = SteamDeckInputProvider(deck._profile, pygame_module=pygame)
+            touch = QTest.createTouchDevice()
+            with (patch.object(CommandReq, "send", send),
+                  patch.object(deck._provider, "poll", side_effect=provider.poll)):
+                for tab, axis, name in (
+                    ("operatingControlsTab", 3, "accessoryAnalogSlider-boom"),
+                    ("operatingAccTab", 4, "tmccAccessoryThrottleSlider"),
+                ):
+                    button = visible_named(pane.workspace, tab)
+                    assert QMetaObject.invokeMethod(button, "clicked", Qt.DirectConnection)
+                    QTest.qWait(60)
+                    slider = visible_named(pane.workspace, name)
+                    assert slider is not None
+                    assert slider.property("from" if axis == 3 else "minimumValue") == -5
+                    assert slider.property("to" if axis == 3 else "maximumValue") == 5
+                    for raw in ((-1 if axis == 3 else 1), 0, (-1 if axis == 3 else 1),
+                                0, (1 if axis == 3 else -1), (-1 if axis == 3 else 1), 0):
+                        expected = round(raw * (5 if axis == 3 else -5))
+                        before = len(deliveries)
+                        events[:] = [SimpleNamespace(type=1, axis=axis, value=raw)]
+                        deck.poll()
+                        app.processEvents()
+                        assert slider.property("value") == expected, (tab, raw, slider.property("value"))
+                        # An unchanged native stick report arrives every poll while held.
+                        for _ in range(20): deck.poll()
+                        if raw:
+                            wait_until(lambda: len(deliveries) > before)
+                            sent = [r for r, _thread in deliveries[before:] if r.scope == CommandScope.ACC]
+                            assert len(sent) == 1, "Unchanged polls must not add a second repeat stream"
+                            assert sent[0].data == expected
+                        QTest.qWait(30)
+                        assert slider.property("value") == expected
+                        assert not roster_updates, "Throttle feedback must never rebuild either roster"
+                    if axis == 3:
+                        handle = slider.property("handle")
+                        start = handle.mapToScene(handle.boundingRect().center()).toPoint()
+                        end = slider.mapToScene(QPointF(slider.width()-2, handle.y()+handle.height()/2)).toPoint()
+                        QTest.touchEvent(window,touch).press(0,start,window).commit()
+                        QTest.touchEvent(window,touch).move(0,end,window).commit()
+                        QTest.qWait(140)
+                        QTest.touchEvent(window,touch).release(0,end,window).commit()
+                        app.processEvents()
+                        assert slider.property("value") == 0 and not slider.property("pressed")
+                        trough = visible_named(pane.workspace, "accessoryAnalogTrough-boom")
+                        left = visible_named(pane.workspace, "accessoryAnalogStep-1-configured:slider-test/boom")
+                        right = visible_named(pane.workspace, "accessoryAnalogStep1-configured:slider-test/boom")
+                        left_gap = trough.mapToScene(QPointF(0,0)).x() - left.mapToScene(QPointF(left.width(),0)).x()
+                        right_gap = (right.mapToScene(QPointF(0,0)).x()
+                                     - trough.mapToScene(QPointF(trough.width(),0)).x())
+                        assert 0 <= left_gap <= 16 and 0 <= right_gap <= 16, (left_gap,right_gap)
+                    events.clear()
+                    other.cab.bell()
+                    wait_until(lambda: any(r.scope == CommandScope.ENGINE for r, _thread in deliveries))
+                    assert not window.grabWindow().isNull(), "Both panes must repaint during feedback"
+                    assert not roster_updates and all(thread != gui_thread for _r, thread in deliveries)
+                    # Do not leave held controller state behind for the next tab.
+                    pane.release()
+                    QTest.qWait(30)
+                pane.evaluate('window.changeScope("ENGINE", false); window.engineCatalogVisible = false')
+                assert pane.cab.selectAddress("ENGINE", 1) and pane.cab.isCab1
+                QTest.qWait(50)
+                slider = visible_named(pane.workspace, "targetSpeedThrottle")
+                assert slider.property("minimumValue") == -5 and slider.property("maximumValue") == 5
+                for raw in (1, 0, 1, 0, 1, -1, 0):
+                    events[:] = [SimpleNamespace(type=1, axis=4, value=raw)]
+                    deck.poll()
+                    app.processEvents()
+                    assert slider.property("value") == -5 * raw, "CAB-1 must accept each repeated negative stroke"
+                    QTest.qWait(110)
+                    deck.poll()
+                    assert slider.property("value") == -5 * raw
+                assert not roster_updates
+                assert all(thread != gui_thread for _request, thread in deliveries)
+        except BaseException:
+            traceback.print_exc()
+            failures.append(True)
+        finally:
+            app.quit()
+    QTimer.singleShot(250, checks)
+    return app
+"""
+    + RELATIVE_DELIVERY_CHILD[RELATIVE_DELIVERY_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+)
+
+
 @pytest.mark.qt_gui
 @pytest.mark.parametrize(
     "source",
-    [SPRING_RETURN_CHILD, RELATIVE_DELIVERY_CHILD, JOYSTICK_CHILD, SLIDER_AUDIT_CHILD],
-    ids=["spring-return", "transport", "joystick", "slider-audit"],
+    [SPRING_RETURN_CHILD, RELATIVE_DELIVERY_CHILD, JOYSTICK_CHILD, SLIDER_AUDIT_CHILD, FEEDBACK_REENTRY_CHILD],
+    ids=["spring-return", "transport", "joystick", "slider-audit", "feedback-reentry"],
 )
 def test_slider_release_joystick_routing_and_background_delivery(source: str) -> None:
     qml = Path(__file__).resolve().parents[2] / "src" / "pytrain_ui" / "qt" / "qml"

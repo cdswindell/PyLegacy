@@ -685,11 +685,12 @@ Rectangle {
                                                 value: neutral
 
                                                 background: Rectangle {
+                                                    objectName: "accessoryAnalogTrough-" + (operationRow.modelData.key || "")
                                                     x: operationRow.vertical ? (analogSlider.width - width) / 2
-                                                        : analogSlider.leftPadding + analogSlider.handle.width / 2
+                                                        : analogSlider.leftPadding
                                                     y: operationRow.vertical ? analogSlider.topPadding + analogSlider.handle.height / 2 : analogSlider.shortControl ? 6 : 12
                                                     width: operationRow.vertical ? 8
-                                                        : Math.max(0, analogSlider.availableWidth - analogSlider.handle.width)
+                                                        : Math.max(0, analogSlider.availableWidth)
                                                     height: operationRow.vertical
                                                         ? Math.max(0, analogSlider.availableHeight - analogSlider.handle.height) : 8
                                                     radius: 4

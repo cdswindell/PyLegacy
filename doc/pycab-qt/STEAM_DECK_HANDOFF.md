@@ -1366,3 +1366,50 @@ keys fit without changing the header, artwork, power-button/Dispense spacing,
 or vertical ACC layout. Fresh-index and final PyCharm inspections of the new
 test file reported zero findings, including warnings and weak warnings. Whole-
 repository Ruff lint/format and patch-whitespace checks passed.
+
+
+## Relative-feedback roster starvation and repeated stick strokes, December 8
+
+The user reported another stuck boom thumb, intermittent negative joystick
+motion, and loss of response in both panes after release. Transport already ran
+on the accessory worker. The earlier validation missed an independent GUI cost:
+every received relative-speed command emitted commandReceived and rebuilt the
+entire accessory catalog on Qt's thread. A standalone rebuild with 98 accessory
+records measured about 82 ms on the Mac before QML refresh work. Repeated
+feedback in two panes could therefore delay subsequent input and release.
+
+Relative-speed feedback now bypasses the roster path completely: it never emits
+commandReceived or the catalog's changed signal. AMC2 relative packets can also
+change live motor levels, so those use a separate operatingChanged notification
+for the selected operating view and layout motor controls. This preserves live
+values without reconstructing or notifying the accessory roster. Other command
+and discovery notifications retain their existing behavior.
+
+A second source amplified the traffic. The native Deck reader reports an active
+stick on each poll; the vertical accessory throttle sent on every unchanged
+report as well as on its 200-ms repeat timer. It now sends immediately only when
+intent changes, leaving held repetition to the existing timer. Center/release
+still retires the held target, and the full −5..+5 range remains available.
+
+The new native regression seeds 98 accessory records, exercises the real SDL
+provider and Qt poll path, repeats down/release/down, and reverses sign directly.
+It runs both the horizontal boom and vertical ACC slider, then repeats the
+negative stroke on a CAB-1 engine throttle. Worker-thread feedback bursts reach
+both actual catalog callbacks. Assertions require zero roster rebuilds, one
+initial send despite repeated identical polls, immediate centering, off-GUI
+transport, opposite-pane operation, and successful repainting. The routing unit
+regression failed against the previous code because all 30 relative echoes
+notified the roster; it passes with the corrected path.
+
+The horizontal trough now extends across the slider's available width. Arrow-
+to-trough gaps measure at most 16 pixels, removing the former half-thumb-width
+insets. Pointer travel, step keys, and the −5..+5 mapping are preserved. A real
+two-pane render confirmed the tighter spacing and retained header/power spacing.
+
+Verification: all 11,313 unit tests passed (35 skipped, 86 native scenarios
+deselected, the same two preexisting fixture-order warnings). Eight affected
+slider/accessory native scenarios and the real two-pane layout scenario passed;
+the final extended CAB-1 reentry check also passed. Both modified test files had
+clean PyCharm inspections, including warnings and weak warnings. Whole-repository
+Ruff lint/format and patch-whitespace checks passed. This shared feedback fix
+applies to Pi, Mac, and Deck Qt profiles.

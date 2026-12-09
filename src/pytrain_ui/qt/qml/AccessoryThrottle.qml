@@ -66,6 +66,7 @@ Rectangle {
             return
         }
         if (!enabled || !visible || (heldAddress && !controllerHeld)) return
+        if (controllerHeld && step === value) return
         if (!controllerHeld) {
             beginThrottle()
             controllerHeld = true
