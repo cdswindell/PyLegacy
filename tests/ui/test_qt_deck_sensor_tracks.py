@@ -41,9 +41,14 @@ def factory(argv):
                 artwork = visual_named(pane.workspace,"accessoryArtwork")
                 assert artwork.isVisible() is (profile != "deck"), profile
                 choices = visual_named(pane.workspace,"sensorSequenceList")
-                assert choices.property("spacing") == (6 if profile == "deck" else 14)
+                assert choices.property("spacing") == (3 if profile == "deck" else 14)
                 choice = visual_named(pane.workspace,"sensorSequence-5")
                 assert choice.height() == (52 if profile == "deck" else 60)
+                if profile == "deck":
+                    assert choices.property("contentHeight") <= choices.height()+1, (
+                        "All Sensor Track choices must fit", choices.property("contentHeight"), choices.height())
+                    scroll_bar = visual_named(pane.workspace,"sensorSequenceScrollBar")
+                    assert not scroll_bar.isVisible() and scroll_bar.property("gutterWidth") == 0
                 pane.evaluate('window.openStateInfo("ACC",50,false,"SENSOR",true)')
                 QTest.qWait(80)
                 info = pane.workspace.findChild(QObject,"accessoryDeviceStateInfo")

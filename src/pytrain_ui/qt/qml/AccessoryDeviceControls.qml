@@ -157,10 +157,15 @@ Item {
         anchors.topMargin: root.contentTop
         anchors.bottom: parent.bottom
         visible: root.kind === "SENSOR" && !root.infoSelected
-        spacing: root.deckLayout ? 6 : 14
+        spacing: root.deckLayout ? 3 : 14
         clip: true
         model: visible ? root.accessory.sequences || [] : []
-        ScrollBar.vertical: ListScrollBar { id: sensorScroll }
+        ScrollBar.vertical: ListScrollBar {
+            id: sensorScroll
+            objectName: "sensorSequenceScrollBar"
+            policy: root.deckLayout && sensorActions.contentHeight <= sensorActions.height + 0.1
+                ? ScrollBar.AlwaysOff : ScrollBar.AsNeeded
+        }
 
         delegate: CabButton {
             id: actionButton

@@ -527,11 +527,12 @@ RosterPanel {
                         }
                         Image {
                             objectName: "accessoryRosterArtwork"
-                            visible: (row.modelData.kind === "OPERATING" || !root.deckLayout) && row.modelData.imageSource.length > 0
+                            visible: root.deckLayout ? row.modelData.kind === "OPERATING"
+                                : row.modelData.imageSource.length > 0
                             source: visible ? row.modelData.imageSource : ""
                             Layout.preferredWidth: visible ? (root.deckLayout
-                                ? accessoryBadge.height * (sourceSize.height > 0 ? sourceSize.width / sourceSize.height : 58 / 52)
-                                : 68 + 8 * root.rowSizeIndex) : 0
+                                ? accessoryBadge.width * 2 : 68 + 8 * root.rowSizeIndex) : 0
+                            Layout.minimumWidth: root.deckLayout && visible ? Layout.preferredWidth : 0
                             Layout.preferredHeight: root.deckLayout ? accessoryBadge.height : 54 * root.rowScale
                             fillMode: Image.PreserveAspectFit
                             asynchronous: true

@@ -147,12 +147,32 @@ for size, plain_height in (("small", 62), ("medium", 86), ("large", 112)):
                     QTest.qWait(10)
                 assert evaluate(image, "Number(status)") == 1
                 assert abs(image.height() - badge.height()) <= 0.5
-                assert abs(image.width() / image.height() - 1.5) <= 0.02
+                assert abs(image.width() - badge.width()*2) <= 0.5
+                assert abs(image.property("paintedWidth") / image.property("paintedHeight") - 1.5) <= 0.02
                 inside_row(image, row)
                 assert associations.isVisible() is (size != "small")
                 assert summary.property("text") == "Power: Off · Load/Unload: Off"
                 assert summary.isVisible() and not summary.property("truncated")
                 inside_row(summary, row)
+                title_left = named(row, "accessoryRoadNameLabel").mapToItem(row, QPointF(0, 0)).x()
+                tall_artwork = Path(directory.name) / "operating-tall.svg"
+                tall_artwork.write_text(
+                    '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="80">'
+                    '<rect width="40" height="80" fill="white"/></svg>')
+                window.setProperty("operatingArtwork", QUrl.fromLocalFile(str(tall_artwork)).toString())
+                row = row_for("OPERATING")
+                image = named(row, "accessoryRosterArtwork")
+                for _ in range(100):
+                    if evaluate(image, "Number(status)") == 1:
+                        break
+                    QTest.qWait(10)
+                assert evaluate(image, "Number(status)") == 1
+                badge = named(row, "accessoryIdBadge")
+                assert abs(image.height()-badge.height()) <= 0.5
+                assert abs(image.width()-badge.width()*2) <= 0.5
+                assert abs(image.property("paintedWidth")/image.property("paintedHeight")-0.5) <= 0.02
+                assert abs(named(row,"accessoryRoadNameLabel").mapToItem(row,QPointF(0,0)).x()-title_left) <= 0.5
+                window.setProperty("operatingArtwork", QUrl.fromLocalFile(str(artwork)).toString())
             if kind == "SENSOR":
                 assert associations.property("text") == "Begin Run R➟L/End Run L➟R"
                 assert not associations.property("truncated")

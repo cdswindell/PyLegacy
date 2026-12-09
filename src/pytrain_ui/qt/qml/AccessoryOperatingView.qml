@@ -267,8 +267,9 @@ Rectangle {
 
         AccessoryDeviceControls {
             id: deviceControls
-            Layout.topMargin: root.kind === "AMC2" || root.kind === "SENSOR" || root.accessory.uncoupler
-                ? metrics.sectionGap : 0
+            Layout.topMargin: root.deckLayout && root.kind === "SENSOR" ? Math.max(0, metrics.sectionGap - 4)
+                : root.kind === "AMC2" || root.kind === "SENSOR" || root.accessory.uncoupler
+                    ? metrics.sectionGap : 0
             Layout.bottomMargin: !root.deckLayout && !root.infoSelected && root.kind === "TMCC"
                 ? Math.max(0, root.controlBottomInset - pageLayout.anchors.bottomMargin) : 0
             enabled: !root.configurationVisible

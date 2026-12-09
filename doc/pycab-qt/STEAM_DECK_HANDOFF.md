@@ -1739,3 +1739,22 @@ All three changed test files have clean PyCharm inspections, including
 warnings and weak warnings. Repository-wide Ruff lint/format and whitespace
 checks pass. The staged GUI tree was verified independently of the unfinished
 Admin snapshot work, without restoring or discarding that work.
+
+
+## Align operating-accessory titles on Deck, December 8
+
+Follow-up to the artwork sizing request: each Deck operating-accessory image
+now occupies a fixed area twice its TMCC badge width and exactly its height.
+The image stays centered and preserves its own aspect ratio. Blank artwork
+retains that area too, keeping title starts aligned. Other profiles retain
+their previous image layout. The native roster test checks wide and tall
+artwork and matching title positions at all three row sizes and pane widths.
+
+Deck Sensor Track choices now have three-pixel gaps. Reclaiming four pixels
+above the device controls lets all ten 52-pixel choices fit at 1280-by-800.
+The scrollbar and its gutter disappear when the choices fit; smaller viewports
+retain scrolling. Pi/Mac spacing and layout remain unchanged. Native tests
+verify the complete list fits, the scrollbar is hidden, the touch-target
+height is preserved, and wide/tall accessory artwork retains aligned titles.
+Both affected test files have clean fresh-index PyCharm inspections. Native
+tests, the full unit suite, and repository-wide Ruff/whitespace checks pass.
