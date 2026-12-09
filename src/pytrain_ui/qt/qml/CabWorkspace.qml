@@ -220,12 +220,14 @@ Rectangle {
         controllerSensorChoice = -1
         controllerSensorPending.restart()
         accessoryCatalogController.setSensorSequence(controllerSensorKey, selected)
+        accessoryOperatingView.closeRequested()
     }
 
     function controllerRevertSensor() {
         if (controllerInputState.blocked || !controllerSensorKey) return
         // Cancel only the uncommitted highlight; never undo an applied selection.
         controllerSensorChoice = -1
+        accessoryOperatingView.closeRequested()
     }
 
     property var controllerAccessoryOptionsReturn: null

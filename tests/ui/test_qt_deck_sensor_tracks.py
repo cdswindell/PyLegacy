@@ -69,30 +69,39 @@ def factory(argv):
             def selected():
                 return next(value for value in range(10)
                             if visual_named(pane.workspace,"sensorSequence-"+str(value)).property("selected"))
+            def open_sensor():
+                pane.evaluate('window.activeAccessoryKey="irda:50";window.accessoryOperatingVisible=true')
+                QTest.qWait(30)
+                assert selected() == 5
             with patch.object(controller,"setSensorSequence") as write:
-                press("dpad_down")
-                assert selected() == 6
-                press("reset",2)
-                assert selected() == 5 and not write.called, "X cancels an uncommitted highlight"
-                press("dpad_down")
-                press("sequence_control",0)
-                write.assert_called_once_with("irda:50",6)
-                press("dpad_down")
-                assert selected() == 7
-                press("dpad_left")
-                assert selected() == 6 and write.call_count == 1
-                press("dpad_down")
-                press("dpad_right")
-                assert write.call_args.args == ("irda:50",7) and write.call_count == 2
-                press("reset",2)
-                assert selected() == 7 and write.call_count == 2, "Cancel never undoes an applied choice"
-                press("dpad_up")
-                assert selected() == 6 and write.call_count == 2
-                press("bell",1)
-                assert not pane.workspace.property("accessoryOperatingVisible"), "B returns to the roster"
+                for cancel, button in (("reset",2),("dpad_left",None)):
+                    open_sensor()
+                    press("dpad_down")
+                    assert selected() == 6
+                    press(cancel,button)
+                    assert not pane.workspace.property("accessoryOperatingVisible")
+                    assert not write.called, "Cancel must return without writing an option"
+                    assert controller.operatingView("irda:50")["sequence"] == 5
+                for confirm, button, steps, value in (
+                    ("sequence_control",0,1,6),("dpad_right",None,2,7)
+                ):
+                    open_sensor()
+                    for _ in range(steps):
+                        press("dpad_down")
+                    press(confirm,button)
+                    assert not pane.workspace.property("accessoryOperatingVisible")
+                    assert write.call_args.args == ("irda:50",value)
                 assert write.call_count == 2
-            pane.evaluate('window.activeAccessoryKey="irda:50";window.accessoryOperatingVisible=true')
-            QTest.qWait(30)
+                open_sensor()
+                press("dpad_up")
+                assert selected() == 4
+                press("reset",2)
+                assert not pane.workspace.property("accessoryOperatingVisible")
+                assert write.call_count == 2, "Cancel must never undo a previously applied request"
+                open_sensor()
+                press("bell",1)
+                assert not pane.workspace.property("accessoryOperatingVisible")
+                assert write.call_count == 2
             threads = []
             def send(request, **_kwargs):
                 if isinstance(request,IrdaReq):
@@ -102,15 +111,17 @@ def factory(argv):
                     release.wait(5)
                     finished.set()
             with patch.object(PdiReq,"send",send):
-                controller.setSensorSequence("irda:50",6)
-                wait_until(started.is_set)
-                assert not finished.is_set() and threads == [threads[0]] and threads[0] != get_ident()
-                press("bell",1)
-                assert not pane.workspace.property("accessoryOperatingVisible")
-                assert not finished.is_set(), "Back must not wait for IR delivery"
-                assert not window.grabWindow().isNull()
-                release.set()
-                wait_until(finished.is_set)
+                for confirm,button in (("sequence_control",0),("dpad_right",None)):
+                    open_sensor()
+                    started.clear(); release.clear(); finished.clear()
+                    press("dpad_down")
+                    press(confirm,button)
+                    assert not pane.workspace.property("accessoryOperatingVisible")
+                    wait_until(started.is_set)
+                    assert not finished.is_set() and threads[-1] != get_ident()
+                    assert not window.grabWindow().isNull()
+                    release.set()
+                    wait_until(finished.is_set)
         except BaseException:
             traceback.print_exc()
             failures.append(True)

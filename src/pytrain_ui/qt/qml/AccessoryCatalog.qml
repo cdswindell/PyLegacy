@@ -525,17 +525,29 @@ RosterPanel {
                                           kind === "SENSOR" ? "IRDA" : kind
                             tmccId: row.modelData.primaryTmccId
                         }
-                        Image {
-                            objectName: "accessoryRosterArtwork"
+                        Rectangle {
+                            objectName: "accessoryRosterArtworkTile"
                             visible: root.deckLayout ? row.modelData.kind === "OPERATING"
                                 : row.modelData.imageSource.length > 0
-                            source: visible ? row.modelData.imageSource : ""
                             Layout.preferredWidth: visible ? (root.deckLayout
-                                ? accessoryBadge.width * 2 : 68 + 8 * root.rowSizeIndex) : 0
+                                ? Math.round(accessoryBadge.width * 1.6) : 68 + 8 * root.rowSizeIndex) : 0
                             Layout.minimumWidth: root.deckLayout && visible ? Layout.preferredWidth : 0
                             Layout.preferredHeight: root.deckLayout ? accessoryBadge.height : 54 * root.rowScale
-                            fillMode: Image.PreserveAspectFit
-                            asynchronous: true
+                            color: root.deckLayout ? "#ffffff" : "transparent"
+                            radius: root.deckLayout ? 3 : 0
+                            border.width: root.deckLayout ? 1 : 0
+                            border.color: "#b8c7d4"
+                            Image {
+                                objectName: "accessoryRosterArtwork"
+                                anchors.fill: parent
+                                anchors.margins: root.deckLayout ? 4 : 0
+                                visible: row.modelData.imageSource.length > 0
+                                source: visible ? row.modelData.imageSource : ""
+                                fillMode: Image.PreserveAspectFit
+                                horizontalAlignment: Image.AlignHCenter
+                                verticalAlignment: Image.AlignVCenter
+                                asynchronous: true
+                            }
                         }
                         ColumnLayout {
                             id: identityText

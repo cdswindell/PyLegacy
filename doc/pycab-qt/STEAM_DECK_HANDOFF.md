@@ -1758,3 +1758,25 @@ verify the complete list fits, the scrollbar is hidden, the touch-target
 height is preserved, and wide/tall accessory artwork retains aligned titles.
 Both affected test files have clean fresh-index PyCharm inspections. Native
 tests, the full unit suite, and repository-wide Ruff/whitespace checks pass.
+
+
+## Sensor confirmation return and uniform image cards, December 8
+
+Deck A/D-right now queues the highlighted Sensor Track choice and immediately
+uses the existing Back action to return to the accessory roster. X/D-left
+discards the highlight, sends no selection or undo command, and returns to
+the roster with the configured option preserved. B still uses Back. Native
+tests verify both confirmation paths return and repaint while IR delivery
+remains blocked, and both cancellation paths preserve device configuration.
+
+Operating-accessory artwork now uses an identical white thumbnail card with
+a subtle border, rounded corners, and four-pixel padding. Card width is
+20 percent narrower than the preceding two-badge area: 1.6 badge widths,
+rounded to a whole pixel. Card height still matches the badge. Images remain
+centered and keep their aspect ratio; titles stay aligned for wide and tall
+artwork. The Pi and ordinary Mac presentation is unchanged.
+
+The affected sensor, button/navigation, and thumbnail native tests pass.
+The full unit suite passes, all three modified test files have clean PyCharm
+inspections, and repository-wide Ruff lint/format and whitespace checks pass.
+These GUI changes precede the separate G02–G09 background-work revisions.

@@ -831,10 +831,17 @@ def factory(argv):
                     write.assert_not_called()
                     deck._router.handle(DeckAction("sequence_control", target, 1.0, "pressed", 0))
                     write.assert_called_once_with("irda:50", 6)
+                    assert not pane.workspace.property("accessoryOperatingVisible")
+                    pane.evaluate('window.accessoryOperatingVisible = true')
+                    deck._router.handle(DeckAction("dpad_down", target, 1.0, "pressed"))
                     deck._router.handle(DeckAction("dpad_down", target, 1.0, "pressed"))
                     deck._router.handle(DeckAction("dpad_right", target, 1.0, "pressed"))
                     assert write.call_args.args == ("irda:50", 7)
+                    assert not pane.workspace.property("accessoryOperatingVisible")
+                    pane.evaluate('window.accessoryOperatingVisible = true')
+                    deck._router.handle(DeckAction("dpad_down", target, 1.0, "pressed"))
                     deck._router.handle(DeckAction("reset", target, 1.0, "pressed", 2))
+                    assert not pane.workspace.property("accessoryOperatingVisible")
                     assert write.call_count == 2, "Cancel must not undo an applied Sensor Track choice"
                     assert write.call_args.args == ("irda:50", 7)
                     count = write.call_count

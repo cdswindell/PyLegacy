@@ -146,8 +146,12 @@ for size, plain_height in (("small", 62), ("medium", 86), ("large", 112)):
                         break
                     QTest.qWait(10)
                 assert evaluate(image, "Number(status)") == 1
-                assert abs(image.height() - badge.height()) <= 0.5
-                assert abs(image.width() - badge.width()*2) <= 0.5
+                tile = named(row, "accessoryRosterArtworkTile")
+                assert abs(tile.height() - badge.height()) <= 0.5
+                assert abs(tile.width() - round(badge.width()*1.6)) <= 0.5
+                assert tile.property("color").name() == "#ffffff"
+                assert abs(image.height() - tile.height() + 8) <= 0.5
+                assert abs(image.width() - tile.width() + 8) <= 0.5
                 assert abs(image.property("paintedWidth") / image.property("paintedHeight") - 1.5) <= 0.02
                 inside_row(image, row)
                 assert associations.isVisible() is (size != "small")
@@ -168,8 +172,10 @@ for size, plain_height in (("small", 62), ("medium", 86), ("large", 112)):
                     QTest.qWait(10)
                 assert evaluate(image, "Number(status)") == 1
                 badge = named(row, "accessoryIdBadge")
-                assert abs(image.height()-badge.height()) <= 0.5
-                assert abs(image.width()-badge.width()*2) <= 0.5
+                tile = named(row, "accessoryRosterArtworkTile")
+                assert abs(tile.height()-badge.height()) <= 0.5
+                assert abs(tile.width()-round(badge.width()*1.6)) <= 0.5
+                assert tile.property("color").name() == "#ffffff"
                 assert abs(image.property("paintedWidth")/image.property("paintedHeight")-0.5) <= 0.02
                 assert abs(named(row,"accessoryRoadNameLabel").mapToItem(row,QPointF(0,0)).x()-title_left) <= 0.5
                 window.setProperty("operatingArtwork", QUrl.fromLocalFile(str(artwork)).toString())
