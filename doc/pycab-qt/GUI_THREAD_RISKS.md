@@ -220,8 +220,22 @@ are ignored after close. A real two-pane layout test holds an ACC state lock
 while the header, navigation, opposite All Stop, repainting, and close work.
 The complete single/two-pane/fullscreen layout and blocked-delivery scenarios
 pass. See [layout snapshot checks](../../tests/ui/test_qt_layout_snapshot.py).
-Accessory operating views used by detail/motor panels remain a separate open
-read path, rather than being implied safe by the power capture change.
+Accessory operating/detail/motor views now use a separate detached-state
+snapshot reader. Component Conditions, LCS occupant discovery, and mutable
+motor/lamp capture run in that worker. UI gating, relay capabilities, direction,
+Sensor Track selection, and motor intent merge use only captured data. Shared
+reader calculations preserve the standalone behavior. Earlier captures cannot
+replace newer operating feedback. Relative and AMC2 motor/lamp feedback refresh
+only operating values; the roster is neither rebuilt nor notified. Optimistic
+motor values and their expiry use the same operating-only signal. A thousand
+feedback packets coalesce into at most one active read and one follow-up.
+
+Blocked-state units verify motor/relay actions, descriptor reads, Sync, Close,
+and worker identity. A real two-pane test holds the AMC2 Condition while motor
+commands, opposite scope selection, repainting, and window close work. Native
+layout and accessory roster/navigation scenarios remain covered. See
+[accessory snapshot checks](../../tests/ui/test_qt_accessory_snapshot.py).
+Selected-engine/Train Link/cab capture and application costs remain open.
 
 Sources: [EngineCatalogController](../../src/pytrain_ui/qt/catalog_controller.py),
 [AccessoryCatalogController](../../src/pytrain_ui/qt/accessory_controller.py),

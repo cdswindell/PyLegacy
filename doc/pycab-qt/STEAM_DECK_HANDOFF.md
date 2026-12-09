@@ -1890,3 +1890,21 @@ G06/G07 remain open for accessory operating-view capture, selected-engine,
 Train Link and cab live reads/target setup, other draft/property paths, and
 bounding GUI model application under sustained feedback. Continue those paths;
 G10/G11 remain deferred for discussion. Preserve approved GUI dimensions.
+
+
+## Accessory operating snapshots, December 9
+
+Operating views now read detached ACC/IRDA and LCS capability data captured by
+a separate worker. Getters and motor/relay/gating actions use cached data;
+mutable AMC2 motor/lamp records are copied under their component Condition.
+Shared reader calculations keep direct standalone callers' behavior consistent.
+Older captures cannot replace newer feedback. Relative and AMC2 motor/lamp
+feedback refresh operating values without catalog work or roster notification.
+Optimistic motor values and expiry also use operating-only notifications.
+
+Tests hold the actual AMC2 Condition while using motor/relay actions and Sync,
+reading descriptors, closing, navigating the other native Deck pane, repainting,
+and exiting. A thousand feedback notifications coalesce. Existing layout and
+accessory roster/navigation scenarios remain covered. G06/G07 still include
+selected-engine, Train Link, cab capture/setup, remaining property/draft paths,
+and sustained model-application costs; G10/G11 remain deferred for discussion.

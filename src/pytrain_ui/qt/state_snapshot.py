@@ -27,6 +27,8 @@ def detached_state(state: ComponentState | None, copies: dict | None = None):
         # must not share the live Condition or mutable nested Base record data.
         result._cv = Condition()
         result._comp_data = deepcopy(state.comp_data)
+        if hasattr(state, "_config_req"):
+            result._config_req = deepcopy(state._config_req)
         parent = getattr(state, "_parent", None)
     if parent is not None:
         result._parent = detached_state(parent, copies)

@@ -20,7 +20,7 @@ from pytrain.gui.accessories.accessory_registry import (
     PortBehavior,
     VariantSpec,
 )
-from pytrain.gui.accessories.accessory_type import AccessoryType
+from pytrain.gui.accessories.accessory_type import AccessoryType as AccessoryType
 from pytrain.gui.accessories.configured_accessory import ConfiguredAccessory, ConfiguredAccessorySet
 from pytrain.gui.controller.engine_gui_conf import SENSOR_TRACK_OPTS
 from pytrain.gui.controller.lcs_id_map import occupants, occupants_of
@@ -43,6 +43,7 @@ from ..accessory_contracts import (
     AnimationPolicy,
     animation_policy,
 )
+from .accessory_snapshot import AccessoryStateReader, AccessoryStateSnapshot
 from .asset_cache import AssetCache
 from .command_sender import QueuedCommandSender
 from .layout_config import PANELS
@@ -171,6 +172,7 @@ class AccessoryCatalogController(QObject):
     changed = Signal()
     operatingChanged = Signal()
     commandReceived = Signal()
+    _operatingRefresh = Signal()
     relayFeedbackReceived = Signal(object)
     _relayDelivered = Signal(int, int, object)
     operated = Signal(str, bool)
@@ -178,6 +180,11 @@ class AccessoryCatalogController(QObject):
     def __init__(self, parent: QObject | None = None, *, command_sender=None, background_refresh: bool = False) -> None:
         super().__init__(parent)
         self._closed = False
+        self._operating_snapshot = AccessoryStateSnapshot() if background_refresh else None
+        self._operating_loader = SnapshotLoader(AccessoryStateSnapshot, self) if background_refresh else None
+        if self._operating_loader is not None:
+            self._operating_loader.ready.connect(self._apply_operating)
+        self._operatingRefresh.connect(self._refresh_operating)
         self._loader = SnapshotLoader(self._read_catalog, self) if background_refresh else None
         if self._loader is not None:
             self._loader.ready.connect(self._apply_catalog)
@@ -202,7 +209,7 @@ class AccessoryCatalogController(QObject):
         self._amc2_timer = QTimer(self)
         self._amc2_timer.setSingleShot(True)
         self._amc2_timer.setInterval(1500)
-        self._amc2_timer.timeout.connect(self.changed.emit)
+        self._amc2_timer.timeout.connect(self.operatingChanged.emit)
         self._descriptors: dict[str, AccessoryDescriptor] = {}
         self._dispatcher = CommandDispatcher.get() if CommandDispatcher.is_built() else None
         self._pdi_dispatcher = PdiDispatcher.get() if PdiDispatcher.is_built() else None
@@ -221,6 +228,8 @@ class AccessoryCatalogController(QObject):
     def close(self) -> None:
         self._closed = True
         self._assets.close()
+        if self._operating_loader is not None:
+            self._operating_loader.close()
         if self._loader is not None:
             self._loader.close()
         cleanup = []
@@ -250,6 +259,34 @@ class AccessoryCatalogController(QObject):
         if not self._closed:
             self.operatingChanged.emit()
 
+    @Slot()
+    def _refresh_operating(self) -> None:
+        if self._closed:
+            return
+        if self._operating_loader is not None:
+            self._operating_loader.refresh()
+        else:
+            self.operatingChanged.emit()
+
+    @Slot(object)
+    def _apply_operating(self, snapshot) -> None:
+        if not self._closed:
+            if self._operating_snapshot is not None and snapshot.captured_at < self._operating_snapshot.captured_at:
+                return
+            self._operating_snapshot = snapshot
+            self._release_invalid_configured_holds()
+            self.operatingChanged.emit()
+
+    def _view_state(self, address):
+        return self._operating_snapshot.state(address) if self._operating_snapshot is not None else self._state(address)
+
+    @classmethod
+    def _live_reads(cls):
+        return AccessoryStateReader(cls._state, lambda address: occupants_of(address, scope=CommandScope.ACC))
+
+    def _view_reads(self):
+        return self._operating_snapshot if self._operating_snapshot is not None else self._live_reads()
+
     def _operating_image(self, filename) -> str:
         return self._assets.image(filename, resolver=find_file)
 
@@ -268,7 +305,7 @@ class AccessoryCatalogController(QObject):
             if any(
                 item.kind == "AMC2" and command.address in item.tmcc_ids for item in tuple(self._descriptors.values())
             ):
-                self.operatingChanged.emit()
+                self._operatingRefresh.emit()
             return
         # Queue the reload onto Qt's thread. Command traffic may introduce a new
         # accessory state, and ComponentStateStore is another dispatcher subscriber.
@@ -276,6 +313,9 @@ class AccessoryCatalogController(QObject):
 
     def _pdi_command(self, _command) -> None:
         self.relayFeedbackReceived.emit(_command)
+        if isinstance(_command, Amc2Req) and _command.action in {Amc2Action.MOTOR, Amc2Action.LAMP}:
+            self._operatingRefresh.emit()
+            return
         # LCS control packets are authoritative for ASC2/BPC2/AMC2 and Sensor
         # Track state. Queue a catalog rebuild after the state store processes them.
         self.commandReceived.emit()
@@ -288,21 +328,9 @@ class AccessoryCatalogController(QObject):
         number = str(getattr(state, "road_number", "") or "").strip()
         return name, number
 
-    @staticmethod
-    def _lcs_labels(tmcc_ids: tuple[int, ...]) -> tuple[str, ...]:
-        labels: list[str] = []
-        seen: set[tuple[str, int, int | None]] = set()
-        for tmcc_id in tmcc_ids:
-            for occupant in occupants_of(tmcc_id, scope=CommandScope.ACC):
-                identity = (occupant.device.key, occupant.base_id, occupant.port_index)
-                if identity in seen:
-                    continue
-                seen.add(identity)
-                label = f"{occupant.device.label} {occupant.base_id}"
-                if occupant.port_index is not None:
-                    label += f" Port {occupant.port_index}"
-                labels.append(label)
-        return tuple(labels)
+    @classmethod
+    def _lcs_labels(cls, tmcc_ids):
+        return cls._live_reads().lcs_labels(tmcc_ids)
 
     @staticmethod
     def _state(tmcc_id: int) -> AccessoryState | None:
@@ -414,52 +442,20 @@ class AccessoryCatalogController(QObject):
                 summaries.append(value)
         return " · ".join(summaries)
 
-    @staticmethod
-    def _supports_relay(tmcc_id: int, kind: str) -> bool:
-        matches = [
-            occupant for occupant in occupants_of(tmcc_id, scope=CommandScope.ACC) if occupant.device.label == kind
-        ]
-        if matches:
-            return any(occupant.mode.key == "acc_8" if occupant.mode else kind == "BPC2" for occupant in matches)
-        state = AccessoryCatalogController._state(tmcc_id)
-        return bool(
-            state
-            and (
-                (kind == "BPC2" and state.is_bpc2 and state.mode in (2, "NA", None))
-                or (kind == "ASC2" and state.is_asc2 and state.mode == 0)
-            )
-        )
+    @classmethod
+    def _supports_relay(cls, tmcc_id, kind):
+        return cls._live_reads().supports_relay(tmcc_id, kind)
 
     @classmethod
-    def _uncoupler_address(cls, descriptor: AccessoryDescriptor) -> int:
-        configured = descriptor.configured_accessory
-        if configured is not None:
-            if configured.accessory_type != AccessoryType.UNCOUPLER:
-                return 0
-            address = configured.tmcc_id_for("uncouple")
-        elif descriptor.kind == "ASC2":
-            address = descriptor.primary_tmcc_id
-        else:
-            return 0
-        state = cls._state(address)
-        if state is not None and state.is_deleted:
-            return 0
-        matches = [item for item in occupants_of(address, scope=CommandScope.ACC) if item.device.label == "ASC2"]
-        if matches:
-            return (
-                address
-                if all(item.mode and item.mode.key == "acc_1" and item.base_id == address for item in matches)
-                else 0
-            )
-        state = cls._state(address)
-        return address if state and not state.is_deleted and state.is_asc2 and state.mode == 1 else 0
+    def _uncoupler_address(cls, descriptor):
+        return cls._live_reads().uncoupler_address(descriptor)
 
     @Slot(str, int, result=bool)
     def pulseUncoupler(self, key: str, sub_id: int) -> bool:
         descriptor = self._descriptors.get(key)
         if descriptor is None or isinstance(sub_id, bool) or not isinstance(sub_id, int) or not 1 <= sub_id <= 8:
             return False
-        address = self._uncoupler_address(descriptor)
+        address = self._view_reads().uncoupler_address(descriptor)
         if not address:
             return False
         self._send(
@@ -474,7 +470,7 @@ class AccessoryCatalogController(QObject):
     @Slot(str, result=bool)
     def requestUncouplerRelays(self, key: str) -> bool:
         descriptor = self._descriptors.get(key)
-        address = self._uncoupler_address(descriptor) if descriptor else 0
+        address = self._view_reads().uncoupler_address(descriptor) if descriptor else 0
         if not address:
             return False
         self._send(Asc2Req(address, PdiCommand.ASC2_GET, Asc2Action.CONTROL2))
@@ -483,7 +479,7 @@ class AccessoryCatalogController(QObject):
     @Slot(str, int, int, result=bool)
     def setUncouplerRelays(self, key: str, values: int, valids: int) -> bool:
         descriptor = self._descriptors.get(key)
-        address = self._uncoupler_address(descriptor) if descriptor else 0
+        address = self._view_reads().uncoupler_address(descriptor) if descriptor else 0
         if not address or any(isinstance(mask, bool) or not isinstance(mask, int) for mask in (values, valids)):
             return False
         if not 0 <= values <= 255 or not 1 <= valids <= 255:
@@ -568,11 +564,8 @@ class AccessoryCatalogController(QObject):
             self.changed.emit()
 
     @classmethod
-    def _relay_feedback(cls, tmcc_id: int) -> AccessoryState | None:
-        # The ACC state is shared if multiple modules occupy the same address.
-        if len(cls._lcs_labels((tmcc_id,))) > 1:
-            return None
-        return cls._state(tmcc_id)
+    def _relay_feedback(cls, tmcc_id):
+        return cls._live_reads().relay_feedback(tmcc_id)
 
     @staticmethod
     def _quick_actions(descriptor: AccessoryDescriptor) -> list[dict]:
@@ -647,31 +640,12 @@ class AccessoryCatalogController(QObject):
         )
 
     @classmethod
-    def _operation_feedback(cls, operation: OperationAssets, address: int) -> tuple[AccessoryPowerState, bool]:
-        if operation.behavior != PortBehavior.COMMAND:
-            return cls._power_state(cls._relay_feedback(address))
-        state = cls._state(address)
-        if state is None:
-            return AccessoryPowerState.UNKNOWN, False
-
-        def matches(binding):
-            if callable(binding):
-                return bool(binding(state))
-            return binding is not None and binding in (state.aux_state, state.aux1_state, state.aux2_state)
-
-        armed, disarmed = matches(operation.armed), matches(operation.disarmed)
-        if armed != disarmed:
-            return (AccessoryPowerState.ON if armed else AccessoryPowerState.OFF), False
-        return AccessoryPowerState.UNKNOWN, False
+    def _operation_feedback(cls, operation, address):
+        return cls._live_reads().operation_feedback(operation, address)
 
     @classmethod
-    def _gate_open(cls, configured: ConfiguredAccessory, operation: OperationAssets) -> bool:
-        operations = {item.key.strip().lower(): item for item in configured.operation_assets}
-        while operation.gated_by is not None:
-            operation = operations[operation.gated_by.strip().lower()]
-            if cls._operation_feedback(operation, configured.tmcc_id_for(operation.key))[0] != AccessoryPowerState.ON:
-                return False
-        return True
+    def _gate_open(cls, configured, operation):
+        return cls._live_reads().gate_open(configured, operation)
 
     @staticmethod
     def _accessory_key_label(command: CommandDefEnum, data: int | None = None) -> str:
@@ -734,11 +708,11 @@ class AccessoryCatalogController(QObject):
 
         for assets in self._qt_operations(configured):
             tmcc_id = configured.tmcc_id_for(assets.key)
-            power, authoritative = self._operation_feedback(assets, tmcc_id)
+            power, authoritative = self._view_reads().operation_feedback(assets, tmcc_id)
             held = (key, assets.key) in self._configured_holds
             if assets.behavior != PortBehavior.COMMAND:
                 control = assets.behavior.value
-                supported = self._supports_relay(tmcc_id, "ASC2")
+                supported = self._view_reads().supports_relay(tmcc_id, "ASC2")
             else:
                 control = "command"
                 if assets.command_on is not None:
@@ -778,11 +752,11 @@ class AccessoryCatalogController(QObject):
                     repeat=assets.repeat,
                     animation_duration=assets.animation_duration,
                     pulse_duration=assets.pulse_duration,
-                    enabled=supported and self._gate_open(configured, assets),
+                    enabled=supported and self._view_reads().gate_open(configured, assets),
                     control=control,
                     action_label=action_label,
                     held=held,
-                    lcs_labels=self._lcs_labels((tmcc_id,)),
+                    lcs_labels=self._view_reads().lcs_labels((tmcc_id,)),
                     accessory_keys=self._accessory_keys(assets),
                 )
             )
@@ -855,7 +829,7 @@ class AccessoryCatalogController(QObject):
 
     @Slot(int, str)
     def toggleQuickAction(self, tmcc_id: int, kind: str) -> None:
-        state = self._relay_feedback(tmcc_id)
+        state = self._view_reads().relay_feedback(tmcc_id)
         self.quickAction("OFF" if state and state.is_aux_on else "ON", tmcc_id, kind)
 
     @Slot(int, bool)
@@ -864,7 +838,7 @@ class AccessoryCatalogController(QObject):
             if (
                 tmcc_id not in self._held_asc2
                 and tmcc_id not in self._configured_holds.values()
-                and self._supports_relay(tmcc_id, "ASC2")
+                and self._view_reads().supports_relay(tmcc_id, "ASC2")
             ):
                 self._send_asc2(tmcc_id, True)
                 self._held_asc2.add(tmcc_id)
@@ -879,7 +853,7 @@ class AccessoryCatalogController(QObject):
             kind == "ASC2" and (tmcc_id in self._held_asc2 or tmcc_id in self._configured_holds.values())
         ):
             return
-        if not self._supports_relay(tmcc_id, kind):
+        if not self._view_reads().supports_relay(tmcc_id, kind):
             return
         if kind == "BPC2":
             self._send(Bpc2Req(tmcc_id, PdiCommand.BPC2_SET, Bpc2Action.CONTROL3, state=int(action == "ON")))
@@ -913,7 +887,11 @@ class AccessoryCatalogController(QObject):
         for identity, address in tuple(self._configured_holds.items()):
             try:
                 resolved = None if release_all else self._configured_operation(*identity)
-                if resolved is None or resolved[2] != address or not self._gate_open(resolved[0], resolved[1]):
+                if (
+                    resolved is None
+                    or resolved[2] != address
+                    or not self._view_reads().gate_open(resolved[0], resolved[1])
+                ):
                     self._release_configured_hold(identity)
             except Exception:
                 log.exception("Unable to release configured ASC2 accessory %s", address)
@@ -940,7 +918,7 @@ class AccessoryCatalogController(QObject):
         if resolved is None:
             return False
         configured, operation, address = resolved
-        if not self._gate_open(configured, operation):
+        if not self._view_reads().gate_open(configured, operation):
             return False
         if operation.behavior == PortBehavior.COMMAND:
             if operation.analog_input is not None:
@@ -953,7 +931,7 @@ class AccessoryCatalogController(QObject):
             return True
 
         if (
-            not self._supports_relay(address, "ASC2")
+            not self._view_reads().supports_relay(address, "ASC2")
             or address in self._held_asc2
             or address in self._configured_holds.values()
         ):
@@ -986,7 +964,7 @@ class AccessoryCatalogController(QObject):
             return
         if not analog.minimum <= value <= analog.maximum:
             return
-        if self._gate_open(configured, operation):
+        if self._view_reads().gate_open(configured, operation):
             self._send(CommandReq.build(operation.command, address, value))
             self.operated.emit(key, False)
 
@@ -998,7 +976,7 @@ class AccessoryCatalogController(QObject):
         if (
             descriptor.kind != "TMCC"
             and not self._has_shared_command_address(descriptor)
-            and not self._uncoupler_address(descriptor)
+            and not self._view_reads().uncoupler_address(descriptor)
         ):
             return
         if (name == "NUMERIC" and 0 <= value <= 9) or (name == "RELATIVE_SPEED" and -5 <= value <= 5):
@@ -1076,7 +1054,7 @@ class AccessoryCatalogController(QObject):
         self._amc2_pending[channel] = Amc2OutputIntent(level, on, monotonic() + 1.5)
         if QCoreApplication.instance() is not None:
             self._amc2_timer.start()
-        self.changed.emit()
+        self.operatingChanged.emit()
 
     @Slot(str, bool, int, bool)
     def setAmc2Power(self, key: str, motor: bool, output: int, on: bool) -> None:
@@ -1084,7 +1062,7 @@ class AccessoryCatalogController(QObject):
         if descriptor is None:
             return
         address = descriptor.primary_tmcc_id
-        reading = self._amc2_reading(key, self._state(address), motor, output)
+        reading = self._amc2_reading(key, self._view_state(address), motor, output)
         level = reading["level"]
         if not on or level:
             self._send_amc2_level(address, motor, output, level if on else 0)
@@ -1107,7 +1085,7 @@ class AccessoryCatalogController(QObject):
         descriptor = self._amc2_descriptor(key, True, 1)
         if descriptor is None:
             return
-        state = self._state(descriptor.primary_tmcc_id)
+        state = self._view_state(descriptor.primary_tmcc_id)
         readings = [self._amc2_reading(key, state, True, output) for output in (1, 2)]
         speeds = [reading["level"] if reading["on"] else 0 for reading in readings]
         target = max(speeds)
@@ -1117,7 +1095,7 @@ class AccessoryCatalogController(QObject):
 
     def _send_amc2_level(self, address: int, motor: bool, output: int, level: int) -> None:
         if motor:
-            state = self._state(address)
+            state = self._view_state(address)
             reading = state.get_motor(output) if state is not None else None
             self._send(
                 Amc2Req(
@@ -1149,7 +1127,7 @@ class AccessoryCatalogController(QObject):
             "title": title,
             "artworkSource": self._operating_image(_DEVICE_IMAGES.get(descriptor.kind)),
         }
-        panel["uncouplerAddress"] = self._uncoupler_address(descriptor)
+        panel["uncouplerAddress"] = self._view_reads().uncoupler_address(descriptor)
         panel["uncoupler"] = bool(panel["uncouplerAddress"])
         if panel["uncoupler"]:
             feedback = self._asc2_relays.get(panel["uncouplerAddress"], Asc2RelayFeedback())
@@ -1173,11 +1151,15 @@ class AccessoryCatalogController(QObject):
                 cabKeyLabels=self._accessory_cab_labels(configured),
             )
         elif descriptor.kind == "SENSOR":
-            state = ComponentStateStore.get_state(CommandScope.IRDA, descriptor.primary_tmcc_id, create=False)
+            state = (
+                self._operating_snapshot.sensor(descriptor.primary_tmcc_id)
+                if self._operating_snapshot is not None
+                else ComponentStateStore.get_state(CommandScope.IRDA, descriptor.primary_tmcc_id, create=False)
+            )
             panel["sequences"] = [{"label": label, "value": value} for label, value in SENSOR_TRACK_OPTS]
             panel["sequence"] = state.sequence.value if state and state.sequence is not None else -1
         elif descriptor.kind == "AMC2":
-            state = self._state(descriptor.primary_tmcc_id)
+            state = self._view_state(descriptor.primary_tmcc_id)
             panel["motors"] = [self._amc2_reading(key, state, True, i) for i in (1, 2)]
             panel["lights"] = [self._amc2_reading(key, state, False, i) for i in (1, 2, 3, 4)]
         return panel
@@ -1280,13 +1262,17 @@ class AccessoryCatalogController(QObject):
                 row["sensorActivity"] = (
                     self._sensor_summary(state, include_sequence=False) if isinstance(state, IrdaState) else ""
                 )
-        return descriptor_map, rows, relay_addresses
+        return descriptor_map, rows, relay_addresses, AccessoryStateSnapshot() if self._loader is not None else None
 
     @Slot(object)
     def _apply_catalog(self, snapshot: tuple) -> None:
         if self._closed:
             return
-        descriptors, rows, relay_addresses = snapshot
+        descriptors, rows, relay_addresses, operating = snapshot
+        if operating is not None and (
+            self._operating_snapshot is None or operating.captured_at >= self._operating_snapshot.captured_at
+        ):
+            self._operating_snapshot = operating
         self._descriptors = descriptors
         self._asc2_relays = {
             address: state for address, state in self._asc2_relays.items() if address in relay_addresses
@@ -1297,6 +1283,8 @@ class AccessoryCatalogController(QObject):
 
     @Slot(str, result="QVariantMap")
     def descriptor(self, key: str) -> dict:
+        if self._loader is not None:
+            return next((row for row in self._rows if row["key"] == key), {})
         descriptor = self._descriptors.get(key)
         return descriptor.as_row(self._operating_image) if descriptor is not None else {}
 
