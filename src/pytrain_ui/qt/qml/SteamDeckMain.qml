@@ -73,50 +73,8 @@ CabWindow {
             }
         }
     }
-    Popup {
-        id: helpPopup
-        objectName: "deckControlsHelp"
-        PanePopupScope { popup: helpPopup; owner: leftWorkspace; paneScoped: false }
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(host.width - 40, 760)
-        height: host.height - 60
-        visible: deckController.controlsVisible
-        modal: true
-        closePolicy: Popup.CloseOnEscape
-        onClosed: if (deckController.controlsVisible) deckController.closeControls()
-        onOpened: if (helpScroll.contentItem) helpScroll.contentItem.contentY = 0
-        background: Rectangle { color: "#102858"; border.color: "#6bc9f1"; radius: 12 }
-        ColumnLayout {
-            anchors.fill: parent
-            ScrollView {
-                id: helpScroll
-                objectName: "deckControlsScroll"
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                TextArea {
-                    readOnly: true
-                    text: deckController.controlsText
-                    color: "#ffffff"
-                    font.pixelSize: 20
-                    wrapMode: TextEdit.Wrap
-                }
-            }
-            FunctionButton {
-                Layout.fillWidth: true
-                text: "Close"
-                onClicked: deckController.closeControls()
-            }
-        }
-        Connections {
-            target: deckController
-            function onHelpPageRequested(direction) {
-                const view = helpScroll.contentItem
-                view.contentY = Math.max(0, Math.min(view.contentHeight - view.height,
-                                                    view.contentY + direction * view.height / 2))
-            }
-        }
+    DeckControlsHelp {
+        controller: deckController
+        workspace: deckController.focusedPane === "left" ? leftWorkspace : rightWorkspace
     }
-
 }

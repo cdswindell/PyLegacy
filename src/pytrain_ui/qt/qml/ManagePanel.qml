@@ -352,6 +352,15 @@ Rectangle {
                     }
                 }
 
+                PanelButton {
+                    objectName: "managePyTrainControlsGuide"
+                    visible: root.deckLayout && typeof deckController !== "undefined" && !!deckController
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: root.buttonHeight
+                    text: "Controls & Bindings"
+                    onClicked: deckController.showControls()
+                }
+
                 SectionLabel {
                     objectName: "managePyTrainFeedbackSection"
                     text: "Local Feedback"

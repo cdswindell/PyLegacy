@@ -49,7 +49,7 @@ def factory(argv):
             with patch.object(pane.cab, "halt") as halt:
                 deck._router.handle(DeckAction("halt", "global", 1, "pressed"))
                 halt.assert_called_once()
-            scroll = window.findChild(QObject, "deckControlsScroll").property("contentItem")
+            scroll = window.findChild(QObject, "deckControlsScroll")
             scroll.setProperty("contentY", 200)
             deck._router.handle(DeckAction("volume_up", "focused", 1, "pressed", 16))
             assert not deck.controlsVisible
@@ -65,6 +65,118 @@ def factory(argv):
             QTest.qWait(30)
             assert scroll.property("contentY") == 0, "Each opening must start at the relevant section"
             deck.closeControls()
+            # The two-column guide uses the whole window below both original halt keys.
+            deck.focusPane("right")
+            deck.right.evaluate('window.engineCatalogVisible = false')
+            deck.showControls()
+            QTest.qWait(90)
+            guide = window.findChild(QObject, "deckControlsHelp")
+            scroll = window.findChild(QObject, "deckControlsScroll")
+            divider = window.findChild(QObject, "deckControlsDivider")
+            left_column = visual_named(guide.property("contentItem"), "deckControlsColumn0")
+            right_column = visual_named(guide.property("contentItem"), "deckControlsColumn1")
+            hint = window.findChild(QObject, "deckControlsScrollHint")
+            close = window.findChild(QObject, "deckControlsClose")
+            import os
+            if os.environ.get("PYTRAIN_GUIDE_SCREENSHOT"):
+                window.grabWindow().save(os.environ["PYTRAIN_GUIDE_SCREENSHOT"])
+            assert guide.property("width") >= window.width() - 24
+            assert guide.property("sectionId") == "engine"
+            tabs = window.findChild(QObject, "deckControlsTabs")
+            assert not tabs.property("overflowing") and tabs.property("count") == 6
+            tab_bar = window.findChild(QObject, "deckControlsTabScrollBar")
+            assert not tab_bar.isVisible(), "Full-width tabs must not reserve a scrollbar"
+            captions = [section["title"] for section in deck.controlsGuide]
+            assert "Engines / Trains" in captions and "Switches / Routes" in captions
+            assert abs(left_column.width() - right_column.width()) <= 1
+            gap_left = left_column.mapToScene(QPointF(left_column.width(), 0)).x()
+            gap_right = right_column.mapToScene(QPointF(0, 0)).x()
+            divider_x = divider.mapToScene(QPointF(0, 0)).x()
+            assert gap_left < divider_x < gap_right
+            assert divider.width() <= 2 and divider.height() > 100 and divider.opacity() < .8
+            for other in (deck.left, deck.right):
+                stop = next(item for item in other.workspace.findChildren(QObject, "allStopButton") if item.isVisible())
+                content_top = guide.property("contentItem").mapToScene(QPointF(0, -guide.property("topPadding"))).y()
+                stop_bottom = stop.mapToScene(QPointF(0, stop.height())).y()
+                assert content_top >= stop_bottom + 8
+            assert "R4" in close.property("text") and "Close" in close.property("text")
+            assert hint.property("text") == "More Below"
+            maximum = scroll.property("contentHeight") - scroll.height()
+            assert maximum > 100
+            scroll.setProperty("contentY", maximum / 2)
+            assert hint.property("text") == "More Below"
+            scroll.setProperty("contentY", maximum / 3)
+            assert hint.property("text") == "More Above"
+            scroll.setProperty("contentY", maximum)
+            assert hint.property("text") == "More Above"
+            scroll.setProperty("contentY", 0)
+            assert hint.property("text") == "More Below"
+            # Real finger dragging scrolls text without changing pane focus or sending commands.
+            touch = QTest.createTouchDevice()
+            start = scroll.mapToScene(QPointF(scroll.width() * .25, scroll.height() * .8)).toPoint()
+            end = scroll.mapToScene(QPointF(scroll.width() * .25, scroll.height() * .2)).toPoint()
+            with (patch.object(deck.left, "on_engine_command") as left_command,
+                  patch.object(deck.right, "on_engine_command") as right_command):
+                QTest.touchEvent(window, touch).press(0, start, window).commit()
+                for step in range(1, 9):
+                    point = start + (end - start) * (step / 8)
+                    QTest.touchEvent(window, touch).move(0, point, window).commit()
+                    QTest.qWait(12)
+                QTest.touchEvent(window, touch).release(0, end, window).commit()
+                wait_until(lambda: scroll.property("contentY") > 30)
+                left_command.assert_not_called()
+                right_command.assert_not_called()
+            assert deck.focusedPane == "right", "Reading a global guide must preserve focus"
+            scroll.cancelFlick()
+            category = visual_named(guide.property("contentItem"), "deckControlsCategory-rosters")
+            QTest.mouseClick(window, Qt.LeftButton, pos=category.mapToScene(category.boundingRect().center()).toPoint())
+            QTest.qWait(30)
+            assert guide.property("sectionId") == "rosters" and scroll.property("contentY") == 0
+            assert deck.focusedPane == "right"
+            with patch.object(deck.left.cab, "halt") as left_halt, patch.object(deck.right.cab, "halt") as right_halt:
+                for other in (deck.left, deck.right):
+                    stop = next(item for item in other.workspace.findChildren(QObject, "allStopButton")
+                                if item.isVisible())
+                    QTest.mouseClick(window, Qt.LeftButton, pos=stop.mapToScene(stop.boundingRect().center()).toPoint())
+                left_halt.assert_called_once()
+                right_halt.assert_called_once()
+            window.setWidth(960)
+            window.setHeight(640)
+            QTest.qWait(90)
+            footer_bottom = close.mapToScene(QPointF(0, close.height())).y()
+            assert footer_bottom <= window.height() - 8
+            assert guide.property("width") <= window.width()
+            assert tabs.property("overflowing"), "Narrow windows must allow horizontal tab scrolling"
+            assert tab_bar.isVisible()
+            tab_list = window.findChild(QObject, "deckControlsTabList")
+            tab_list.setProperty("contentX", tab_list.property("contentWidth") - tab_list.width())
+            assert tab_list.property("contentX") > 0
+            window.setWidth(1280)
+            window.setHeight(800)
+            QTest.qWait(60)
+            QTest.mouseClick(window, Qt.LeftButton, pos=close.mapToScene(close.boundingRect().center()).toPoint())
+            assert not deck.controlsVisible
+            # Admin supplies a discoverable touch entry and is retained after closing help.
+            deck.right.evaluate('window.manageVisible = true')
+            QTest.qWait(60)
+            entry = deck.right.workspace.findChild(QObject, "managePyTrainControlsGuide")
+            assert entry is not None and entry.isVisible()
+            ancestor = entry.parentItem()
+            while ancestor is not None:
+                if ancestor.property("contentY") is not None:
+                    center = entry.mapToItem(ancestor, entry.boundingRect().center()).y()
+                    limit = max(0, ancestor.property("contentHeight") - ancestor.height())
+                    position = ancestor.property("contentY") + center - ancestor.height() / 2
+                    ancestor.setProperty("contentY", max(0, min(limit, position)))
+                    break
+                ancestor = ancestor.parentItem()
+            QTest.mouseClick(window, Qt.LeftButton, pos=entry.mapToScene(entry.boundingRect().center()).toPoint())
+            QTest.qWait(60)
+            assert deck.controlsVisible and guide.property("sectionId") == "dialogs"
+            assert deck.controlsContext == "Manage PyTrain"
+            deck.closeControls()
+            assert deck.right.workspace.property("manageVisible")
+
         except BaseException:
             traceback.print_exc()
             failures.append(True)

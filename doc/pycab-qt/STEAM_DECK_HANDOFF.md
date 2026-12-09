@@ -2102,3 +2102,34 @@ filtering, and viewport assertions remain in place; the layout test now awaits
 the authoritative background snapshot. Fresh PyCharm inspections of all four
 new/modified test files were clean, including warnings and weak warnings.
 Physical Deck validation of customized JSON remains a manual follow-up.
+
+
+## Two-column Deck controls guide implemented, December 9
+
+The approved two-column Controls & Bindings guide replaces the text-only popup.
+Six native tabs use consistent capitalization and slash separators: Engines /
+Trains, Rosters, Switches / Routes, Accessories, Dialogs / Admin, and Focus /
+Help. Narrow windows can scroll the tab strip horizontally; its scrollbar and
+reserved height appear only on overflow. Two equal columns have a subtle divider.
+The vertical scrollbar is accompanied by only one More Below or More Above hint;
+mid-scroll it follows the last direction of travel.
+
+Each opening captures the focused pane's context, selects the matching tab, and
+places that context first. Displayed controls, targets, navigation selectors,
+and hold/repeat timing come from the resolved JSON profile. The configured help
+Close key appears in the footer. Open the guide with the configured help chord
+(L3 + R3 by default) or Controls & Bindings in Manage PyTrain. Closing it retains
+the underlying page/editor and pane focus. Help spans both panes below their
+existing All Stop headers; both original emergency keys remain live. Reading a
+global overlay no longer changes focus to its originating pane. Model construction
+uses only the cached profile, with no live-state, hardware, or filesystem reads.
+
+Verification includes customized bindings, correct context selection, complete
+control inventory, touch scrolling, directional hints, equal columns/divider,
+window resize/tab overflow, Admin's touch entry, preserved focus, and pointer
+activation of both original All Stop keys. The affected native guide, popup,
+Admin-scroll and panel-navigation scenarios pass. The full unit suite passes
+11,480 tests (35 skipped, 110 native deselected, two existing fixture warnings).
+Physical Deck readability and customized-profile acceptance remain manual checks.
+The Pi accessory-roster comparison is a separate visualization only; Pi production
+roster layout remains unchanged. Haptics remains deferred until this guide lands.

@@ -13,6 +13,7 @@ Item {
     property Item boundsOwner: null
     property bool centerPopup: true
     property bool paneScoped: true
+    property bool fillBounds: false
     property real margin: 12
     readonly property Item workspace: findWorkspace(owner)
     readonly property Item overlay: owner ? owner.Overlay.overlay : null
@@ -37,8 +38,8 @@ Item {
     property int originalClosePolicy: Popup.NoAutoClose
     property bool originalDim: false
     property real popupLayer: 1000
-    readonly property real scopedWidth: Math.min(requestedWidth, availableWidth)
-    readonly property real scopedHeight: Math.min(
+    readonly property real scopedWidth: fillBounds ? availableWidth : Math.min(requestedWidth, availableWidth)
+    readonly property real scopedHeight: fillBounds ? availableHeight : Math.min(
         tracksImplicitHeight && popup ? popup.implicitHeight : requestedHeight, availableHeight)
     property point requestedOrigin: Qt.point(0, 0)
     readonly property real scopedX: centerPopup
@@ -316,7 +317,7 @@ Item {
         width: root.contentBounds.width
         height: root.contentBounds.height
         z: root.popupLayer + 0.25
-        visible: root.geometryActive && root.workspace && root.workspace.deckPane
+        visible: root.geometryActive && root.paneScoped && root.workspace && root.workspace.deckPane
         PointHandler {
             acceptedButtons: Qt.LeftButton
             onActiveChanged: {

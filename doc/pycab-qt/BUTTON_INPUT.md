@@ -221,8 +221,20 @@ The router processes navigation before command repetition and preserves releases
 owned by an already-held accessory output. A startup/shutdown button used for
 navigation acts on press rather than waiting for its engine-command hold timer.
 
-Qt help derives navigation labels and operating-context descriptions from the
-resolved profile. Opening help captures the focused pane's current roster,
-operating scope, or topmost editor and puts that section first. Both original
-All Stop headers stay accessible. The new two-/three-column visual guide remains
-a design proposal until its layout is selected.
+The Steam Deck's Controls & Bindings guide derives navigation labels, operating
+commands, targets, and hold/repeat timing from the resolved profile. Open it with
+the configured help chord (L3 + R3 by default), or the Controls & Bindings entry
+in Manage PyTrain. Opening it captures the focused pane's current roster,
+operating scope, or topmost editor and selects the relevant tab, placing that
+context first within its category.
+
+The guide fills the window below both original All Stop headers. Both keys stay
+visible and operational. Six native tabs select Engines / Trains, Rosters,
+Switches / Routes, Accessories, Dialogs / Admin, and Focus / Help. The tabs can
+scroll horizontally on narrower windows; scrollbar space is reserved only when
+they overflow. Each page has two equal columns separated by a subtle divider,
+a vertical scrollbar, and one directional hint: More Below or More Above.
+Midway through a page, the hint follows the most recent scroll direction.
+Touch dragging and the configured navigation keys scroll the guide. Close uses
+the configured help Close key; opening and reading the guide preserve pane
+focus, and closing it restores the existing page or editor.

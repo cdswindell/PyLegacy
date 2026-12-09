@@ -32,6 +32,8 @@ from pytrain.gui.controller.steam_deck_input import (
 from pytrain.protocol.command_req import CommandReq
 from pytrain.protocol.multibyte.multibyte_constants import TMCC2EffectsControl
 
+from .deck_controls import build_controls_guide, guide_category, guide_heading, guide_shortcuts
+
 log = logging.getLogger(__name__)
 
 
@@ -599,6 +601,8 @@ class QtDeckController(QObject):
         self._controls_context = "Engine / Train"
         self._focused = "right"
         self._profile = ControlProfile.load(profile_path)
+        self._controls_guide = build_controls_guide(self._profile)
+        self._controls_close_key, self._controls_navigation_hint = guide_shortcuts(self._profile)
         self._router = QtDeckInputRouter(
             self._profile,
             left=lambda: self.left,
@@ -657,6 +661,26 @@ class QtDeckController(QObject):
     @Property(str, notify=controlsChanged)
     def controlsContext(self):
         return self._controls_context
+
+    @Property(str, notify=controlsChanged)
+    def controlsContextTitle(self):
+        return guide_heading(self._controls_context)
+
+    @Property("QVariantList", notify=controlsChanged)
+    def controlsGuide(self):
+        return self._controls_guide
+
+    @Property(str, notify=controlsChanged)
+    def controlsCategory(self):
+        return guide_category(self._controls_context)
+
+    @Property(str, constant=True)
+    def controlsCloseKey(self):
+        return self._controls_close_key
+
+    @Property(str, constant=True)
+    def controlsNavigationHint(self):
+        return self._controls_navigation_hint
 
     @Property(str, notify=controlsChanged)
     def controlsText(self):
@@ -720,9 +744,9 @@ class QtDeckController(QObject):
                         (state.get("routePicker"), "Route picker"),
                         (state.get("manage"), "Manage PyTrain"),
                         (state.get("blocked"), "Popups"),
-                        (state.get("catalog"), "Rosters"),
                         (state.get("scope") == "SWITCH", "Switch controls"),
                         (state.get("scope") == "ROUTE", "Route controls"),
+                        (state.get("catalog"), "Rosters"),
                         (state.get("scope") == "ACCESSORY" and kind == "SENSOR", "Sensor Track"),
                         (state.get("scope") == "ACCESSORY" and kind == "BPC2", "BPC2/ASC2 power"),
                         (state.get("scope") == "ACCESSORY" and kind == "ASC2", "ASC2 momentary output"),
@@ -733,6 +757,7 @@ class QtDeckController(QObject):
                 ),
                 "Engine / Train",
             )
+            self._controls_guide = build_controls_guide(self._profile, self._controls_context)
         self.release()
         self._controls_visible = not self._controls_visible
         self.controlsChanged.emit()
