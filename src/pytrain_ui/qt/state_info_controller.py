@@ -8,6 +8,7 @@ from dataclasses import dataclass
 import logging
 from threading import Event, Thread
 from time import monotonic
+from weakref import WeakSet
 
 from PySide6.QtCore import Property, QObject, Qt, Signal, Slot
 
@@ -33,6 +34,8 @@ from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1AuxCommandEnum, TMCC1Eng
 from pytrain.protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum
 
 from .background_tasks import BackgroundTasks
+from .snapshot_loader import SnapshotLoader
+from .state_snapshot import detached_state
 from .presentation import format_road_number, lcs_board_details
 
 _FIELDS = (
@@ -59,148 +62,19 @@ def start_record_clear(work: Callable[[], None]) -> None:
     Thread(target=work, name="PyCab record clear", daemon=True).start()
 
 
-class StateInfoController(QObject):
-    actionFinished = Signal(str, str)
-    changed = Signal()
-    refreshRequested = Signal()
-    recordReady = Signal(str, int)
-    recordCleared = Signal(str, int)
-    _deletionReceived = Signal(str, int)
-    _clearCompleted = Signal(object, bool, str)
+class _InfoReader:
+    """Presentation calculations shared by inline callers and detached workers."""
 
-    def __init__(
-        self, *, submit: Callable[[Callable[[], None]], None] = start_record_clear, action_submit=None
-    ) -> None:
-        super().__init__()
-        self._tasks = BackgroundTasks(self)
-        self._submit_action = action_submit or self._tasks.submit
-        self._action = None
-        self._submit_clear = submit
-        self._clear_request: _ClearRequest | None = None
-        self._clear_deletion_seen = False
-        self._view_generation = 0
-        self._shutdown = Event()
-        self._clearCompleted.connect(self._on_clear_completed, Qt.ConnectionType.QueuedConnection)
-        self._scope = CommandScope.ENGINE
-        self._id = 0
-        self._device_kind = ""
-        self._adding_accessory = False
-        self._draft: EngineAddSession | None = None
-        self._waiting_until = 0.0
-        self._pending: dict | None = None
-        self._error = ""
-        self._model: dict = {}
-        self._accessory_saved_values: dict[str, str] = {}
-        self._deletionReceived.connect(self._on_record_deleted, Qt.ConnectionType.QueuedConnection)
-
-    def receive_record_deletion(self, state: ComponentState) -> None:
-        self._deletionReceived.emit(state.scope.name, state.tmcc_id)
-
-    @Slot(str, int)
-    def _on_record_deleted(self, scope: str, tmcc_id: int) -> None:
-        # A new record may already have been synchronized at the same address.
-        if self._shutdown.is_set():
-            return
-        if ComponentStateStore.get_state(CommandScope[scope], tmcc_id, create=False) is None:
-            request = self._clear_request
-            if request is not None and (request.scope.name, request.address) == (scope, tmcc_id):
-                self._clear_deletion_seen = True
-                return
-            self.recordCleared.emit(scope, tmcc_id)
+    @staticmethod
+    def _related_state(scope, address, **kwargs):
+        return ComponentStateStore.get_state(scope, address, **kwargs)
 
     def _lookup(self):
-        return ComponentStateStore.get_state(self._scope, self._id, create=False)
+        return self._related_state(self._scope, self._id, create=False)
 
-    @Property("QVariantMap", notify=changed)
-    def model(self) -> dict:
-        return self._model
-
-    @Slot(object)
-    def applyStateChanges(self, changes: frozenset[StateChange]) -> None:
-        """Ask the visible editor to refresh only after its record changes."""
-        if self._shutdown.is_set() or not self._id:
-            return
-        if any(change.scope == self._scope and change.address == self._id for change in changes):
-            self.refreshRequested.emit()
-
-    @Slot(int, result=bool)
-    def needsEngineRecord(self, tmcc_id: int) -> bool:
-        state = ComponentStateStore.get_state(CommandScope.ENGINE, tmcc_id, create=False)
-        return state is None or not state.is_user_defined
-
-    @Slot(str, int, bool)
-    @Slot(str, int, bool, str)
-    def openFor(self, scope: str, tmcc_id: int, create: bool, device_kind: str = "") -> None:
-        self._view_generation += 1
-        generation = self._view_generation
-        self._action = None
-        self._scope = CommandScope[scope]
-        self._id = tmcc_id
-        self._device_kind = device_kind
-        self._adding_accessory = create and self._scope == CommandScope.ACC and tmcc_id == 0
-        self._accessory_saved_values.clear()
-        self._draft = None
-        self._pending = None
-        self._waiting_until = 0
-        self._error = ""
-        state = self._lookup() if tmcc_id else None
-        if create and self._scope == CommandScope.ENGINE and 1 <= tmcc_id <= 9999 and tmcc_id != 99:
-            self._draft = EngineAddSession(state or ComponentStateDict(self._scope)[tmcc_id], awaiting_discovery=True)
-        self.refresh(False)
-        if generation != self._view_generation:
-            return
-        if self._model["inlineIdentity"] and 1 <= tmcc_id <= 98:
-            if state is None or not all(self._accessory_identity(state)):
-                self._start_action(
-                    "read", lambda: BaseReq(tmcc_id, PdiCommand.BASE_MEMORY, scope=CommandScope.ACC).send()
-                )
-
-    @Slot()
-    def close(self) -> None:
-        self._view_generation += 1
-        self._action = None
-        self._adding_accessory = False
-        self._draft = None
-        self._pending = None
-        self._waiting_until = 0
-        self._id = 0
-        self._accessory_saved_values.clear()
-        self._model = {}
-        self.changed.emit()
-
-    def shutdown(self) -> None:
-        """Ignore worker completions after exit without waiting for record cleanup."""
-        self._shutdown.set()
-        self._tasks.close()
-        self.close()
-
-    def _start_action(self, kind, work, complete=None) -> bool:
-        if self._shutdown.is_set() or self._action is not None:
-            return False
-        generation = self._view_generation
-        token = object()
-        self._action = token
-        self._error = ""
-        self.refresh(False)
-        accepted = [True]
-
-        def finished(value, error):
-            if self._shutdown.is_set() or generation != self._view_generation or self._action is not token:
-                return
-            self._action = None
-            accepted[0] = error is None
-            self._error = str(error) or "Unable to complete this operation." if error is not None else ""
-            if error is None and complete is not None:
-                complete(value)
-            if generation == self._view_generation:
-                self.refresh(True)
-                self.actionFinished.emit(kind, self._error)
-
-        try:
-            self._submit_action(work, finished)
-        except Exception as exc:
-            finished(None, exc)
-        return accepted[0]
+    @staticmethod
+    def _draft_state_for(state):
+        return state
 
     @staticmethod
     def _rows(values) -> list[dict]:
@@ -235,7 +109,7 @@ class StateInfoController(QObject):
             )
         else:
             train = (
-                ComponentStateStore.get_state(CommandScope.TRAIN, state.train_tmcc_id, create=False)
+                self._related_state(CommandScope.TRAIN, state.train_tmcc_id, create=False)
                 if state.train_tmcc_id
                 else None
             )
@@ -400,52 +274,14 @@ class StateInfoController(QObject):
             rows.append(("Restore on Power-Up", restore))
         return device.label, self._rows(rows), board_state
 
-    @Slot(bool)
-    def refresh(self, editor_open: bool) -> None:
-        if self._action is not None:
-            model = dict(self._model, editable=False, canCreate=False, canClear=False, busy=True, status="Working…")
-            if model != self._model:
-                self._model = model
-                self.changed.emit()
-            return
-        if self._adding_accessory:
-            model = {
-                "scopeTitle": self._scope.title,
-                "tmccId": 0,
-                "addingAccessory": True,
-                "inlineIdentity": True,
-                "editable": True,
-                "status": self._error,
-            }
-            if model != self._model:
-                self._model = model
-                self.changed.emit()
-            return
-        if not self._id:
-            return
-        clearing = self._clear_request
-        if clearing is not None and clearing.view_generation == self._view_generation:
-            # The worker may hold the state lock. Preserve displayed fields instead
-            # of reading that state from the GUI's periodic refresh timer.
-            model = dict(
-                self._model,
-                canClear=False,
-                editable=False,
-                busy=True,
-                status=f"Clearing {clearing.scope.title} {clearing.address}…",
-            )
-            if model != self._model:
-                self._model = model
-                self.changed.emit()
-            return
+    def _render(self, editor_open):
         state = self._lookup()
         draft = self._draft
-        generation = self._view_generation
         ready = False
         status = ""
         if draft:
             if state is not None:
-                draft.refresh(state)
+                draft.refresh(self._draft_state_for(state))
             if self._pending is not None:
                 if draft.baseline and all(
                     str(draft.baseline.get(key) or "0").zfill(4) == str(value).zfill(4)
@@ -479,7 +315,7 @@ class StateInfoController(QObject):
             self._details(state) if isinstance(state, EngineState) and state.comp_data is not None else ([], [])
         )
         irda_state = (
-            ComponentStateStore.get_state(CommandScope.IRDA, self._id, create=False)
+            self._related_state(CommandScope.IRDA, self._id, create=False)
             if self._scope == CommandScope.ACC and self._device_kind in {"", "SENSOR"}
             else None
         )
@@ -529,14 +365,378 @@ class StateInfoController(QObject):
             if isinstance(state, EngineState)
             else "",
         }
+        return model, ready
+
+
+class _InfoReadContext(_InfoReader):
+    """Own a draft copy and immutable view identity; never read a Qt property."""
+
+    def __init__(self, owner, editor_open):
+        self.generation = owner._view_generation
+        self.revision = owner._read_revision
+        self.editor_open = editor_open
+        for name in (
+            "_scope",
+            "_id",
+            "_device_kind",
+            "_waiting_until",
+            "_error",
+            "_clear_request",
+            "_shutdown",
+            "_creating_requested",
+        ):
+            setattr(self, name, getattr(owner, name))
+        self._pending = dict(owner._pending) if owner._pending is not None else None
+        self._accessory_saved_values = dict(owner._accessory_saved_values)
+        self._draft = copy(owner._draft) if owner._draft is not None else None
+        if self._draft is not None:
+            self._draft.values = dict(self._draft.values)
+            self._draft.baseline = dict(self._draft.baseline)
+            self._draft.edited = set(self._draft.edited)
+        self._states = {}
+        self._live_states = {}
+        self.model, self.ready, self.query_identity = {}, False, False
+
+    def _related_state(self, scope, address, **_kwargs):
+        key = (scope, address)
+        if key not in self._states:
+            live = self._live_states[key] = ComponentStateStore.get_state(scope, address, create=False)
+            self._states[key] = detached_state(live)
+        return self._states[key]
+
+    def _draft_state_for(self, state):
+        return self._live_states.get((state.scope, state.tmcc_id)) or state
+
+    def read(self):
+        state = self._lookup()
+        if self._creating_requested:
+            live = self._live_states.get((self._scope, self._id))
+            self._draft = EngineAddSession(live or ComponentStateDict(self._scope)[self._id], awaiting_discovery=True)
+            self._creating_requested = False
+        self.model, self.ready = self._render(self.editor_open)
+        self.query_identity = (
+            self.model["inlineIdentity"]
+            and 1 <= self._id <= 98
+            and (state is None or not all(self._accessory_identity(state)))
+        )
+        return self
+
+
+class StateInfoController(QObject, _InfoReader):
+    actionFinished = Signal(str, str)
+    changed = Signal()
+    refreshRequested = Signal()
+    recordReady = Signal(str, int)
+    recordCleared = Signal(str, int)
+    _deletionReceived = Signal(object)
+    _clearCompleted = Signal(object, bool, str, bool, bool)
+
+    def __init__(
+        self,
+        *,
+        submit: Callable[[Callable[[], None]], None] = start_record_clear,
+        action_submit=None,
+        background_refresh: bool = False,
+    ) -> None:
+        super().__init__()
+        self._tasks = BackgroundTasks(self)
+        self._submit_action = action_submit or self._tasks.submit
+        self._action = None
+        self._submit_clear = submit
+        self._clear_request: _ClearRequest | None = None
+        self._clear_deletion_seen = False
+        self._handled_deletions = WeakSet()
+        self._record_state = None
+        self._view_generation = 0
+        self._read_revision = 0
+        self._read_context = None
+        self._creating_requested = False
+        self._identity_query_generation = -1
+        self._snapshot_loader = SnapshotLoader(self._read_info, self) if background_refresh else None
+        if self._snapshot_loader is not None:
+            self._snapshot_loader.ready.connect(self._apply_info)
+        self._availability_loader = SnapshotLoader(self._read_availability, self) if background_refresh else None
+        self._known_engine_records, self._accessory_addresses = (
+            self._read_availability() if background_refresh else (set(), {})
+        )
+        if self._availability_loader is not None:
+            self._availability_loader.ready.connect(self._apply_availability)
+        self._shutdown = Event()
+        self._clearCompleted.connect(self._on_clear_completed, Qt.ConnectionType.QueuedConnection)
+        self._scope = CommandScope.ENGINE
+        self._id = 0
+        self._device_kind = ""
+        self._adding_accessory = False
+        self._draft: EngineAddSession | None = None
+        self._waiting_until = 0.0
+        self._pending: dict | None = None
+        self._error = ""
+        self._model: dict = {}
+        self._accessory_saved_values: dict[str, str] = {}
+        self._deletionReceived.connect(self._on_record_deleted, Qt.ConnectionType.QueuedConnection)
+
+    def receive_record_deletion(self, state: ComponentState) -> None:
+        self._deletionReceived.emit(state)
+
+    @Slot(object)
+    def _on_record_deleted(self, state: ComponentState) -> None:
+        if self._shutdown.is_set() or state in self._handled_deletions:
+            return
+        if self._clear_request is not None and self._clear_request.state is state:
+            self._clear_deletion_seen = True
+            return
+
+        def check():
+            current = ComponentStateStore.get_state(state.scope, state.tmcc_id, create=False)
+            return current is None
+
+        if self._snapshot_loader is not None:
+            self._tasks.submit(check, lambda missing, error: self._finish_deleted(state, missing and error is None))
+        else:
+            self._finish_deleted(state, check())
+
+    def _finish_deleted(self, state: ComponentState, missing: bool) -> None:
+        if self._shutdown.is_set() or not missing or state in self._handled_deletions:
+            return
+        if self._clear_request is not None and self._clear_request.state is state:
+            self._clear_deletion_seen = True
+            return
+        self._handled_deletions.add(state)
+        self.recordCleared.emit(state.scope.name, state.tmcc_id)
+
+    def _lookup(self):
+        return ComponentStateStore.get_state(self._scope, self._id, create=False)
+
+    @Property("QVariantMap", notify=changed)
+    def model(self) -> dict:
+        return self._model
+
+    @Slot(object)
+    def applyStateChanges(self, changes: frozenset[StateChange]) -> None:
+        """Ask the visible editor to refresh only after its record changes."""
+        if self._shutdown.is_set() or not self._id:
+            return
+        if any(change.scope == self._scope and change.address == self._id for change in changes):
+            self.refreshRequested.emit()
+
+    @Slot(int, result=bool)
+    def needsEngineRecord(self, tmcc_id: int) -> bool:
+        if self._snapshot_loader is not None:
+            return tmcc_id not in self._known_engine_records
+        state = ComponentStateStore.get_state(CommandScope.ENGINE, tmcc_id, create=False)
+        return state is None or not state.is_user_defined
+
+    @Slot(str, int, bool)
+    @Slot(str, int, bool, str)
+    def openFor(self, scope: str, tmcc_id: int, create: bool, device_kind: str = "") -> None:
+        self._view_generation += 1
+        generation = self._view_generation
+        self._action = None
+        self._scope = CommandScope[scope]
+        self._id = tmcc_id
+        self._device_kind = device_kind
+        self._adding_accessory = create and self._scope == CommandScope.ACC and tmcc_id == 0
+        self._accessory_saved_values.clear()
+        self._record_state = None
+        self._draft = None
+        self._pending = None
+        self._waiting_until = 0
+        self._error = ""
+        if self._snapshot_loader is not None:
+            self._creating_requested = (
+                create and self._scope == CommandScope.ENGINE and 1 <= tmcc_id <= 9999 and tmcc_id != 99
+            )
+            self._model = {
+                "scopeTitle": self._scope.title,
+                "tmccId": tmcc_id,
+                "creating": self._creating_requested,
+                "status": "Loading…",
+                "editable": False,
+            }
+            self.changed.emit()
+            self.refresh(False)
+            return
+        state = self._lookup() if tmcc_id else None
+        if create and self._scope == CommandScope.ENGINE and 1 <= tmcc_id <= 9999 and tmcc_id != 99:
+            self._draft = EngineAddSession(state or ComponentStateDict(self._scope)[tmcc_id], awaiting_discovery=True)
+        self.refresh(False)
+        if generation != self._view_generation:
+            return
+        if self._model["inlineIdentity"] and 1 <= tmcc_id <= 98:
+            if state is None or not all(self._accessory_identity(state)):
+                self._start_action(
+                    "read", lambda: BaseReq(tmcc_id, PdiCommand.BASE_MEMORY, scope=CommandScope.ACC).send()
+                )
+
+    @Slot()
+    def close(self) -> None:
+        self._view_generation += 1
+        self._action = None
+        self._read_context = None
+        self._record_state = None
+        self._creating_requested = False
+        self._adding_accessory = False
+        self._draft = None
+        self._pending = None
+        self._waiting_until = 0
+        self._id = 0
+        self._accessory_saved_values.clear()
+        self._model = {}
+        self.changed.emit()
+
+    def shutdown(self) -> None:
+        """Ignore worker completions after exit without waiting for record cleanup."""
+        self._shutdown.set()
+        if self._snapshot_loader is not None:
+            self._snapshot_loader.close()
+        if self._availability_loader is not None:
+            self._availability_loader.close()
+        self._tasks.close()
+        self.close()
+
+    def _start_action(self, kind, work, complete=None) -> bool:
+        if self._shutdown.is_set() or self._action is not None:
+            return False
+        generation = self._view_generation
+        token = object()
+        self._action = token
+        self._read_revision += 1
+        self._error = ""
+        self.refresh(False)
+        accepted = [True]
+
+        def finished(value, error):
+            if self._shutdown.is_set() or generation != self._view_generation or self._action is not token:
+                return
+            self._action = None
+            self._read_revision += 1
+            accepted[0] = error is None
+            self._error = str(error) or "Unable to complete this operation." if error is not None else ""
+            if error is None and complete is not None:
+                complete(value)
+            if generation == self._view_generation:
+                self.refresh(True)
+                self.actionFinished.emit(kind, self._error)
+
+        try:
+            self._submit_action(work, finished)
+        except Exception as exc:
+            finished(None, exc)
+        return accepted[0]
+
+    @Slot(bool)
+    def refresh(self, editor_open: bool) -> None:
+        if self._action is not None:
+            model = dict(self._model, editable=False, canCreate=False, canClear=False, busy=True, status="Working…")
+            if model != self._model:
+                self._model = model
+                self.changed.emit()
+            return
+        if self._adding_accessory:
+            model = {
+                "scopeTitle": self._scope.title,
+                "tmccId": 0,
+                "addingAccessory": True,
+                "inlineIdentity": True,
+                "editable": True,
+                "status": self._error,
+            }
+            if model != self._model:
+                self._model = model
+                self.changed.emit()
+            return
+        if not self._id:
+            return
+        clearing = self._clear_request
+        if clearing is not None and clearing.view_generation == self._view_generation:
+            # The worker may hold the state lock. Preserve displayed fields instead
+            # of reading that state from the GUI's periodic refresh timer.
+            model = dict(
+                self._model,
+                canClear=False,
+                editable=False,
+                busy=True,
+                status=f"Clearing {clearing.scope.title} {clearing.address}…",
+            )
+            if model != self._model:
+                self._model = model
+                self.changed.emit()
+            return
+        if self._snapshot_loader is not None:
+            self._read_context = _InfoReadContext(self, editor_open)
+            self._snapshot_loader.refresh()
+            return
+        model, ready = self._render(editor_open)
+        self._publish(model, ready)
+
+    def _publish(self, model, ready=False) -> None:
+        generation = self._view_generation
         if model != self._model:
             self._model = model
             self.changed.emit()
         if ready and generation == self._view_generation:
             self.recordReady.emit(self._scope.name, self._id)
 
+    def _read_info(self):
+        context = self._read_context
+        return context.read() if context is not None else None
+
+    @Slot(object)
+    def _apply_info(self, context) -> None:
+        if (
+            context is None
+            or self._shutdown.is_set()
+            or context.generation != self._view_generation
+            or context.revision != self._read_revision
+            or self._action is not None
+            or self._clear_request is not None
+            and self._clear_request.view_generation == self._view_generation
+        ):
+            return
+        self._record_state = context._live_states.get((self._scope, self._id))
+        self._draft = context._draft
+        self._pending = context._pending
+        self._waiting_until = context._waiting_until
+        self._error = context._error
+        self._creating_requested = context._creating_requested
+        self._publish(context.model, context.ready)
+        if (
+            context.generation == self._view_generation
+            and context.query_identity
+            and self._identity_query_generation != self._view_generation
+        ):
+            self._identity_query_generation = self._view_generation
+            address = self._id
+            self._start_action("read", lambda: BaseReq(address, PdiCommand.BASE_MEMORY, scope=CommandScope.ACC).send())
+
+    @Slot()
+    def refreshAvailability(self) -> None:
+        if self._availability_loader is not None:
+            self._availability_loader.refresh()
+
+    @staticmethod
+    def _read_availability() -> tuple:
+        known = set()
+        for state in ComponentStateStore.get().get_all(CommandScope.ENGINE):
+            with state.synchronizer:
+                if not state.is_deleted and state.is_user_defined:
+                    known.add(state.tmcc_id)
+        addresses = {address: StateInfoController._accessory_address_status(address) for address in range(1, 99)}
+        return known, addresses
+
+    @Slot(object)
+    def _apply_availability(self, snapshot) -> None:
+        if not self._shutdown.is_set():
+            self._known_engine_records, self._accessory_addresses = snapshot
+
     @Slot(int, result=str)
     def accessoryAddressStatus(self, tmcc_id: int) -> str:
+        if self._snapshot_loader is not None:
+            return self._accessory_addresses.get(tmcc_id, "invalid")
+        return self._accessory_address_status(tmcc_id)
+
+    @staticmethod
+    def _accessory_address_status(tmcc_id: int) -> str:
         if not 1 <= tmcc_id <= 98:
             return "invalid"
         scope = CommandScope.ACC
@@ -570,7 +770,7 @@ class StateInfoController(QObject):
             return False
 
         def work():
-            address_status = self.accessoryAddressStatus(tmcc_id)
+            address_status = self._accessory_address_status(tmcc_id)
             if address_status == "lcs":
                 raise ValueError("This address belongs to an LCS device. Edit its identity from the roster.")
             if address_status == "existing" and not overwrite:
@@ -662,6 +862,7 @@ class StateInfoController(QObject):
                     current = str(current).zfill(4)
                 if value != current:
                     self._draft.edit(key, value)
+                    self._read_revision += 1
                 self._error = ""
                 self.refresh(True)
                 return True
@@ -734,10 +935,10 @@ class StateInfoController(QObject):
 
     @Slot()
     def clear(self) -> None:
-        if self._shutdown.is_set() or self._clear_request is not None:
+        if self._shutdown.is_set() or self._clear_request is not None or not self._model.get("canClear"):
             return
-        state = self._lookup()
-        if state is None or not state.is_deletable or not self._model.get("canClear"):
+        state = self._record_state if self._snapshot_loader is not None else self._lookup()
+        if state is None or self._snapshot_loader is None and not state.is_deletable:
             return
         request = _ClearRequest(self._scope, self._id, state, self._view_generation)
         self._clear_request = request
@@ -748,13 +949,24 @@ class StateInfoController(QObject):
         def work() -> None:
             cleared, error = False, ""
             try:
+                current = ComponentStateStore.get_state(request.scope, request.address, create=False)
+                if current is not request.state:
+                    raise ValueError("The record was replaced before cleanup started.")
                 cleared = bool(request.state.clear(notify=True, clear_db=True))
             except Exception as exc:
                 error = str(exc) or "Unable to clear this record."
                 log.exception("Unable to clear %s %s", request.scope.title, request.address)
             finally:
                 if not self._shutdown.is_set():
-                    self._clearCompleted.emit(request, cleared, error)
+                    try:
+                        current = ComponentStateStore.get_state(request.scope, request.address, create=False)
+                        missing = current is None or current.is_deleted
+                        replaced = not missing and current is not request.state
+                    except Exception as exc:
+                        log.exception("Unable to validate record cleanup")
+                        cleared, replaced, missing = False, False, False
+                        error = str(exc) or "Unable to validate record cleanup."
+                    self._clearCompleted.emit(request, cleared, error, replaced, missing)
 
         try:
             self._submit_clear(work)
@@ -762,16 +974,17 @@ class StateInfoController(QObject):
             log.exception("Unable to start record cleanup")
             self._on_clear_completed(request, False, str(exc) or "Unable to start record cleanup.")
 
-    @Slot(object, bool, str)
-    def _on_clear_completed(self, request: _ClearRequest, cleared: bool, error: str) -> None:
+    @Slot(object, bool, str, bool, bool)
+    def _on_clear_completed(
+        self, request: _ClearRequest, cleared: bool, error: str, replaced: bool = False, missing: bool = False
+    ) -> None:
         if self._shutdown.is_set() or self._clear_request is not request:
             return
         deletion_seen = self._clear_deletion_seen
         self._clear_request = None
         self._clear_deletion_seen = False
-        current = ComponentStateStore.get_state(request.scope, request.address, create=False)
-        replaced = current is not None and current is not request.state and not current.is_deleted
-        if (cleared or deletion_seen) and not replaced:
+        if (cleared or deletion_seen and missing) and not replaced:
+            self._handled_deletions.add(request.state)
             self.recordCleared.emit(request.scope.name, request.address)
         elif not replaced and request.view_generation == self._view_generation:
             self._error = error or "The record could not be cleared."

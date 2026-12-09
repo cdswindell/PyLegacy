@@ -259,6 +259,7 @@ def factory(argv):
             info=pane.controllers["stateInfoController"]
             pane.evaluate('window.openStateInfo("ENGINE",1,false,"",false)')
             QTest.qWait(40)
+            wait_until(lambda: bool(info.model.get("editable")))
             def transport(*_args,**_kwargs):
                 entered.set()
                 assert release.wait(8)

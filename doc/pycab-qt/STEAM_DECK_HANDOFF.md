@@ -1869,3 +1869,24 @@ paths; do not mark the grouped risks closed merely because power or transport
 is isolated. The risk register contains the detailed dispositions. G09 retains
 its controlled blocking proof and still awaits physical sync evaluation.
 Preserve the approved Deck thumbnail cards, Aux sizes, and existing layouts.
+
+
+## Background Info and draft reads, December 9
+
+Production State Info now uses worker-captured detached component data and
+engine drafts. Opening, periodic refresh, keypad address availability, clear
+validation, and deletion validation avoid live state lookup on Qt. Read results
+carry the view generation and edit revision, preserving newer drafts. Clear
+validates its captured record identity in the worker and suppresses duplicate
+completion/deletion notifications. Close and shutdown do not join readers.
+
+Blocked-state checks exercise Info opening, draft discovery, Close, opposite
+pane navigation, repainting, and exit before releasing the state. Existing
+native Info geometry, tab/gesture navigation, discard prompts, and record
+transactions remain covered. Native event pumping also processes deferred Qt
+deletions while yielding to snapshot workers.
+
+G06/G07 remain open for accessory operating-view capture, selected-engine,
+Train Link and cab live reads/target setup, other draft/property paths, and
+bounding GUI model application under sustained feedback. Continue those paths;
+G10/G11 remain deferred for discussion. Preserve approved GUI dimensions.

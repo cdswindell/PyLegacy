@@ -246,7 +246,9 @@ def _run(
         lcs = LcsConfigController(command_sender=QueuedCommandSender(coalesce_throttles=False))
         admin = AdminController(network, state_bridge=state_bridge)
         admin.exitRequested.connect(app.quit)
-        state_info = StateInfoController()
+        state_info = StateInfoController(background_refresh=True)
+        catalog.catalogChanged.connect(state_info.refreshAvailability)
+        accessories.changed.connect(state_info.refreshAvailability)
         state_bridge.changesReady.connect(state_info.applyStateChanges)
         bundle = {
             "cabController": cab,

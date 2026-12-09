@@ -688,9 +688,10 @@ def test_state_info_clear_button_tracks_record_permissions() -> None:
 INFO_TABS_CHILD = r"""
 import sys
 import traceback
+from time import monotonic, sleep
 from unittest.mock import Mock, patch
 
-from PySide6.QtCore import QObject, QPointF, QTimer, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPointF, QTimer, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine, QQmlExpression
 
@@ -733,12 +734,30 @@ store.get_state(CommandScope.ACC, 50)._parent = store.get_state(CommandScope.IRD
 
 failures = []
 
+def pump_events(milliseconds):
+    deadline = monotonic() + milliseconds / 1000
+    while monotonic() < deadline:
+        QGuiApplication.processEvents()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        sleep(.002)
+
+def wait_info():
+    deadline = monotonic() + 2
+    while not info.property("model").get("editable") and monotonic() < deadline:
+        pump_events(5)
+    assert info.property("model").get("editable"), info.property("model")
+
+info = None
+
 def app_factory(argv):
+    global info
     app = QGuiApplication(argv)
 
     def checks():
+        global info
         try:
             window = next(w for w in app.allWindows() if w.property("activeScope") is not None)
+            info = QQmlEngine.contextForObject(window.property("workspace")).contextProperty("stateInfoController")
 
             def evaluate(source, target=window):
                 if target is window:
@@ -763,7 +782,7 @@ def app_factory(argv):
             def click(item):
                 QTest.mouseClick(window, Qt.LeftButton,
                                  pos=item.mapToScene(item.boundingRect().center()).toPoint())
-                QTest.qWait(60)
+                pump_events(60)
 
             def click_label(label):
                 click(next(item for item in descendants(window.contentItem())
@@ -798,33 +817,33 @@ def app_factory(argv):
             touch_device = QTest.createTouchDevice()
             for pointer_kind in ("mouse", "touch"):
                 evaluate("cabMenu.open()")
-                QTest.qWait(80)
+                pump_events(80)
                 close_button = visible("cabNavigationCloseButton")
                 position = close_button.mapToScene(close_button.boundingRect().center()).toPoint()
                 if pointer_kind == "mouse":
                     QTest.mousePress(window, Qt.LeftButton, pos=position)
                 else:
                     QTest.touchEvent(window, touch_device).press(0, position, window).commit()
-                QTest.qWait(100)
+                pump_events(100)
                 assert evaluate("cabMenu.visible"), "The menu must stay open until Close is released"
                 assert covered_control.property("activationCount") == 0, "Menu presses must not reach covered controls"
                 if pointer_kind == "mouse":
                     QTest.mouseRelease(window, Qt.LeftButton, pos=position)
                 else:
                     QTest.touchEvent(window, touch_device).release(0, position, window).commit()
-                QTest.qWait(100)
+                pump_events(100)
                 assert not evaluate("cabMenu.visible")
                 assert covered_control.property("activationCount") == 0, (
                     "Closing the menu must not activate covered controls")
             QTest.mouseClick(window, Qt.LeftButton, pos=position)
-            QTest.qWait(60)
+            pump_events(60)
             assert covered_control.property("activationCount") == 1, (
                 "The covered control must respond after the menu closes")
             evaluate("destroy()", covered_control)
-            QTest.qWait(20)
+            pump_events(20)
 
             evaluate('window.changeScope("ACCESSORY", false); window.openStateInfo("ACC", 0, true)')
-            QTest.qWait(60)
+            pump_events(60)
 
             def check_add_panel(action_name, title):
                 action = visible(action_name)
@@ -858,7 +877,7 @@ def app_factory(argv):
 
             for width, height in ((720, 1280), (639, 800), (480, 800)):
                 window.resize(width, height)
-                QTest.qWait(60)
+                pump_events(60)
                 check_add_panel("addAccessoryButton", "Add Accessory")
                 instructions = visible("addAccessoryInstructions")
                 heading = visible("stateInfoTitle")
@@ -874,10 +893,10 @@ def app_factory(argv):
             click(visible("closeStateInfoButton"))
 
             evaluate('window.changeScope("ENGINE", false); window.openStateInfo("ENGINE", 8, true)')
-            QTest.qWait(60)
+            pump_events(60)
             for width, height in ((720, 1280), (639, 800), (480, 800), (1280, 650)):
                 window.resize(width, height)
-                QTest.qWait(60)
+                pump_events(60)
                 check_add_panel("addEngineButton", "Add Engine")
                 address_button = visible("setEngineAddressButton")
                 panel = visible("stateInfoDetails").parentItem().parentItem()
@@ -898,15 +917,15 @@ def app_factory(argv):
                 assert visible("addEngineButton").property("text") == "Add Engine"
             click(visible("closeStateInfoButton"))
             window.resize(720, 1280)
-            QTest.qWait(60)
+            pump_events(60)
 
             for scope in ("ENGINE", "TRAIN"):
                 evaluate('window.activeScope = "' + scope + '"; window.engineCatalogVisible = false')
                 assert evaluate('cabController.selectAddress("' + scope + '", 1)')
-                QTest.qWait(100)
+                pump_events(100)
                 for width, height in ((720, 1280), (639, 800)):
                     window.resize(width, height)
-                    QTest.qWait(80)
+                    pump_events(80)
                     artwork = visible("locomotiveArtwork")
                     def artwork_geometry():
                         point = artwork.mapToScene(artwork.boundingRect().topLeft())
@@ -938,7 +957,7 @@ def app_factory(argv):
                     click(visible("driveTab"))
                     assert artwork_geometry() == expected_geometry
                 window.resize(720, 1280)
-                QTest.qWait(80)
+                pump_events(80)
                 click(visible("cabInfoTab"))
                 assert evaluate("window.stateInfoVisible")
                 expected_title = "PyTrain — " + ("Train" if scope == "TRAIN" else "Engine") + " Information"
@@ -969,7 +988,7 @@ def app_factory(argv):
                 click(visible("closeStateInfoButton"))
                 assert visible("driveTab").property("checked"), "Close must always return to Controls"
                 evaluate('window.engineCatalogVisible = true; window.openStateInfo("' + scope + '", 1, true)')
-                QTest.qWait(60)
+                pump_events(60)
                 if scope == "ENGINE":
                     assert visible("closeStateInfoButton").property("text") == "Cancel"
                     click(visible("closeStateInfoButton"))
@@ -982,7 +1001,7 @@ def app_factory(argv):
                 assert visible("driveTab").property("checked")
 
                 evaluate('window.openStateInfo("' + scope + '", 1, false)')
-                QTest.qWait(60)
+                pump_events(60)
                 click(visible("closeStateInfoButton"))
                 assert not evaluate("window.stateInfoVisible")
 
@@ -991,7 +1010,7 @@ def app_factory(argv):
                     editor = next(obj for obj in window.findChildren(QObject)
                                   if obj.objectName() == "stateInfoFieldEditor")
                     evaluate('openFor(root.record.identity.find(field => field.key === "number"))', editor)
-                    QTest.qWait(30)
+                    pump_events(30)
                     entry = visible("stateInfoFieldEntry")
                     entry.setProperty("text", "1234")
                     if destination == "tab":
@@ -999,7 +1018,7 @@ def app_factory(argv):
                     elif destination == "close":
                         # Exercise the footer Close signal while retaining the open editor draft.
                         evaluate("clicked()", visible("closeStateInfoButton"))
-                        QTest.qWait(60)
+                        pump_events(60)
                     else:
                         evaluate('window.navigateFromMenu("Manage PyTrain")')
                     confirmation = next(obj for obj in window.findChildren(QObject)
@@ -1014,7 +1033,7 @@ def app_factory(argv):
                     elif destination == "close":
                         # Exercise the footer Close signal while retaining the open editor draft.
                         evaluate("clicked()", visible("closeStateInfoButton"))
-                        QTest.qWait(60)
+                        pump_events(60)
                     else:
                         evaluate('window.navigateFromMenu("Manage PyTrain")')
                     click_label("Discard")
@@ -1031,7 +1050,7 @@ def app_factory(argv):
                 row = next(row for row in rows if row["primaryTmccId"] == address)
                 assert row["kind"] == kind, row
                 evaluate('accessoryCatalog.accessoryRequested("' + row["key"] + '")')
-                QTest.qWait(100)
+                pump_events(100)
                 artwork = visible("accessoryArtwork") if evaluate("accessoryOperatingView.hasArtwork") else None
                 artwork_height = artwork.height() if artwork is not None else 0
                 control_index = 1 if kind == "AMC2" else 0
@@ -1039,7 +1058,7 @@ def app_factory(argv):
                     slider_heights = []
                     for width, height in ((720, 1280), (1280, 800)):
                         window.resize(width, height)
-                        QTest.qWait(80)
+                        pump_events(80)
                         synchronize = visible("amc2SynchronizeMotors")
                         controls = synchronize.parentItem()
                         scope_key = next(item for item in descendants(window.contentItem())
@@ -1054,16 +1073,16 @@ def app_factory(argv):
                         assert synchronize.mapToScene(QPointF(0, synchronize.height())).y() <= scope_top
                     assert slider_heights[0] > slider_heights[1] + 200, "Tall displays must expand both motor sliders"
                     window.resize(720, 1280)
-                    QTest.qWait(80)
+                    pump_events(80)
                 if kind == "ASC2":
                     click(visible("accessoryDeviceControlTab1"))
-                    QTest.qWait(50)
+                    pump_events(50)
                     click(visible("editRelayGroup"))
-                    QTest.qWait(50)
+                    pump_events(50)
                     click(visible("asc2Relay1"))
                     for width, height in ((720, 1280), (639, 800)):
                         window.resize(width, height)
-                        QTest.qWait(80)
+                        pump_events(80)
                         warning = visible("uncouplerRelayWarning")
                         bottom = warning.mapToScene(warning.boundingRect().bottomRight()).y()
                         scope_key = next(item for item in descendants(window.contentItem())
@@ -1071,7 +1090,7 @@ def app_factory(argv):
                         scope_top = scope_key.mapToScene(QPointF(0, 0)).y()
                         assert bottom <= scope_top, (width, height, bottom, scope_top)
                     window.resize(720, 1280)
-                    QTest.qWait(80)
+                    pump_events(80)
                     click(visible("accessoryDeviceControlTab0"))
                     confirmation = next(obj for obj in window.findChildren(QObject)
                                         if obj.objectName() == "discardChangesConfirmation")
@@ -1085,26 +1104,26 @@ def app_factory(argv):
                     assert visible("accessoryDeviceInfoTab").property("checked")
                     click(visible("accessoryDeviceControlTab0"))
                     click(visible("configureAccessoryDevice"))
-                    QTest.qWait(80)
+                    pump_events(80)
                     assert evaluate("accessoryLcsConfig.visible")
                     assert evaluate("accessoryLcsConfig.page") == 1
                     assert evaluate("accessoryLcsConfig.controller.deviceKey") == "asc2"
                     assert evaluate("accessoryLcsConfig.controller.baseId") == 20
                     assert evaluate("accessoryLcsConfig.controller.modeKey") == "acc_1"
                     evaluate("accessoryLcsConfig.close()")
-                    QTest.qWait(40)
+                    pump_events(40)
                 if artwork is not None:
                     for gesture in ("double_click", "hold"):
                         point = artwork.mapToScene(artwork.boundingRect().center()).toPoint()
                         if gesture == "hold":
                             QTest.mousePress(window, Qt.LeftButton, pos=point)
-                            QTest.qWait(900)
+                            pump_events(900)
                             QTest.mouseRelease(window, Qt.LeftButton, pos=point)
                         else:
                             QTest.mouseClick(window, Qt.LeftButton, pos=point)
-                            QTest.qWait(30)
+                            pump_events(30)
                             QTest.mouseClick(window, Qt.LeftButton, pos=point)
-                        QTest.qWait(80)
+                        pump_events(80)
                         assert visible("accessoryDeviceInfoTab").property("checked"), (kind, gesture)
                         click(visible("accessoryDeviceControlTab0"))
                 click(visible("accessoryDeviceInfoTab"))
@@ -1121,7 +1140,7 @@ def app_factory(argv):
                 if kind in ("AMC2", "SENSOR", "ASC2", "BPC2", "TMCC"):
                     for width, height in ((720, 1280), (639, 800)):
                         window.resize(width, height)
-                        QTest.qWait(100)
+                        pump_events(100)
                         panel = visible("accessoryDeviceStateInfo")
                         check_clear_geometry(panel, kind, width, height)
                         assert visible("accessoryBackButton").property("beveled")
@@ -1140,9 +1159,10 @@ def app_factory(argv):
                         panel_top = panel.mapToScene(QPointF(0, 0)).y()
                         assert name_top >= panel_top
                     window.resize(720, 1280)
-                    QTest.qWait(100)
+                    pump_events(100)
                 else:
                     assert artwork is None or artwork.height() == artwork_height
+                wait_info()
                 entry = visible("accessoryRoadName")
                 assert entry.property("text") == "Accessory " + str(address)
                 entry.setProperty("text", "Unsaved accessory name")
@@ -1159,6 +1179,7 @@ def app_factory(argv):
                 assert visible("accessoryDeviceControlTab" + str(control_index)).property("checked")
                 assert store.get_state(CommandScope.ACC, address).comp_data.road_name == "Accessory " + str(address)
                 click(visible("accessoryDeviceInfoTab"))
+                wait_info()
                 if kind == "SENSOR":
                     visible("accessoryRoadName").setProperty("text", "Another draft")
                     evaluate('window.navigateFromMenu("Manage PyTrain")')
@@ -1171,17 +1192,17 @@ def app_factory(argv):
                     evaluate("window.manageVisible = false")
                 else:
                     QTest.keyClick(window, Qt.Key_Escape)
-                    QTest.qWait(60)
+                    pump_events(60)
                     assert not evaluate("window.stateInfoVisible")
                     assert visible("accessoryDeviceControlTab" + str(control_index)).property("checked")
 
             # Roster Edit and standalone StateInfo share the same fixed layout.
             for address in (1, 30):
                 evaluate('window.openStateInfo("ACC", ' + str(address) + ', false)')
-                QTest.qWait(60)
+                pump_events(60)
                 for width, height in ((720, 1280), (639, 800)):
                     window.resize(width, height)
-                    QTest.qWait(60)
+                    pump_events(60)
                     panel = visible("accessoryRoadName").parentItem()
                     while panel.objectName() != "stateInfoDetails":
                         panel = panel.parentItem()
@@ -1190,11 +1211,11 @@ def app_factory(argv):
                             bottom = section.mapToItem(panel, section.boundingRect().bottomLeft()).y()
                             assert bottom <= panel.height() + 1, (address, width, height, bottom, panel.height())
                 window.resize(720, 1280)
-                QTest.qWait(60)
+                pump_events(60)
                 click(visible("closeStateInfoButton"))
 
             evaluate('window.navigateFromMenu("Route Builder")')
-            QTest.qWait(60)
+            pump_events(60)
             assert window.property("title") == "PyTrain — Route Builder"
             assert visible("routeBuilderAddButton").property("beveled") is False
             route_footer = visible("routeBuilderFooter")
@@ -1205,7 +1226,7 @@ def app_factory(argv):
             assert max(route_widths) - min(route_widths) <= 1
             assert len({button.height() for button in route_buttons}) == 1
             evaluate('window.navigateFromMenu("LCS Device Manager")')
-            QTest.qWait(60)
+            pump_events(60)
             assert window.property("title") == "PyTrain — LCS Device Manager"
             evaluate('window.changeScope("SWITCH", false)')
             assert window.property("title") == "PyTrain — Switches"

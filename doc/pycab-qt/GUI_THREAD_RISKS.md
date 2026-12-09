@@ -260,6 +260,21 @@ Existing Train Link and cab-selection tests pass. See
 The other live reads, model properties, and draft refreshes above remain open;
 this milestone does not close G07 as a group.
 
+Production Info views now capture detached component data and draft discovery
+in workers. Opening, periodic refresh, keypad availability, clear validation,
+and deletion checks do not resolve live records on Qt. View generations and
+edit revisions fence older reads; later drafts survive an in-flight refresh.
+Clear retains the original state identity and validates replacements in its
+worker. Duplicate deletion/completion notifications are suppressed by identity.
+Closing neither joins these reads nor waits for cleanup.
+
+The blocked-state unit and native checks cover opening Info, creating a draft,
+Close, repainting, opposite-pane navigation, and shutdown before releasing the
+lock. Existing fixed layouts, editor navigation, discard prompts, and record
+transactions retain their native checks. See
+[Info snapshot checks](../../tests/ui/test_qt_info_snapshot.py).
+Other live control/property and target-setup reads remain open under G06/G07.
+
 Sources: [OpsController](../../src/pytrain_ui/qt/ops_controller.py),
 [StateInfoController](../../src/pytrain_ui/qt/state_info_controller.py), and
 [state synchronization](../../src/pytrain/db/component_state.py).
