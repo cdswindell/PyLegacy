@@ -2192,3 +2192,24 @@ feedback, and roster filtering. All five modified test files have clean PyCharm
 reports including warnings and weak warnings. Whole-repository Ruff lint and
 formatting checks pass. Native Pi rendering was visually inspected at 720×1280;
 physical-device acceptance remains an operator check.
+
+
+## Deck Route Builder name-field width, December 9
+
+The Deck Route Builder now limits TMCC ID and Route Number columns to their
+label widths and gives the remaining width to Route Name. Deck-only column
+and Aa-button gaps are smaller, and the name field uses four-pixel side padding.
+The existing 20-pixel compact font and field heights are unchanged. At the
+639×800 Deck preview size, Route Name is 292 pixels wide with 284 usable text
+pixels, fitting the measured 32-character sample "North Main to Passenger
+Terminal". Wider glyph combinations retain normal text-field scrolling.
+
+Pi and ordinary Mac layouts retain their existing widths and padding, including
+when switching back from a Deck preview. The existing Base 3 save path and the
+editor still limit stored route names to 31 characters; this layout change does
+not expand the protocol field or silently accept an extra character.
+
+Verification: native measurement/visual inspection of the real builder on Pi,
+Mac, and Deck previews, including restoration after a Deck preview, plus the
+Deck panel-navigation scenario. All 11,487 unit tests pass (35 skipped, 111 native
+deselected, two existing fixture warnings). No test-source files were changed.

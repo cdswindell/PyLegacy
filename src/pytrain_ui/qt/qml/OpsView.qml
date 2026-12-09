@@ -1106,13 +1106,15 @@ RosterPanel {
             GridLayout {
                 Layout.fillWidth: true
                 columns: routeBuilder.compact ? 3 : 1
-                columnSpacing: 12
+                columnSpacing: root.deckLayout ? 6 : 12
                 rowSpacing: routeBuilder.compact ? 6 : 24
                 ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
+                    Layout.fillWidth: !root.deckLayout
+                    Layout.preferredWidth: root.deckLayout ? Math.ceil(routeIdLabel.implicitWidth) : 1
+                    Layout.maximumWidth: root.deckLayout ? Layout.preferredWidth : Infinity
                     spacing: 4
                     Label {
+                        id: routeIdLabel
                         text: "TMCC ID (1-98)"
                         font.pixelSize: routeBuilder.compact ? 16 : 23
                         color: "#aeb5bf"
@@ -1141,7 +1143,7 @@ RosterPanel {
                     }
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 8
+                        spacing: root.deckLayout ? 4 : 8
                         TouchSearchField {
                             popupOwner: root
                             id: routeNameField
@@ -1152,6 +1154,8 @@ RosterPanel {
                             Layout.preferredHeight: routeBuilder.fieldHeight
                             maximumLength: 31
                             font.pixelSize: routeBuilder.compact ? 20 : 28
+                            Binding { target: routeNameField; property: "leftPadding"; value: 4; when: root.deckLayout }
+                            Binding { target: routeNameField; property: "rightPadding"; value: 4; when: root.deckLayout }
                         }
                         TitleCaseButton {
                             field: routeNameField
@@ -1161,10 +1165,12 @@ RosterPanel {
                 }
 
                 ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
+                    Layout.fillWidth: !root.deckLayout
+                    Layout.preferredWidth: root.deckLayout ? Math.ceil(routeNumberLabel.implicitWidth) : 1
+                    Layout.maximumWidth: root.deckLayout ? Layout.preferredWidth : Infinity
                     spacing: 4
                     Label {
+                        id: routeNumberLabel
                         text: "Route Number"
                         font.pixelSize: routeBuilder.compact ? 16 : 23
                         color: "#aeb5bf"
