@@ -6,7 +6,7 @@ import QtQuick.Window
 Popup {
     id: root
     property Item popupOwner: null
-    PanePopupScope { popup: root; owner: root.popupOwner; boundsOwner: root.boundsItem }
+    PanePopupScope { id: paneScope; popup: root; owner: root.popupOwner; boundsOwner: root.boundsItem }
 
     PanelMetrics { id: metrics }
 
@@ -51,7 +51,11 @@ Popup {
     property var pendingPower: null
     property int powerGeneration: 0
     readonly property int keyRows: showPowerActions ? 5 : 4
-    readonly property real keyHeight: Math.min(93, Math.max(36, Math.floor((availableBounds.height - 72 - 2 * padding
+    // Deck scoping reserves the live All Stop header and its margins. Size keys
+    // from that same height so the footer cannot be clipped by the scoped popup.
+    readonly property real keypadHeightBudget: paneScope.active
+        ? paneScope.availableHeight : availableBounds.height - 72
+    readonly property real keyHeight: Math.min(93, Math.max(36, Math.floor((keypadHeightBudget - 2 * padding
         - 64 - 76 - metrics.footerActionHeight(28) - 16 - 30 - (keyRows - 1) * 8
         - (errorText.length ? tmccKeypadError.implicitHeight + 10 : 0)) / keyRows)))
     readonly property real footerButtonWidth: Math.max(145, metrics.footerActionWidth, Math.ceil(closeLabelMetrics.advanceWidth) + 56)
@@ -150,6 +154,8 @@ Popup {
 
     parent: Overlay.overlay
     width: Math.max(0, Math.min(availableBounds.width - 24, 692))
+    // Restore this binding after a pane-scoped popup releases its height override.
+    height: implicitHeight
     x: availableBounds.x + Math.max(0, (availableBounds.width - width) / 2)
     y: availableBounds.y + Math.max(0, (availableBounds.height - height) / 2)
     modal: true

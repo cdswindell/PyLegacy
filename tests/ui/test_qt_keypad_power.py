@@ -108,6 +108,17 @@ train.comp_data.control_type = 2
 train.comp_data.engine_type = 0
 
 
+def assert_footer_inside(keypad):
+    popup_parent = keypad.property("parent")
+    content_bottom = keypad.property("y") + keypad.property("height") - keypad.property("bottomPadding")
+    for name in ("tmccKeypadCloseButton", "tmccKeypadSetAddressButton"):
+        footer = keypad.findChild(QObject, name)
+        if not footer.isVisible():
+            continue
+        bottom = footer.mapToItem(popup_parent, QPointF(footer.width(), footer.height())).y()
+        assert bottom <= content_bottom + 0.5, ("Footer must fit inside the keypad", name, bottom, content_bottom)
+
+
 def factory(argv):
     app = QGuiApplication(argv)
     def checks():
@@ -140,6 +151,11 @@ def factory(argv):
                     first_set = first_keypad.findChild(QObject, "tmccKeypadSetAddressButton")
                     assert first_set.isVisible()
                     assert first_close.width() == first_set.width() >= 145
+                    assert_footer_inside(first_keypad)
+                    first_keypad.setProperty("errorText", "No engine found. Choose an engine or train from the roster.")
+                    QTest.qWait(40)
+                    assert_footer_inside(first_keypad)
+                    first_keypad.setProperty("errorText", "")
                     first_pane.evaluate('engineCatalog.controllerClosePopup()')
                     QTest.qWait(40)
                 pane = deck.right
@@ -185,6 +201,7 @@ def factory(argv):
                                         footer_left = footer_key.mapToItem(popup_parent, QPointF(0, 0)).x()
                                         assert footer_left >= keypad.property("x")
                                         assert footer_left + footer_key.width() <= popup_right
+                                assert_footer_inside(keypad)
                                 if profile == "deck":
                                     panel = keypad.property("boundsItem")
                                     panel_top = panel.mapToScene(QPointF(0, 0))

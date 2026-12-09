@@ -2394,3 +2394,25 @@ The Info scenario now destroys its QML scene before its GUI application, fixing
 a test-process shutdown abort after the successful behavior checks. Modified
 test files have clean PyCharm inspections including warnings and weak warnings.
 Physical-device readability remains an operator check.
+
+## Deck keypad footer clipping, December 9
+
+Documentation capture exposed Close/Set extending below the scoped Engine TMCC
+keypad. Key heights used the unscoped pane height even though PanePopupScope
+reserves the live All Stop header and popup margins. Deck key sizing now uses
+that scope's available height, including any wrapped error message. The keypad
+also explicitly follows its implicit height so closing a scope restores a live
+binding when switching between Deck and ordinary preview profiles.
+
+The footer retains its existing size, equal widths, and spacing. Original All
+Stop keys remain visible and operational; Pi/Mac sizing policy is unchanged.
+Real-font two-pane capture verifies all footer content with 16 pixels of bottom
+padding. A regression reproduced the original overflow and checks both first
+Deck pane openings, an error message, and subsequent Pi/Mac/Deck profile changes.
+
+Verification: all 11,496 unit tests pass; both native keypad/power scenarios pass
+across the three preview profiles and both physical Deck panes. Existing power
+commands, short/held gestures, selection restoration, and footer widths remain
+covered. Ruff and PyCharm inspections of the modified test file are clean,
+including warnings and weak warnings. The regenerated Deck screenshot was
+visually checked with the real font and resource configuration.
