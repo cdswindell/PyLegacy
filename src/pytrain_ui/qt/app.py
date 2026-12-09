@@ -236,7 +236,7 @@ def _run(
         )
         catalog = EngineCatalogController(background_refresh=True)
         state_bridge.changesReady.connect(catalog.applyStateChanges)
-        selection = SelectedEngineController(cab)
+        selection = SelectedEngineController(cab, background_refresh=True)
         state_bridge.changesReady.connect(selection.applyTrainStateChanges)
         train_links = TrainLinkController(cab, background_refresh=True)
         state_bridge.changesReady.connect(train_links.applyStateChanges)

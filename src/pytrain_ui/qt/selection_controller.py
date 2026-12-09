@@ -13,6 +13,8 @@ from pytrain.db.state_watcher import StateWatcher
 from pytrain.protocol.constants import CommandScope
 
 from .retirement import retirements
+from .snapshot_loader import SnapshotLoader
+from .working_set_snapshot import WorkingSetSnapshot
 from .presentation import format_road_number, is_pseudo_train, target_kind
 
 
@@ -24,10 +26,18 @@ class SelectedEngineController(QObject):
     engineActivityReceived = Signal(int)
     engineStateReceived = Signal(int, object, object)
 
-    def __init__(self, cab, parent: QObject | None = None) -> None:
+    def __init__(self, cab, parent: QObject | None = None, *, background_refresh: bool = False) -> None:
         super().__init__(parent)
         self._cab = cab
         self._closed = False
+        self._working_snapshot = WorkingSetSnapshot() if background_refresh else None
+        self._working_loader = SnapshotLoader(WorkingSetSnapshot, self) if background_refresh else None
+        if self._working_loader is not None:
+            self._working_loader.ready.connect(self._apply_working_snapshot)
+        self._pending_engines = set()
+        self._pending_trains = set()
+        self._cab_target = None
+        self._applying_snapshot = False
         self._active_train_ids: list[int] = []
         self._train_operating_state: dict[int, tuple] = {}
         self._dismissed_trains: dict[int, tuple] = {}
@@ -45,11 +55,11 @@ class SelectedEngineController(QObject):
         self.trainCommandReceived.connect(self._mark_active_train)
         self.engineActivityReceived.connect(self._apply_engine_activity)
         self.engineStateReceived.connect(self._apply_engine_state)
-        for train in ComponentStateStore.get().get_all(CommandScope.TRAIN):
+        for train in self._all_states(CommandScope.TRAIN):
             self._train_operating_state[train.tmcc_id] = self._operating_signature(train)
             if (
                 not train.is_deleted
-                and not is_pseudo_train(train)
+                and not self._pseudo_train(train)
                 and (getattr(train, "speed", 0) or getattr(train, "target_speed", 0))
             ):
                 self._active_train_ids.append(train.tmcc_id)
@@ -59,8 +69,83 @@ class SelectedEngineController(QObject):
             self._dispatcher.subscribe(self._engine_command, CommandScope.ENGINE)
             self._dispatcher.subscribe(self._train_command, CommandScope.TRAIN)
 
+    def _state(self, scope, address):
+        if self._working_snapshot is not None:
+            return self._working_snapshot.get_state(scope, address)
+        return ComponentStateStore.get_state(scope, address, create=False)
+
+    def _all_states(self, scope):
+        if self._working_snapshot is not None:
+            return self._working_snapshot.get_all(scope)
+        return ComponentStateStore.get().get_all(scope)
+
+    def _pseudo_train(self, state):
+        if self._working_snapshot is not None:
+            return bool(getattr(state, "pseudo_train", False))
+        return is_pseudo_train(state)
+
+    def _selection_changed(self) -> None:
+        if not self._applying_snapshot:
+            self.selectionChanged.emit()
+
+    @Slot(object)
+    def _apply_working_snapshot(self, snapshot) -> None:
+        if self._closed:
+            return
+        before = (self.selectedEngines, self.currentTrainId)
+        self._applying_snapshot = True
+        try:
+            self._reconcile_working_snapshot(snapshot)
+        finally:
+            self._applying_snapshot = False
+        if before != (self.selectedEngines, self.currentTrainId):
+            self.selectionChanged.emit()
+
+    def _reconcile_working_snapshot(self, snapshot) -> None:
+        previous = self._working_snapshot
+        self._working_snapshot = snapshot
+        self._apply_train_changes(
+            frozenset(
+                StateChange(CommandScope.TRAIN, address)
+                for address in set(previous.states.get(CommandScope.TRAIN, {}))
+                | set(snapshot.states.get(CommandScope.TRAIN, {}))
+            )
+        )
+        for address in set(self._selected_ids + self._active_ids):
+            state = self._state(CommandScope.ENGINE, address)
+            if state is None or state.is_deleted:
+                self._selected_ids = [item for item in self._selected_ids if item != address]
+                self._active_ids = [item for item in self._active_ids if item != address]
+                self._operated_car_ids.discard(address)
+                continue
+            old = previous.get_state(CommandScope.ENGINE, address)
+            signature = self._operating_signature(state)
+            if old is not None and signature != self._operating_signature(old):
+                if self._dismissed_activity.get(address) != signature:
+                    self._dismissed_activity.pop(address, None)
+                    self._touch_active(address)
+        for state in self._all_states(CommandScope.IRDA):
+            old = previous.get_state(CommandScope.IRDA, state.tmcc_id)
+            sighting = (state.last_engine_id, state.last_updated)
+            if not state.is_train and sighting != (
+                getattr(old, "last_engine_id", None),
+                getattr(old, "last_updated", None),
+            ):
+                self._mark_active(int(state.last_engine_id or 0))
+        engines, self._pending_engines = self._pending_engines, set()
+        trains, self._pending_trains = self._pending_trains, set()
+        for address in engines:
+            if self._state(CommandScope.ENGINE, address) is not None:
+                self._mark_active(address)
+        for address in trains:
+            if self._state(CommandScope.TRAIN, address) is not None:
+                self._mark_active_train(address)
+        self._selection_changed()
+
     def close(self) -> None:
         self._closed = True
+        if self._working_loader is not None:
+            self._working_loader.close()
         if self._dispatcher is not None:
             self._dispatcher.unsubscribe(self._engine_command, CommandScope.ENGINE)
             self._dispatcher.unsubscribe(self._train_command, CommandScope.TRAIN)
@@ -76,6 +161,10 @@ class SelectedEngineController(QObject):
 
     @Slot()
     def _remember_current_train(self) -> None:
+        target = (self._cab.scope, self._cab.tmccId)
+        if self._working_loader is not None and target != self._cab_target:
+            self._cab_target = target
+            self._working_loader.refresh()
         if self._cab.scope == CommandScope.TRAIN.name:
             self._mark_active_train(self._cab.tmccId)
 
@@ -87,20 +176,33 @@ class SelectedEngineController(QObject):
     def _mark_active_train(self, address: int) -> None:
         if self._closed:
             return
-        state = ComponentStateStore.get_state(CommandScope.TRAIN, address, create=False)
-        if state is None or state.is_deleted or is_pseudo_train(state):
+        state = self._state(CommandScope.TRAIN, address)
+        if state is None or state.is_deleted or self._pseudo_train(state):
+            if self._working_loader is not None and state is None:
+                self._pending_trains.add(address)
+                self._working_loader.refresh()
             return
         self._dismissed_trains.pop(address, None)
         self._train_operating_state[address] = self._operating_signature(state)
         if address in self._active_train_ids:
             self._active_train_ids.remove(address)
         self._active_train_ids.insert(0, address)
-        self.selectionChanged.emit()
+        self._selection_changed()
 
     @Slot(object)
     def applyTrainStateChanges(self, changes: frozenset[StateChange]) -> None:
         if self._closed:
             return
+        if self._working_loader is not None:
+            if any(
+                change.scope in {CommandScope.ENGINE, CommandScope.TRAIN, CommandScope.IRDA, CommandScope.SYNC}
+                for change in changes
+            ):
+                self._working_loader.refresh()
+            return
+        self._apply_train_changes(changes)
+
+    def _apply_train_changes(self, changes) -> None:
         visible_ids = self._display_train_ids()
         refresh = visible_ids != self._active_train_ids
         self._active_train_ids = visible_ids
@@ -108,8 +210,8 @@ class SelectedEngineController(QObject):
             if change.scope != CommandScope.TRAIN:
                 continue
             address = change.address
-            state = ComponentStateStore.get_state(CommandScope.TRAIN, address, create=False)
-            if state is None or state.is_deleted or is_pseudo_train(state):
+            state = self._state(CommandScope.TRAIN, address)
+            if state is None or state.is_deleted or self._pseudo_train(state):
                 if address in self._active_train_ids:
                     self._active_train_ids.remove(address)
                     refresh = True
@@ -127,21 +229,21 @@ class SelectedEngineController(QObject):
             elif address in self._active_train_ids:
                 refresh = True
         if refresh:
-            self.selectionChanged.emit()
+            self._selection_changed()
 
     @Slot(int)
     def dismissTrain(self, address: int) -> None:
         if address not in self._active_train_ids:
             return
         self._active_train_ids.remove(address)
-        state = ComponentStateStore.get_state(CommandScope.TRAIN, address, create=False)
+        state = self._state(CommandScope.TRAIN, address)
         if state is not None:
             self._dismissed_trains[address] = self._operating_signature(state)
-        self.selectionChanged.emit()
+        self._selection_changed()
 
     @Slot(int, result=bool)
     def selectTrain(self, address: int) -> bool:
-        state = ComponentStateStore.get_state(CommandScope.TRAIN, address, create=False)
+        state = self._state(CommandScope.TRAIN, address)
         if state is None or state.is_deleted:
             return False
         return self._cab.selectAddress(CommandScope.TRAIN.name, address)
@@ -159,10 +261,11 @@ class SelectedEngineController(QObject):
             getattr(state, "rpm", None),
         )
 
-    @staticmethod
-    def _physical_key(tmcc_id: int) -> tuple[str, int]:
+    def _physical_key(self, tmcc_id: int) -> tuple[str, int]:
         """Return stable physical identity when Bluetooth identity is known."""
-        state = ComponentStateStore.get_state(CommandScope.ENGINE, tmcc_id, create=False)
+        if self._working_snapshot is not None:
+            return self._working_snapshot.physical_keys.get(tmcc_id, ("tmcc", tmcc_id))
+        state = self._state(CommandScope.ENGINE, tmcc_id)
         bt_id = int(getattr(state, "bt_int", 0) or 0) if state is not None else 0
         return ("bt", bt_id) if bt_id else ("tmcc", tmcc_id)
 
@@ -181,9 +284,9 @@ class SelectedEngineController(QObject):
 
     def _watch_engine(self, tmcc_id: int) -> None:
         """Attach live state observation only while an engine is in the working set."""
-        if tmcc_id in self._watchers:
+        if self._working_loader is not None or tmcc_id in self._watchers:
             return
-        state = ComponentStateStore.get_state(CommandScope.ENGINE, tmcc_id, create=False)
+        state = self._state(CommandScope.ENGINE, tmcc_id)
         if state is None:
             return
         self._operating_state[tmcc_id] = self._operating_signature(state)
@@ -199,7 +302,9 @@ class SelectedEngineController(QObject):
                 self._operating_state.pop(tmcc_id, None)
 
     def _install_sensor_watchers(self) -> None:
-        for state in ComponentStateStore.get().get_all(CommandScope.IRDA):
+        if self._working_loader is not None:
+            return
+        for state in self._all_states(CommandScope.IRDA):
             sensor_id = int(state.tmcc_id)
             if sensor_id not in self._sensor_watchers:
                 self._sensor_watchers[sensor_id] = StateWatcher(state, lambda s=state: self._sensor_track_changed(s))
@@ -213,7 +318,10 @@ class SelectedEngineController(QObject):
     def _mark_active(self, tmcc_id: int) -> None:
         if tmcc_id <= 0:
             return
-        if ComponentStateStore.get_state(CommandScope.ENGINE, tmcc_id, create=False) is None:
+        if self._state(CommandScope.ENGINE, tmcc_id) is None:
+            if self._working_loader is not None:
+                self._pending_engines.add(tmcc_id)
+                self._working_loader.refresh()
             return
         if (
             self._cab.scope == "ENGINE"
@@ -224,7 +332,7 @@ class SelectedEngineController(QObject):
         self._dismissed_activity.pop(tmcc_id, None)
         self._touch_active(tmcc_id)
         self._watch_engine(tmcc_id)
-        self.selectionChanged.emit()
+        self._selection_changed()
 
     def _engine_command(self, command) -> None:
         """Marshal dispatcher traffic before changing the working set."""
@@ -278,7 +386,7 @@ class SelectedEngineController(QObject):
             if self._dismissed_activity.get(tmcc_id) != signature:
                 self._dismissed_activity.pop(tmcc_id, None)
                 self._touch_active(tmcc_id)
-        self.selectionChanged.emit()
+        self._selection_changed()
 
     @staticmethod
     def _direction(state) -> str:
@@ -308,9 +416,8 @@ class SelectedEngineController(QObject):
             return {"0": "-", "1": "L", "2": "M", "3": "H"}[name]
         return "+" if name else "-"
 
-    @classmethod
     def _row(
-        cls,
+        self,
         tmcc_id: int,
         current_id: int,
         selected: bool,
@@ -318,7 +425,7 @@ class SelectedEngineController(QObject):
         scope: CommandScope = CommandScope.ENGINE,
         train_id: int = 0,
     ) -> dict:
-        state = ComponentStateStore.get_state(scope, tmcc_id, create=False)
+        state = self._state(scope, tmcc_id)
         if state is None:
             return {
                 "scope": scope.name,
@@ -345,8 +452,8 @@ class SelectedEngineController(QObject):
             "tmccId": tmcc_id,
             "roadName": str(getattr(state, "road_name", "") or getattr(state, "name", "") or "").strip(),
             "roadNumber": format_road_number(getattr(state, "road_number", None)),
-            "direction": cls._direction(state),
-            "smoke": cls._smoke(state),
+            "direction": self._direction(state),
+            "smoke": self._smoke(state),
             "speed": int(getattr(state, "speed", 0) or 0),
             "momentum": momentum,
             "brake": brake,
@@ -362,12 +469,15 @@ class SelectedEngineController(QObject):
         return selected + self._dedupe_physical(active_only)
 
     def _containing_active_train(self, address: int) -> int:
-        state = ComponentStateStore.get_state(CommandScope.ENGINE, address, create=False)
+        state = self._state(CommandScope.ENGINE, address)
         if state is None or getattr(state, "is_deleted", False):
             return 0
         physical_key = self._physical_key(address)
+        if self._working_snapshot is not None:
+            memberships = self._working_snapshot.memberships.get(physical_key, ())
+            return next((train_id for train_id in self._display_train_ids() if train_id in memberships), 0)
         for train_id in self._display_train_ids():
-            train = ComponentStateStore.get_state(CommandScope.TRAIN, train_id, create=False)
+            train = self._state(CommandScope.TRAIN, train_id)
             if train is None or train.is_deleted:
                 continue
             if getattr(state, "train_tmcc_id", None) == train_id or any(
@@ -382,9 +492,11 @@ class SelectedEngineController(QObject):
 
     def _is_train_link_car(self, address: int) -> bool:
         physical_key = self._physical_key(address)
+        if self._working_snapshot is not None:
+            return physical_key in self._working_snapshot.train_link_keys
         return any(
             component.is_train_link and self._physical_key(component.tmcc_id) == physical_key
-            for train in ComponentStateStore.get().get_all(CommandScope.TRAIN)
+            for train in self._all_states(CommandScope.TRAIN)
             if not train.is_deleted
             for component in train.consist_components or ()
         )
@@ -418,7 +530,7 @@ class SelectedEngineController(QObject):
         return [
             address
             for address in self._active_train_ids
-            if not is_pseudo_train(ComponentStateStore.get_state(CommandScope.TRAIN, address, create=False))
+            if not self._pseudo_train(self._state(CommandScope.TRAIN, address))
         ]
 
     def _is_selected(self, tmcc_id: int) -> bool:
@@ -450,7 +562,9 @@ class SelectedEngineController(QObject):
 
     @Slot(int)
     def selectEngine(self, tmcc_id: int) -> None:
-        state = ComponentStateStore.get_state(CommandScope.ENGINE, tmcc_id, create=False)
+        if self._working_loader is not None:
+            self._working_loader.refresh()
+        state = self._state(CommandScope.ENGINE, tmcc_id)
         if state is None:
             return
         if tmcc_id in self._selected_ids:
@@ -460,7 +574,7 @@ class SelectedEngineController(QObject):
         if self._cab.scope != CommandScope.ENGINE.name or self._cab.tmccId != tmcc_id:
             self._cab._switch_target(CommandScope.ENGINE, tmcc_id)
         else:
-            self.selectionChanged.emit()
+            self._selection_changed()
 
     @Slot(int)
     def dismissEngine(self, tmcc_id: int) -> None:
@@ -477,26 +591,29 @@ class SelectedEngineController(QObject):
             candidate for candidate in self._operated_car_ids if self._physical_key(candidate) != key
         }
         for candidate in aliases:
-            state = ComponentStateStore.get_state(CommandScope.ENGINE, candidate, create=False)
+            state = self._state(CommandScope.ENGINE, candidate)
             if state is not None:
                 self._dismissed_activity[candidate] = self._operating_signature(state)
         self._prune_watchers()
-        self.selectionChanged.emit()
+        self._selection_changed()
 
     @Slot()
     def pruneDeleted(self) -> None:
+        if self._working_loader is not None:
+            self._working_loader.refresh()
+            return
         self.applyTrainStateChanges(
             frozenset(StateChange(CommandScope.TRAIN, address) for address in self._active_train_ids)
         )
         remaining = {
             tmcc_id
             for tmcc_id in self._selected_ids + self._active_ids
-            if ComponentStateStore.get_state(CommandScope.ENGINE, tmcc_id, create=False) is not None
+            if self._state(CommandScope.ENGINE, tmcc_id) is not None
         }
         self._selected_ids = [tmcc_id for tmcc_id in self._selected_ids if tmcc_id in remaining]
         self._active_ids = [tmcc_id for tmcc_id in self._active_ids if tmcc_id in remaining]
         self._prune_watchers()
-        self.selectionChanged.emit()
+        self._selection_changed()
 
     @Slot(int)
     def selectRelative(self, delta: int) -> None:

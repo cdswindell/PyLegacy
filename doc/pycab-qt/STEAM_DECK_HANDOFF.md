@@ -1974,3 +1974,22 @@ real touch frame while yielding to snapshot workers; all action assertions stay.
 Remaining G06/G07 work: selected-engine/working-set projection, cab live
 properties and target/car setup, and sustained GUI application costs. G10/G11
 remain open for discussion; none is accepted implicitly.
+
+## Active-engine working-set snapshots, December 9
+
+Production active-engine/train tiles now use detached worker captures, including
+operating signatures, physical Bluetooth aliases, train membership and Sensor
+Track sightings. Membership indexes are prepared outside Qt. Selection,
+dismissal, pruning and property reads use only captured values. New command
+activity is retained until discovery is captured. Target changes request a fresh
+capture; unchanged results do not notify or reset the active list, and changed
+results reconcile with a single notification. Close discards pending reads.
+
+Real state-lock tests cover a thousand invalidations, properties, selection,
+dismissal, deletion, alias deduplication and close. A native Deck test holds the
+reader at a real state Condition while opposite-pane input, repainting and exit
+work. The complete native Train Link scenario preserves routing, gestures,
+geometry and scrolling, with an explicit wait for asynchronous membership.
+The full unit suite passes 11,428 tests (35 skipped, 107 native deselected).
+Cab properties/target setup and sustained-load application costs remain open
+under G06/G07; G10/G11 remain deferred for discussion.

@@ -1,6 +1,6 @@
 # Remaining GUI thread risks
 
-Updated December 8, 2026. Audit baseline: `36d2f6525` on
+Updated December 9, 2026. Audit baseline: `36d2f6525` on
 `qt-ui-rearchitecture`. Covers the shared Qt application on Steam Deck,
 Raspberry Pi, and Mac, including the layout frontend.
 
@@ -346,6 +346,22 @@ Initial pre-event-loop capture remains part of the open G11 startup discussion.
 Sources: [OpsController](../../src/pytrain_ui/qt/ops_controller.py),
 [StateInfoController](../../src/pytrain_ui/qt/state_info_controller.py), and
 [state synchronization](../../src/pytrain/db/component_state.py).
+
+Active-engine working-set capture is now also isolated. Production selection,
+dismissal, pruning, Bluetooth alias deduplication, train membership, activity
+signatures and Sensor Track sightings use detached scalar records and worker
+indexes. Commands arriving before discovery are retained until capture. Target
+changes request refreshes. Reconciliation emits once only if visible data has
+changed, preserving active-list scroll position on unchanged reads. Closing
+discards late captures without joining.
+
+Real Condition barriers cover queries, a thousand invalidations, navigation and
+close; focused tests cover deletion, dismissal, aliases and new discovery. A
+native Deck barrier verifies other-pane input, painting and exit. The existing
+complete Train Link routing/gesture/geometry/scroll scenario passes. See
+[working-set checks](../../tests/ui/test_qt_working_set_snapshot.py).
+Cab live properties/target setup and sustained-load application costs remain
+open; this milestone does not close G06/G07.
 
 ## G08 Artwork discovery and metadata
 

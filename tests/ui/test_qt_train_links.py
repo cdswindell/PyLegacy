@@ -701,7 +701,9 @@ def factory(argv):
             selection = context.contextProperty("selectedEngineController")
             train.comp_data.consist_comps.append(ConsistComponent(12, 10))
             selection.selectEngine(12)
-            app.processEvents()
+            deadline = monotonic() + 2
+            while visible("engineIdentity").property("text") != "CAR 12 in TRAIN 41" and monotonic() < deadline:
+                pump_events(10)
             assert visible("engineIdentity").property("text") == "CAR 12 in TRAIN 41"
             selection._engine_command(SimpleNamespace(scope=CommandScope.ENGINE, address=12))
             app.processEvents()
