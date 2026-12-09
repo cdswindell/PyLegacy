@@ -34,6 +34,7 @@ from ..profiles import equipment_flag
 from .artwork import ArtworkLoader
 from .asset_cache import AssetCache
 from .command_sender import QueuedCommandSender
+from .retirement import retirements
 from .presentation import format_road_number, is_pseudo_train, target_kind
 
 _VOLUME_ACTION_KEYS = frozenset(
@@ -61,6 +62,7 @@ _ENGINE_ARTWORK = {
 class CabController(QObject):
     stateChanged = Signal()
     configurationChanged = Signal()
+    artworkChanged = Signal()
     rosterChanged = Signal()
     relativeThrottleChanged = Signal()
     controllerThrottleChanged = Signal()
@@ -87,6 +89,7 @@ class CabController(QObject):
         self._assets = AssetCache(self)
         self._assets.ready.connect(self._on_asset_ready)
         self._last_artwork_source = None
+        self._asset_revision = 0
         self._artwork_loader = ArtworkLoader(self)
         self._artwork_loader.artworkReady.connect(self._on_artwork_ready)
         self._target_generation = 0
@@ -156,15 +159,17 @@ class CabController(QObject):
         finally:
             if self._owned_sender is not None:
                 self._owned_sender.close()
+            retirements.retry()
 
     @Slot(object)
     def _on_asset_ready(self, _key) -> None:
-        self.configurationChanged.emit()
+        self._asset_revision += 1
+        self.artworkChanged.emit()
 
     @Slot(str)
     def _on_artwork_ready(self, source: str) -> None:
         if source == self._last_artwork_source:
-            self.configurationChanged.emit()
+            self.artworkChanged.emit()
 
     def _release_target(self) -> None:
         self._state_update_timer.stop()
@@ -176,14 +181,16 @@ class CabController(QObject):
         self.cancelRelativeThrottle()
         self._target_generation += 1
         if self._unsubscribe_relative_speed is not None:
-            self._unsubscribe_relative_speed()
+            unsubscribe = self._unsubscribe_relative_speed
             self._unsubscribe_relative_speed = None
+            retirements.retire(unsubscribe, unsubscribe)
         if self._unsubscribe is not None:
-            self._unsubscribe()
+            unsubscribe = self._unsubscribe
             self._unsubscribe = None
+            retirements.retire(unsubscribe, unsubscribe)
         if self._state_port is not None:
-            self._state_port.shutdown()
-            self._state_port = None
+            state_port, self._state_port = self._state_port, None
+            retirements.retire(state_port)
         self._command_port = None
 
     def _reload_roster(self) -> None:
@@ -259,6 +266,7 @@ class CabController(QObject):
         if force or configuration != self._published_configuration:
             self._published_configuration = configuration
             self.configurationChanged.emit()
+            self.artworkChanged.emit()
         if force or values != self._published_state_values:
             self._published_state_values = values
             self.stateChanged.emit()
@@ -386,7 +394,7 @@ class CabController(QObject):
                 else:
                     label = "- Smoke" if profile.is_legacy else "Smoke Off"
             icon = "whistle.jpg" if whistle else action.icon
-            icon_source = self._assets.image(icon, resolver=find_file)
+            icon_source = ""
             hold_enabled = action.hold and not (action.hold_legacy_only and not profile.is_legacy)
             if hold_enabled and action.hold_target == "bell_horn":
                 hold_enabled = (
@@ -401,6 +409,7 @@ class CabController(QObject):
                     "key": action.key,
                     **({"disabled": not supported} if volume else {}),
                     "label": label,
+                    "iconName": icon or "",
                     "iconSource": icon_source,
                     "hold": hold_enabled,
                     "holdThreshold": action.hold_threshold_ms,
@@ -546,20 +555,29 @@ class CabController(QObject):
 
         self._assets.invalidate(before_read=reset_path_index)
         self._artwork_loader.invalidate()
-        self._notify_state_changed(force=True)
+        self._asset_revision += 1
+        self.artworkChanged.emit()
 
-    @Property(str, notify=configurationChanged)
+    @Property(int, notify=artworkChanged)
+    def assetRevision(self) -> int:
+        return self._asset_revision
+
+    @Slot(str, result=str)
+    def assetSource(self, filename: str) -> str:
+        return self._assets.image(filename, resolver=find_file)
+
+    @Property(str, notify=artworkChanged)
     def artworkSource(self) -> str:
         path, _ = self._resolved_artwork(self._artwork_state())
         self._last_artwork_source = str(path) if path else None
         path = self._artwork_loader.request(path)
         return QUrl.fromLocalFile(str(path)).toString() if path else ""
 
-    @Property(str, notify=configurationChanged)
+    @Property(str, notify=artworkChanged)
     def artworkKind(self) -> str:
         return self._resolved_artwork(self._artwork_state())[1]
 
-    @Property(bool, notify=configurationChanged)
+    @Property(bool, notify=artworkChanged)
     def hasCustomArtwork(self) -> bool:
         return self.artworkKind == "custom"
 
@@ -848,17 +866,14 @@ class CabController(QObject):
             hold_command = item.hold_command
             if hold_command and not self._command_port.supports_panel_command(hold_command):
                 hold_command = ""
-            icon_source = (
-                self._assets.image("rail_crossing.jpg", resolver=find_file)
-                if item.command == "GRADE_CROSSING_SEQ"
-                else ""
-            )
+            icon_name = "rail_crossing.jpg" if item.command == "GRADE_CROSSING_SEQ" else ""
             model.append(
                 {
                     "section": item.section,
                     "label": item.label,
                     "command": item.command,
-                    "iconSource": icon_source,
+                    "iconName": icon_name,
+                    "iconSource": "",
                     "holdCommand": hold_command,
                     "holdThreshold": item.hold_threshold_ms,
                 }

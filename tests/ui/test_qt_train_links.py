@@ -413,7 +413,7 @@ def test_only_train_metadata_provides_equipment_fallback_without_lead_engine(sco
 TRAIN_LINK_CHILD = r"""
 import sys
 import traceback
-from time import monotonic
+from time import monotonic, sleep
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from PySide6.QtCore import QObject, QPointF, QTimer, Qt, QMetaObject, Q_ARG
@@ -467,6 +467,12 @@ train.comp_data.consist_comps = [
 failures = []
 requests = []
 
+def pump_events(milliseconds):
+    deadline = monotonic() + milliseconds / 1000
+    while monotonic() < deadline:
+        QGuiApplication.processEvents()
+        sleep(.002)
+
 def factory(argv):
     app = QGuiApplication(argv)
     def checks():
@@ -495,7 +501,7 @@ def factory(argv):
                 for _ in range(100):
                     if len(requests) >= count:
                         return
-                    QTest.qWait(10)
+                    pump_events(10)
                 assert len(requests) >= count, "The queued cab command was not delivered"
 
             def invoke_command(item, signal, *arguments):
@@ -512,16 +518,16 @@ def factory(argv):
             tile = visible("trainLinkedCar-12")
             point = tile.mapToScene(QPointF(tile.width()/2, tile.height()/2)).toPoint()
             QTest.mouseClick(window, Qt.LeftButton, pos=point)
-            QTest.qWait(30)
+            pump_events(30)
             assert cab.scope == "TRAIN" and cab.tmccId == 41
             assert workspace.property("activeScope") == "TRAIN"
             assert links.selectedId == 12
             QTest.mouseClick(window, Qt.LeftButton, pos=point)
-            QTest.qWait(20)
+            pump_events(20)
             assert links.selectedId == 0
             assert cab.scope == "TRAIN" and cab.tmccId == 41
             QTest.mouseClick(window, Qt.LeftButton, pos=point)
-            QTest.qWait(20)
+            pump_events(20)
             assert links.selectedId == 12
             controls = visible("operatingCabView")
             assert controls.property("keyCab") is links.selectedCab
@@ -530,8 +536,15 @@ def factory(argv):
             requests.clear()
             key = visible("actionControl_car_lights_on")
             point = key.mapToScene(QPointF(key.width()/2, key.height()/2)).toPoint()
-            QTest.mouseClick(window, Qt.LeftButton, pos=point)
-            QTest.qWait(20)
+            QTest.mousePress(window, Qt.LeftButton, pos=point)
+            # An asynchronous icon arrival must not replace a key during its press.
+            # noinspection PyProtectedMember
+            links.selectedCab._on_asset_ready((("file", "car-lights-on.jpg"),))
+            pump_events(20)
+            assert visible("actionControl_car_lights_on") is key
+            QTest.mouseRelease(window, Qt.LeftButton, pos=point)
+            wait_for_requests(1)
+            assert len(requests) == 1
             assert requests[-1].address == 12 and requests[-1].scope == CommandScope.ENGINE
             assert requests[-1].command == TMCC1EngineCommandEnum.NUMBER_9
             assert {row["key"] for row in links.selectedCab.volumeActionModel} == {
@@ -559,7 +572,7 @@ def factory(argv):
             tab = visible("cabInfoTab")
             point = tab.mapToScene(QPointF(tab.width()/2, tab.height()/2)).toPoint()
             QTest.mouseClick(window, Qt.LeftButton, pos=point)
-            QTest.qWait(20)
+            pump_events(20)
             info = context.contextProperty("stateInfoController")
             assert info.model["tmccId"] == 12 and info.model["scopeTitle"] == "Engine"
             assert QMetaObject.invokeMethod(
@@ -584,15 +597,17 @@ def factory(argv):
             assert QMetaObject.invokeMethod(state_dialog, "close")
             app.processEvents()
             key = visible("actionControl_freight_load")
+            previous_requests = len(requests)
             point = key.mapToScene(QPointF(key.width()/2, key.height()/2)).toPoint()
             QTest.mouseClick(window, Qt.LeftButton, pos=point)
-            QTest.qWait(20)
+            pump_events(20)
+            wait_for_requests(previous_requests + 1)
             assert requests[-1].address == 34 and requests[-1].scope == CommandScope.ENGINE
             assert requests[-1].command == TMCC2EngineCommandEnum.NUMBER_3
             tab = visible("speedTab")
             point = tab.mapToScene(QPointF(tab.width()/2, tab.height()/2)).toPoint()
             QTest.mouseClick(window, Qt.LeftButton, pos=point)
-            QTest.qWait(20)
+            pump_events(20)
             assert controls.property("keyCab") is cab
             assert links.selectedId == 34
             assert not any(i.isVisible() and i.objectName() == "actionControl_set_address"
@@ -629,7 +644,7 @@ def factory(argv):
             tab = visible("cabInfoTab")
             point = tab.mapToScene(QPointF(tab.width()/2, tab.height()/2)).toPoint()
             QTest.mouseClick(window, Qt.LeftButton, pos=point)
-            QTest.qWait(20)
+            pump_events(20)
             assert info.model["tmccId"] == 34
             assert QMetaObject.invokeMethod(
                 workspace, "changeScope", Q_ARG("QVariant", "TRAIN"), Q_ARG("QVariant", False)
@@ -643,7 +658,7 @@ def factory(argv):
             assert not visible("trainLinkedCarList").property("overflow")
             train.comp_data.consist_comps.append(ConsistComponent(1, 10))
             links.refresh()
-            QTest.qWait(30)
+            pump_events(30)
             assert visible("trainLinkedCarList").property("overflow")
             indicator = visible("trainLinkedCarScrollIndicator")
             assert indicator.parentItem() is bar, "The list must not clip its overflow indicator"
@@ -660,7 +675,7 @@ def factory(argv):
             state_changes.publish(CommandScope.TRAIN, 41)
             deadline = monotonic() + 2
             while links.rows and monotonic() < deadline:
-                QTest.qWait(5)
+                pump_events(5)
             assert links.rows == []
             assert visible("noTrainLinkedCars").property("text") == "None"
             if len(sys.argv) > 1:
@@ -688,7 +703,7 @@ def factory(argv):
             selection.applyTrainStateChanges(frozenset({StateChange(CommandScope.TRAIN, 41)}))
             for address in (12, 34, 77, 56):
                 selection.selectEngine(address)
-            QTest.qWait(30)
+            pump_events(30)
             active_list = visible("activeEngineTrainList")
             assert active_list.property("overflow")
             assert visible("activeTargetKind-ENGINE-12").property("text") == "CAR"
@@ -700,14 +715,14 @@ def factory(argv):
             assert indicator.y() + indicator.height() <= active_bar.height()
             assert 0 < indicator.property("size") < 1
             active_list.setProperty("contentX", active_list.property("contentWidth") - active_list.width())
-            QTest.qWait(30)
+            pump_events(30)
             assert indicator.property("position") > 0
             assert visible("activeTargetKind-TRAIN-41").property("text") == "TRN"
             if len(sys.argv) > 1:
                 assert window.grabWindow().save(sys.argv[1] + "/active-engine-train-overflow.png")
             selection.dismissEngine(12)
             selection.dismissEngine(34)
-            QTest.qWait(30)
+            pump_events(30)
             assert not active_list.property("overflow")
             assert not indicator.isVisible()
 
@@ -730,7 +745,7 @@ def factory(argv):
                 point = aux.mapToScene(QPointF(aux.width()/2, aux.height()/2)).toPoint()
                 before = len(requests)
                 QTest.mousePress(window, Qt.LeftButton, pos=point)
-                QTest.qWait(230)
+                pump_events(230)
                 assert len(requests) >= before + 2
                 assert all(r.scope == CommandScope.ENGINE and r.address == 12 for r in requests[before:])
                 if navigation == "car":
@@ -743,9 +758,9 @@ def factory(argv):
                     )
                 app.processEvents()
                 stopped = len(requests)
-                QTest.qWait(230)
+                pump_events(230)
                 QTest.mouseRelease(window, Qt.LeftButton, pos=point)
-                QTest.qWait(30)
+                pump_events(30)
                 assert len(requests) == stopped, "A navigation-canceled hold must not repeat or fire on release"
 
             assert cab.selectAddress("TRAIN", 41)
@@ -760,12 +775,12 @@ def factory(argv):
             analog = visible("variableCabControl")
             point = analog.mapToScene(QPointF(analog.width()/2, analog.height()*0.95)).toPoint()
             QTest.mousePress(window, Qt.LeftButton, pos=point)
-            QTest.qWait(550)
+            pump_events(550)
             assert requests[-1].scope == CommandScope.TRAIN and requests[-1].address == 41
             assert QMetaObject.invokeMethod(controls, "stateInfoTabRequested")
             app.processEvents()
             stopped = len(requests)
-            QTest.qWait(550)
+            pump_events(550)
             QTest.mouseRelease(window, Qt.LeftButton, pos=point)
             assert len(requests) == stopped, "The train's analog horn must stop repeating when Info opens"
             assert info.model["tmccId"] == 12
@@ -822,7 +837,7 @@ def factory(argv):
             assert QMetaObject.invokeMethod(controls, "stateInfoTabRequested")
             app.processEvents()
             stopped = len(requests)
-            QTest.qWait(1050)
+            pump_events(1050)
             QTest.mouseRelease(window, Qt.LeftButton, pos=point)
             assert len(requests) == stopped, "Canceled deferred presses must not fire on release or on the hold timer"
             assert QMetaObject.invokeMethod(workspace, "closeStateInfo")
@@ -836,7 +851,7 @@ def factory(argv):
             point = throttle.mapToScene(QPointF(throttle.width()/2, throttle.height()*0.1)).toPoint()
             before = len(requests)
             QTest.mousePress(window, Qt.LeftButton, pos=point)
-            QTest.qWait(230)
+            pump_events(230)
             assert len(requests) >= before + 2
             assert all(r.scope == CommandScope.TRAIN and r.address == 41 for r in requests[before:])
             assert QMetaObject.invokeMethod(
@@ -844,7 +859,7 @@ def factory(argv):
             )
             app.processEvents()
             stopped = len(requests)
-            QTest.qWait(230)
+            pump_events(230)
             QTest.mouseRelease(window, Qt.LeftButton, pos=point)
             assert len(requests) == stopped
             train.comp_data.control_type = 2
@@ -891,7 +906,7 @@ print("TRAIN_LINK_OK")
 def test_train_link_controls_target_car_while_sliders_keep_train_target(tmp_path: Path):
     result = subprocess.run(
         [sys.executable, "-c", TRAIN_LINK_CHILD, str(tmp_path)],
-        env=dict(os.environ, QT_QPA_PLATFORM="offscreen"),
+        env=dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"),
         capture_output=True,
         text=True,
         timeout=25,

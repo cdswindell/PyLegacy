@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from pytrain.comm.command_listener import CommandDispatcher
@@ -10,6 +12,7 @@ from pytrain.db.state_changes import StateChange
 from pytrain.db.state_watcher import StateWatcher
 from pytrain.protocol.constants import CommandScope
 
+from .retirement import retirements
 from .presentation import format_road_number, is_pseudo_train, target_kind
 
 
@@ -18,6 +21,8 @@ class SelectedEngineController(QObject):
 
     selectionChanged = Signal()
     trainCommandReceived = Signal(int)
+    engineActivityReceived = Signal(int)
+    engineStateReceived = Signal(int, object, object)
 
     def __init__(self, cab, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -31,12 +36,15 @@ class SelectedEngineController(QObject):
         self._operated_car_ids: set[int] = set()
         self._dismissed_activity: dict[int, tuple] = {}
         self._watchers: dict[int, StateWatcher] = {}
+        self._watcher_tokens = {}
         self._sensor_watchers: dict[int, StateWatcher] = {}
         self._operating_state: dict[int, tuple] = {}
         self._dispatcher = CommandDispatcher.get() if CommandDispatcher.is_built() else None
         self._cab.stateChanged.connect(self.selectionChanged.emit)
         self._cab.stateChanged.connect(self._remember_current_train)
         self.trainCommandReceived.connect(self._mark_active_train)
+        self.engineActivityReceived.connect(self._apply_engine_activity)
+        self.engineStateReceived.connect(self._apply_engine_state)
         for train in ComponentStateStore.get().get_all(CommandScope.TRAIN):
             self._train_operating_state[train.tmcc_id] = self._operating_signature(train)
             if (
@@ -58,11 +66,13 @@ class SelectedEngineController(QObject):
             self._dispatcher.unsubscribe(self._train_command, CommandScope.TRAIN)
             self._dispatcher = None
         for watcher in self._watchers.values():
-            watcher.shutdown()
+            retirements.retire(watcher)
         self._watchers.clear()
+        self._watcher_tokens.clear()
         for watcher in self._sensor_watchers.values():
-            watcher.shutdown()
+            retirements.retire(watcher)
         self._sensor_watchers.clear()
+        retirements.retry()
 
     @Slot()
     def _remember_current_train(self) -> None:
@@ -177,13 +187,15 @@ class SelectedEngineController(QObject):
         if state is None:
             return
         self._operating_state[tmcc_id] = self._operating_signature(state)
-        self._watchers[tmcc_id] = StateWatcher(state, lambda s=state: self._engine_state_changed(s))
+        token = self._watcher_tokens[tmcc_id] = object()
+        self._watchers[tmcc_id] = StateWatcher(state, lambda s=state: self._engine_state_changed(s, token))
 
     def _prune_watchers(self) -> None:
         working_ids = set(self._selected_ids + self._active_ids)
         for tmcc_id in tuple(self._watchers):
             if tmcc_id not in working_ids:
-                self._watchers.pop(tmcc_id).shutdown()
+                retirements.retire(self._watchers.pop(tmcc_id))
+                self._watcher_tokens.pop(tmcc_id, None)
                 self._operating_state.pop(tmcc_id, None)
 
     def _install_sensor_watchers(self) -> None:
@@ -215,23 +227,51 @@ class SelectedEngineController(QObject):
         self.selectionChanged.emit()
 
     def _engine_command(self, command) -> None:
-        """Treat received engine command traffic as activity even if state is unchanged."""
-        if getattr(command, "scope", None) != CommandScope.ENGINE:
+        """Marshal dispatcher traffic before changing the working set."""
+        if not self._closed and getattr(command, "scope", None) == CommandScope.ENGINE:
+            self._emit_activity(int(getattr(command, "address", 0) or 0))
+
+    @Slot(int)
+    def _apply_engine_activity(self, address: int) -> None:
+        if self._closed:
             return
-        tmcc_id = int(getattr(command, "address", 0) or 0)
         self._install_sensor_watchers()
-        self._mark_active(tmcc_id)
+        self._mark_active(address)
 
     def _sensor_track_changed(self, state) -> None:
-        """A Sensor Track sighting makes the already-resolved engine active."""
-        if getattr(state, "is_train", False):
+        """Capture a Sensor Track sighting on its notifier's worker."""
+        if self._closed:
             return
-        tmcc_id = int(getattr(state, "last_engine_id", 0) or 0)
-        self._mark_active(tmcc_id)
+        with getattr(state, "synchronizer", nullcontext()):
+            if getattr(state, "is_train", False):
+                return
+            address = int(getattr(state, "last_engine_id", 0) or 0)
+        self._emit_activity(address)
 
-    def _engine_state_changed(self, state) -> None:
-        tmcc_id = int(state.tmcc_id)
-        signature = self._operating_signature(state)
+    def _emit_activity(self, address: int) -> None:
+        if not self._closed:
+            try:
+                self.engineActivityReceived.emit(address)
+            except RuntimeError:
+                # The Qt owner can be destroyed while retirement waits for a lock.
+                pass
+
+    def _engine_state_changed(self, state, token) -> None:
+        if self._closed:
+            return
+        with getattr(state, "synchronizer", nullcontext()):
+            address = int(state.tmcc_id)
+            signature = self._operating_signature(state)
+        if not self._closed:
+            try:
+                self.engineStateReceived.emit(address, token, signature)
+            except RuntimeError:
+                pass
+
+    @Slot(int, object, object)
+    def _apply_engine_state(self, tmcc_id: int, token, signature: tuple) -> None:
+        if self._closed or self._watcher_tokens.get(tmcc_id) is not token:
+            return
         previous = self._operating_state.get(tmcc_id)
         self._operating_state[tmcc_id] = signature
         if previous is not None and signature != previous:

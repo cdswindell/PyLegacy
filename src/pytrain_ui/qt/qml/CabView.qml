@@ -571,7 +571,10 @@ Rectangle {
                     : action.gauge === "FUEL" ? keyCab.fuelLevel : action.gauge === "WATER" ? keyCab.waterLevel : -1
         holdHint: auxiliary && action.holdTarget === "lights" ? "Lighting panel" :
                   auxiliary && action.key === "sequence" ? "Repeat sequence" : ""
-        iconSource: action.iconSource || ""
+        iconSource: {
+            commandCab.assetRevision
+            return action.iconName ? commandCab.assetSource(action.iconName) : action.iconSource || ""
+        }
         speedChevrons: action.speedChevrons || 0
         additionalHoldAction: (deferForHold && (showGauge || speedChevrons > 0
                                || ["STOP_HOLD", "startup", "shutdown", "acela_startup", "acela_shutdown"].includes(action.key)))

@@ -202,6 +202,15 @@ G06 remains open for `LayoutController.refresh()`, other live model/property
 paths, and bounding GUI-side application costs under sustained load. Moving
 capture does not by itself prove those remaining paths are safe.
 
+A further G06 milestone separates artwork arrival from cab control
+configuration. Asset/preparation notifications update image bindings through
+`artworkChanged` and an asset revision; they no longer replace action-model
+arrays. A native Train Link regression holds a real key, delivers an icon-ready
+notification, verifies that the same delegate remains alive, and releases it;
+exactly one command reaches the selected car. This fixes an input-loss source
+found while exercising the new asset workers. All existing routing/geometry
+assertions remain in place. Remaining capture/application work above is open.
+
 Sources: [EngineCatalogController](../../src/pytrain_ui/qt/catalog_controller.py),
 [AccessoryCatalogController](../../src/pytrain_ui/qt/accessory_controller.py),
 [ConfiguredAccessorySet.from_file](../../src/pytrain/gui/accessories/configured_accessory.py),
@@ -221,6 +230,23 @@ Capture consistent snapshots outside Qt or use a nonblocking read with a later
 retry. Do not remove synchronization or read partially updated structures to
 hide the stall. Hold the relevant lock in a worker test and prove that input,
 painting, and closing continue before the lock is released.
+
+Watcher/subscription retirement is now isolated as a verified G07 milestone.
+Cab target changes and shutdown hand Python subscription cleanup to independent
+daemon workers. Working-set pruning/closing uses the same path. One held state
+lock cannot prevent another resource from retiring; failed ownership survives
+the Qt pane and remains available for explicit retry. Late callback results are
+fenced by target/subscription generations. Working-set dispatcher/notifier
+callbacks now marshal captured activity/signatures through Qt signals before
+changing controller state.
+
+A real Deck test holds the old engine's Condition while changing the cab target,
+using the other pane, repainting, and closing. Unit tests cover independent
+retirement, retry, owner-thread callbacks, and stale subscription tokens.
+Existing Train Link and cab-selection tests pass. See
+[retirement checks](../../tests/ui/test_qt_retirement.py).
+The other live reads, model properties, and draft refreshes above remain open;
+this milestone does not close G07 as a group.
 
 Sources: [OpsController](../../src/pytrain_ui/qt/ops_controller.py),
 [StateInfoController](../../src/pytrain_ui/qt/state_info_controller.py), and
@@ -358,3 +384,7 @@ unit suite, the existence of a worker elsewhere, or a decision to defer work.
 | December 8, 2026 | Record-transaction revision | G04 delivery isolated and verified, with captured drafts, queued completion, and retryable failures. G06–G08 remain open or partially addressed; G10/G11 await discussion. |
 
 | December 8, 2026 | Asset-discovery revision | G08 fixed and verified for source lookup, product metadata, icons, path/stat, and revision-aware cache refresh. G06/G07 remain partially addressed; G10/G11 await discussion. |
+
+| December 8, 2026 | State-retirement milestone | G07 watcher/subscription cleanup and notifier-to-Qt delivery fixed and verified. Remaining read-side G06/G07 paths remain open. |
+
+| December 8, 2026 | Artwork-notification milestone | G06 icon arrivals no longer rebuild cab action models or cancel in-progress presses; verified with real pointer input. Remaining G06/G07 read/projection paths are open. |

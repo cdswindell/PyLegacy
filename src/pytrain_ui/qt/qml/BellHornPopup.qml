@@ -113,7 +113,10 @@ Popup {
                                 return modelData.label
                             }
                             font.pixelSize: command === "RING_BELL" || command === "BLOW_HORN_ONE" ? 32 : 24
-                            artwork: modelData.iconSource || ""
+                            artwork: {
+                                root.cab.assetRevision
+                                return modelData.iconName ? root.cab.assetSource(modelData.iconName) : modelData.iconSource || ""
+                            }
                             Accessible.name: section.rowTitle + ": " + modelData.label
                             onClicked: root.cab.triggerPanelCommand(command)
                         }
