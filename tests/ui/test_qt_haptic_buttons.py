@@ -24,6 +24,7 @@ from pytrain_ui.qt.haptics import HapticFeedback
 QQuickStyle.setStyle("Basic")
 app = QGuiApplication([])
 class Output:
+    available = True
     def __init__(self): self.calls = 0
     def press(self): self.calls += 1
     def close(self): pass
@@ -184,7 +185,12 @@ from PySide6.QtCore import QSettings, QTemporaryDir
 from pytrain_ui.qt import haptics as haptics_module
 original_feedback = haptics_module.HapticFeedback
 class Output:
-    def __init__(self): self.calls = 0
+    available = True
+    def __init__(self): self.calls = 0; self.callback = None
+    def set_availability_callback(self, callback): self.callback = callback
+    def set_available(self, available):
+        self.available = available
+        if self.callback: self.callback()
     def press(self): self.calls += 1
     def close(self): pass
 output = Output()
@@ -259,6 +265,54 @@ def factory(argv):
                     before = output.calls
                     tap(row)
                     assert output.calls == before + 1, ('Accessory roster',profile,output.calls,before)
+            elif os.environ['HAPTIC_CASE'] == 'availability':
+                feedback = QQmlEngine.contextForObject(window).contextProperty('hapticFeedback')
+                for profile, width, height in (('pi',720,1280),('pycab',800,1280),('deck',639,800)):
+                    pane.workspace.setProperty('deckPane',False)
+                    pane.workspace.setProperty('previewWidth',width)
+                    pane.workspace.setProperty('previewHeight',height)
+                    pane.workspace.setProperty('previewProfile',profile)
+                    pane.evaluate('window.manageVisible=true')
+                    feedback.setEnabled(True)
+                    output.set_available(True)
+                    QTest.qWait(80)
+                    heading = visible_named('managePyTrainFeedbackSection')
+                    toggle = visible_named('buttonHapticsSetting')
+                    scroll = visible_named('managePyTrainScroll')
+                    flickable = scroll.property('contentItem')
+
+                    def tap_setting():
+                        center = toggle.mapToItem(flickable,QPointF(0,toggle.height()/2)).y()
+                        target = float(flickable.property('contentY')) + center - flickable.height()/2
+                        maximum = max(0,float(flickable.property('contentHeight'))-flickable.height())
+                        flickable.setProperty('contentY',max(0,min(maximum,target)))
+                        QTest.qWait(30)
+                        tap(toggle)
+
+                    assert feedback.available and toggle.property('selected'), profile
+                    tap_setting()
+                    assert not feedback.enabled and not toggle.property('selected'), profile
+                    assert toggle.isVisible() and toggle.isEnabled(), profile
+                    assert not settings.value('cab/button_haptics',type=bool), profile
+                    output.set_available(False)
+                    QTest.qWait(20)
+                    assert not heading.isVisible() and not toggle.isVisible(), profile
+                    assert not feedback.enabled, profile
+                    output.set_available(True)
+                    QTest.qWait(20)
+                    assert heading.isVisible() and toggle.isVisible() and toggle.isEnabled(), profile
+                    assert not toggle.property('selected'), profile
+                    tap_setting()
+                    assert feedback.enabled and toggle.property('selected'), profile
+                    assert settings.value('cab/button_haptics',type=bool), profile
+                    output.set_available(False)
+                    QTest.qWait(20)
+                    assert not heading.isVisible() and not toggle.isVisible(), profile
+                    assert feedback.enabled, profile
+                    output.set_available(True)
+                    QTest.qWait(20)
+                    assert heading.isVisible() and toggle.isVisible() and toggle.property('selected'), profile
+                    pane.evaluate('window.manageVisible=false')
             elif os.environ['HAPTIC_CASE'] == 'menu-options':
                 def button(index, down):
                     for action in deck._provider._button_actions(index,down):
@@ -358,7 +412,7 @@ def factory(argv):
 
 
 @pytest.mark.qt_gui
-@pytest.mark.parametrize("case", ["roster-mouse", "roster-touch", "route-edit", "menu-options"])
+@pytest.mark.parametrize("case", ["roster-mouse", "roster-touch", "route-edit", "menu-options", "availability"])
 def test_roster_feedback_and_route_editor_button_availability(case):
     root = Path(__file__).resolve().parents[2]
     environment = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", HAPTIC_CASE=case)

@@ -407,6 +407,7 @@ def factory(argv):
                         center = item.mapToItem(button,QPointF(item.width()/2,0)).x()
                         assert abs(center-button.width()/2) <= 0.5, "Center Aux text on the whole key"
                         aux_sizes.append(item.property("font").pointSizeF())
+                        assert abs(aux_sizes[-1] - item.property("fittedBasePointSize") - 2) < 0.01
                         assert item.property("contentWidth") <= item.width()+1, (
                             item.property("text"),item.width(),item.property("contentWidth"))
                     for child in item.childItems():
@@ -1996,6 +1997,34 @@ def factory(argv):
                                         "All Stop must preserve an open editor or menu"
                                     )
                                 pane.evaluate(popup + '.close()')
+                            if profile == "deck" and scope in ("ENGINE", "TRAIN", "ACCESSORY"):
+                                if scope in ("ENGINE", "TRAIN"):
+                                    pane.workspace.setProperty("engineCatalogVisible", True)
+                                QTest.qWait(40)
+                                original = next(item for item in pane.workspace.findChildren(QObject, "allStopButton")
+                                                if item.isVisible())
+                                info_scope = "ACC" if scope == "ACCESSORY" else scope
+                                address = 12 if scope == "ACCESSORY" else 41 if scope == "TRAIN" else 1
+                                pane.evaluate('window.openStateInfo("'+info_scope+'",'+str(address)+',true)')
+                                QTest.qWait(80)
+                                shown = [item for item in pane.workspace.findChildren(QObject, "allStopButton")
+                                         if item.isVisible()]
+                                assert shown == [original], "Roster Info must reuse its originating All Stop"
+                                assert original.isEnabled(), "Disabling a roster must never disable emergency halt"
+                                body = pane.workspace.findChild(QObject,
+                                    "accessoryInformationPanel" if scope == "ACCESSORY" else "operatingCabView")
+                                assert body.mapToScene(QPointF(0,0)).y() >= original.mapToScene(
+                                    QPointF(0,original.height())).y()
+                                before = len(sent)
+                                QTest.mouseClick(window, Qt.LeftButton,
+                                    pos=original.mapToScene(original.boundingRect().center()).toPoint())
+                                wait_until(lambda: len(sent) == before + 1)
+                                assert sent[-1].command == TMCC1HaltCommandEnum.HALT
+                                assert pane.workspace.property("stateInfoVisible")
+                                pane.evaluate('window.closeStateInfo()')
+                                if scope in ("ENGINE", "TRAIN"):
+                                    pane.workspace.setProperty("engineCatalogVisible", False)
+                                QTest.qWait(30)
                     pane.evaluate('window.changeScope("ENGINE", false); window.engineCatalogVisible = false')
                     pane.workspace.setProperty("deckPane", True)
                     pane.workspace.setProperty("previewProfile", "")

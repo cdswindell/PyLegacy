@@ -120,13 +120,24 @@ class DeckHaptics:
         self._warn("unavailable", "no writable gamepad HID interface; using SDL fallback")
         return False
 
-    def _send(self, report) -> bool:
+    def probe(self) -> bool:
+        """Validate a writable output endpoint without generating any feedback."""
         if self._failed:
             if self._clock() < self._next_scan or not self.close():
                 return False
         if self._fd is None:
             if self._clock() < self._next_scan or not self._open():
                 return False
+        if not self._path.exists():
+            self._failed = True
+            self._next_scan = self._clock() + 2
+            self.close()
+            return False
+        return True
+
+    def _send(self, report) -> bool:
+        if not self.probe():
+            return False
         try:
             self._ioctl(self._fd, FEATURE_REQUEST, report)
         except OSError as exc:

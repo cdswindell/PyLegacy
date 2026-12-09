@@ -2,6 +2,7 @@
 
 import io
 import queue
+import plistlib
 import struct
 import subprocess
 import sys
@@ -151,6 +152,7 @@ def controller_devices(monkeypatch):
         event=Mock(get=lambda: events[:]),
     )
     monkeypatch.setitem(sys.modules, "pygame", pygame)
+    monkeypatch.setattr(haptic_output, "SDLRumbleSupport", lambda _pygame: lambda _instance_id: True)
     return devices, events
 
 
@@ -214,21 +216,165 @@ def test_output_only_helper_exits_on_eof_without_a_gui_or_train_connection(debug
         command.append("--debug")
     result = subprocess.run(command, input=b"", capture_output=True, timeout=10)
     assert result.returncode == 0, result.stderr.decode()
-    assert not result.stdout
+    assert result.stdout in (b"0\n", b"1\n"), "Only a non-vibrating capability report may use stdout"
     assert (b"Haptic output initialized" in result.stderr) is debug
 
 
-def test_disabled_saved_preference_defers_hardware_until_enabled(settings):
+def test_disabled_saved_preference_still_discovers_support_without_pulsing(settings):
     settings.setValue(haptics.HapticFeedback.SETTINGS_KEY, False)
     output = Mock()
     factory = Mock(return_value=output)
     feedback = haptics.HapticFeedback(settings, output_factory=factory)
-    factory.assert_not_called()
+    factory.assert_called_once_with()
+    assert feedback.available
+    feedback.press()
+    output.press.assert_not_called()
+    assert not settings.value(haptics.HapticFeedback.SETTINGS_KEY, type=bool)
     feedback.setEnabled(True)
     factory.assert_called_once_with()
     feedback.press()
     output.press.assert_called_once_with()
     feedback.close()
+
+
+def test_capability_changes_are_delivered_to_qt_without_changing_the_saved_preference(settings):
+    callbacks = []
+    output = SimpleNamespace(available=False, set_availability_callback=callbacks.append, press=Mock(), close=Mock())
+    feedback = haptics.HapticFeedback(settings, output_factory=lambda: output)
+    changed = Mock()
+    feedback.availabilityChanged.connect(changed)
+    assert not feedback.available
+    feedback.press()
+    output.press.assert_not_called()
+
+    def connect_device():
+        output.available = True
+        callbacks[0]()
+
+    worker = threading.Thread(target=connect_device)
+    worker.start()
+    worker.join(timeout=1)
+    assert not worker.is_alive()
+    assert not feedback.available, "The device thread must not mutate Qt properties directly"
+    QCoreApplication.processEvents()
+    assert feedback.available
+    changed.assert_called_once_with()
+    assert feedback.enabled
+    assert not settings.contains(haptics.HapticFeedback.SETTINGS_KEY)
+    feedback.press()
+    output.press.assert_called_once_with()
+    output.available = False
+    callbacks[0]()
+    assert not feedback.available
+    feedback.close()
+
+
+@pytest.mark.parametrize(("actuating", "expected"), [(False, False), (True, True), (0, False), (1, True)])
+def test_mac_capability_requires_an_attached_actuator_without_emitting_feedback(monkeypatch, actuating, expected):
+    registry = [{"IORegistryEntryChildren": [{"DefaultMultitouchProperties": {"ActuationSupported": actuating}}]}]
+    query = Mock(return_value=SimpleNamespace(stdout=plistlib.dumps(registry)))
+    monkeypatch.setattr(haptic_output.subprocess, "run", query)
+    assert haptic_output.mac_actuation_available() is expected
+    assert query.call_args.args[0] == ["/usr/sbin/ioreg", "-a", "-r", "-l", "-c", "AppleMultitouchDevice"]
+    assert query.call_args.kwargs["timeout"] == 1
+
+
+@pytest.mark.parametrize("failure", [OSError("No registry"), subprocess.TimeoutExpired("/usr/sbin/ioreg", 1)])
+def test_mac_capability_failure_is_unavailable_and_does_not_escape(monkeypatch, failure):
+    monkeypatch.setattr(haptic_output.subprocess, "run", Mock(side_effect=failure))
+    assert not haptic_output.mac_actuation_available()
+
+
+def test_sdl_capability_query_uses_the_loaded_library_without_generating_a_rumble(monkeypatch):
+    library = SimpleNamespace(
+        SDL_JoystickFromInstanceID=Mock(return_value=123), SDL_JoystickHasRumble=Mock(return_value=1)
+    )
+    load = Mock(return_value=library)
+    monkeypatch.setattr(haptic_output.ctypes, "CDLL", load)
+    query = haptic_output.SDLRumbleSupport(SimpleNamespace(base=SimpleNamespace(__file__="/pygame/base.so")))
+    assert query(7)
+    load.assert_called_once_with("/pygame/base.so")
+    library.SDL_JoystickFromInstanceID.assert_called_once_with(7)
+    library.SDL_JoystickHasRumble.assert_called_once_with(123)
+    library.SDL_JoystickFromInstanceID.return_value = None
+    assert not query(8)
+    assert library.SDL_JoystickHasRumble.call_count == 1
+
+
+def test_controller_capability_tracks_supported_hotplug_without_a_test_vibration(monkeypatch, controller_devices):
+    devices, events = controller_devices
+    query = Mock(side_effect=lambda instance_id: instance_id == 2)
+    monkeypatch.setattr(haptic_output, "SDLRumbleSupport", lambda _pygame: query)
+    devices.append(Mock(get_instance_id=lambda: 1))
+    controller = haptic_output.ControllerHaptics()
+    assert not controller.available
+    assert not controller.press()
+    devices[0].rumble.assert_not_called()
+    devices.append(Mock(get_instance_id=lambda: 2))
+    events.append(SimpleNamespace(type=1, device_index=1))
+    controller.poll()
+    assert controller.available
+    devices[1].rumble.assert_not_called()
+    events[:] = [SimpleNamespace(type=2, instance_id=2)]
+    controller.poll()
+    assert not controller.available
+
+
+def test_helper_reports_capability_changes_while_idle_without_requesting_feedback(monkeypatch):
+    controller = SimpleNamespace(available=True, press=Mock())
+    pending_ref = []
+    polls = []
+
+    def read(_stream, pending):
+        pending_ref.append(pending)
+
+    def poll():
+        polls.append(None)
+        if len(polls) == 2:
+            controller.available = False
+        if len(polls) == 3:
+            pending_ref[0].put(None)
+
+    controller.poll = poll
+    monkeypatch.delenv("PYTRAIN_PLATFORM", raising=False)
+    monkeypatch.setattr(haptic_output.sys, "platform", "linux")
+    monkeypatch.setattr(haptic_output, "read_presses", read)
+    monkeypatch.setattr(haptic_output, "ControllerHaptics", lambda: controller)
+    status = io.BytesIO()
+    haptic_output.run(None, status)
+    assert status.getvalue() == b"1\n0\n"
+    controller.press.assert_not_called()
+
+
+def test_output_receives_capability_reports_on_its_background_reader(monkeypatch):
+    lines = queue.Queue()
+    lines.put(b"1\n")
+    reported = threading.Event()
+    finished = threading.Event()
+    process = Mock(
+        stdin=Mock(),
+        stdout=SimpleNamespace(readline=lines.get, close=lambda: None),
+        poll=Mock(return_value=None),
+        terminate=lambda: lines.put(b""),
+        wait=Mock(side_effect=lambda **_kwargs: finished.set()),
+    )
+    # The subprocess factory name must retain its public API spelling.
+    # noinspection SpellCheckingInspection
+    monkeypatch.setattr(haptics.subprocess, "Popen", Mock(return_value=process))
+    output = haptics.HapticOutput()
+
+    def availability_changed():
+        if output.available:
+            reported.set()
+
+    output.set_availability_callback(availability_changed)
+    try:
+        assert reported.wait(1)
+        assert output.available
+        process.stdin.write.assert_not_called()
+    finally:
+        output.close()
+        assert finished.wait(1)
 
 
 def test_failed_feedback_cleanup_retains_ownership_for_retry(settings):

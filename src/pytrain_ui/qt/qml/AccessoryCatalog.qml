@@ -17,6 +17,8 @@ RosterPanel {
         return true
     }
     property bool deckLayout: false
+    property string informationTitle: ""
+    property string informationIdentity: ""
     readonly property string deckObjectPrefix: "deckAccessoryRoster"
     readonly property bool hasSearch: directTmccId > 0 || root.searchText.trim().length > 0
     readonly property string sortCaption: root.sortMode === "NAME" ? "Name" : root.sortMode === "ROAD" ? "Road #" : "TMCC ID"
@@ -316,8 +318,9 @@ RosterPanel {
                 onSearchRequested: root.openSearchSort()
                 onClearRequested: root.clearSearch()
                 compact: root.compactHeader
-                identity: root.deckLayout ? root.rosterRows.length + (root.rosterRows.length === 1 ? " match" : " matches") : ""
-                title: "Accessories"
+                identity: root.informationIdentity || (root.deckLayout
+                    ? root.rosterRows.length + (root.rosterRows.length === 1 ? " match" : " matches") : "")
+                title: root.informationTitle || "Accessories"
                 onActivated: root.cabMenuRequested()
             }
             RosterSearchSortKey {

@@ -48,7 +48,8 @@ Control {
         width: root.width
         height: root.height
         visible: root.visible && root.width > 0 && root.height > 0
-        enabled: root.enabled
+        // Disabling the underlying editor/roster must never disable emergency halt.
+        enabled: true
         transformOrigin: Item.TopLeft
         beveled: true
         text: "ALL\nSTOP"

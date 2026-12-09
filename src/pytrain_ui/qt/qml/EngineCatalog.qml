@@ -6,6 +6,9 @@ RosterPanel {
     id: root
     readonly property Item inputRoster: listView
     property bool deckLayout: false
+    property string informationTitle: ""
+    property string informationIdentity: ""
+    readonly property real editorTop: engineRosterLayout.y + rosterHeader.y + rosterHeader.height + 8
     readonly property bool searchSortOpen: deckSearchSort.visible
     readonly property bool controllerPopupOpen: searchSortOpen || tmccKeypad.visible || searchField.keyboardOpen
 
@@ -187,6 +190,7 @@ RosterPanel {
     }
 
     ColumnLayout {
+        id: engineRosterLayout
         anchors.fill: parent
         anchors.margins: 12
         anchors.leftMargin: root.contentEdgeInset
@@ -218,8 +222,8 @@ RosterPanel {
                 Layout.leftMargin: root.deckLayout ? deckToolsKey.width + rosterHeader.spacing : 0
                 compact: pageAllStop.compact
                 deckLayout: root.deckLayout
-                title: root.scope === "TRAIN" ? "Trains" : "Engines"
-                identity: root.filteredTargets().length + (root.scope === "TRAIN" ? " trains" : " engines")
+                title: root.informationTitle || (root.scope === "TRAIN" ? "Trains" : "Engines")
+                identity: root.informationIdentity || (root.filteredTargets().length + (root.scope === "TRAIN" ? " trains" : " engines"))
                 hasSearch: root.hasSearch
                 searchText: root.directTmccId > 0 ? "TMCC ID " + root.directTmccId : root.searchText.trim()
                 onActivated: root.cabMenuRequested()

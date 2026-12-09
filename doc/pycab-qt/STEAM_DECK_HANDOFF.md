@@ -1613,3 +1613,45 @@ All three modified test files had clean PyCharm inspections, including warnings
 and weak warnings. Whole-repository Ruff lint/format and patch-whitespace checks
 passed. Physical Deck evaluation of the new dimensions and hint presentation
 remains with the user. Haptics capability gating is a separate follow-up.
+
+
+## Haptic capability, larger Aux captions, and Info header audit, December 8
+
+Manage PyTrain now hides both Local Feedback and Button Haptics when no usable
+output is detected. HapticFeedback.available is updated through queued Qt
+signals from the isolated output helper. SDL uses its non-vibrating capability
+query; Deck validates its writable HID endpoint; Mac requires an attached
+actuator flag as well as AppKit. No test pulse is generated. Saved-disabled
+feedback retains a quiet capability/hotplug monitor so compatible hardware can
+show the setting again and allow re-enabling. Saved preferences are preserved,
+and shutdown retains the existing best-effort behavior.
+
+The user requested a further two-point increase for all Deck Aux captions.
+The shared fitted base remains identical across Aux 1/2/3, with two actual
+points added afterward. Captions stay horizontally centered, using the face's
+full width and lower alignment to retain gesture-decorator clearance. Ordinary
+Pi/Mac caption dimensions remain unchanged.
+
+The popup audit found additional standalone Info headers outside the shared
+Popup component. Deck Engine/Train Info opened from a roster and standalone
+Accessory Info now reuse their originating roster header and All Stop key.
+Record title/ID replace the roster summary, and the Info body begins below the
+header. There is no added Deck Info Stop key. Existing Info tabs already reuse
+their operating header. Keypads, keyboards, search/sort, LCS, switch/route
+editors, confirmations, menus, and help were checked. Manage PyTrain retains
+its own header as the explicit exception. Disabling an underlying roster no
+longer disables its visible emergency halt key, including on other profiles.
+Pi/Mac Info page geometry is preserved.
+
+
+Verification: all 11,331 unit tests passed (35 skipped, 91 native scenarios
+deselected, the same two preexisting fixture-order warnings). Ten affected
+native scenarios passed, including six haptics cases, final Aux/preview and
+Admin checks, all-profile popup halt access with the three standalone Deck Info
+paths, and existing Info navigation. The added capability case checks the
+actual shared Manage UI on Pi/PyCab/Deck, loss/restoration, preserved settings,
+and disabling/re-enabling by mouse. The Info check requires the identical
+original stop key, active while the roster is disabled, with Info kept open
+after halt. All four modified test files have clean PyCharm inspections,
+including warnings/weak warnings; the haptics files used a fresh index. Ruff
+lint/format and patch-whitespace checks pass across the repository.

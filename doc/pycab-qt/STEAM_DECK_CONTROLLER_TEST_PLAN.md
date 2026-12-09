@@ -743,3 +743,12 @@ and drag-cancellation behavior.
 - Verify unsupported haptic hardware hides both the setting and its otherwise
   empty section heading. Supported hardware should retain the saved toggle and
   allow it to be re-enabled after starting with feedback disabled.
+
+
+The subsequent Info-header audit also covers standalone roster Info for Engine,
+Train, and Accessory. Capture the original visible All Stop, open Info, and
+verify the same key stays visible and active above the Info body. Press it
+without closing Info. Check ordinary Info-tab entry separately. Admin remains
+the sole Deck overlay/page exception with its own necessary header. The latest
+Deck Aux captions should be two points larger than the shared fitted base,
+identical across all three keys, and horizontally centered.

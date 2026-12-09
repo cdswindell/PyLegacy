@@ -586,6 +586,9 @@ Rectangle {
                 Item {
                     EngineCatalog {
                         id: engineCatalog
+                        informationTitle: window.steamDeckLayout && window.stateInfoVisible && window.stateInfoFromRoster
+                            ? (window.stateInfoScope === "TRAIN" ? "Train record" : "Engine record") : ""
+                        informationIdentity: informationTitle.length ? window.stateInfoScope + " " + window.stateInfoId : ""
                         deckLayout: window.steamDeckLayout
                         compactTabs: window.compactRosterTabs
                         contentEdgeInset: operatingCabView.operatingEdgeInset
@@ -632,6 +635,8 @@ Rectangle {
                             ? panelMetrics.cabStateTilesBottomInset + viewportLayout.spacing + scopeBar.buttonInset - 4 : 0
                         operatingEdgeInset: scopeBar.Layout.leftMargin + scopeBar.buttonInset
                         anchors.fill: parent
+                        anchors.topMargin: window.steamDeckLayout && window.stateInfoVisible && window.stateInfoFromRoster
+                            ? engineCatalog.editorTop : 0
                         visible: window.stateInfoVisible || !window.engineCatalogVisible
                         cab: cabController
                         controlCab: window.activeScope === "TRAIN" && window.trainLinkController && window.trainLinkController.selectedCab
@@ -708,6 +713,9 @@ Rectangle {
                 Item {
                     AccessoryCatalog {
                         id: accessoryCatalog
+                        informationTitle: window.steamDeckLayout && window.stateInfoVisible
+                            && window.stateInfoScope === "ACC" && !window.stateInfoFromTab ? accessoryInfoMenuTitle.title : ""
+                        informationIdentity: informationTitle.length && window.stateInfoId ? "ACC " + window.stateInfoId : ""
                         deckLayout: window.steamDeckLayout
                         compactTabs: window.compactRosterTabs
                         contentEdgeInset: operatingCabView.operatingEdgeInset
@@ -787,7 +795,10 @@ Rectangle {
                     }
 
                     Rectangle {
+                        objectName: "accessoryInformationPanel"
                         anchors.fill: parent
+                        anchors.topMargin: window.steamDeckLayout
+                            ? (window.accessoryOperatingVisible ? accessoryOperatingView.editorTop : accessoryCatalog.editorTop) : 0
                         visible: window.stateInfoVisible && window.stateInfoScope === "ACC" && !window.stateInfoFromTab
                         color: accessoryInfo.addingAccessory ? "#8009183f" : "#102858"
                         ColumnLayout {
@@ -799,11 +810,12 @@ Rectangle {
                                 Layout.preferredHeight: 0
                             }
                             RowLayout {
-                                visible: !accessoryInfo.addingAccessory
+                                visible: !accessoryInfo.addingAccessory && !window.steamDeckLayout
                                 Layout.fillWidth: true
                                 spacing: 8
                                 Item { Layout.preferredWidth: accessoryInfoStop.width }
                                 CabMenuTitle {
+                                    id: accessoryInfoMenuTitle
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
                                     compact: accessoryCatalog.compact

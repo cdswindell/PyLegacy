@@ -17,6 +17,7 @@ Control {
     property string trialIcon: ""
     property bool auxFace: false
     property real auxFontPointReduction: 0
+    property real auxFontPointIncrease: 0
     property real auxLabelRightInset: 0
     property real auxLabelSizingWidth: 0
     readonly property real auxFontPointSize: root.largeLabelSize * root.pointsPerPixel - root.auxFontPointReduction
@@ -476,7 +477,7 @@ Control {
         Column {
             visible: root.auxFace
             Layout.fillWidth: true
-            Layout.alignment: Qt.AlignCenter
+            Layout.alignment: root.auxFontPointIncrease > 0 ? Qt.AlignHCenter | Qt.AlignBottom : Qt.AlignCenter
             spacing: 2
             transform: Translate { y: root.visualPressed ? 2 : 0 }
 
@@ -492,14 +493,15 @@ Control {
                 objectName: "functionButtonAuxLabel"
                 depressed: root.visualPressed
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.max(1, parent.width - 2 * root.auxLabelRightInset)
+                width: Math.max(1, parent.width - (root.auxFontPointIncrease > 0 ? 0 : 2 * root.auxLabelRightInset))
                 text: root.displayLabel
                 color: root.enabled ? "#ffffff" : "#858c96"
                 font.family: root.font.family
-                font.pointSize: root.auxLabelSizingWidth > 0
+                readonly property real fittedBasePointSize: root.auxLabelSizingWidth > 0
                     ? Math.max(1, Math.floor(root.auxFontPointSize * Math.min(1,
                         Math.max(1, root.auxLabelSizingWidth - 2) / Math.max(1, auxSizingText.contentWidth)) * 4) / 4)
                     : root.auxFontPointSize
+                font.pointSize: fittedBasePointSize + root.auxFontPointIncrease
                 fontSizeMode: root.auxLabelSizingWidth > 0 ? Text.FixedSize
                     : root.auxLabelRightInset > 0 ? Text.HorizontalFit : Text.FixedSize
                 minimumPointSize: Math.floor(root.minimumLabelPixelSize * root.pointsPerPixel)

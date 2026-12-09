@@ -487,6 +487,7 @@ Rectangle {
                                              || trialIcon.startsWith("speaker-")
         auxFace: auxiliary && /^Aux ?[123](?:$| · )/.test(action.label)
         auxFontPointReduction: root.deckLayout ? 4 : 0
+        auxFontPointIncrease: root.deckLayout ? 2 : 0
         auxLabelRightInset: root.deckLayout ? 14 : 0
         auxLabelSizingWidth: auxFace && root.deckLayout
             ? Math.max(1, Math.floor((auxGrid.width - 2 * auxGrid.columnSpacing) / 3)
@@ -658,7 +659,8 @@ Rectangle {
 
         RowLayout {
             id: cabHeader
-            visible: !root.stateInfoVisible || !stateInfo.addingRecord
+            visible: !(root.deckLayout && root.stateInfoVisible && root.stateInfoFromRoster)
+                && (!root.stateInfoVisible || !stateInfo.addingRecord)
             Layout.fillWidth: true
             Layout.minimumHeight: Layout.preferredHeight
             Layout.preferredHeight: Math.max(titleControls.implicitHeight, root.headerCompact ? 76 : 96)

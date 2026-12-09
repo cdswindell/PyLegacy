@@ -87,6 +87,20 @@ def test_native_output_reuses_the_validated_descriptor_and_closes_it(native_devi
     assert output.close()
 
 
+def test_native_capability_probe_validates_identity_without_an_output_report(native_device):
+    path, ioctl, requests, descriptors = native_device
+    output = deck_haptics.DeckHaptics(paths=lambda: [path], ioctl=ioctl)
+    try:
+        assert output.probe()
+        assert output.probe()
+        assert requests == [deck_haptics.RAW_INFO_REQUEST]
+        path.unlink()
+        assert not output.probe()
+        assert_closed(descriptors[0])
+    finally:
+        assert output.close()
+
+
 def test_changed_device_identity_is_rejected_before_any_output(native_device):
     path, _ioctl, requests, descriptors = native_device
 

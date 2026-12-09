@@ -353,14 +353,15 @@ Rectangle {
                 }
 
                 SectionLabel {
+                    objectName: "managePyTrainFeedbackSection"
                     text: "Local Feedback"
-                    visible: typeof hapticFeedback !== "undefined" && !!hapticFeedback
+                    visible: typeof hapticFeedback !== "undefined" && !!hapticFeedback && hapticFeedback.available
                     Layout.topMargin: root.sectionGap
                 }
                 SelectionButton {
                     objectName: "buttonHapticsSetting"
                     text: "Button Haptics"
-                    visible: typeof hapticFeedback !== "undefined" && !!hapticFeedback
+                    visible: typeof hapticFeedback !== "undefined" && !!hapticFeedback && hapticFeedback.available
                     selected: visible && hapticFeedback.enabled
                     onClicked: hapticFeedback.setEnabled(!selected)
                 }

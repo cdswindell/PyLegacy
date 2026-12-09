@@ -5,8 +5,11 @@ from __future__ import annotations
 import ctypes
 import logging
 import os
+from pathlib import Path
+import plistlib
 import queue
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -21,12 +24,70 @@ PULSE_STRENGTH = 0.25
 DECK_PULSE_MS = 180
 DECK_PULSE_STRENGTH = 1.0
 MAX_PRESS_AGE = 0.15
+CAPABILITY_REFRESH_SECONDS = 2.0
+
+
+def mac_actuation_available() -> bool:
+    """Require an attached actuator, rather than treating AppKit alone as hardware."""
+    try:
+        result = subprocess.run(
+            ["/usr/sbin/ioreg", "-a", "-r", "-l", "-c", "AppleMultitouchDevice"],
+            capture_output=True,
+            timeout=1,
+            check=True,
+        )
+        pending = [plistlib.loads(result.stdout)] if result.stdout else []
+        while pending:
+            value = pending.pop()
+            if isinstance(value, dict):
+                flag = value.get("ActuationSupported")
+                if isinstance(flag, (bool, int)) and flag:
+                    return True
+                pending.extend(value.values())
+            elif isinstance(value, list):
+                pending.extend(value)
+    except (OSError, subprocess.SubprocessError, ValueError, plistlib.InvalidFileException) as exc:
+        log.debug("Unable to inspect Mac haptic hardware: %s", exc)
+    return False
+
+
+class SDLRumbleSupport:
+    """Query the SDL instance used by Pygame without starting or stopping an effect."""
+
+    def __init__(self, pygame):
+        self._library = None
+        self._joystick = self._has_rumble = None
+        try:
+            paths = [pygame.base.__file__, str(Path(pygame.base.__file__).parent / "SDL2.dll")]
+        except AttributeError:
+            paths = []
+        for path in paths:
+            try:
+                library = ctypes.CDLL(path)
+                joystick = library.SDL_JoystickFromInstanceID
+                joystick.argtypes = [ctypes.c_int32]
+                joystick.restype = ctypes.c_void_p
+                has_rumble = library.SDL_JoystickHasRumble
+                has_rumble.argtypes = [ctypes.c_void_p]
+                has_rumble.restype = ctypes.c_int
+            except (OSError, AttributeError):
+                continue
+            self._library, self._joystick, self._has_rumble = library, joystick, has_rumble
+            break
+
+    def __call__(self, instance_id) -> bool:
+        if self._joystick is None:
+            return False
+        joystick = self._joystick(instance_id)
+        return bool(joystick and self._has_rumble(joystick))
 
 
 class MacHaptics:
     """Use AppKit's generic pattern, respecting the current device and preferences."""
 
     def __init__(self):
+        self._available = False
+        self._next_scan = 0.0
         self._appkit = ctypes.CDLL("/System/Library/Frameworks/AppKit.framework/AppKit")
         self._objc = ctypes.CDLL("/usr/lib/libobjc.A.dylib")
         self._objc.objc_getClass.argtypes = [ctypes.c_char_p]
@@ -49,7 +110,16 @@ class MacHaptics:
             ("objc_msgSend", self._objc)
         )
 
+    @property
+    def available(self) -> bool:
+        if time.monotonic() >= self._next_scan:
+            self._next_scan = time.monotonic() + CAPABILITY_REFRESH_SECONDS
+            self._available = mac_actuation_available()
+        return self._available
+
     def press(self) -> None:
+        if not self.available:
+            return
         pool = self._objc.objc_autoreleasePoolPush()
         try:
             performer = self._get_performer(self._manager, self._default)
@@ -74,10 +144,12 @@ class ControllerHaptics:
             (DECK_PULSE_STRENGTH, DECK_PULSE_MS) if is_steam_deck() else (PULSE_STRENGTH, PULSE_MS)
         )
         self._devices = {}
+        self._capable = set()
         self._unsupported = set()
         self._reported = set()
         pygame.display.init()
         pygame.joystick.init()
+        self._rumble_support = SDLRumbleSupport(pygame)
         pygame.event.set_blocked(None)
         pygame.event.set_allowed([pygame.JOYDEVICEADDED, pygame.JOYDEVICEREMOVED])
         for index in range(pygame.joystick.get_count()):
@@ -89,9 +161,15 @@ class ControllerHaptics:
         device = self._pygame.joystick.Joystick(index)
         instance_id = device.get_instance_id()
         self._devices[instance_id] = device
+        if self._rumble_support(instance_id):
+            self._capable.add(instance_id)
         log.debug(
             "Haptic SDL controller: instance=%s name=%s guid=%s", instance_id, device.get_name(), device.get_guid()
         )
+
+    @property
+    def available(self) -> bool:
+        return bool(self._capable - self._unsupported)
 
     def poll(self) -> None:
         # SDL updates also expire the finite rumble; no buttons or axes are consumed.
@@ -101,13 +179,14 @@ class ControllerHaptics:
             elif event.type == self._pygame.JOYDEVICEREMOVED:
                 device = self._devices.pop(event.instance_id, None)
                 self._unsupported.discard(event.instance_id)
+                self._capable.discard(event.instance_id)
                 self._reported.discard(event.instance_id)
                 if device is not None:
                     device.quit()
 
     def press(self) -> bool:
         for instance_id, device in self._devices.items():
-            if instance_id in self._unsupported:
+            if instance_id not in self._capable or instance_id in self._unsupported:
                 continue
             try:
                 self._pygame.set_error("")
@@ -142,7 +221,7 @@ def read_presses(stream, pending) -> None:
             return
 
 
-def run(stream) -> None:
+def run(stream, status_stream=None) -> None:
     pending = queue.Queue(maxsize=1)
     threading.Thread(target=read_presses, args=(stream, pending), daemon=True).start()
     mac = controller = native = None
@@ -169,6 +248,9 @@ def run(stream) -> None:
         mac is not None,
     )
     reported = False
+    last_available = None
+    native_available = False
+    next_native_probe = 0.0
     try:
         while True:
             if controller is not None:
@@ -177,6 +259,18 @@ def run(stream) -> None:
                 except Exception as exc:
                     log.debug("Controller haptics stopped: %s", exc)
                     controller = None
+            if native_enabled and time.monotonic() >= next_native_probe:
+                next_native_probe = time.monotonic() + CAPABILITY_REFRESH_SECONDS
+                try:
+                    native_available = native.probe()
+                except Exception as exc:
+                    log.debug("Native Deck haptic capability probe failed: %s", exc)
+                    native_available = False
+            available = bool(native_available or (controller and controller.available) or (mac and mac.available))
+            if status_stream is not None and available != last_available:
+                status_stream.write(b"1\n" if available else b"0\n")
+                status_stream.flush()
+                last_available = available
             try:
                 pressed_at = pending.get(timeout=0.01)
             except queue.Empty:
@@ -195,6 +289,7 @@ def run(stream) -> None:
                 except Exception as exc:
                     log.debug("Native Deck haptics stopped; using SDL fallback: %s", exc)
                     native_enabled = False
+                    native_available = False
             try:
                 if controller is not None and controller.press():
                     continue
@@ -215,4 +310,4 @@ if __name__ == "__main__":
         level=logging.DEBUG if "--debug" in sys.argv[1:] else logging.INFO,
         format="[%(asctime)s] [%(name)s] [%(levelname)s] %(message)s",
     )
-    run(sys.stdin.buffer)
+    run(sys.stdin.buffer, sys.stdout.buffer)
