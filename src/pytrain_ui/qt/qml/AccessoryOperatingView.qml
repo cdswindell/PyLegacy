@@ -193,7 +193,7 @@ Rectangle {
             Layout.rightMargin: root.fullHeightAccessoryThrottle ? deckAccessoryThrottle.width + 8 : 0
             spacing: 10
             enabled: !root.configurationVisible
-            visible: !(root.deckLayout && root.kind === "AMC2")
+            visible: !(root.deckLayout && ["AMC2", "SENSOR"].includes(root.kind))
                 && (root.hasArtwork || (!!root.accessory.tmccId && root.kind !== "TMCC"))
                 && (!root.controlsOnly || root.height > operationFrame.implicitHeight + 100)
             Item {

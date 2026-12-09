@@ -962,9 +962,11 @@ class AccessoryCatalogController(QObject):
     def setSensorSequence(self, key: str, value: int) -> None:
         descriptor = self._descriptors.get(key)
         if descriptor is not None and descriptor.kind == "SENSOR" and value in {v for _, v in SENSOR_TRACK_OPTS}:
-            IrdaReq(
-                descriptor.primary_tmcc_id, PdiCommand.IRDA_SET, IrdaAction.SEQUENCE, sequence=IrdaSequence(value)
-            ).send()
+            self._send(
+                IrdaReq(
+                    descriptor.primary_tmcc_id, PdiCommand.IRDA_SET, IrdaAction.SEQUENCE, sequence=IrdaSequence(value)
+                )
+            )
             self.operated.emit(key, False)
 
     def _amc2_descriptor(self, key: str, motor: bool, output: int) -> AccessoryDescriptor | None:

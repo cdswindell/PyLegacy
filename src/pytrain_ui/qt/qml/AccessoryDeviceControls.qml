@@ -157,7 +157,7 @@ Item {
         anchors.topMargin: root.contentTop
         anchors.bottom: parent.bottom
         visible: root.kind === "SENSOR" && !root.infoSelected
-        spacing: 14
+        spacing: root.deckLayout ? 6 : 14
         clip: true
         model: visible ? root.accessory.sequences || [] : []
         ScrollBar.vertical: ListScrollBar { id: sensorScroll }
@@ -166,7 +166,7 @@ Item {
             id: actionButton
             required property var modelData
             width: ListView.view.width - sensorScroll.gutterWidth
-            height: 60
+            height: root.deckLayout ? 52 : 60
             leftPadding: 10
             rightPadding: 10
             readonly property var directions: /^(.*) R➟L[/](.*) L➟R$/.exec(modelData.label)

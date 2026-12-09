@@ -512,6 +512,7 @@ RosterPanel {
                         Layout.fillWidth: true
                         spacing: root.deckLayout ? 8 : 10
                         RosterIdBadge {
+                            id: accessoryBadge
                             objectName: "accessoryIdBadge"
                             readonly property string kind: row.modelData.kind
                             border.color: row.modelData.categoryAccent || "#596574"
@@ -528,8 +529,10 @@ RosterPanel {
                             objectName: "accessoryRosterArtwork"
                             visible: (row.modelData.kind === "OPERATING" || !root.deckLayout) && row.modelData.imageSource.length > 0
                             source: visible ? row.modelData.imageSource : ""
-                            Layout.preferredWidth: visible ? (root.deckLayout ? 58 : 68 + 8 * root.rowSizeIndex) : 0
-                            Layout.preferredHeight: root.deckLayout ? 52 : 54 * root.rowScale
+                            Layout.preferredWidth: visible ? (root.deckLayout
+                                ? accessoryBadge.height * (sourceSize.height > 0 ? sourceSize.width / sourceSize.height : 58 / 52)
+                                : 68 + 8 * root.rowSizeIndex) : 0
+                            Layout.preferredHeight: root.deckLayout ? accessoryBadge.height : 54 * root.rowScale
                             fillMode: Image.PreserveAspectFit
                             asynchronous: true
                         }

@@ -1705,3 +1705,37 @@ size, matching fonts, centering, caption fit, and restoration of other profiles.
 It passes, as do the full unit suite, clean PyCharm inspection of the changed
 test file, and repository-wide Ruff lint/format checks. This small revision is
 separate from the ongoing Admin, sensor-track, and GUI-thread-risk work.
+
+
+## Sensor Track and operating-accessory roster cleanup, December 8
+
+Deck Sensor Track Action and Info views no longer reserve space for the LCS
+track image. Info fields fill the available pane width at actual Deck dimensions;
+the existing Pi and ordinary Mac artwork/layout are preserved. Deck Action
+choices use six-pixel gaps and 52-pixel touch targets.
+
+D-up/down moves the pending highlight. A or D-right applies it. X or D-left
+discards only an uncommitted highlight and never writes an undo command. The
+last requested choice stays highlighted while awaiting readback, then returns
+to authoritative state after a two-second confirmation window. B invokes the
+existing Back action and returns to the roster, including from the Info tab.
+Menu/Options return also retains a Sensor Track destination. Production IR
+selection now uses the existing background accessory sender.
+
+Deck operating-accessory roster images match their stacked ID badge height at
+each row size. Width follows the source image aspect ratio. Other profiles keep
+their previous thumbnail dimensions. The approved Aux caption size remains
+locked at the separate three-point-increase revision.
+
+Validation: the GUI-only staged tree passed all 11,335 unit tests, with 35 skipped
+and 93 native scenarios deselected (the same two existing fixture-order warnings).
+The sensor, accessory roster, and shared button/navigation native scenarios
+passed. They check actual Deck Info width, Pi/Mac image preservation, selection
+semantics, Back/repaint during blocked IR delivery, thumbnail aspect ratio at
+all row sizes and three pane widths, and existing colors/gestures. The navigation
+fixture supplies its own accessory rows instead of relying on local user data.
+This GUI batch precedes the broader G02–G09 work; G10/G11 await discussion.
+All three changed test files have clean PyCharm inspections, including
+warnings and weak warnings. Repository-wide Ruff lint/format and whitespace
+checks pass. The staged GUI tree was verified independently of the unfinished
+Admin snapshot work, without restoring or discarding that work.

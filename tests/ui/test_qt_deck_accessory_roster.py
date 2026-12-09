@@ -41,6 +41,7 @@ ApplicationWindow {
     property string filterKey: "ALL"
     property string calls: ""
     property string opened: ""
+    property string operatingArtwork: ""
     property int powerState: 0
     QtObject {
         id: backend
@@ -48,7 +49,7 @@ ApplicationWindow {
             kind: kind, key: kind, primaryTmccId: index + 10, tmccIds: [index + 10],
             roadName: ({OPERATING: "Coal Loader", BPC2: "Yard Track", ASC2: "Platform Lights",
                 AMC2: "Motors", SENSOR: "Mainline Sensor", TMCC: "Announcement"})[kind],
-            roadNumber: "9999", imageSource: "", uncoupler: false,
+            roadNumber: "9999", imageSource: kind === "OPERATING" ? win.operatingArtwork : "", uncoupler: false,
             categoryAccent: ({BPC2: "#b28aff", ASC2: "#e5ac45", AMC2: "#9fe9e2",
                 SENSOR: "#c1ccd8", OPERATING: "", TMCC: "#e5ac45"})[kind],
             lcsAssociations: kind === "TMCC" ? "" : kind === "SENSOR" ? "Sensor Track 14" : "ASC2 10 Port 1",
@@ -79,6 +80,11 @@ ApplicationWindow {
 ''', QUrl.fromLocalFile(str(Path(sys.argv[1]) / "deck-accessory-roster-test.qml")))
 window = component.create()
 assert window is not None, component.errors()
+artwork = Path(directory.name) / "operating.svg"
+artwork.write_text(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80">'
+    '<rect width="120" height="80" fill="white"/></svg>')
+window.setProperty("operatingArtwork", QUrl.fromLocalFile(str(artwork)).toString())
 assert QTest.qWaitForWindowExposed(window)
 
 def descendants(item):
@@ -134,6 +140,15 @@ for size, plain_height in (("small", 62), ("medium", 86), ("large", 112)):
             associations = named(row, "accessoryAssociations")
             summary = named(row, "accessoryStateSummary")
             if kind == "OPERATING":
+                image = named(row, "accessoryRosterArtwork")
+                for _ in range(100):
+                    if evaluate(image, "Number(status)") == 1:
+                        break
+                    QTest.qWait(10)
+                assert evaluate(image, "Number(status)") == 1
+                assert abs(image.height() - badge.height()) <= 0.5
+                assert abs(image.width() / image.height() - 1.5) <= 0.02
+                inside_row(image, row)
                 assert associations.isVisible() is (size != "small")
                 assert summary.property("text") == "Power: Off · Load/Unload: Off"
                 assert summary.isVisible() and not summary.property("truncated")

@@ -178,7 +178,6 @@ Rectangle {
     }
 
     property int controllerSensorChoice: -1
-    property int controllerSensorPrevious: -1
     property int controllerSensorApplied: -1
     readonly property string controllerSensorKey: accessoryOperatingVisible && activeAccessory.kind === "SENSOR"
         ? activeAccessoryKey : ""
@@ -186,31 +185,47 @@ Rectangle {
 
     function controllerResetSensor() {
         controllerSensorChoice = -1
-        controllerSensorPrevious = -1
         controllerSensorApplied = -1
+        controllerSensorPending.stop()
+    }
+
+    Timer {
+        id: controllerSensorPending
+        interval: 2000
+        onTriggered: window.controllerSensorApplied = -1
+    }
+    onActiveAccessoryChanged: {
+        if (controllerSensorApplied >= 0 && activeAccessory.sequence === controllerSensorApplied) {
+            controllerSensorApplied = -1
+            controllerSensorPending.stop()
+        }
     }
 
     function controllerStepSensor(delta) {
         if (controllerInputState.blocked || !controllerSensorKey) return
         const values = (activeAccessory.sequences || []).map(option => option.value)
         if (!values.length) return
-        const current = controllerSensorChoice >= 0 ? controllerSensorChoice : activeAccessory.sequence
+        const current = controllerSensorChoice >= 0 ? controllerSensorChoice
+            : controllerSensorApplied >= 0 ? controllerSensorApplied : activeAccessory.sequence
         const index = values.indexOf(current)
         controllerSensorChoice = values[index < 0 ? 0 : Math.max(0, Math.min(values.length - 1, index + delta))]
     }
 
     function controllerSelectSensor() {
-        if (controllerInputState.blocked || !controllerSensorKey || controllerSensorChoice < 0) return
-        controllerSensorPrevious = controllerSensorApplied >= 0 ? controllerSensorApplied : activeAccessory.sequence
-        controllerSensorApplied = controllerSensorChoice
-        accessoryCatalogController.setSensorSequence(controllerSensorKey, controllerSensorChoice)
+        if (controllerInputState.blocked || !controllerSensorKey) return
+        const selected = controllerSensorChoice >= 0 ? controllerSensorChoice
+            : controllerSensorApplied >= 0 ? controllerSensorApplied : activeAccessory.sequence
+        if (selected < 0) return
+        controllerSensorApplied = selected
+        controllerSensorChoice = -1
+        controllerSensorPending.restart()
+        accessoryCatalogController.setSensorSequence(controllerSensorKey, selected)
     }
 
     function controllerRevertSensor() {
         if (controllerInputState.blocked || !controllerSensorKey) return
-        if (controllerSensorPrevious >= 0)
-            accessoryCatalogController.setSensorSequence(controllerSensorKey, controllerSensorPrevious)
-        controllerResetSensor()
+        // Cancel only the uncommitted highlight; never undo an applied selection.
+        controllerSensorChoice = -1
     }
 
     property var controllerAccessoryOptionsReturn: null
@@ -236,7 +251,7 @@ Rectangle {
             accessoryCatalog.closeOptions()
             return true
         }
-        if (!accessoryOperatingVisible || !["OPERATING", "TMCC"].includes(activeAccessory.kind) ||
+        if (!accessoryOperatingVisible || !["OPERATING", "TMCC", "SENSOR"].includes(activeAccessory.kind) ||
                 (controllerInputState.blocked && !(stateInfoVisible && stateInfoFromTab)))
             return false
         accessoryOperatingView.closeRequested()
@@ -252,7 +267,7 @@ Rectangle {
             return
         }
         const fromAccessory = steamDeckLayout && activeScope === "ACCESSORY" && accessoryOperatingVisible &&
-            ["OPERATING", "TMCC"].includes(activeAccessory.kind)
+            ["OPERATING", "TMCC", "SENSOR"].includes(activeAccessory.kind)
         const fromInfo = fromAccessory && stateInfoVisible && stateInfoFromTab && controllerPanelAvailable &&
             !controllerInputState.chooser && !accessoryLcsConfig.visible
         if (controllerInputState.blocked && !fromInfo)
@@ -749,7 +764,8 @@ Rectangle {
                         infoController: stateInfoController
                         infoSelected: window.stateInfoVisible && window.stateInfoFromTab && window.stateInfoScope === "ACC"
                         accessory: window.activeAccessory
-                        sensorChoice: window.controllerSensorChoice
+                        sensorChoice: window.controllerSensorChoice >= 0
+                            ? window.controllerSensorChoice : window.controllerSensorApplied
                         onSensorSequenceChosen: window.controllerResetSensor()
                         controlBottomInset: {
                             const barSpacing = selectedEngineBar.Layout.topMargin + viewportLayout.spacing

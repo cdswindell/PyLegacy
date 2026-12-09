@@ -20,7 +20,7 @@ See [CommBufferProxy.enqueue_command](../../src/pytrain/comm/comm_buffer.py).
 | --- | --- | --- | --- |
 | G01 | Critical | Route command delivery | Fixed and verified in this revision |
 | G02 | Critical | Switch operations and direct All Stop delivery | Open |
-| G03 | Critical | Accessory quick actions, relay operations, and IR Track selection delivery | Open |
+| G03 | Critical | Accessory quick actions, relay operations, and IR Track selection delivery | Open; production IR selection now queued |
 | G04 | High | Info, address programming, and record editing delivery | Open |
 | G05 | High | Layout power and launchpad command delivery | Open |
 | G06 | High | Catalog rebuilds and refresh bursts during synchronization | Open |
@@ -78,6 +78,11 @@ and some configured actions through `_send()`. Other paths still call
 `send()` directly: quick power actions, uncoupler pulses and relay queries or
 writes, IR Track sequence selection, and configured operations that bypass
 `_send()`.
+
+The sensor GUI cleanup routes IR Track selection through `_send()` and verifies
+Back and repainting while its production sender is blocked. Controllers built
+without a sender still retain a synchronous fallback, and the other paths listed
+above remain open. This partial change does not close G03.
 
 Move every remaining GUI entry path to background delivery. Preserve captured
 targets, gesture repetition, relay confirmation deadlines, and failure status.
@@ -268,3 +273,5 @@ unit suite, the existence of a worker elsewhere, or a decision to defer work.
 | --- | --- | --- |
 | December 8, 2026 | Audit baseline `36d2f6525` | Eleven remaining risks recorded; none accepted. |
 | December 8, 2026 | Route feedback revision containing this entry | G01 fixed and verified; G02 through G11 remain open, with no acceptance decisions. |
+
+| December 8, 2026 | Sensor GUI cleanup revision | Production IR selection queued; G03 remains partially open. David requested implementation of G02–G09 after the GUI cleanup push; G10/G11 require discussion and are not accepted. |

@@ -648,6 +648,12 @@ for address in (20, 25, 50, 60):
     state.initialize(CommandScope.ACC, address)
     state.comp_data.road_name = "Accessory " + str(address)
 store.get_state(CommandScope.ACC, 50)._parent = store.get_state(CommandScope.IRDA, 50)
+# A held roster stick must have room to advance without local accessory configuration.
+for address in range(70, 82):
+    state = store.get_state(CommandScope.ACC, address)
+    state.initialize(CommandScope.ACC, address)
+    state.comp_data.road_name = "Navigation accessory " + str(address)
+
 def factory(argv):
     app = QGuiApplication(argv)
     def checks():
@@ -776,7 +782,8 @@ def factory(argv):
                     for _ in range(4):
                         deck.poll()
                     assert first > 0
-                    assert pane.evaluate("window.controllerRoster.inputRoster.currentIndex") > first
+                    assert pane.evaluate("window.controllerRoster.inputRoster.currentIndex") > first, (
+                        scope, target, first, pane.evaluate("window.controllerRoster.inputRoster.count"))
                 deck._router.clear()
                 # The face keys operate the highlighted switch/route; sticks still navigate.
                 for scope, controller_name, method in (("SWITCH", "switchOpsController", "operateSwitch"),
@@ -828,16 +835,17 @@ def factory(argv):
                     deck._router.handle(DeckAction("dpad_right", target, 1.0, "pressed"))
                     assert write.call_args.args == ("irda:50", 7)
                     deck._router.handle(DeckAction("reset", target, 1.0, "pressed", 2))
-                    assert write.call_args.args == ("irda:50", 6)
+                    assert write.call_count == 2, "Cancel must not undo an applied Sensor Track choice"
+                    assert write.call_args.args == ("irda:50", 7)
                     count = write.call_count
                     deck._router.handle(DeckAction("reset", target, 1.0, "pressed", 2))
-                    assert write.call_count == count, "Undo is one-shot"
+                    assert write.call_count == count, "Cancel never writes an earlier choice"
                     pane.on_sensor_track_step(1)
                     pane.evaluate('window.accessoryOperatingVisible = false')
                     assert pane.evaluate('window.controllerSensorChoice') == -1
                     pane.evaluate('window.accessoryOperatingVisible = true')
                     QTest.qWait(30)
-                    assert pane.evaluate('window.controllerSensorPrevious') == -1
+                    assert pane.evaluate('window.controllerSensorApplied') == -1
                     assert sensor_list.property("currentIndex") == 5
                 # Trigger timing uses the same real router callback as the physical provider.
                 for kind in ("BPC2", "ASC2"):
