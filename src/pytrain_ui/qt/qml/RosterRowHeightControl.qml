@@ -10,7 +10,7 @@ RowLayout {
     property int pickerPixelSize: 20
     property int pickerWidth: 132
     readonly property int selectedIndex: !preferences ? 0
-        : preferences.preferredSize === "large" ? 2 : preferences.preferredSize === "medium" ? 1 : 0
+        : preferences.preferredSize === "large" ? 1 : 0
 
     objectName: objectPrefix + "RowHeightControls"
     Layout.alignment: Qt.AlignLeft
@@ -30,7 +30,7 @@ RowLayout {
             + leftPadding + rightPadding + (contentItem ? contentItem.leftPadding || 0 : 0)
             + (contentItem ? contentItem.rightPadding || 0 : 0) + 12)
         Layout.preferredHeight: 48
-        model: ["Small", "Medium", "Large"]
+        model: ["Small", "Large"]
         font.pixelSize: root.pickerPixelSize
         currentIndex: root.selectedIndex
         enabled: !!root.preferences
@@ -52,6 +52,6 @@ RowLayout {
     TextMetrics {
         id: captionMetrics
         font: picker.font
-        text: "Medium"
+        text: "Large"
     }
 }

@@ -125,7 +125,7 @@ def inside_row(item, row):
     assert top.x() >= 1 and top.y() >= 1, (item.objectName(), top)
     assert bottom.x() <= row.width() - 1 and bottom.y() <= row.height() - 1, (item.objectName(), bottom)
 
-for size, plain_height in (("small", 62), ("medium", 86), ("large", 112)):
+for size, plain_height in (("small", 62), ("large", 112)):
     preferences.setPreferredSize(size)
     for width in (480, 639, 720):
         window.resize(width, 800)
@@ -319,7 +319,7 @@ assert window.property("opened") == "OPERATING"
 window.setProperty("deck", False)
 window.setProperty("pi", False)
 for size, normal_height, relay_height, action_height in (
-        ("small",112,146,60),("medium",140,183,75),("large",168,219,90)):
+        ("small",112,146,60),("large",168,219,90)):
     preferences.setPreferredSize(size)
     for kind in ("TMCC","BPC2","ASC2","SENSOR","OPERATING"):
         row = row_for(kind)

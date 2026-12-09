@@ -261,8 +261,8 @@ It opens that accessory's embedded Info tab. Save keeps the tab and accepted
 identity values visible; an explicit tab or Back action leaves it. Row-body
 activation and haptics exclude the pencil key, preserving the ordinary Controls
 shortcut without sending a second action. Compact roster control keys are 56
-pixels tall with 10-pixel gaps; ordinary control rows use 60/75/90-pixel keys
-for Small/Medium/Large and 12-pixel gaps. Row heights and state colors remain.
+pixels tall with 10-pixel gaps; ordinary control rows use 60/90-pixel keys
+for Small/Large and 12-pixel gaps. Row heights and state colors remain.
 
 ## Route Builder controls
 

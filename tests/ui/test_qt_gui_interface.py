@@ -36,6 +36,7 @@ def test_buttons_registration_reuses_current_runtime_without_starting_qt(runtime
         {"height": -1},
         {"scope": CommandScope.SWITCH},
         {"row_height": "unknown"},
+        {"row_height": "medium"},
         {"row_height": 104},
     ],
 )
@@ -115,7 +116,7 @@ def test_run_forwards_configuration_and_close_wakes_waiters(monkeypatch):
         height=1200,
         full_screen=False,
         deck=False,
-        row_height="medium",
+        row_height="large",
     )
     seen = []
     gui.subscribe(seen.append)
@@ -131,7 +132,7 @@ def test_run_forwards_configuration_and_close_wakes_waiters(monkeypatch):
             full_screen=False,
             explicit_target=True,
             interface=gui,
-            row_height="medium",
+            row_height="large",
         )
         gui.report_selection("TRAIN", 502)
         return 0

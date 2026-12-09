@@ -50,8 +50,8 @@ class QtCabGui:
             raise ValueError("TMCC ID must be between 1 and 9999")
         if any(value is not None and value <= 0 for value in (width, height)):
             raise ValueError("Window dimensions must be positive")
-        if row_height is not None and row_height not in ("small", "medium", "large"):
-            raise ValueError("The row height must be small, medium, or large")
+        if row_height is not None and row_height not in ("small", "large"):
+            raise ValueError("The row height must be small or large")
         self._initial_id = tmcc_id
         self._initial_scope = scope
         self._width = width

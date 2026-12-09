@@ -83,14 +83,14 @@ def test_launch_command_forwards_deck_options_and_shuts_down(deck: bool, row_hei
 
 
 @pytest.mark.parametrize("flag", ["-row-height", "--row-height"])
-@pytest.mark.parametrize("row_height", ["small", "medium", "large"])
+@pytest.mark.parametrize("row_height", ["small", "large"])
 def test_parser_accepts_simple_row_height_choices(flag: str, row_height: str) -> None:
     options = QtCabCli.command_parser().parse_args([flag, row_height])
     assert options.row_height == row_height
     assert QtCabCli.command_parser().parse_args([]).row_height is None
 
 
-@pytest.mark.parametrize("row_height", ["extra-large", "104", ""])
+@pytest.mark.parametrize("row_height", ["medium", "extra-large", "104", ""])
 def test_parser_rejects_unknown_row_heights(row_height: str) -> None:
     with pytest.raises(SystemExit):
         QtCabCli.command_parser().parse_args(["-row-height", row_height])

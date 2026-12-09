@@ -49,7 +49,7 @@ RosterPanel {
     property var controller
     readonly property var rowPreferences: typeof rowHeightPreferences === "undefined" ? null : rowHeightPreferences
     readonly property string rowSize: rowPreferences ? rowPreferences.preferredSize : "small"
-    readonly property int rowSizeIndex: rowSize === "large" ? 2 : rowSize === "medium" ? 1 : 0
+    readonly property int rowSizeIndex: rowSize === "large" ? 2 : 0
     readonly property real rowScale: 1 + 0.25 * rowSizeIndex
     property var lcsConfig: null
     property string searchText: ""

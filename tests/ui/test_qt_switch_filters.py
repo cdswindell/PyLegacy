@@ -20,7 +20,7 @@ from time import monotonic, sleep
 from unittest.mock import Mock, patch
 
 from PySide6.QtCore import QObject, QPointF, QSettings, QTimer, Qt, QUrl
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QFontMetricsF
 from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlExpression
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -239,7 +239,7 @@ def app_factory(argv):
                 for action in actions:
                     evaluate("font.letterSpacing = 2", action)
                 pump_events(40)
-                check_row_size(height)
+                check_row_size(height, 64 if height==156 else None)
                 for action in actions:
                     evaluate("font.letterSpacing = 0", action)
                 pump_events(40)
@@ -289,24 +289,25 @@ def app_factory(argv):
             check_row_size(76)
             check_turnout_font_width(76)
             sent_before_resize = command_sender.call_count
-            choose_row_size("Medium")
-            check_row_size(104)
-            check_turnout_font_width(104)
             choose_row_size("Large")
-            check_row_size(132)
+            check_row_size(156, 64)
             name = visible("operationsRoadName")
             assert name.property("text") == "North Passenger Terminal to Yard"
-            assert name.property("overflowing"), "Long titles must retain marquee scrolling at every row size"
-            before_scroll = name.childItems()[0].x()
+            assert not name.property("overflowing"), "Large titles must wrap without scrolling"
+            flowing = name.findChild(QObject,"wrappedRosterText")
+            required_lines = (2 if QFontMetricsF(flowing.property("font")).horizontalAdvance(name.property("text"))
+                              > name.width() else 1)
+            assert flowing.property("lineCount")>=required_lines and not flowing.property("truncated")
+            before_scroll = flowing.x()
             pump_events(1100)
-            assert name.childItems()[0].x() < before_scroll, "The complete title must scroll into view"
+            assert flowing.x()==before_scroll, "Wrapped titles must stay still"
             assert command_sender.call_count == sent_before_resize, "Changing row height must not send train commands"
-            check_turnout_font_width(132)
+            check_turnout_font_width(156)
             window.resize(480, 800)
             pump_events(80)
             check_display_controls("operations", True)
-            check_row_size(132)
-            check_turnout_font_width(132)
+            check_row_size(156, 64)
+            check_turnout_font_width(156)
             # Exercise the controls within the Options panel's narrow content width.
             qml_engine = QQmlEngine.contextForObject(window).engine()
             control_source = files("pytrain_ui.qt.qml").joinpath("RosterDisplayControls.qml")
@@ -343,8 +344,8 @@ def app_factory(argv):
                                  if item.isVisible() and item.objectName().startswith("accessoryRosterRow-"))
             assert accessory_row.height() == 168
             click(visible("accessoryRowHeightPicker"))
-            click(visible("accessoryRowHeightOptionMedium"))
-            assert accessory_row.height() == 140
+            click(visible("accessoryRowHeightOptionSmall"))
+            assert accessory_row.height() == 112
             click(visible("accessoryRowHeightPicker"))
             click(visible("accessoryRowHeightOptionLarge"))
             assert accessory_row.height() == 168
@@ -371,14 +372,12 @@ def app_factory(argv):
             assert row_colors()[2] == ("#264c40", "#567d69")
             check_row_size(156, 64)
             resized_source.update(CommandReq.build(TMCC1SwitchCommandEnum.OUT, 2))
-            choose_row_size("Medium")
+            choose_row_size("Small")
             evaluate('window.changeScope("SWITCH", false)')
             pump_events(100)
             open_options()
-            assert visible("operationsRowHeightPicker").property("currentText") == "Medium"
+            assert visible("operationsRowHeightPicker").property("currentText") == "Small"
             close_options()
-            check_row_size(104)
-            choose_row_size("Small")
             check_row_size(76)
             evaluate('switchOpsView.sortKey = "roadName"')
             pump_events(60)

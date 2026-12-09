@@ -247,7 +247,7 @@ ApplicationWindow {
     for width, height in ((720, 1280), (639, 800), (480, 800)):
         window.resize(width, height)
         QTest.qWait(60)
-        for size, row_height in (("Small", 76), ("Medium", 104), ("Large", 132)):
+        for size, row_height in (("Small", 76), ("Large", 132)):
             click(picker)
             choice = next(item for item in descendants(window.contentItem())
                           if item.objectName() == "lcsModulesRowHeightOption" + size and item.isVisible())

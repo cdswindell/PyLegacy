@@ -1022,7 +1022,7 @@ picker = window.findChild(QQuickItem, "accessoryRowHeightPicker")
 display_controls = window.findChild(QQuickItem, "accessoryDisplayControls")
 checkbox = window.findChild(QQuickItem, "accessoryShowUnnamed")
 assert picker is not None and display_controls is not None and checkbox is not None
-for label, regular_height, relay_height in (("Small", 112, 146), ("Medium", 140, 183), ("Large", 168, 219)):
+for label, regular_height, relay_height in (("Small", 112, 146), ("Large", 168, 219)):
     window.setProperty("calls", "")
     QTest.mouseClick(window, Qt.LeftButton, pos=picker.mapToScene(picker.boundingRect().center()).toPoint())
     QTest.qWait(40)
@@ -1071,7 +1071,7 @@ assert viewport.isEnabled() and not options_tab.property("optionsOpen")
 window.setProperty("relayFilter", "SENSOR")
 window.setProperty("sensorSummary", "R → L: Journey Begin · L → R: Journey End")
 window.resize(480, 800)
-for size in ("small", "medium", "large"):
+for size in ("small", "large"):
     preferences.setPreferredSize(size)
     QTest.qWait(60)
     sensor_row = next(item for item in descendants(viewport) if item.objectName() == "accessoryRosterRow-SENSOR")

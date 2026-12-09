@@ -116,8 +116,8 @@ def _run(
     track_id=None,
     row_height=None,
 ) -> int:
-    if row_height is not None and row_height not in ("small", "medium", "large"):
-        raise ValueError("The row height must be small, medium, or large")
+    if row_height is not None and row_height not in ("small", "large"):
+        raise ValueError("The row height must be small or large")
     try:
         from PySide6.QtCore import QTimer, QUrl
         from PySide6.QtGui import QGuiApplication, QIcon, QPixmap

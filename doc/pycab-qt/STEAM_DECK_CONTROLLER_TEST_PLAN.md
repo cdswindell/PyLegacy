@@ -706,11 +706,11 @@ this navigation; the opposite pane must retain its selection and view.
 ## Shared stacked identities and Edit icons, December 8
 
 On Pi, Mac, and Deck, open Engine, Train, Switch, Route, and Accessory rosters.
-Check Small/Medium/Large where available. Category, TMCC ID, and #road number
+Check Small/Large where available. Category, TMCC ID, and #road number
 should appear inside one badge, with leading zeros preserved and no separate
 road label beside the title. Check a missing road number and the maximum 9999.
-Retain the previous row heights and number of visible rows. A 32-character
-title that does not fit must scroll, including on larger row settings.
+Retain Small and other roster row heights. Large Switch/Route rows are 156 pixels tall. A 32-character
+title that does not fit must scroll except in Large Switch/Route rows, where it wraps beside the action keys without covering them.
 
 Check category, On/Off/unknown state, active target, selected-key, and focused
 row colors. Operating accessories should keep their artwork beside the badge.

@@ -109,12 +109,13 @@ RosterPanel {
     required property var controller
     readonly property var rowPreferences: typeof rowHeightPreferences === "undefined" ? null : rowHeightPreferences
     readonly property string rowSize: rowPreferences ? rowPreferences.preferredSize : "small"
-    readonly property int rowSizeIndex: rowSize === "large" ? 2 : rowSize === "medium" ? 1 : 0
-    readonly property bool largeRouteRows: !!controller && controller.scope === "ROUTE" && rowSize === "large"
-    readonly property int rosterRowHeight: largeRouteRows ? 156 : rowPreferences ? rowPreferences.rowHeight : 76
+    readonly property int rowSizeIndex: rowSize === "large" ? 2 : 0
+    readonly property bool largeOperationRows: rowSize === "large"
+    readonly property int rosterRowHeight: largeOperationRows ? 156 : rowPreferences ? rowPreferences.rowHeight : 76
     readonly property bool narrowRows: width < 600
-    readonly property int rowActionWidth: largeRouteRows ? 108 : rowSizeIndex && narrowRows ? 72 : 88 + 4 * rowSizeIndex
-    readonly property int rowActionHeight: largeRouteRows ? 64 : rosterRowHeight - 16
+    readonly property int rowActionWidth: largeOperationRows
+        ? (controller && controller.scope === "SWITCH" && narrowRows ? 92 : 108) : 88
+    readonly property int rowActionHeight: largeOperationRows ? 64 : rosterRowHeight - 16
     property var lcsController: null
     property bool editorNavigationPending: false
     readonly property string activePanelTitle: lcsConfig.visible ? "LCS Device Manager"
@@ -918,25 +919,26 @@ RosterPanel {
                     }
                 }
                 GridLayout {
+                    id: rowGrid
                     anchors.fill: parent
-                    anchors.margins: root.largeRouteRows ? 10 : 6
+                    anchors.margins: root.largeOperationRows ? 10 : 6
                     anchors.leftMargin: 6
-                    columns: root.largeRouteRows ? 2 : row.isRoute ? 4 : 3
-                    columnSpacing: root.largeRouteRows ? 14 : row.isRoute ? 5 : 8
-                    rowSpacing: root.largeRouteRows ? 10 : 0
+                    columns: root.largeOperationRows ? 2 : row.isRoute ? 4 : 3
+                    columnSpacing: root.largeOperationRows ? 14 : row.isRoute ? 5 : 8
+                    rowSpacing: root.largeOperationRows ? 10 : 0
 
                     ColumnLayout {
                         Layout.row: 0
                         Layout.column: 0
-                        Layout.rowSpan: root.largeRouteRows ? 2 : 1
+                        Layout.rowSpan: root.largeOperationRows ? 2 : 1
                         Layout.preferredWidth: 68
                         Layout.minimumWidth: 68
                         Layout.maximumWidth: 68
                         spacing: 5
                         RosterIdBadge {
                             objectName: "operationsIdBadge"
-                            numberScale: root.largeRouteRows ? 1.5 : 1
-                            secondaryScale: root.largeRouteRows ? 1.25 : 1
+                            numberScale: root.largeOperationRows ? 1.5 : 1
+                            secondaryScale: root.largeOperationRows ? 1.25 : 1
                             color: row.aligned ? "#23694c" : row.unaligned ? "#4b3920" : "#18232e"
                             border.color: row.aligned ? "#6abb86" : row.unaligned ? "#bd914b" : "#596574"
                             Layout.preferredWidth: implicitWidth
@@ -946,10 +948,11 @@ RosterPanel {
                             tmccId: rowData.tmccId
                         }
                         Label {
-                            objectName: "largeRouteAlignment"
-                            visible: root.largeRouteRows
+                            objectName: "largeOperationsAlignment"
+                            visible: root.largeOperationRows
                             Layout.fillWidth: true
-                            text: rowData.stateText === "UNKNOWN" ? "" : rowData.stateText
+                            text: row.aligned ? (row.isRoute ? "Aligned" : "Thru")
+                                : row.unaligned ? (row.isRoute ? "Unset" : "Out") : ""
                             color: row.aligned ? "#73d38a" : "#ffffff"
                             font.pixelSize: 16
                             font.bold: true
@@ -957,20 +960,27 @@ RosterPanel {
                         }
                     }
                     ColumnLayout {
+                        id: titleColumn
                         Layout.row: 0
                         Layout.column: 1
-                        Layout.fillHeight: root.largeRouteRows
+                        Layout.fillHeight: root.largeOperationRows
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         spacing: 2
 
+                        Item {
+                            visible: root.largeOperationRows
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 43
+                        }
                         MarqueeLabel {
-                            objectName: "operationsRoadName"
+                            visible: !root.largeOperationRows
+                            objectName: visible ? "operationsRoadName" : ""
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             text: rowData.roadName || (row.isRoute ? "Route" : "Switch")
                             color: "#f4f6f8"
-                            font.pixelSize: root.largeRouteRows ? 36 : 22 + (root.narrowRows ? 4 : 6) * root.rowSizeIndex
+                            font.pixelSize: root.largeOperationRows ? 36 : 22 + (root.narrowRows ? 4 : 6) * root.rowSizeIndex
                             font.bold: false
                         }
                         Label {
@@ -994,7 +1004,7 @@ RosterPanel {
                     }
                     Label {
                         id: alignmentLabel
-                        visible: row.isRoute && !root.largeRouteRows
+                        visible: row.isRoute && !root.largeOperationRows
                         Layout.row: 0
                         Layout.column: 2
                         Layout.preferredWidth: Math.ceil(Math.max(alignedMetrics.advanceWidth, unsetMetrics.advanceWidth))
@@ -1020,10 +1030,10 @@ RosterPanel {
                     }
                     RowLayout {
                         id: rowActions
-                        Layout.row: root.largeRouteRows ? 1 : 0
-                        Layout.column: root.largeRouteRows ? 1 : row.isRoute ? 3 : 2
+                        Layout.row: root.largeOperationRows ? 1 : 0
+                        Layout.column: root.largeOperationRows ? 1 : row.isRoute ? 3 : 2
                         Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                        spacing: root.largeRouteRows ? 24 : 6
+                        spacing: root.largeOperationRows ? 24 : 6
                         RosterTurnoutButton {
                             visible: !row.isRoute
                             symbol: "thru"
@@ -1062,6 +1072,17 @@ RosterPanel {
                             }
                         }
                     }
+                }
+                RosterWrappedTitle {
+                    objectName: visible ? "operationsRoadName" : ""
+                    visible: root.largeOperationRows
+                    x: rowGrid.x + titleColumn.x
+                    y: rowGrid.y
+                    width: titleColumn.width
+                    height: rowGrid.height
+                    text: rowData.roadName || (row.isRoute ? "Route" : "Switch")
+                    obstacleWidth: rowActions.width
+                    obstacleHeight: rowActions.height
                 }
             }
         }

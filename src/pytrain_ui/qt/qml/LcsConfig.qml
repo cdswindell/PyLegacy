@@ -28,7 +28,7 @@ Popup {
     property string moduleSortKey: "module"
     readonly property var rowPreferences: typeof rowHeightPreferences === "undefined" ? null : rowHeightPreferences
     readonly property int moduleRowSizeIndex: !rowPreferences ? 0
-        : rowPreferences.preferredSize === "large" ? 2 : rowPreferences.preferredSize === "medium" ? 1 : 0
+        : rowPreferences.preferredSize === "large" ? 2 : 0
     property int page: 0
     readonly property bool roomyReview: width >= 600 && height >= 900
     readonly property int reviewFooterHeight: metrics.footerActionHeight(24)

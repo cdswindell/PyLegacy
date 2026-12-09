@@ -2324,3 +2324,35 @@ The native all-platform badge/layout/marquee scenario verifies the larger fonts,
 four-digit road numbers, and unchanged typography in other modes/scopes. The
 modified test file has clean PyCharm inspections, including warnings and weak
 warnings. Repository-wide Ruff checks pass.
+
+
+## Large Switch rows, wrapped operating titles, and Small/Large choices, December 9
+
+Pi, Mac/PyCab, and Deck now share the approved Large Switch layout: 156-pixel
+rows, enlarged stacked badges with Thru/Out centered below, and right-aligned
+Thru/Out/Edit keys below the title. Both Thru/Out and Out/Edit have 24-pixel gaps.
+Keys remain 64 pixels tall; narrow Switch panes use 92-pixel Thru/Out keys and
+ordinary pane widths use 108. Switch Edit retains its square shape. State colors and existing gestures remain.
+
+Large Switch and Route titles now wrap instead of scrolling. They use the full
+first-line width and flow to the left of the action keys wherever their lines
+meet that area. Ordinary names retain the 36-pixel type. Unusually wide names
+fit down within the fixed row only when necessary to display every character;
+the local fit is bounded, runs only for visible titles, and performs no state,
+transport, or filesystem work. Small and other roster presentations retain
+marquee scrolling. Long-name tests cover full 32-character titles, wrapping
+beside the actual button bounds, complete text, and stationary display.
+
+Row Height now offers only Small and Large in every roster and My LCS Modules,
+including command-line and public Qt launch interfaces. Small remains the
+default. Saved Medium choices migrate to Small; new Medium requests are rejected
+before constructing Qt. Other roster geometry and operating controls remain.
+
+Verification: all 11,491 unit tests pass (35 skipped, 114 native deselected,
+two existing fixture warnings). The 17 affected native scenarios pass across
+badge/wrapping geometry, stationary full names, equal Switch gaps, existing
+Small-row gestures, blocked Route delivery, accessory and LCS size choices,
+Deck panel navigation, and default/custom Route Builder input. All eight
+modified test files have clean PyCharm inspections including warnings and weak
+warnings. Whole-repository Ruff checks pass. Physical-device readability and
+touch acceptance remain operator checks.

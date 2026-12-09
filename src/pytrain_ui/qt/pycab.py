@@ -190,7 +190,7 @@ class QtCabCli(CliBase):
         parser.add_argument(
             "-row-height",
             "--row-height",
-            choices=("small", "medium", "large"),
+            choices=("small", "large"),
             help="Acc, Switch, Route, and LCS module row height (default: saved local choice)",
         )
         parser.add_argument(

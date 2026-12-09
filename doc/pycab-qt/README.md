@@ -47,7 +47,7 @@ PyCab starts fullscreen on a detected Raspberry Pi or an installation configured
 | `-port PORT` | Sets the serial device. The default is `/dev/ttyUSB0`. |
 | `-baudrate RATE` | Sets serial baud rate. Supported values are 9600, 19200, 38400, 57600, and 115200. The default is 9600. |
 | `-echo` | Prints received TMCC and PDI commands in the terminal. |
-| `-row-height SIZE` | Sets the initial Acc, Switch, Route, and LCS module row size to `small`, `medium`, or `large`. Omit it to use the saved local preference. |
+| `-row-height SIZE` | Sets the initial Acc, Switch, Route, and LCS module row size to `small` or `large`. Omit it to use the saved local preference. |
 | `-deck` | Opens the two-pane Qt Steam Deck host explicitly. `PYTRAIN_PLATFORM=steamdeck` also selects this host. |
 | `-width`, `-height` | Set the Deck host dimensions; defaults are 1280 × 800. |
 | `-controller-profile` | Loads a Steam Deck controller profile JSON file. |
@@ -242,7 +242,7 @@ Filters with no entries under the current search and Show Unnamed choice are hid
 
 **Show Unnamed** follows the same user-defined-record rule as Switches; an LCS association does not make an unnamed record named. Entering an exact TMCC ID can still reach a hidden device. For AMC2, Sensor Track, and TMCC/Command Control accessories, submitting an ID opens its controls directly.
 
-**Row Height** shares the saved **Small**, **Medium**, or **Large** choice with Switches and Routes. Small preserves the existing accessory row sizes; Medium and Large enlarge the rows, labels, badges, and action buttons. Open the pinned **Options** tab to change these settings. Its panel is centered over the top of the roster, with Show Unnamed above Row Height in separate left-aligned rows. Changes update the roster immediately behind the panel; its tiles stay disabled and dimmed until Options closes.
+**Row Height** shares the saved **Small** or **Large** choice with Switches and Routes. Small preserves the existing accessory row sizes; Large enlarges the rows, labels, badges, and action buttons. Open the pinned **Options** tab to change these settings. Its panel is centered over the top of the roster, with Show Unnamed above Row Height in separate left-aligned rows. Changes update the roster immediately behind the panel; its tiles stay disabled and dimmed until Options closes.
 
 Operating accessories appear first, alphabetically, under **All**. Each configured instance appears once, with its image as a badge and no road number. Other rows use a rounded address badge with an LCS type or **ACC** prefix. Sensor Tracks retain their thumbnail; other LCS board thumbnails are omitted while device and port labels remain visible. A long name scrolls within its row. TMCC rows omit raw AUX state dumps.
 
@@ -339,9 +339,11 @@ The **Action** tab contains the available track actions in a scrolling list, wit
 
 Search the switch roster by name, road number, or TMCC ID. Sort with **TMCC ID / Name / Road #**, initially TMCC ID. The **All / Thru / Out** tabs filter by reported position and update as switch feedback arrives. Enable **Show Unnamed** to include records that are not user-defined. Where known, LCS module information appears under the road name.
 
+Large Switch and Route rows use enlarged badges at the left, with the reported state centered below. The larger name wraps above and beside the right-aligned action keys instead of scrolling. Other roster presentations retain marquee scrolling.
+
 Switch and Route state tabs remain visible when empty and show **None found** in the roster. Empty Engine/Train and Accessory type tabs are hidden instead.
 
-Use **Row Height** to choose **Small**, **Medium**, or **Large**. Row text and buttons resize together. The choice is shared by the Acc, Switch, and Route rosters and saved locally across restarts. Open the pinned **Options** tab for Row Height and Show Unnamed, where available. The panel overlays the roster so you can preview changes immediately while the tiles remain disabled and dimmed. Use `-row-height small`, `-row-height medium`, or `-row-height large` to select an initial size at startup.
+Use **Row Height** to choose **Small** or **Large**. Row text and buttons resize together. The choice is shared by the Acc, Switch, and Route rosters and saved locally across restarts. Small is the default; older saved Medium choices migrate to Small. Open the pinned **Options** tab for Row Height and Show Unnamed, where available. The panel overlays the roster so you can preview changes immediately while the tiles remain disabled and dimmed. Use `-row-height small` or `-row-height large` to select an initial size at startup.
 
 - Tap **Thru** for the straight path or **Out** for the diverging path. The selected action and rounded **SW** badge use green for Thru and amber for Out. Unknown state uses a neutral badge and highlights neither action. Unselected buttons retain their standard background.
 - Double-tap the body of a tile to toggle the switch. An unknown switch goes to **Thru**. Swipe to scroll.
@@ -356,9 +358,9 @@ Use **Row Height** to choose **Small**, **Medium**, or **Large**. Row text and b
 
 ## Route Operations and Route Builder
 
-The roster shows **Aligned** or **Unset** when alignment is known. Rounded **RTE** badges use green for Aligned and amber for Unset; unknown alignment has a neutral badge and blank status. Sort with **TMCC ID / Name / Road #**, initially TMCC ID. **All / Aligned / Unset** tabs filter the roster rather than changing its sort order. Tap **Fire** or double-tap the body of a tile to fire the route. Swipe to scroll the roster. **Add…** sits to the left of the title. The unused Set-key position remains blank to align search controls across scopes.
+The roster shows **Aligned** or **Unset** when alignment is known. Rounded **RTE** badges use green for Aligned and amber for Unset; unknown alignment has a neutral badge and blank status. Sort with **TMCC ID / Name / Road #**, initially TMCC ID. **All / Aligned / Unset** tabs filter the roster rather than changing its sort order. Tap **Align** or double-tap the body of a tile to align the route. Swipe to scroll the roster. **Add…** sits to the left of the title. The unused Set-key position remains blank to align search controls across scopes.
 
-The **Options** tab opens Row Height above the roster tiles. The selector uses the same saved **Small**, **Medium**, or **Large** setting as Switches and resizes row text and buttons together.
+The **Options** tab opens Row Height above the roster tiles. The selector uses the same saved **Small** or **Large** setting as Switches and resizes row text and buttons together.
 
 1. Tap **Edit…** on a route, **Add…** on the roster, or **Route Builder** in the title menu.
 2. Enter the route TMCC ID (1–98), name, and route number. Tap a field on the Pi for its keyboard or keypad.
@@ -385,7 +387,7 @@ Open **Manage PyTrain** from the title menu. The panel shows the layout name, lo
 
 ## LCS Device Manager
 
-Open **LCS Device Manager** from the title menu or **LCS…** in Switches or Accessories. **My Modules** shows modules that have reported themselves. **Row Height**, beside the **My LCS Modules** title on the right, changes the row height and text size using the same saved Small, Medium, or Large preference as the Acc, Switch, and Route rosters. The startup `-row-height` option applies here too. Sort with **TMCC ID**, **Module Type**, or **Scope**.
+Open **LCS Device Manager** from the title menu or **LCS…** in Switches or Accessories. **My Modules** shows modules that have reported themselves. **Row Height**, beside the **My LCS Modules** title on the right, changes the row height and text size using the same saved Small or Large preference as the Acc, Switch, and Route rosters. The startup `-row-height` option applies here too. Sort with **TMCC ID**, **Module Type**, or **Scope**.
 
 To configure a module, select its type and tap **Next**. Choose its base TMCC ID and mode, then review the assigned addresses, any overlaps, and the options for that device. Changing the address recalculates the current assignment and overlap information. Follow the programming instructions on **Review and Configure** before tapping **Configure**. Use **Back** to revise a choice or **Cancel** to leave.
 

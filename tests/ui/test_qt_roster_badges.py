@@ -14,6 +14,7 @@ BADGE_CHILD = (
     + r"""
 from unittest.mock import PropertyMock
 from PySide6.QtCore import QCoreApplication, QEvent
+from PySide6.QtGui import QFontMetricsF
 from pytrain.db.component_state import ComponentState
 
 title = "W" * 32
@@ -76,7 +77,7 @@ def app_factory(argv):
                              'window.accessoryOperatingVisible=false')
                     if scope == "ACCESSORY":
                         evaluate('accessoryCatalog.typeFilter="TMCC"')
-                    for size,index in (("small",0),("medium",1),("large",2)):
+                    for size,index in (("small",0),("large",2)):
                         preferences.setPreferredSize(size)
                         QTest.qWait(60)
                         roster = next(item for item in descendants(workspace)
@@ -84,7 +85,7 @@ def app_factory(argv):
                         expected_height = ((64 if profile=="deck" else 94) if scope in ("ENGINE","TRAIN")
                             else [62,86,112][index] if scope=="ACCESSORY" and profile in ("deck","pi")
                             else [112,140,168][index] if scope=="ACCESSORY"
-                            else 156 if scope=="ROUTE" and size=="large" else [76,104,132][index])
+                            else 156 if scope in ("SWITCH","ROUTE") and size=="large" else [76,104,132][index])
                         def matching_rows():
                             return [item for item in descendants(roster)
                                     if item.isVisible() and item.objectName()==row_name]
@@ -109,12 +110,13 @@ def app_factory(argv):
                             road = labels["rosterBadgeRoadNumber"]
                             category = labels["rosterBadgeCategory"]
                             tight = badge.height() < 60
-                            large_route = scope=="ROUTE" and size=="large"
-                            assert category.property("font").pixelSize()==(15 if large_route else 11 if tight else 12)
-                            assert road.property("font").pixelSize()==(16 if large_route else 12 if tight else 13)
+                            large_operations = scope in ("SWITCH","ROUTE") and size=="large"
+                            assert category.property("font").pixelSize()==(
+                                15 if large_operations else 11 if tight else 12)
+                            assert road.property("font").pixelSize()==(16 if large_operations else 12 if tight else 13)
                             assert labels["rosterBadgeId"].property("font").pixelSize()==(
-                                33 if large_route else 20 if tight else 22)
-                            if large_route:
+                                33 if large_operations else 20 if tight else 22)
+                            if large_operations:
                                 assert badge.width()==68 and badge.height()==84
                             assert category.mapToItem(badge,QPointF(0,0)).y() >= 3, (
                                 profile,scope,size,badge.height(),category.mapToItem(badge,QPointF(0,0)).y())
@@ -142,9 +144,12 @@ def app_factory(argv):
                                     inside(align,row)
                             name = next(item for item in descendants(row) if item.objectName()==title_name)
                             assert name.property("text")==title, "Keep the complete 32-character title"
-                            if scope=="ROUTE" and size=="large":
+                            if large_operations:
+                                align = next(item for item in descendants(row)
+                                             if item.property("text")==("Align" if scope=="ROUTE" else "Thru")
+                                             and item.metaObject().indexOfSignal("clicked()")>=0)
                                 status = next(item for item in descendants(row)
-                                              if item.objectName()=="largeRouteAlignment")
+                                              if item.objectName()=="largeOperationsAlignment")
                                 inside(status,row)
                                 assert status.parentItem() is not badge, "Status belongs outside the badge"
                                 badge_top = badge.mapToItem(row,QPointF(0,0))
@@ -160,13 +165,46 @@ def app_factory(argv):
                                 assert name.property("font").pixelSize()==36
                                 assert name_top.x()>=badge_top.x()+badge.width()+12
                                 assert abs(name_top.x()+name.width()-edit_top.x()-edit.width())<=0.5
-                                assert name_top.y()+name.height()<=align_top.y()-8
+                                inside(name,row)
+                                flow = name.findChild(QObject,"wrappedRosterText")
+                                assert flow is not None and not flow.property("truncated")
+                                assert flow.property("contentHeight")<=name.height()+0.5
+                                assert 22<=name.property("renderedPixelSize")<=36
+                                assert flow.property("lineCount")>=2
+                                source = '''(function() {
+                                    let lines = [];
+                                    const record = function(line) {
+                                        lines.push({y:line.y,height:line.height,width:line.width});
+                                    };
+                                    lineLaidOut.connect(record);
+                                    forceLayout();
+                                    lineLaidOut.disconnect(record);
+                                    return JSON.stringify(lines);
+                                })()'''
+                                for line in json.loads(evaluate(source,flow)):
+                                    assert line["y"]+line["height"]<=name.height()+1
+                                    if line["y"]+line["height"]+12>align_top.y()-name_top.y():
+                                        assert line["width"]<=align_top.x()-name_top.x()-12+1
                                 assert align.height()==edit.height()==64
                                 assert abs(align.width()-108)<=0.5
-                                assert abs(edit_top.x()-align_top.x()-align.width()-24)<=0.5
+                                expected_gap = 24 if scope=="ROUTE" else align.width()+48
+                                assert abs(edit_top.x()-align_top.x()-align.width()-expected_gap)<=0.5
                                 assert row.width()-edit_top.x()-edit.width()==10
-                                assert status.property("text") in ("Aligned","Unset","")
-                            if profile=="pi" and scope=="ACCESSORY" and not name.property("overflowing"):
+                                assert status.property("text") in ("Aligned","Unset","Thru","Out","")
+                                for sample in ("I-12- To Launch Pad 39A Apollo", "North Main to Passenger Terminal"):
+                                    name.setProperty("text",sample)
+                                    QTest.qWait(20)
+                                    assert name.property("renderedPixelSize")==36, "Ordinary names retain Large type"
+                                    font_metrics = QFontMetricsF(flow.property("font"))
+                                    required_lines = 2 if font_metrics.horizontalAdvance(sample)>name.width() else 1
+                                    assert flow.property("lineCount")>=required_lines
+                                    assert not flow.property("truncated")
+                                    assert flow.property("contentHeight")<=name.height()+0.5
+                                name.setProperty("text",title)
+                                QTest.qWait(20)
+                            if large_operations:
+                                assert not name.property("overflowing"), "Large names must wrap without animation"
+                            elif profile=="pi" and scope=="ACCESSORY" and not name.property("overflowing"):
                                 assert name.childItems()[0].width()<=name.width(), (
                                     "A fitting title must be fully visible")
                             else:
@@ -184,10 +222,16 @@ def app_factory(argv):
                         QTest.qWait(60)
                     # Check actual marquee travel after its initial pause, not just the overflow flag.
                     name = next(item for item in descendants(rows[0]) if item.objectName()==title_name)
-                    assert name.property("overflowing"), (profile,scope,"Narrow titles must scroll")
-                    start = name.childItems()[0].x()
-                    QTest.qWait(1050)
-                    assert name.childItems()[0].x() < start, (profile,scope,"Marquee must move")
+                    if scope in ("SWITCH","ROUTE"):
+                        flow = name.findChild(QObject,"wrappedRosterText")
+                        start = flow.x()
+                        QTest.qWait(1050)
+                        assert flow.x()==start, "Large wrapped names must stay still"
+                    else:
+                        assert name.property("overflowing"), (profile,scope,"Narrow titles must scroll")
+                        start = name.childItems()[0].x()
+                        QTest.qWait(1050)
+                        assert name.childItems()[0].x() < start, (profile,scope,"Marquee must move")
                     workspace.setProperty("previewWidth",width)
             assert command_sender.call_count==before_commands, "Presentation changes must not send commands"
         except BaseException:
@@ -207,7 +251,7 @@ def app_factory(argv):
 
 
 @pytest.mark.qt_gui
-def test_stacked_badges_and_large_route_layout_preserve_marquees_on_all_platforms_and_scopes():
+def test_stacked_badges_and_wrapped_large_operations_preserve_other_roster_marquees():
     result = subprocess.run(
         [sys.executable, "-c", BADGE_CHILD],
         env=dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"),
