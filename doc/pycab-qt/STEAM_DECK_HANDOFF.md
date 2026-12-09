@@ -2529,3 +2529,55 @@ leaving selection tied to pointer ownership. A real-router regression reproduced
 that failure, then verified Small/Large rows in both panes, fixed viewport/target,
 and release in the original pane after focus changes. Its PyCharm inspection is
 clean, including warnings and weak warnings.
+
+## Consolidation completion: R3/R6/R7/R8, December 9
+
+Open Info, Switch, and Route editors now preserve their drafts across external
+record changes, replacement, or deletion. Only changed editable fields turn red.
+Reload/Reopen captures current values explicitly; Keep Editing retains the draft.
+Save and editor Clear reject stale baselines on their workers. Route definitions
+compare the complete ordered address/flags list, and operating feedback does not
+conflict. Cleared/zero road numbers accept the legitimate empty wire readback.
+An independent review identified and verified the packet-preparation replacement,
+absent-baseline deletion, zero-number, and editor-Clear edge cases.
+
+SliderInteraction now underpins all four slider skins while preserving their
+input adapters, appearance, target ownership, spring return, confirmation, repeat
+policies, and worker delivery. Characterization preceded extraction; all 30
+before/after renders and three profile geometry records match. A raw-input check
+also fixes premature shared-button release before QML's pressed binding catches
+up, restoring held-arrow repeats. The All Stop key retains its own held feedback
+while its emergency notification cancels other gestures; it still releases via
+the shared handler. Native checks retain the emergency visual/release assertions
+and now assert the authorized whole-queue cancellation plus a deliberate new
+command afterward.
+
+The engine/train catalog has one application-owned capture, subscription, and
+cleanup instead of two; pane filters and selections remain independent. Affected
+native fixtures use named setup/run sections rather than slicing another test's
+source. Capture counts are halved in the measured two-pane case; the fixture
+migration shows no material runtime improvement. CATALOG_AND_NATIVE_FIXTURES.md
+records the scope and measurement limits.
+
+Final verification includes the full unit suite, complete native Qt suite,
+whole-repository Ruff lint/format checks, and clean PyCharm inspections of every
+new/modified test file, including warnings and weak warnings. Physical-device
+acceptance remains the operator's check; tests send no train commands. G10/G11
+remain consciously accepted as previously agreed.
+
+Final native validation exposed a shutdown-order issue after filter assertions
+completed: QML could outlive its context controllers and application. Cleanup now
+disposes the QML engine after input shutdown and before the controllers and app.
+Native tests enforce that order and verify ordinary disposal failures still allow
+remaining cleanup. Switch filtering also rejects teardown QML/font errors.
+
+Train-linked Info retains an open field draft across membership removal; a plain
+Info view without a draft still returns to the train. Both paths are covered by
+the real Train Link scenario.
+
+Final results: 11,563 unit tests passed, 35 skipped (two existing fixture warnings).
+The full native run exercised 137 cases; its five failures were corrected and
+all five passed together in the final rerun. Two additional QML cleanup-failure
+cases also pass, bringing the verified native matrix to 139 scenarios across
+the full run and affected reruns. All modified/new test files have zero PyCharm
+findings, including warnings and weak warnings; repository Ruff checks are clean.

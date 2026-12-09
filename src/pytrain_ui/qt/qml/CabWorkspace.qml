@@ -493,14 +493,22 @@ Rectangle {
             operatingCabView.cancelTransientPanels()
             if (window.activeScope === "TRAIN" && window.stateInfoVisible
                 && window.stateInfoScope === "ENGINE" && window.stateInfoId === address) {
-                window.closeStateInfo()
-                discardChanges.close()
+                if (operatingCabView.stateInfoHasUnsavedChanges || operatingCabView.stateInfoEditorOpen)
+                    stateInfoController.refresh(true)
+                else {
+                    window.closeStateInfo()
+                    discardChanges.close()
+                }
             }
         }
         function onTrainUnavailable(address) {
             if (window.activeScope !== "TRAIN" || cabController.tmccId !== address)
                 return
             operatingCabView.cancelTransientPanels()
+            if (window.stateInfoVisible && window.stateInfoScope === "TRAIN" && window.stateInfoId === address) {
+                stateInfoController.refresh(true)
+                return
+            }
             window.closeStateInfo()
             discardChanges.close()
             window.engineCatalogVisible = true

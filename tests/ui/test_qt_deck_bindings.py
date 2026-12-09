@@ -3,20 +3,17 @@
 from __future__ import annotations
 
 import json
-import os
-import subprocess
-import sys
 
 import pytest
 
 from pytrain.gui.controller.steam_deck_input import DEFAULT_PROFILE
-from tests.ui.test_qt_deck import DECK_CHILD
+from tests.ui.native_deck_support import DECK_RUN, DECK_SETUP, run_native_program
 
 # Reuse the real two-pane fixture and its isolated hardware boundaries. The assertions
 # below exercise actual roster and popup QML rather than replacing navigation methods.
 # noinspection SpellCheckingInspection
 PROFILE_CHILD = (
-    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    DECK_SETUP
     + r"""
 def factory(argv):
     app = QGuiApplication(argv)
@@ -272,7 +269,7 @@ def factory(argv):
     QTimer.singleShot(250, checks)
     return app
 """
-    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+    + DECK_RUN
 )
 
 
@@ -286,14 +283,7 @@ def test_custom_profile_drives_real_roster_popup_and_help(tmp_path):
     scenario = PROFILE_CHILD.replace(
         "full_screen=False)", f"full_screen=False, controller_profile={str(profile_path)!r})"
     )
-    result = subprocess.run(
-        [sys.executable, "-c", scenario],
-        env=dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"),
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
+    result = run_native_program(scenario, timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr
     for error in ("TypeError:", "ReferenceError:", "Binding loop detected"):
         assert error not in result.stderr, result.stderr

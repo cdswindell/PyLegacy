@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-import os
-import subprocess
-import sys
 from unittest.mock import patch
 
 import pytest
 
 from pytrain.protocol.constants import CommandScope
 from pytrain_ui.qt.app import run_cab, run_deck
+from tests.ui.native_deck_support import DECK_RUN, DECK_SETUP, run_native_program
 
 
 def test_deck_platform_uses_two_pane_entrypoint() -> None:
@@ -31,57 +29,9 @@ def test_deck_rejects_invalid_window_dimensions(width: int, height: int) -> None
 # Exercise real Qt component contexts and native input routing in a separate process:
 # Qt owns a process-wide application and must not share it with unrelated UI tests.
 # noinspection SpellCheckingInspection
-DECK_CHILD = r"""
-import sys
-import traceback
-from time import monotonic, sleep
-from unittest.mock import Mock, patch
-
-from PySide6.QtCore import QObject, QPointF, QTimer, Qt
-from PySide6.QtGui import QGuiApplication
-from PySide6.QtTest import QTest
-from pytrain.db.component_state_store import ComponentStateStore
-from pytrain.db.components import ConsistComponent
-from pytrain.gui.controller.steam_deck_input import DeckAction
-from pytrain.protocol.constants import CommandScope
-from pytrain_ui.qt.app import run_deck
-
-store = ComponentStateStore.build()
-for address in range(1, 9):
-    state = store.get_state(CommandScope.ENGINE, address)
-    state.initialize(CommandScope.ENGINE, address)
-    state.comp_data.road_name = f"Deck engine {address}"
-    state.comp_data.control_type = 1
-    state.comp_data.engine_type = 0
-train = store.get_state(CommandScope.TRAIN, 41)
-train.initialize(CommandScope.TRAIN, 41)
-train.comp_data.road_name = "Deck train"
-train.comp_data.control_type = 1
-train.comp_data.engine_type = 0
-train.comp_data.consist_comps = [ConsistComponent(1, 1), ConsistComponent(8, 10)]
-for roster_scope in (CommandScope.SWITCH, CommandScope.ROUTE, CommandScope.ACC):
-    state = store.get_state(roster_scope, 12)
-    state.initialize(roster_scope, 12)
-    state.comp_data.road_name = "Deck roster target"
-failures = []
-
-def visual_named(parent, name):
-    # ListView delegates belong to the visual tree, not the QObject ownership tree.
-    if parent.objectName() == name:
-        return parent
-    for child in parent.childItems():
-        found = visual_named(child, name)
-        if found is not None:
-            return found
-    return None
-
-def wait_until(predicate, message="Background Deck delivery did not complete"):
-    deadline=monotonic()+3
-    while not predicate() and monotonic()<deadline:
-        QGuiApplication.processEvents()
-        sleep(.002)
-    assert predicate(), message
-
+DECK_CHILD = (
+    DECK_SETUP
+    + r"""
 def factory(argv):
     app = QGuiApplication(argv)
     def checks():
@@ -609,26 +559,15 @@ def factory(argv):
     QTimer.singleShot(250, checks)
     return app
 
-with patch("PySide6.QtGui.QGuiApplication", side_effect=factory), \
-     patch("pytrain.comm.command_listener.CommandDispatcher.get", return_value=Mock()), \
-     patch("pytrain.protocol.command_req.CommandReq.send"), \
-     patch("pytrain.protocol.sequence.ramp_speed_req.RampSpeedReq.send"), \
-     patch("pytrain.pdi.pdi_req.PdiReq.send"), \
-     patch("pytrain_ui.qt.session.restore_engine", return_value=None), \
-     patch("pytrain_ui.qt.session.save_engine"), \
-     patch("pytrain_ui.qt.deck.SteamDeckInputProvider.start"), \
-     patch("pytrain_ui.qt.deck.SteamDeckInputProvider.stop") as stop:
-    result = run_deck(CommandScope.ENGINE, 1, [], full_screen=False)
-    stop.assert_called_once_with()
-assert result == 0
-sys.exit(1 if failures else 0)
 """
+    + DECK_RUN
+)
 
 
 # Reuse hardware-isolated setup and teardown, with separate native scenarios for button behavior.
 # noinspection SpellCheckingInspection
 BUTTON_CHILD = (
-    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    DECK_SETUP
     + r"""
 from pytrain.pdi.pdi_state_store import PdiStateStore
 from pytrain.pdi.pdi_req import PdiReq
@@ -964,14 +903,14 @@ def factory(argv):
     return app
 
 """
-    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+    + DECK_RUN
 )
 
 
 # Real touch events must scroll the actual Admin panel without starting a guarded command.
 # noinspection SpellCheckingInspection
 ADMIN_SCROLL_CHILD = (
-    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    DECK_SETUP
     + r"""
 def factory(argv):
     app = QGuiApplication(argv)
@@ -1094,14 +1033,14 @@ def factory(argv):
     return app
 
 """
-    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+    + DECK_RUN
 )
 
 
 # Compare real TMCC and Legacy ranges through the Qt display and router timing.
 # noinspection SpellCheckingInspection
 THROTTLE_CHILD = (
-    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    DECK_SETUP
     + r"""
 from pytrain.db.comp_data import encode_tmcc_speed
 from pytrain.protocol.constants import LEGACY_CONTROL_TYPE
@@ -1230,14 +1169,14 @@ def factory(argv):
     return app
 
 """
-    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+    + DECK_RUN
 )
 
 
 # Verify actual release packets, immediate reversal, ordinary All Stop routing, and compact labels.
 # noinspection SpellCheckingInspection
 RELEASE_STOP_CHILD = (
-    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    DECK_SETUP
     + r"""
 from pytrain.protocol.sequence.ramp_speed_req import RampSpeedReq
 real_ramp_send = RampSpeedReq.send
@@ -1245,6 +1184,8 @@ from pytrain.protocol.constants import LEGACY_CONTROL_TYPE
 state = store.get_state(CommandScope.ENGINE, 3233)
 state.initialize(CommandScope.ENGINE, 3233)
 state.comp_data.road_name = "Release target regression"
+# A real four-digit Base record has a database index for refresh after Halt.
+vars(state)["_d4_rec_no"] = 0
 state.comp_data.control_type = LEGACY_CONTROL_TYPE
 state.comp_data.engine_type = 0
 state.comp_data.speed = 3
@@ -1385,14 +1326,14 @@ def factory(argv):
     return app
 
 """
-    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+    + DECK_RUN
 )
 
 
 # Exercise modal controller navigation through real QML controls, isolated from layout I/O.
 # noinspection SpellCheckingInspection
 PANEL_CHILD = (
-    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    DECK_SETUP
     + r"""
 def factory(argv):
     app = QGuiApplication(argv)
@@ -1508,7 +1449,7 @@ def factory(argv):
     QTimer.singleShot(250, checks)
     return app
 """
-    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+    + DECK_RUN
 )
 
 
@@ -1516,7 +1457,7 @@ def factory(argv):
 # final settle, foreign takeover, and HALT. The publisher and sender never reach hardware.
 # noinspection SpellCheckingInspection
 SUSTAINED_CHILD = (
-    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    DECK_SETUP
     + r"""
 from contextlib import ExitStack
 from threading import Event
@@ -1705,7 +1646,7 @@ def factory(argv):
     QTimer.singleShot(250, checks)
     return app
 """
-    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+    + DECK_RUN
 )
 
 
@@ -1713,7 +1654,7 @@ def factory(argv):
 # rejection across all display profiles, then confirm engines still accept thumb drags.
 # noinspection SpellCheckingInspection
 DISABLED_THROTTLE_CHILD = (
-    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    DECK_SETUP
     + r"""
 from pytrain.protocol.constants import CAB1_CONTROL_TYPE, EngineType, LEGACY_CONTROL_TYPE
 for address, control in ((8, LEGACY_CONTROL_TYPE), (9, CAB1_CONTROL_TYPE)):
@@ -1777,14 +1718,14 @@ def factory(argv):
     QTimer.singleShot(250, checks)
     return app
 """
-    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+    + DECK_RUN
 )
 
 
 # Deliberately hold a server acknowledgment while exercising real touchscreen controls.
 # noinspection SpellCheckingInspection
 RESPONSIVE_CHILD = (
-    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    DECK_SETUP
     + r"""
 from threading import Event
 from unittest.mock import PropertyMock
@@ -1854,9 +1795,14 @@ def factory(argv):
                 )
                 unblock.set()
                 QTest.qWait(80)
-                assert halted.wait(1) and bell.is_set()
+                assert halted.wait(1) and not bell.is_set()
+                assert delivered == [TMCC1EngineCommandEnum.RESET, TMCC1HaltCommandEnum.HALT], (
+                    "Halt discards all pending ordinary work, including sound and lights"
+                )
+                pane.cab.bell()
+                wait_until(bell.is_set, "A deliberate new command must work after Halt")
                 assert delivered == [TMCC1EngineCommandEnum.RESET, TMCC1HaltCommandEnum.HALT,
-                                     TMCC1EngineCommandEnum.RING_BELL, TMCC1EngineCommandEnum.SMOKE_ON]
+                                     TMCC1EngineCommandEnum.RING_BELL]
             pane.evaluate('window.changeScope("ENGINE", false); window.engineCatalogVisible = false')
             QTest.qWait(30)
             click_times = []
@@ -1915,14 +1861,14 @@ def factory(argv):
     QTimer.singleShot(250, checks)
     return app
 """
-    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+    + DECK_RUN
 )
 
 
 # Exercise actual provider button edges through routing and the real three-second guard.
 # noinspection SpellCheckingInspection
 ADMIN_CHORD_CHILD = (
-    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    DECK_SETUP
     + r"""
 from types import SimpleNamespace
 from pytrain.gui.controller.steam_deck_input import SteamDeckInputProvider
@@ -1996,14 +1942,14 @@ def factory(argv):
     QTimer.singleShot(250, checks)
     return app
 """
-    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+    + DECK_RUN
 )
 
 
 # Keep All Stop accessible on every profile and outside Deck popup bounds.
 # noinspection SpellCheckingInspection
 ALL_STOP_POPUP_CHILD = (
-    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    DECK_SETUP
     + r"""
 from pytrain.protocol.command_req import CommandReq
 from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1HaltCommandEnum
@@ -2145,14 +2091,14 @@ def factory(argv):
     QTimer.singleShot(250, checks)
     return app
 """
-    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+    + DECK_RUN
 )
 
 
 # Scope keys navigate on the first release on every profile, retaining keypad gestures.
 # noinspection SpellCheckingInspection
 SCOPE_NAVIGATION_CHILD = (
-    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    DECK_SETUP
     + r"""
 def factory(argv):
     app = QGuiApplication(argv)
@@ -2238,7 +2184,7 @@ def factory(argv):
     QTimer.singleShot(250, checks)
     return app
 """
-    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+    + DECK_RUN
 )
 
 
@@ -2278,14 +2224,7 @@ def factory(argv):
 )
 def test_deck_workspaces_and_profile_targets_are_independent(scenario: str) -> None:
     pytest.importorskip("PySide6")
-    result = subprocess.run(
-        [sys.executable, "-c", scenario],
-        env=dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"),
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
+    result = run_native_program(scenario, timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "TypeError:" not in result.stderr, result.stderr
     assert "ReferenceError:" not in result.stderr, result.stderr
@@ -2296,7 +2235,7 @@ def test_deck_workspaces_and_profile_targets_are_independent(scenario: str) -> N
 # hardware-facing application setup is borrowed from the native Deck fixture.
 # noinspection SpellCheckingInspection
 TCP_FEEDBACK_CHILD = (
-    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    DECK_SETUP
     + r"""
 import socketserver
 from threading import Event, Thread
@@ -2408,25 +2347,16 @@ def factory(argv):
     QTimer.singleShot(350, checks)
     return app
 """
-    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
-    .replace(
+    + DECK_RUN.replace(
         "result = run_deck(CommandScope.ENGINE, 1, [], full_screen=False)",
         'result = _run(CommandScope.ENGINE, 1, [], deck=(mode == "deck"), full_screen=False)',
-    )
-    .replace("    stop.assert_called_once_with()", '    if mode == "deck":\n        stop.assert_called_once_with()')
+    ).replace("    stop.assert_called_once_with()", '    if mode == "deck":\n        stop.assert_called_once_with()')
 )
 
 
 @pytest.mark.qt_gui
 @pytest.mark.parametrize("mode", ["single", "deck"])
 def test_reset_feedback_and_tcp_wait_do_not_block_release_or_rebuild_controls(mode: str) -> None:
-    result = subprocess.run(
-        [sys.executable, "-c", TCP_FEEDBACK_CHILD, mode],
-        env=dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"),
-        capture_output=True,
-        text=True,
-        timeout=20,
-        check=False,
-    )
+    result = run_native_program(TCP_FEEDBACK_CHILD, arguments=(mode,), timeout=20)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Binding loop detected" not in result.stderr, result.stderr

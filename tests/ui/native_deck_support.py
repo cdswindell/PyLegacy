@@ -117,12 +117,12 @@ def run_deck_checks(checks, *, controller_profile=None):
     assert not failures, "Native Deck scenario failed; see the child traceback"
 
 
-def run_native_program(source, *, environment=None, timeout=60):
+def run_native_program(source, *, arguments=(), environment=None, timeout=60):
     """Run a native program with deterministic rendering and captured diagnostics."""
     child_environment = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software")
     child_environment.update(environment or {})
     return subprocess.run(
-        [sys.executable, "-c", source],
+        [sys.executable, "-c", source, *arguments],
         env=child_environment,
         capture_output=True,
         text=True,

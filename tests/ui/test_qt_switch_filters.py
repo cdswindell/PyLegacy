@@ -690,6 +690,8 @@ def test_switch_filters_preserve_search_gestures_row_sizes_and_live_state_colors
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "STATE_FILTERS_OK" in result.stdout
+    for error in ("TypeError:", "ReferenceError:", "Binding loop detected", "Must construct a QGuiApplication"):
+        assert error not in result.stderr, result.stderr
 
 
 def test_scope_invalidations_handle_replacement_creation_deleted_flags_and_close(monkeypatch) -> None:

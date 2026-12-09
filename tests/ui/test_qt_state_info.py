@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 from time import monotonic, sleep
-from unittest.mock import Mock
+from unittest.mock import ANY, Mock
 
 import pytest
 
@@ -235,7 +235,8 @@ def test_existing_record_edits_and_clear_delegate_to_base_state(state_info, monk
     assert controller.model["canClear"]
     assert len(controller.model["live"]) == 12
     assert controller.edit("control", "2")
-    update.assert_called_once_with("CONTROL_TYPE", 2, state, do_async=False)
+    update.assert_called_once_with("CONTROL_TYPE", 2, state, do_async=False, before_send=ANY)
+    assert callable(update.call_args.kwargs["before_send"])
     controller.clear()
     finish_clear(clear_events, controller)
     clear.assert_called_once_with(notify=True, clear_db=True)

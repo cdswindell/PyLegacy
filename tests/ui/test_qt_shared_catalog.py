@@ -1,4 +1,4 @@
-"""Characterize two-pane roster behavior before sharing the engine capture."""
+"""Shared engine capture preserves each workspace's roster state and ownership."""
 
 import json
 
@@ -118,7 +118,7 @@ def test_catalog_refresh_preserves_each_panes_filter_sort_scope_and_selection():
         if line.startswith("CATALOG_PROFILE ")
     )
     measured = json.loads(profile)
-    assert measured["initial_captures"] >= 1
-    assert measured["refresh_captures"] >= 1
-    assert measured["closed_catalogs"] == measured["catalog_instances"]
+    assert measured["initial_captures"] == 1
+    assert measured["refresh_captures"] == 1
+    assert measured["closed_catalogs"] == measured["catalog_instances"] == 1
     print("CATALOG_PROFILE", measured)

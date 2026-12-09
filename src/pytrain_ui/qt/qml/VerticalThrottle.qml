@@ -10,8 +10,8 @@ Item {
     property int maximumValue: 199
     property int value: 0
     property int currentSpeed: value
-    property int pendingValue: value
-    property bool awaitingConfirmation: false
+    property alias pendingValue: interaction.pendingValue
+    property alias awaitingConfirmation: interaction.awaitingConfirmation
     property bool largeTouch: false
     property real thumbScale: 1
     property real thumbHeightScale: 1
@@ -32,73 +32,45 @@ Item {
     signal valueMoved(int value)
     signal gestureFinished()
 
-    onVisibleChanged: if (!visible) cancelInteraction()
-    onEnabledChanged: if (!enabled) cancelInteraction()
     onSpringReturnChanged: gestureFinished()
 
-    property bool interactionCanceled: false
-    function cancelInteraction() {
-        interactionCanceled = true
-        awaitingConfirmation = false
-        confirmationTimer.stop()
-        pendingValue = springReturn ? 0 : value
-        if (springReturn)
-            gestureFinished()
+    property alias interactionCanceled: interaction.interactionCanceled
+    function cancelInteraction() { interaction.cancel() }
+
+    SliderInteraction {
+        id: interaction
+        control: root
+        minimumValue: root.minimumValue
+        maximumValue: root.maximumValue
+        valueStep: root.valueStep
+        value: root.value
+        springReturn: root.springReturn
+        pointerPressed: pointer.pressed
+        externalControllerActive: root.controllerActive
+        inverted: true
+        onStarted: if (root.springReturn) root.gestureStarted()
+        onMoved: moved => root.valueMoved(moved)
+        onCommitted: committed => root.valueCommitted(committed)
+        onFinished: if (root.springReturn) root.gestureFinished()
+        onCanceled: if (root.springReturn) root.gestureFinished()
     }
 
     implicitWidth: 112
     implicitHeight: 520
 
-    function clamp(v) {
-        return Math.max(minimumValue, Math.min(maximumValue, v))
-    }
-
-    function displayValue() {
-        if (springReturn)
-            return dragging || controllerActive ? pendingValue : 0
-        return (pointer.pressed || awaitingConfirmation) ? pendingValue : value
-    }
-
-    function commit(v) {
-        pendingValue = clamp(v)
-        awaitingConfirmation = true
-        confirmationTimer.restart()
-        valueCommitted(pendingValue)
-    }
+    function clamp(v) { return interaction.clamp(v) }
+    function displayValue() { return interaction.displayValue() }
+    function commit(v) { interaction.commit(v) }
 
     function valueToY(v) {
-        const span = Math.max(1, maximumValue - minimumValue)
-        const frac = (clamp(v) - minimumValue) / span
-        return rail.y + (1.0 - frac) * (rail.height - handle.height)
+        const frac = interaction.valueToFraction(v)
+        return rail.y + frac * (rail.height - handle.height)
     }
 
     function yToValue(y) {
         const travel = Math.max(1, rail.height - handle.height)
-        const frac = 1.0 - Math.max(0, Math.min(1, (y - rail.y) / travel))
-        return clamp(minimumValue + valueStep * Math.round(frac * (maximumValue - minimumValue) / valueStep))
-    }
-
-    onValueChanged: {
-        if (pointer.pressed)
-            return
-        if (awaitingConfirmation) {
-            if (value === pendingValue) {
-                awaitingConfirmation = false
-                confirmationTimer.stop()
-            }
-            return
-        }
-        pendingValue = value
-    }
-
-    Timer {
-        id: confirmationTimer
-        interval: 900
-        repeat: false
-        onTriggered: {
-            root.awaitingConfirmation = false
-            root.pendingValue = root.value
-        }
+        const frac = Math.max(0, Math.min(1, (y - rail.y) / travel))
+        return interaction.fractionToValue(frac)
     }
 
     Rectangle {
@@ -216,23 +188,15 @@ Item {
 
         function moveTo(y) {
             const nextValue = root.yToValue(y - grabOffset)
-            if (root.pendingValue !== nextValue) {
-                root.pendingValue = nextValue
-                root.valueMoved(nextValue)
-            }
+            interaction.move(nextValue)
         }
 
         onPressed: function(event) {
-            root.interactionCanceled = false
             const thumbY = root.valueToY(root.displayValue())
             const onThumb = event.x >= handle.x && event.x <= handle.x + handle.width
                 && event.y >= thumbY && event.y <= thumbY + handle.height
             grabOffset = onThumb ? event.y - thumbY : handle.height / 2
-            confirmationTimer.stop()
-            root.awaitingConfirmation = false
-            root.pendingValue = root.springReturn ? 0 : root.value
-            if (root.springReturn)
-                root.gestureStarted()
+            interaction.begin("pointer")
             moveTo(event.y)
         }
         onPositionChanged: function(event) {
@@ -242,12 +206,7 @@ Item {
         onReleased: function(event) {
             if (root.interactionCanceled)
                 return
-            if (root.springReturn) {
-                root.pendingValue = 0
-                root.gestureFinished()
-            } else {
-                root.commit(root.yToValue(event.y - grabOffset))
-            }
+            interaction.finish(true, root.yToValue(event.y - grabOffset))
         }
         onCanceled: root.cancelInteraction()
     }

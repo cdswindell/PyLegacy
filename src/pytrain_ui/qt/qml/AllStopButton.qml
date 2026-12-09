@@ -50,6 +50,8 @@ Control {
         visible: root.visible && root.width > 0 && root.height > 0
         // Disabling the underlying editor/roster must never disable emergency halt.
         enabled: true
+        // Halt cancels other gestures; this emergency key still tracks its own release.
+        cancelOnEmergency: false
         transformOrigin: Item.TopLeft
         beveled: true
         text: "ALL\nSTOP"

@@ -67,12 +67,20 @@ ApplicationWindow {
     property int starts: 0
     property int finishes: 0
     property bool deckProfile: false
+    property string lifecycle: ""
     function configureAnalog(key, direction) {
         operating.accessory = {key: key, kind: "OPERATING", operations: [{
             key: "boom", label: "Boom", enabled: true,
             analogInput: {minimum: -5, maximum: 5, neutral: 0,
                 springReturn: true, orientation: direction, repeat: 100}
         }]}
+    }
+    FunctionButton {
+        objectName: "pointerLifecycle"
+        visible: window.mode === "lifecycle"
+        x: 30; y: 30; width: 200; height: 90
+        onClicked: window.lifecycle += "down;"
+        onReleased: window.lifecycle += "up;"
     }
     VerticalThrottle {
         id: absolute; objectName: "absolute"
@@ -176,6 +184,19 @@ def snapshot(label, control, thumb):
     if artifacts:
         window.grabWindow().save(str(artifacts / (profile + "-" + label + ".png")))
 
+# Immediate activation must keep the semantic press until the actual pointer release.
+activate("lifecycle")
+button = named("pointerLifecycle")
+position = button.mapToScene(button.boundingRect().center()).toPoint()
+for touch in (False, True):
+    window.setProperty("lifecycle", "")
+    pointer("press", position, touch)
+    assert window.property("lifecycle") == "down;", "The pressed binding must not finish a live pointer gesture"
+    assert button.property("commandPressed")
+    pointer("release", position, touch)
+    assert window.property("lifecycle") == "down;up;"
+    assert not button.property("commandPressed")
+
 # Absolute speed increases upward and waits for matching feedback or a 900 ms timeout.
 activate("absolute")
 absolute = named("absolute")
@@ -205,6 +226,17 @@ QTest.qWait(950)
 assert not absolute.property("awaitingConfirmation")
 assert absolute.property("pendingValue") == 20
 assert value("absolute.displayValue()") == 20
+point = thumb.mapToScene(thumb.boundingRect().center()).toPoint()
+end = point - QPoint(0, 80)
+before = value("window.commits.length")
+pointer("press", point, False)
+pointer("move", end, False)
+backend.stopped.emit()
+absolute.setProperty("value", 10)
+assert value("absolute.displayValue()") == 20, "A canceled held pointer retains the previous display until release"
+pointer("release", end, False)
+assert value("absolute.displayValue()") == 10
+assert value("window.commits.length") == before
 
 # The variable cab control runs in the opposite visual direction and confirms on release.
 activate("variable")
@@ -345,6 +377,12 @@ for orientation in ("horizontal", "vertical"):
         assert len(backend.deliveries) == before + 1, "A fresh arrow press must rearm after stop"
         assert backend.deliveries[-1] == ("configured:first", "boom", 1)
         pointer("release", position, False)
+        assert slider.property("value") == 0
+        before = len(backend.deliveries)
+        pointer("press", position, False)
+        QTest.qWait(210)
+        pointer("release", position, False)
+        assert len(backend.deliveries) >= before + 3, "Held arrows own the same 100 ms repeat timer"
         assert slider.property("value") == 0
     for touch in (False, True):
         backend.deliveries.clear()

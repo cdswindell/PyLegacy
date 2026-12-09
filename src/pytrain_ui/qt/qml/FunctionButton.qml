@@ -5,7 +5,7 @@ import QtQuick.Layouts
 Control {
     id: root
     ButtonHaptics { parent: root.pointerTarget }
-    EmergencyStopGuard { control: root }
+    EmergencyStopGuard { control: root; enabled: root.cancelOnEmergency }
 
     property bool beveled: false
     property string text: ""
@@ -88,6 +88,7 @@ Control {
     property bool destroying: false
     property bool keyboardPressed: false
     // Visual feedback from a physical controller never activates this key.
+    property bool cancelOnEmergency: true
     property bool feedbackPressed: false
     property int keyboardKey: 0
     readonly property bool pressed: (isPointerPressed() || keyboardPressed) && !interactionCanceled
@@ -119,7 +120,8 @@ Control {
         commandPressed = true
         clicked()
         // Activation can synchronously replace the control or end a short tap.
-        if (!destroying && !pressed) finishPress()
+        // Read the handler directly; the pressed binding can lag its press signal.
+        if (!destroying && !isPointerPressed() && !keyboardPressed) finishPress()
     }
     function cancelPendingTap() {
         doubleTapTimer.stop()

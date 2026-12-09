@@ -25,6 +25,7 @@ from pytrain.protocol.tmcc2.tmcc2_constants import TMCC2RouteCommandEnum
 
 from .background_tasks import BackgroundTasks
 from .command_sender import QueuedCommandSender
+from .edit_baseline import CONFLICT_MESSAGE, REPLACED_MESSAGE, EditBaseline
 from .presentation import format_road_number, lcs_board_details
 from .snapshot_loader import SnapshotLoader
 from .state_info_controller import start_record_clear
@@ -136,6 +137,9 @@ class OpsController(QObject):
         self._selected_id = 0
         self._route_draft: RouteDraft | None = None
         self._route_component_index = -1
+        self._edit_baseline = None
+        self._edit_address = 0
+        self._edit_conflicts = {}
         self._dispatcher = CommandDispatcher.get()
         self.commandReceived.connect(self._refresh_after_command)
         self._dispatcher.subscribe(self._command_received, self._scope)
@@ -209,6 +213,79 @@ class OpsController(QObject):
         road_name = str(getattr(state, "road_name", "") or getattr(state, "name", "") or "").strip()
         road_number = format_road_number(getattr(state, "road_number", None))
         return road_name, road_number
+
+    @staticmethod
+    def _edit_values(state):
+        data = state.comp_data if state is not None else None
+        values = {
+            "name": (data.road_name or "") if data is not None else "",
+            "number": format_road_number(data.road_number) if data is not None else "",
+        }
+        if isinstance(state, RouteState):
+            values["components"] = tuple((item.tmcc_id, item.flags) for item in (state.components or ()))
+        return values
+
+    def _verify_edit_target(self, baseline, address):
+        current = ComponentStateStore.get_state(self._scope, address, create=False)
+        values = self._edit_values(current)
+        if self._scope == CommandScope.ROUTE:
+            values.setdefault("components", ())
+        baseline.require_current(current if current is not None and not current.is_deleted else None, values)
+
+    def _capture_edit(self, address):
+        state = self._view_state(self._scope, address)
+        live = (
+            self._read_snapshot.live_states.get((self._scope, address))
+            if self._loader is not None and self._read_snapshot is not None
+            else state
+        )
+        values = self._edit_values(state)
+        if self._scope == CommandScope.ROUTE:
+            values.setdefault("components", ())
+        self._edit_address = address
+        self._edit_baseline = EditBaseline(live, values)
+        self._edit_conflicts = {}
+
+    def _refresh_edit_conflicts(self):
+        previous = self._edit_conflicts
+        if self._edit_baseline is None:
+            self._edit_conflicts = {}
+        else:
+            state = self._view_state(self._scope, self._edit_address)
+            live = (
+                self._read_snapshot.live_states.get((self._scope, self._edit_address))
+                if self._loader is not None and self._read_snapshot is not None
+                else state
+            )
+            values = self._edit_values(state)
+            if self._scope == CommandScope.ROUTE:
+                values.setdefault("components", ())
+            self._edit_conflicts = self._edit_baseline.conflicts(live, values)
+        return previous != self._edit_conflicts
+
+    @Property("QVariantMap", notify=changed)
+    def editConflicts(self):
+        return self._edit_conflicts
+
+    @Property(str, notify=changed)
+    def editConflictMessage(self):
+        return (
+            (REPLACED_MESSAGE if "record" in self._edit_conflicts else CONFLICT_MESSAGE) if self._edit_conflicts else ""
+        )
+
+    @Slot(int)
+    def beginSwitchEdit(self, address):
+        if self._scope == CommandScope.SWITCH:
+            self._capture_edit(address)
+            self.changed.emit()
+
+    @Slot()
+    def endSwitchEdit(self):
+        if self._scope == CommandScope.SWITCH:
+            self._edit_baseline = None
+            self._edit_address = 0
+            self._edit_conflicts = {}
+            self.changed.emit()
 
     @staticmethod
     def _state_text(state) -> str:
@@ -336,7 +413,8 @@ class OpsController(QObject):
         changed = rows != self._rows
         self._rows = rows
         self._settle_route_requests()
-        if changed or metadata_changed:
+        conflict_changed = self._refresh_edit_conflicts()
+        if changed or metadata_changed or conflict_changed:
             self.changed.emit()
 
     @Slot(int)
@@ -403,13 +481,22 @@ class OpsController(QObject):
         if road_number and (not road_number.isascii() or not road_number.isdigit() or len(road_number) > 4):
             return "Road Number must contain no more than four digits."
         road_number = road_number.zfill(4) if road_number else ""
+        if self._edit_baseline is None or self._edit_address != tmcc_id:
+            self._capture_edit(tmcc_id)
+        original_baseline = self._edit_baseline
+        baseline = original_baseline.snapshot()
 
         def work():
             state = ComponentStateStore.get_state(CommandScope.SWITCH, tmcc_id, create=False)
+            baseline.require_current(
+                state if state is not None and not state.is_deleted else None, self._edit_values(state)
+            )
             if state is None and self._live_asc2_switch(tmcc_id):
                 state = ComponentStateStore.get_state(CommandScope.SWITCH, tmcc_id, create=True)
             if not isinstance(state, SwitchState):
                 raise ValueError("The switch record is no longer available.")
+            if baseline.record is None:
+                baseline.accept({}, created_record=state)
             if state.comp_data is None:
                 if not self._live_asc2_switch(tmcc_id):
                     raise ValueError("The switch record is no longer available.")
@@ -422,9 +509,15 @@ class OpsController(QObject):
             if road_number != current_number:
                 requests.append(data.set_road_number_req(int(road_number) if road_number else None))
             if requests:
+                self._verify_edit_target(baseline, tmcc_id)
                 BaseReq.process_sync_reqs([*requests, state])
+            return state
 
-        return self._start_edit("identity", tmcc_id, work)
+        def complete(state):
+            if self._edit_baseline is original_baseline:
+                original_baseline.accept({"name": road_name, "number": road_number}, created_record=state)
+
+        return self._start_edit("identity", tmcc_id, work, complete)
 
     @Property(bool, notify=changed)
     def editBusy(self) -> bool:
@@ -461,6 +554,8 @@ class OpsController(QObject):
 
     @Slot(int, result=bool)
     def canClearRecord(self, tmcc_id: int) -> bool:
+        if self._edit_address == tmcc_id and self._edit_conflicts:
+            return False
         if self._closed or self._clear_pending is not None:
             return False
         if not 1 <= tmcc_id <= 98:
@@ -500,6 +595,11 @@ class OpsController(QObject):
         if state is None:
             return "The record is no longer available."
         request = (state, self._route_draft)
+        baseline = (
+            self._edit_baseline.snapshot()
+            if self._edit_baseline is not None and self._edit_address == tmcc_id
+            else None
+        )
         self._clear_pending = request
         self.changed.emit()
 
@@ -509,6 +609,8 @@ class OpsController(QObject):
                 current = ComponentStateStore.get_state(self._scope, tmcc_id, create=False)
                 if current is not state:
                     raise ValueError("The record was replaced before cleanup started.")
+                if baseline is not None:
+                    self._verify_edit_target(baseline, tmcc_id)
                 cleared = bool(state.clear(notify=True, clear_db=True))
             except Exception as exc:
                 error = str(exc) or "The record could not be cleared."
@@ -676,6 +778,9 @@ class OpsController(QObject):
         """Open an unnumbered route draft so components can be selected before assigning its TMCC ID."""
         if self._scope != CommandScope.ROUTE:
             return
+        self._edit_baseline = None
+        self._edit_address = 0
+        self._edit_conflicts = {}
         self._route_draft = RouteDraft(0, ())
         self._route_component_index = -1
         self.changed.emit()
@@ -685,6 +790,7 @@ class OpsController(QObject):
         if self._scope != CommandScope.ROUTE or not 1 <= tmcc_id <= 98:
             return "Route ID must be an integer from 1 to 98."
         state = self._lookup_route(tmcc_id)
+        self._capture_edit(tmcc_id)
         self._route_draft = RouteDraft(
             tmcc_id,
             (state.components or ()) if self._existing_route(state) else (),
@@ -701,6 +807,8 @@ class OpsController(QObject):
             return "Open a route before assigning its TMCC ID."
         try:
             self._route_draft.assign_tmcc_id(tmcc_id)
+            if self._edit_address != tmcc_id:
+                self._capture_edit(tmcc_id)
         except ValueError as exc:
             return str(exc)
         self.changed.emit()
@@ -712,6 +820,9 @@ class OpsController(QObject):
 
     @Slot()
     def closeRouteBuilder(self) -> None:
+        self._edit_baseline = None
+        self._edit_address = 0
+        self._edit_conflicts = {}
         self._route_draft = None
         self._route_component_index = -1
         self.changed.emit()
@@ -803,18 +914,36 @@ class OpsController(QObject):
         except ValueError as exc:
             return str(exc)
 
+        baseline = self._edit_baseline.snapshot() if self._edit_baseline is not None else None
+
+        def current_values(state):
+            values = self._edit_values(state)
+            values.setdefault("components", ())
+            return values
+
         def work():
-            draft.validate(self._live_route)
             state = self._live_route(draft.tmcc_id)
+            if baseline is not None:
+                baseline.require_current(
+                    state if state is not None and not state.is_deleted else None, current_values(state)
+                )
+            draft.validate(self._live_route)
             if state is None:
                 state = ComponentStateStore.get_state(CommandScope.ROUTE, draft.tmcc_id, create=True)
                 if state is None:
                     raise ValueError("Unable to create the route state.")
                 state.initialize(CommandScope.ROUTE, draft.tmcc_id)
+                if baseline is not None:
+                    baseline.accept({}, created_record=state)
             requests = draft.build_requests(state, self._live_route)
+            if baseline is not None:
+                self._verify_edit_target(baseline, draft.tmcc_id)
             BaseReq.process_sync_reqs([*requests, state])
 
         def complete(_value):
+            self._edit_baseline = None
+            self._edit_address = 0
+            self._edit_conflicts = {}
             self._route_draft = None
             self._route_component_index = -1
 

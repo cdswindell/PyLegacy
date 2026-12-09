@@ -665,21 +665,19 @@ Rectangle {
                                                 readonly property int neutral: input ? input.neutral : 0
                                                 readonly property string operationIdentity: (root.accessory.key || "") + "/" +
                                                     (operationRow.modelData.key || "")
-                                                property string pressedIdentity: ""
-                                                property bool controllerHeld: false
+                                                readonly property string pressedIdentity: analogInteraction.active
+                                                    ? analogInteraction.capturedIdentity : ""
+                                                readonly property bool controllerHeld: analogInteraction.controllerHeld
                                                 function controllerMove(step) {
                                                     if (!step) {
-                                                        if (controllerHeld) resetGesture()
-                                                        haltCanceled = false
+                                                        analogInteraction.observeControllerNeutral()
                                                         return
                                                     }
-                                                    if (!enabled || !visible || pressed) return
-                                                    controllerHeld = true
-                                                    pressedIdentity = operationIdentity
-                                                    value = step
+                                                    if (haltCanceled || !analogInteraction.begin("controller")) return
+                                                    analogInteraction.move(step)
                                                     sendStep(false)
                                                 }
-                                                property int lastSent: neutral
+                                                property alias lastSent: analogInteraction.lastSent
                                                 visible: input !== null
                                                 enabled: visible && !root.configurationVisible && operationRow.canOperate
                                                 orientation: operationRow.vertical ? Qt.Vertical : Qt.Horizontal
@@ -759,27 +757,49 @@ Rectangle {
                                                     }
                                                 }
 
-                                                property bool haltCanceled: false
-                                                function cancelInteraction() {
-                                                    haltCanceled = true
-                                                    resetGesture()
+                                                property alias haltCanceled: analogInteraction.interactionCanceled
+                                                function cancelInteraction() { analogInteraction.cancel() }
+                                                SliderInteraction {
+                                                    id: analogInteraction
+                                                    control: analogSlider
+                                                    minimumValue: analogSlider.from
+                                                    maximumValue: analogSlider.to
+                                                    value: analogSlider.value
+                                                    neutral: analogSlider.neutral
+                                                    orientation: analogSlider.orientation
+                                                    inverted: orientation === Qt.Vertical
+                                                    springReturn: analogSlider.input
+                                                        ? analogSlider.input.springReturn : false
+                                                    pointerPressed: analogSlider.pressed
+                                                    confirmOnRelease: false
+                                                    trackRelativeFeedback: false
+                                                    cancelWhenUnavailable: false
+                                                    resetLastForController: false
+                                                    repeatInterval: analogSlider.input ? analogSlider.input.repeat : 0
+                                                    targetIdentity: analogSlider.operationIdentity
+                                                    targetData: ({key: root.accessory.key || "",
+                                                        operation: operationRow.modelData.key || ""})
+                                                    onPendingValueChanged: {
+                                                        if (analogSlider.value !== pendingValue)
+                                                            analogSlider.value = pendingValue
+                                                    }
+                                                    onDraftReset: resetValue => analogSlider.value = resetValue
+                                                    onStarted: (target, source) => {
+                                                        if (source === "pointer") analogSlider.sendStep(false)
+                                                    }
+                                                    onMoved: analogSlider.sendStep(false)
+                                                    onRepeated: analogSlider.sendStep(true)
                                                 }
                                                 function sendStep(repeated) {
-                                                    if (haltCanceled) return
-                                                    if ((!pressed && !controllerHeld) || pressedIdentity !== operationIdentity || !enabled || !visible)
-                                                        return
-                                                    const step = Math.round(value)
-                                                    if (step !== neutral && (repeated || step !== lastSent) && root.controller)
-                                                        root.controller.sendAnalogOperation(root.accessory.key, operationRow.modelData.key, step)
-                                                    lastSent = step
+                                                    if (analogInteraction.acceptsDelivery(value, repeated) && root.controller) {
+                                                        const target = analogInteraction.capturedTarget
+                                                        root.controller.sendAnalogOperation(target.key, target.operation,
+                                                            Math.round(value))
+                                                    }
                                                 }
 
                                                 function resetGesture(clearLast = true) {
-                                                    controllerHeld = false
-                                                    pressedIdentity = ""
-                                                    if (clearLast) lastSent = neutral
-                                                    if (input && input.springReturn)
-                                                        value = neutral
+                                                    analogInteraction.reset(clearLast)
                                                 }
 
                                                 onPressedChanged: {
@@ -787,13 +807,9 @@ Rectangle {
                                                         resetGesture(false)
                                                         return
                                                     }
-                                                    haltCanceled = false
-                                                    controllerHeld = false
-                                                    lastSent = neutral
-                                                    pressedIdentity = operationIdentity
-                                                    sendStep(false)
+                                                    analogInteraction.begin("pointer", value)
                                                 }
-                                                onMoved: sendStep(false)
+                                                onMoved: analogInteraction.move(value)
                                                 TapHandler {
                                                     enabled: analogSlider.enabled
                                                     onTapped: point => {
@@ -803,28 +819,16 @@ Rectangle {
                                                         const size = horizontal ? slider.availableWidth : slider.availableHeight
                                                         const handleSize = horizontal ? slider.handle.width : slider.handle.height
                                                         const position = horizontal ? point.position.x - slider.leftPadding
-                                                            : slider.height - slider.bottomPadding - point.position.y
+                                                            : point.position.y - slider.topPadding
                                                         const fraction = Math.max(0, Math.min(1,
                                                             (position - handleSize / 2) / Math.max(1, size - handleSize)))
-                                                        const step = Math.round(slider.from + fraction * (slider.to - slider.from))
-                                                        if (root.controller && (step === slider.neutral || step !== slider.lastSent))
-                                                            root.controller.sendAnalogOperation(root.accessory.key,
-                                                                operationRow.modelData.key, step)
-                                                        slider.lastSent = step
+                                                        const step = analogInteraction.fractionToValue(fraction)
+                                                        if (analogInteraction.acceptsTap(step) && root.controller) {
+                                                            const target = analogInteraction.capturedTarget
+                                                            root.controller.sendAnalogOperation(target.key,
+                                                                target.operation, step)
+                                                        }
                                                     }
-                                                }
-                                                onOperationIdentityChanged: resetGesture()
-                                                onEnabledChanged: if (!enabled) resetGesture()
-                                                onVisibleChanged: if (!visible) resetGesture()
-
-                                                Timer {
-                                                    interval: analogSlider.input ? Math.max(1, analogSlider.input.repeat) : 1
-                                                    repeat: true
-                                                    running: analogSlider.input !== null && analogSlider.input.repeat > 0 &&
-                                                        (analogSlider.pressed || analogSlider.controllerHeld) && analogSlider.enabled && analogSlider.visible &&
-                                                        analogSlider.pressedIdentity === analogSlider.operationIdentity &&
-                                                        analogSlider.value !== analogSlider.neutral
-                                                    onTriggered: analogSlider.sendStep(true)
                                                 }
                                             }
                                             AnalogStepButton {

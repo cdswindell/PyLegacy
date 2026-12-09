@@ -68,7 +68,8 @@ Rectangle {
             sum + item.implicitHeight + item.Layout.topMargin + item.Layout.bottomMargin, 0)
             + Math.max(0, sections.length + (identityHeight > 0 ? 1 : 0) - 1) * detailsContent.spacing
         const headingHeight = panelHeading.visible ? panelHeading.implicitHeight : 0
-        const statusHeight = panelStatus.visible ? panelStatus.implicitHeight : 0
+        const statusHeight = (panelStatus.visible ? panelStatus.implicitHeight : 0)
+            + (conflictNotice.visible ? conflictNotice.implicitHeight + panelLayout.spacing : 0)
         const blocks = 1 + (recordFooter.visible ? 1 : 0)
             + (panelHeading.visible ? 1 : 0) + (panelStatus.visible ? 1 : 0)
         return 2 * panelLayout.anchors.margins + headingHeight + statusHeight + detailsHeight
@@ -166,6 +167,13 @@ Rectangle {
 
     Connections {
         target: root.visible ? root.controller : null
+        function onEditReloaded() {
+            fieldEditor.close()
+            roadNameKeyboard.close()
+            accessoryNumberPad.close()
+            accessoryName.closeTouchKeyboard()
+            if (root.inlineIdentity) root.loadAccessoryIdentity()
+        }
         function onRefreshRequested() {
             root.controller.refresh(root.editorOpen)
         }
@@ -290,6 +298,14 @@ Rectangle {
             font.pixelSize: root.addingRecord ? 18 : 19
         }
 
+        EditConflictNotice {
+            id: conflictNotice
+            Layout.fillWidth: true
+            message: root.record.conflictMessage || ""
+            replaced: !!root.record.conflicts?.record
+            onReloadRequested: root.controller.reloadEdit()
+        }
+
         Item {
             id: detailsSlot
             objectName: "stateInfoDetails"
@@ -394,6 +410,7 @@ Rectangle {
                                 font.pixelSize: 22
                                 selectByMouse: true
                                 Accessible.name: "Road Name"
+                                EditConflictTint { parent: accessoryName.background; conflicted: !!root.record.conflicts?.name }
                             }
                             TitleCaseButton {
                                 field: accessoryName
@@ -428,6 +445,7 @@ Rectangle {
                             selectByMouse: true
                             inputMethodHints: Qt.ImhDigitsOnly
                             Accessible.name: "Road Number"
+                            EditConflictTint { parent: accessoryNumber.background; conflicted: !!root.record.conflicts?.number }
                             onTextEdited: root.populatedAccessoryNumber = ""
                             TapHandler {
                                 enabled: root.useTouchKeyboard && !accessoryNumber.readOnly
@@ -482,6 +500,10 @@ Rectangle {
                                         elide: Text.ElideRight
                                     }
                                 }
+                            }
+                            EditConflictTint {
+                                parent: identityButton.background
+                                conflicted: !!root.record.conflicts?.[identityButton.modelData.key]
                             }
                             onClicked: {
                                 if (modelData.key === "name" && root.useTouchKeyboard)
@@ -649,7 +671,7 @@ Rectangle {
                 visible: !root.readOnly && root.inlineIdentity && !root.addingAccessory
                 text: "Save"
                 selected: true
-                enabled: !!root.record.editable && root.accessoryIdentityDirty && accessoryNumber.acceptableInput
+                enabled: !!root.record.editable && !root.record.conflictMessage && root.accessoryIdentityDirty && accessoryNumber.acceptableInput
                 onClicked: {
                     const edits = {}
                     if (accessoryName.text !== root.initialAccessoryName)
@@ -759,6 +781,7 @@ Rectangle {
         popupOwner: root
         id: roadNameKeyboard
         title: "Road Name"
+        EditConflictTint { parent: roadNameKeyboard.background; conflicted: !!root.record.conflicts?.name }
         titleCaseEnabled: true
         entryLimit: 31
         saveEntry: function(text) {
@@ -847,7 +870,10 @@ Rectangle {
         modal: false
         focus: true
         closePolicy: Popup.CloseOnEscape
-        background: Rectangle { color: "#102858"; radius: 12; border.color: "#7094c0" }
+        background: Rectangle {
+            color: "#102858"; radius: 12; border.color: "#7094c0"
+            EditConflictTint { conflicted: !!root.record.conflicts?.[fieldEditor.field.key] }
+        }
         contentItem: ColumnLayout {
             spacing: Math.round(10 * fieldEditor.editorScale)
             Label {
@@ -899,6 +925,7 @@ Rectangle {
                 Layout.fillWidth: true
                 TextField {
                     id: entry
+                    EditConflictTint { parent: entry.background; conflicted: !!root.record.conflicts?.[fieldEditor.field.key] }
                     objectName: "stateInfoFieldEntry"
                     Layout.fillWidth: true
                     Layout.preferredHeight: Math.round((fieldEditor.numeric ? 68 : 52)
@@ -953,7 +980,7 @@ Rectangle {
             Label {
                 Layout.fillWidth: true
                 visible: text.length > 0
-                text: fieldEditor.errorText
+                text: fieldEditor.errorText || root.record.conflictMessage || ""
                 wrapMode: Text.WordWrap
                 color: "#ffd4d8"
             }
@@ -972,8 +999,8 @@ Rectangle {
                     Layout.preferredHeight: Math.round(56 * fieldEditor.editorScale)
                     font.pixelSize: Math.round(18 * fieldEditor.editorScale)
                     selected: true
-                    enabled: fieldEditor.choice ? picker.currentIndex >= 0 :
-                             !root.record.creating || entry.text.trim().length > 0
+                    enabled: !root.record.conflictMessage && (fieldEditor.choice ? picker.currentIndex >= 0 :
+                             !root.record.creating || entry.text.trim().length > 0)
                     onClicked: fieldEditor.submit()
                 }
             }

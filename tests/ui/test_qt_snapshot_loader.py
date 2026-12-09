@@ -15,7 +15,7 @@ from PySide6.QtTest import QTest
 from pytrain.gui.accessories import bootstrap_accessories
 from pytrain.gui.accessories.accessory_registry import AccessoryRegistry
 from pytrain_ui.qt.snapshot_loader import SnapshotLoader
-from tests.ui.test_qt_deck import DECK_CHILD
+from tests.ui.native_deck_support import DECK_RUN, DECK_SETUP
 
 
 def wait_for(predicate):
@@ -134,7 +134,7 @@ def test_two_catalog_workers_bootstrap_the_accessory_registry_once(monkeypatch):
 # Qt property names and embedded APIs retain their required spelling.
 # noinspection SpellCheckingInspection
 ADMIN_SYNC_CHILD = (
-    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    DECK_SETUP
     + r"""
 from threading import Event, get_ident
 from types import SimpleNamespace
@@ -257,7 +257,7 @@ def factory(argv):
     QTimer.singleShot(250, checks)
     return app
 """
-    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :]
+    + DECK_RUN
 )
 # Preserve embedded Python/Qt API names in the native subprocess patch.
 # noinspection SpellCheckingInspection

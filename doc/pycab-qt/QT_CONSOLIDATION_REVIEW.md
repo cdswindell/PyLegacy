@@ -20,12 +20,12 @@ Four behavior gaps were reproduced with hardware-free checks. Four additional it
 | --- | --- | --- | --- |
 | R1 | P1 | Motion queued before HALT can be delivered afterward | Resolved; application-wide queue invalidation and held-input cancellation |
 | R2 | P1 | Keyboard ASC2 Hold does not finish on key release | Resolved; shared keyboard press/release/cancel lifecycle |
-| R3 | P2 | Record edits can operate on a replacement record | Unresolved; captured-target policy needed |
+| R3 | P2 | Record edits can operate on a replacement record | Resolved; editable-field baselines, draft preservation, and worker delivery fences |
 | R4 | P2 | Independent action-button skins omit haptic requests | Resolved; shared ordinary action skin with preserved native contracts |
 | R5 | P2 | Deck routing relies on private QML contexts and repeated serialization | Resolved; public workspace API and per-operation snapshots |
-| R6 | P3 | Slider interaction state is implemented several ways | Preventive consolidation |
-| R7 | P3 | Panes independently capture overlapping presentation data | Optimization candidate; measure before broadening |
-| R8 | P3 | Native tests splice other tests' source strings | Preventive test cleanup |
+| R6 | P3 | Slider interaction state is implemented several ways | Implemented; shared nonvisual lifecycle with characterized rendering/input policies |
+| R7 | P3 | Panes independently capture overlapping presentation data | Implemented for engine/train catalog; measured captures reduced from two to one |
+| R8 | P3 | Native tests splice other tests' source strings | Implemented incrementally for affected Deck, bindings, Route Builder, and snapshot scenarios |
 
 P1 items should be resolved or explicitly accepted before calling the input/delivery work finished. The other items can be addressed in small, independently verified revisions.
 
@@ -227,5 +227,49 @@ operations reuse a capture and invalidate it after navigation, so subsequent
 events see the newly opened panel. The diagnostic evaluate hook remains for
 existing tests only. See [the public API contract](WORKSPACE_INPUT.md).
 
-R3 and the characterization-first R6/R7/R8 changes are separately authorized and
-remain in progress; G10/G11 remain accepted without expansion.
+## Follow-up: R3, R6, R7, and R8
+
+R3 captures the record identity and editable Base metadata when an editor opens.
+An external change marks only the affected field red and blocks Save and editor
+Clear. The draft remains available, including after replacement or deletion.
+Reload/Reopen explicitly discards that draft and captures current values; Keep
+Editing retains it. Own unsaved changes and operating updates do not turn fields
+red. Route comparisons include ordered `(tmcc_id, flags)` tuples, so element
+order, action, address, and saved Out orientation are protected while alignment
+feedback is ignored. Zero road numbers and empty wire readbacks compare equally.
+
+Save workers revalidate identity and metadata after queued waits and request
+preparation. Field-type updates accept an optional pre-delivery callback in the
+existing Base helper, so their validation also occurs after packet preparation.
+Editor Clear workers apply the same captured baseline. Comparisons shown by the
+GUI use detached metadata and captured identities, never live state reads.
+These are optimistic client checks, not a server-side atomic transaction: writes
+already handed to transport cannot be recalled, and another operator can still
+change a record after the last check. No transport lock is held by the GUI.
+
+R6 introduces SliderInteraction as a shared nonvisual lifecycle for four slider
+skins. Range/step/orientation, spring return, confirmation, captured target,
+source ownership, cancellation, and repeat cadence are explicit policies. The
+native input adapters, geometry, and delivery callbacks remain in their existing
+skins. Characterization tests passed before extraction and after it; all three
+profile geometry records and 30 before/after renders match. A held-arrow test
+also exposed immediate release during a stale QML `pressed` binding window.
+FunctionButton now checks raw pointer/keyboard state at that boundary; its new
+regression reproduced the failure before the fix.
+
+R7 shares only the engine/train catalog controller and its subscription/cleanup;
+each pane retains its own scope, filters, search, sort, selection, navigation,
+and cab. Measured initial/refresh capture counts and catalog ownership dropped
+from two to one. The small fixture does not establish physical-device frame-rate
+gains. Other domain captures were deliberately not consolidated without evidence.
+
+R8 supplies explicit native setup/run support and migrates the affected Deck,
+custom-binding, Route Builder, and blocked-snapshot scenarios while retaining
+their assertion bodies and subprocess isolation during migration. The separate
+R1 follow-up deliberately updates the old preserve-Bell-after-Halt expectation
+to whole-queue cancellation and verifies a new Bell works afterward. Unaffected older fixture splicing
+can migrate when those tests are next edited. The timing comparison showed no
+material speedup. See [capture and fixture measurements](CATALOG_AND_NATIVE_FIXTURES.md).
+
+All R1–R8 follow-ups are implemented. Final combined unit/native and inspection
+results are recorded in the handoff notes. G10/G11 remain accepted without expansion.

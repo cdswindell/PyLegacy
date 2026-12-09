@@ -350,6 +350,7 @@ RosterPanel {
 
     function editSwitch(tmccId) {
         editingSwitchId = tmccId
+        controller.beginSwitchEdit(tmccId)
         switchEditorError.text = ""
         roadNameField.text = controller.switchRoadName(tmccId)
         roadNumberField.text = controller.switchRoadNumber(tmccId)
@@ -506,7 +507,11 @@ RosterPanel {
         const edited = (routeBuilder.visible && controller.routeBuilderId === tmccId)
             || (switchEditor.visible && editingSwitchId === tmccId)
             || (overwriteSwitchPopup.visible && pendingOverwriteSwitchId === tmccId)
-        if (edited) {
+        if (edited && (routeBuilder.visible || switchEditor.visible)) {
+            // External deletion keeps local fields/components until an explicit reload or exit.
+            controller.reload()
+            return true
+        } else if (edited) {
             showRoster()
         } else if (directTmccId === tmccId) {
             directTmccId = 0
@@ -1224,6 +1229,8 @@ RosterPanel {
                         TouchSearchField {
                             popupOwner: root
                             id: routeNameField
+                            objectName: "routeNameField"
+                            EditConflictTint { parent: routeNameField.background; conflicted: !!controller.editConflicts.name }
                             titleCaseEnabled: true
                             Layout.minimumWidth: 0
                             keyboardTitle: "Route Name"
@@ -1254,6 +1261,8 @@ RosterPanel {
                     }
                     IdentityNumberField {
                         id: routeNumberField
+                            objectName: "routeNumberField"
+                            EditConflictTint { parent: routeNumberField.background; conflicted: !!controller.editConflicts.number }
                         keypadTitle: "Route Number"
                         onTextEdited: root.populatedRouteNumber = ""
                         onKeypadAccepted: root.populatedRouteNumber = ""
@@ -1274,8 +1283,15 @@ RosterPanel {
                 wrapMode: Text.WordWrap
             }
 
+            EditConflictNotice {
+                Layout.fillWidth: true
+                message: controller.editConflictMessage
+                replaced: !!controller.editConflicts.record
+                onReloadRequested: root.loadRouteBuilder(controller.routeBuilderId)
+            }
             ListView {
                 id: routeComponentList
+                EditConflictTint { conflicted: !!controller.editConflicts.components }
                 objectName: "routeComponentList"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -1504,7 +1520,7 @@ RosterPanel {
                     text: "Save"
                     font.pixelSize: metrics.editorButtonFontSize
                     font.bold: true
-                    enabled: controller && controller.routeBuilderOpen &&
+                    enabled: controller && controller.routeBuilderOpen && !controller.editConflictMessage &&
                              Number(routeIdField.text) >= 1 && Number(routeIdField.text) <= 98
                     onClicked: {
                         if (controller.routeBuilderId !== Number(routeIdField.text)) {
@@ -1947,7 +1963,7 @@ RosterPanel {
         PanePopupScope { popup: switchEditor; owner: root }
         readonly property bool roomyEditor: Overlay.overlay.height >= 900
         objectName: "switchEditor"
-        onClosed: { root.clearingSwitchId = 0; root.savingSwitchId = 0 }
+        onClosed: { root.clearingSwitchId = 0; root.savingSwitchId = 0; controller.endSwitchEdit() }
         x: Math.max(0, (Overlay.overlay.width - width) / 2)
         y: Math.max(0, Math.min(Math.max(76, (root.height - height) / 2), root.height - height - 8))
         width: Math.min(root.width - 16, 540)
@@ -1985,6 +2001,8 @@ RosterPanel {
                 TouchSearchField {
                     popupOwner: root
                     id: roadNameField
+                            objectName: "roadNameField"
+                            EditConflictTint { parent: roadNameField.background; conflicted: !!controller.editConflicts.name }
                     enabled: !controller.editBusy
                     titleCaseEnabled: true
                     Layout.minimumWidth: 0
@@ -2009,6 +2027,8 @@ RosterPanel {
             }
             IdentityNumberField {
                 id: roadNumberField
+                            objectName: "roadNumberField"
+                            EditConflictTint { parent: roadNumberField.background; conflicted: !!controller.editConflicts.number }
                     enabled: !controller.editBusy
                 keypadTitle: "Road Number"
                 Layout.fillWidth: true
@@ -2017,6 +2037,12 @@ RosterPanel {
                 selectByMouse: true
             }
 
+            EditConflictNotice {
+                Layout.fillWidth: true
+                message: controller.editConflictMessage
+                replaced: !!controller.editConflicts.record
+                onReloadRequested: root.editSwitch(root.editingSwitchId)
+            }
             StateInfoGrid {
                 Layout.fillWidth: true
                 Layout.topMargin: metrics.sectionGap
@@ -2071,8 +2097,8 @@ RosterPanel {
                     text: "Save"
                     font.pixelSize: metrics.editorButtonFontSize
                     font.bold: true
-                    enabled: roadNameField.text !== root.editingSwitchOriginalName ||
-                             roadNumberField.text !== root.editingSwitchOriginalNumber
+                    enabled: !controller.editConflictMessage && (roadNameField.text !== root.editingSwitchOriginalName ||
+                             roadNumberField.text !== root.editingSwitchOriginalNumber)
                     onClicked: {
                         if (controller.editBusy) return
                         root.savingSwitchId = root.editingSwitchId

@@ -8,8 +8,8 @@ Item {
     property int minimumValue: 0
     property int maximumValue: 7
     property int value: 0
-    property int pendingValue: value
-    property bool awaitingConfirmation: false
+    property alias pendingValue: interaction.pendingValue
+    property alias awaitingConfirmation: interaction.awaitingConfirmation
     property bool springReturn: false
     property bool largeTouch: false
     property bool fullWidthThumb: false
@@ -25,15 +25,26 @@ Item {
     signal valueCommitted(int value)
     signal released()
 
-    onVisibleChanged: if (!visible) cancelInteraction()
-    onEnabledChanged: if (!enabled) cancelInteraction()
-    property bool interactionCanceled: false
-    function cancelInteraction() {
-        interactionCanceled = true
-        awaitingConfirmation = false
-        confirmationTimer.stop()
-        pendingValue = springReturn ? 0 : value
-        released()
+    property alias interactionCanceled: interaction.interactionCanceled
+    function cancelInteraction() { interaction.cancel() }
+
+    SliderInteraction {
+        id: interaction
+        control: root
+        minimumValue: root.minimumValue
+        maximumValue: root.maximumValue
+        value: root.value
+        springReturn: root.springReturn
+        pointerPressed: pointer.pressed
+        confirmUnchanged: false
+        resetDraftOnTimeout: false
+        trackRelativeFeedback: false
+        resetOnSpringReturnChange: true
+        clampDraftOnRangeChange: true
+        onMoved: moved => root.valueMoved(moved)
+        onCommitted: committed => root.valueCommitted(committed)
+        onFinished: root.released()
+        onCanceled: root.released()
     }
 
     implicitWidth: 76
@@ -49,49 +60,18 @@ Item {
         return presetMomentum ? "Med" : String(v)
     }
 
-    function clamp(v) {
-        return Math.max(minimumValue, Math.min(maximumValue, v))
-    }
-
-    function displayValue() {
-        return pointer.pressed || awaitingConfirmation ? pendingValue : (springReturn ? 0 : value)
-    }
+    function clamp(v) { return interaction.clamp(v) }
+    function displayValue() { return interaction.displayValue() }
 
     function valueToY(v) {
-        const span = Math.max(1, maximumValue - minimumValue)
-        const frac = (clamp(v) - minimumValue) / span
+        const frac = interaction.valueToFraction(v)
         return rail.y + frac * (rail.height - handle.height)
     }
 
     function yToValue(y) {
         const travel = Math.max(1, rail.height - handle.height)
         const position = Math.max(0, Math.min(1, (y - rail.y) / travel))
-        return Math.round(minimumValue + position * (maximumValue - minimumValue))
-    }
-
-    onValueChanged: {
-        if (awaitingConfirmation && value === pendingValue) {
-            awaitingConfirmation = false
-            confirmationTimer.stop()
-        }
-        if (!pointer.pressed && !springReturn && !awaitingConfirmation)
-            pendingValue = clamp(value)
-    }
-
-    onMaximumValueChanged: {
-        pendingValue = clamp(pendingValue)
-    }
-
-    onSpringReturnChanged: {
-        awaitingConfirmation = false
-        confirmationTimer.stop()
-        pendingValue = springReturn ? 0 : clamp(value)
-    }
-
-    Timer {
-        id: confirmationTimer
-        interval: 900
-        onTriggered: root.awaitingConfirmation = false
+        return interaction.fractionToValue(position)
     }
 
     Rectangle {
@@ -181,22 +161,16 @@ Item {
 
         function moveTo(y) {
             const nextValue = root.yToValue(y - grabOffset)
-            if (nextValue !== root.pendingValue) {
-                root.pendingValue = nextValue
-                root.valueMoved(nextValue)
-            }
+            interaction.move(nextValue)
         }
 
         onPressed: function(event) {
-            root.interactionCanceled = false
             const currentValue = root.awaitingConfirmation ? root.pendingValue : (root.springReturn ? 0 : root.value)
             const thumbY = root.valueToY(currentValue)
             const onThumb = event.x >= handle.x && event.x <= handle.x + handle.width
                 && event.y >= thumbY && event.y <= thumbY + handle.height
             grabOffset = onThumb ? event.y - thumbY : handle.height / 2
-            confirmationTimer.stop()
-            root.awaitingConfirmation = false
-            root.pendingValue = currentValue
+            interaction.begin("pointer", currentValue)
             moveTo(event.y)
         }
         onPositionChanged: function(event) {
@@ -206,19 +180,8 @@ Item {
         onReleased: {
             if (root.interactionCanceled)
                 return
-            if (root.springReturn) {
-                root.pendingValue = 0
-            } else {
-                root.awaitingConfirmation = root.pendingValue !== root.value
-                if (root.awaitingConfirmation)
-                    confirmationTimer.restart()
-                root.valueCommitted(root.pendingValue)
-            }
-            root.released()
+            interaction.finish()
         }
-        onCanceled: {
-            root.pendingValue = root.springReturn ? 0 : root.value
-            root.released()
-        }
+        onCanceled: root.cancelInteraction()
     }
 }

@@ -9,17 +9,36 @@ Rectangle {
     required property var controller
     property var accessory: ({})
     property bool deckLayout: false
-    property string heldKey: ""
-    property int heldAddress: 0
-    property int step: 0
-    property bool controllerHeld: false
+    readonly property string heldKey: interaction.active && interaction.capturedTarget
+        ? interaction.capturedTarget.key : ""
+    readonly property int heldAddress: interaction.active && interaction.capturedTarget
+        ? interaction.capturedTarget.address : 0
+    property alias step: interaction.pendingValue
+    readonly property bool controllerHeld: interaction.controllerHeld
     readonly property int orientation: Qt.Vertical
     readonly property bool shortThrottle: height < 360
     readonly property string accessoryKey: accessory.key || ""
-    onAccessoryKeyChanged: releaseHolds()
 
     function releaseHolds() { endThrottle() }
-    function cancelInteraction() { endThrottle() }
+    function cancelInteraction() { interaction.cancel() }
+
+    SliderInteraction {
+        id: interaction
+        control: root
+        minimumValue: -5
+        maximumValue: 5
+        springReturn: true
+        confirmOnRelease: false
+        repeatInterval: root.heldAddress > 0 ? 200 : 0
+        targetIdentity: root.accessoryKey
+        targetData: ({key: root.accessory.key || "", address: root.accessory.tmccId || 0})
+        onMoved: (moved, target) => root.sendThrottle(target, moved)
+        onRepeated: (repeated, target) => root.sendThrottle(target, repeated)
+        onFinished: (target, source) => root.sendNeutral(target, source)
+        onCanceled: (target, source, wasActive) => {
+            if (wasActive) root.sendNeutral(target, source)
+        }
+    }
 
     border.color: "#496b9d"
     color: "#102858"
@@ -38,53 +57,25 @@ Rectangle {
         root.controller.tmccCommand(root.accessory.key, root.accessory.tmccId, name, data)
     }
 
-    function beginThrottle() {
-        controllerHeld = false
-        heldKey = root.accessory.key
-        heldAddress = root.accessory.tmccId
+    function sendThrottle(target, value) {
+        if (target && target.address)
+            root.controller.tmccCommand(target.key, target.address, "RELATIVE_SPEED", value)
     }
-
+    function sendNeutral(target, source) {
+        if (!(root.deckLayout && source === "controller"))
+            sendThrottle(target, 0)
+    }
+    function beginThrottle() { interaction.begin("pointer") }
     function moveThrottle(value) {
-        if (!heldAddress)
-            return
-        step = value
-        root.controller.tmccCommand(heldKey, heldAddress, "RELATIVE_SPEED", value)
+        if (heldAddress) interaction.move(value, true)
     }
-
-    function endThrottle() {
-        const key = heldKey
-        const address = heldAddress
-        const sendNeutral = !(root.deckLayout && controllerHeld)
-        heldAddress = 0
-        heldKey = ""
-        step = 0
-        controllerHeld = false
-        if (address && sendNeutral)
-            root.controller.tmccCommand(key, address, "RELATIVE_SPEED", 0)
-    }
-
+    function endThrottle() { interaction.finish() }
     function controllerMove(value) {
         if (!value) {
-            if (controllerHeld) endThrottle()
+            interaction.observeControllerNeutral()
             return
         }
-        if (!enabled || !visible || (heldAddress && !controllerHeld)) return
-        if (controllerHeld && step === value) return
-        if (!controllerHeld) {
-            beginThrottle()
-            controllerHeld = true
-        }
-        moveThrottle(value)
-    }
-
-    onVisibleChanged: if (!visible) releaseHolds()
-    onEnabledChanged: if (!enabled) releaseHolds()
-
-    Timer {
-        interval: 200
-        repeat: true
-        running: root.heldAddress > 0 && root.step !== 0
-        onTriggered: root.controller.tmccCommand(root.heldKey, root.heldAddress, "RELATIVE_SPEED", root.step)
+        if (interaction.begin("controller")) interaction.move(value)
     }
 
     ColumnLayout {

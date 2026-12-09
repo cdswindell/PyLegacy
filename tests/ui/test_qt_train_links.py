@@ -804,7 +804,28 @@ def factory(argv):
             assert info.model["tmccId"] == 12
             assert visible("engineIdentity").property("text") == "CAR 12 in TRAIN 41"
 
-            # A consist edit invalidates the car's open Info tab and returns to the train.
+            # A membership change must retain an actual field draft before returning to the train.
+            number_key = visible("stateInfoIdentity-number")
+            QTest.mouseClick(window, Qt.LeftButton, pos=number_key.mapToScene(
+                number_key.boundingRect().center()).toPoint())
+            pump_events(30)
+            field_draft = visible("stateInfoFieldEntry")
+            field_draft.setProperty("text", "1234")
+            train.comp_data.consist_comps = [ConsistComponent(1, 1)]
+            links.applyStateChanges(frozenset({StateChange(CommandScope.TRAIN, 41)}))
+            wait_for_members([])
+            assert links.selectedId == 0
+            assert workspace.property("stateInfoVisible")
+            assert field_draft.property("text") == "1234"
+            assert QMetaObject.invokeMethod(workspace, "closeStateInfo")
+            train.comp_data.consist_comps = [ConsistComponent(12, 10), ConsistComponent(34, 10)]
+            links.refresh()
+            wait_for_members([12, 34])
+            assert links.select(12)
+            assert QMetaObject.invokeMethod(controls, "stateInfoTabRequested")
+            pump_events(30)
+
+            # Without a field draft, a consist edit returns the Info tab to the train.
             train.comp_data.consist_comps = [ConsistComponent(1, 1)]
             links.applyStateChanges(frozenset({StateChange(CommandScope.TRAIN, 41)}))
             wait_for_members([])

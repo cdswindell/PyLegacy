@@ -1,9 +1,6 @@
 """Route Builder controls edit the draft and retain their profile-defined ownership."""
 
 import json
-import os
-import subprocess
-import sys
 from types import SimpleNamespace
 from unittest.mock import Mock, call
 
@@ -12,7 +9,7 @@ import pytest
 from pytrain.gui.controller.steam_deck_input import DEFAULT_PROFILE, ControlProfile, DeckAction
 from pytrain_ui.qt.deck import QtDeckInputRouter
 from pytrain_ui.qt.deck_controls import build_controls_guide
-from tests.ui.test_qt_deck import DECK_CHILD
+from tests.ui.native_deck_support import DECK_RUN, DECK_SETUP, run_native_program
 
 
 @pytest.fixture
@@ -77,7 +74,7 @@ def test_route_builder_help_describes_custom_controls_and_opens_in_the_routes_ca
 # Exercise real QML drafts, both panes, the configurable profile, and the Help context.
 # noinspection SpellCheckingInspection
 EDITOR_CHILD = (
-    DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
+    DECK_SETUP
     + r"""
 import os
 applications = []
@@ -199,7 +196,7 @@ def factory(argv):
     QTimer.singleShot(250,checks)
     return app
 """
-    + DECK_CHILD[DECK_CHILD.index('with patch("PySide6.QtGui.QGuiApplication"') :].replace(
+    + DECK_RUN.replace(
         'patch("pytrain.protocol.command_req.CommandReq.send"),',
         'patch("pytrain.protocol.command_req.CommandReq.send") as sender,',
     )
@@ -224,19 +221,7 @@ def test_route_editor_uses_profile_bindings_and_preserves_both_panes(tmp_path, c
     profile = tmp_path / "route-editor.json"
     profile.write_text(json.dumps(data))
     source = EDITOR_CHILD.replace("full_screen=False)", f"full_screen=False, controller_profile={str(profile)!r})")
-    result = subprocess.run(
-        [sys.executable, "-c", source],
-        env=dict(
-            os.environ,
-            QT_QPA_PLATFORM="offscreen",
-            QT_QUICK_BACKEND="software",
-            CUSTOM_ROUTE_BINDINGS="1" if custom else "",
-        ),
-        capture_output=True,
-        text=True,
-        timeout=35,
-        check=False,
-    )
+    result = run_native_program(source, environment={"CUSTOM_ROUTE_BINDINGS": "1" if custom else ""}, timeout=35)
     assert result.returncode == 0, result.stdout + result.stderr
     for error in ("TypeError:", "ReferenceError:", "Binding loop detected"):
         assert error not in result.stderr, result.stderr

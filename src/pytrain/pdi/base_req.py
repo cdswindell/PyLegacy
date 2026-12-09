@@ -417,7 +417,15 @@ class BaseReq(PdiReq, CompDataMixin):
         state: S,
         do_async: bool = True,
         refresh: bool = True,
+        before_send: Callable[[], None] | None = None,
     ) -> list[PdiReq | ComponentState]:
+        """Prepare a field update, optionally fencing each delivery after preparation."""
+
+        def send(request):
+            if before_send is not None:
+                before_send()
+            request.send()
+
         sync_reqs: list[PdiReq | ComponentState] = []
         if state and state.tmcc_id is not None:
             # noinspection bad-argument-type
@@ -425,7 +433,7 @@ class BaseReq(PdiReq, CompDataMixin):
             if pkgs:
                 sync_reqs = BaseReq.updates_to_reqs(state, pkgs, refresh=refresh)
                 if sync_reqs:
-                    cls.process_sync_reqs(sync_reqs, lambda r: r.send(), do_async, deduplicate_writes=True)
+                    cls.process_sync_reqs(sync_reqs, send, do_async, deduplicate_writes=True)
         return sync_reqs
 
     def __init__(

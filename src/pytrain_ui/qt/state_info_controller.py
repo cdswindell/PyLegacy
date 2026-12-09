@@ -34,6 +34,7 @@ from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1AuxCommandEnum, TMCC1Eng
 from pytrain.protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum
 
 from .background_tasks import BackgroundTasks
+from .edit_baseline import CONFLICT_MESSAGE, REPLACED_MESSAGE, EditBaseline
 from .snapshot_loader import SnapshotLoader
 from .state_snapshot import detached_state
 from .presentation import format_road_number, lcs_board_details
@@ -134,6 +135,27 @@ class _InfoReader:
         name = saved_name if not reported_name or saved_name.casefold() == reported_name.casefold() else reported_name
         number = reported_number or (data.road_number or "" if data else "")
         return name, format_road_number(number)
+
+    def _edit_values(self, state, scope=None):
+        """Capture only editable Base metadata, excluding operating state and UI overlays."""
+        scope = scope or self._scope
+        data = state.comp_data if state is not None else None
+        result = {}
+        for key, _label, attribute, _options, _command in _FIELDS:
+            if scope == CommandScope.ACC and key not in {"name", "number"}:
+                continue
+            if scope == CommandScope.TRAIN and key in {"control", "sound"}:
+                continue
+            value = getattr(data, attribute, None) if data is not None else None
+            result[key] = format_road_number(value) if key == "number" else (value or "") if key == "name" else value
+        return result
+
+    def _verify_edit_target(self, baseline, scope, address):
+        # Request preparation may have waited while the record at this address changed.
+        current = ComponentStateStore.get_state(scope, address, create=False)
+        baseline.require_current(
+            current if current is not None and not current.is_deleted else None, self._edit_values(current, scope)
+        )
 
     def _identity(self, state, inline_identity: bool = False) -> list[dict]:
         rows = []
@@ -413,6 +435,10 @@ class _InfoReadContext(_InfoReader):
             live = self._live_states.get((self._scope, self._id))
             self._draft = EngineAddSession(live or ComponentStateDict(self._scope)[self._id], awaiting_discovery=True)
             self._creating_requested = False
+        self.edit_record = (
+            self._live_states.get((self._scope, self._id)) if state is not None and not state.is_deleted else None
+        )
+        self.edit_values = self._edit_values(state)
         self.model, self.ready = self._render(self.editor_open)
         self.query_identity = (
             self.model["inlineIdentity"]
@@ -426,6 +452,7 @@ class StateInfoController(QObject, _InfoReader):
     actionFinished = Signal(str, str)
     changed = Signal()
     refreshRequested = Signal()
+    editReloaded = Signal()
     recordReady = Signal(str, int)
     recordCleared = Signal(str, int)
     _deletionReceived = Signal(object)
@@ -447,6 +474,8 @@ class StateInfoController(QObject, _InfoReader):
         self._clear_deletion_seen = False
         self._handled_deletions = WeakSet()
         self._record_state = None
+        self._edit_baseline = None
+        self._reload_requested = False
         self._view_generation = 0
         self._read_revision = 0
         self._read_context = None
@@ -502,6 +531,10 @@ class StateInfoController(QObject, _InfoReader):
             self._clear_deletion_seen = True
             return
         self._handled_deletions.add(state)
+        if self._edit_baseline is not None and self._scope == state.scope and self._id == state.tmcc_id:
+            # External deletion must not discard a visible editor or its local draft.
+            self.refreshRequested.emit()
+            return
         self.recordCleared.emit(state.scope.name, state.tmcc_id)
 
     def _lookup(self):
@@ -537,6 +570,8 @@ class StateInfoController(QObject, _InfoReader):
         self._device_kind = device_kind
         self._adding_accessory = create and self._scope == CommandScope.ACC and tmcc_id == 0
         self._accessory_saved_values.clear()
+        self._edit_baseline = None
+        self._reload_requested = False
         self._record_state = None
         self._draft = None
         self._pending = None
@@ -580,6 +615,8 @@ class StateInfoController(QObject, _InfoReader):
         self._pending = None
         self._waiting_until = 0
         self._id = 0
+        self._edit_baseline = None
+        self._reload_requested = False
         self._accessory_saved_values.clear()
         self._model = {}
         self.changed.emit()
@@ -667,13 +704,55 @@ class StateInfoController(QObject, _InfoReader):
             self._snapshot_loader.refresh()
             return
         model, ready = self._render(editor_open)
-        self._publish(model, ready)
+        state = self._lookup()
+        self._record_state = state if state is not None and not state.is_deleted else None
+        self._publish(model, ready, record=self._record_state, values=self._edit_values(state))
 
-    def _publish(self, model, ready=False) -> None:
+    def _with_edit_conflicts(self, model, record, values):
+        if self._draft is not None or self._adding_accessory:
+            return model
+        if self._edit_baseline is None:
+            if not model.get("editable"):
+                return model
+            self._edit_baseline = EditBaseline(record, values)
+        conflicts = self._edit_baseline.conflicts(record, values)
+        for key in tuple(self._accessory_saved_values):
+            if key not in self._edit_baseline.pending or key in conflicts:
+                self._accessory_saved_values.pop(key, None)
+        if "record" in conflicts:
+            # Preserve the existing field definitions when a record disappears.
+            model = dict(
+                model,
+                identity=model.get("identity") or self._model.get("identity", []),
+                inlineIdentity=self._model.get("inlineIdentity", False),
+            )
+        return dict(
+            model,
+            conflicts=conflicts,
+            conflictMessage=(REPLACED_MESSAGE if "record" in conflicts else CONFLICT_MESSAGE) if conflicts else "",
+            canClear=bool(model.get("canClear") and not conflicts),
+        )
+
+    @Slot()
+    def reloadEdit(self):
+        """Explicitly replace the captured baseline; the view resets drafts on editReloaded."""
+        self._edit_baseline = None
+        self._accessory_saved_values.clear()
+        self._error = ""
+        self._read_revision += 1
+        self._reload_requested = True
+        self.refresh(True)
+
+    def _publish(self, model, ready=False, *, record=None, values=None) -> None:
         generation = self._view_generation
+        if values is not None:
+            model = self._with_edit_conflicts(model, record, values)
         if model != self._model:
             self._model = model
             self.changed.emit()
+        if self._reload_requested and generation == self._view_generation:
+            self._reload_requested = False
+            self.editReloaded.emit()
         if ready and generation == self._view_generation:
             self.recordReady.emit(self._scope.name, self._id)
 
@@ -693,13 +772,13 @@ class StateInfoController(QObject, _InfoReader):
             and self._clear_request.view_generation == self._view_generation
         ):
             return
-        self._record_state = context._live_states.get((self._scope, self._id))
+        self._record_state = context.edit_record
         self._draft = context._draft
         self._pending = context._pending
         self._waiting_until = context._waiting_until
         self._error = context._error
         self._creating_requested = context._creating_requested
-        self._publish(context.model, context.ready)
+        self._publish(context.model, context.ready, record=context.edit_record, values=context.edit_values)
         if (
             context.generation == self._view_generation
             and context.query_identity
@@ -822,14 +901,22 @@ class StateInfoController(QObject, _InfoReader):
             self.refresh(True)
             return False
         address = self._id
+        baseline = self._edit_baseline.snapshot() if self._edit_baseline is not None else None
 
         def work():
             state = ComponentStateStore.get_state(CommandScope.ACC, address, create=False)
+            if baseline is not None:
+                baseline.require_current(
+                    state if state is not None and not state.is_deleted else None,
+                    self._edit_values(state, CommandScope.ACC),
+                )
             current = dict(zip(("name", "number"), self._accessory_identity(state) if state else ("", "")))
             updates = {key: value for key, value in changes.items() if value != current[key]}
             if updates:
                 if state is None:
                     state = ComponentStateStore.get_state(CommandScope.ACC, address)
+                if baseline is not None and baseline.record is None:
+                    baseline.accept({}, created_record=state)
                 if state.comp_data is None:
                     state.initialize(CommandScope.ACC, address)
                 data = copy(state.comp_data)
@@ -838,10 +925,18 @@ class StateInfoController(QObject, _InfoReader):
                     requests.append(data.set_road_name_req(updates["name"]))
                 if "number" in updates:
                     requests.append(data.set_road_number_req(int(updates["number"]) if updates["number"] else None))
+                if baseline is not None:
+                    self._verify_edit_target(baseline, CommandScope.ACC, address)
                 BaseReq.process_sync_reqs([*requests, state], deduplicate_writes=True)
-            return updates
+            return updates, state
 
-        return self._start_action("identity", work, self._accessory_saved_values.update)
+        def complete(result):
+            updates, state = result
+            self._accessory_saved_values.update(updates)
+            if self._edit_baseline is not None:
+                self._edit_baseline.accept(updates, created_record=state)
+
+        return self._start_action("identity", work, complete)
 
     @Slot(str, str, result=bool)
     def edit(self, key: str, text: str) -> bool:
@@ -877,9 +972,14 @@ class StateInfoController(QObject, _InfoReader):
                 self.refresh(True)
                 return True
             scope, address = self._scope, self._id
+            baseline = self._edit_baseline.snapshot() if self._edit_baseline is not None else None
 
             def work():
                 state = ComponentStateStore.get_state(scope, address, create=False)
+                if baseline is not None:
+                    baseline.require_current(
+                        state if state is not None and not state.is_deleted else None, self._edit_values(state, scope)
+                    )
                 if state is None or state.comp_data is None or state.is_deleted:
                     raise ValueError("The record is no longer available.")
                 current = getattr(state, attribute)
@@ -887,15 +987,27 @@ class StateInfoController(QObject, _InfoReader):
                     current = format_road_number(current)
                 if value != current:
                     if command:
-                        BaseReq.do_update_field(command, value, state, do_async=False)
+
+                        def before_send():
+                            if baseline is not None:
+                                self._verify_edit_target(baseline, scope, address)
+
+                        BaseReq.do_update_field(command, value, state, do_async=False, before_send=before_send)
                     else:
                         data = copy(state.comp_data)
                         request = (
                             data.set_road_name_req(value) if key == "name" else data.set_road_number_req(int(value))
                         )
+                        if baseline is not None:
+                            self._verify_edit_target(baseline, scope, address)
                         BaseReq.process_sync_reqs([request, state], deduplicate_writes=True)
+                return {key: value}
 
-            return self._start_action("field", work)
+            def complete(updates):
+                if self._edit_baseline is not None:
+                    self._edit_baseline.accept(updates)
+
+            return self._start_action("field", work, complete)
         except (AssertionError, OSError, RuntimeError, ValueError) as exc:
             self._error = str(exc) or "Unable to save this field to Base 3."
             self.refresh(True)
@@ -951,6 +1063,7 @@ class StateInfoController(QObject, _InfoReader):
         if state is None or self._snapshot_loader is None and not state.is_deletable:
             return
         request = _ClearRequest(self._scope, self._id, state, self._view_generation)
+        baseline = self._edit_baseline.snapshot() if self._edit_baseline is not None else None
         self._clear_request = request
         self._clear_deletion_seen = False
         self._error = ""
@@ -962,6 +1075,8 @@ class StateInfoController(QObject, _InfoReader):
                 current = ComponentStateStore.get_state(request.scope, request.address, create=False)
                 if current is not request.state:
                     raise ValueError("The record was replaced before cleanup started.")
+                if baseline is not None:
+                    self._verify_edit_target(baseline, request.scope, request.address)
                 cleared = bool(request.state.clear(notify=True, clear_db=True))
             except Exception as exc:
                 error = str(exc) or "Unable to clear this record."

@@ -179,6 +179,12 @@ Hold an enabled fuel, coal, or water gauge to refill. **Set Address** programs t
 
 ## State Tiles and Engine Information
 
+An open existing-record editor keeps its draft if the record changes elsewhere.
+Externally changed editable fields turn red; Save and Clear stay disabled until
+you reload or reopen the current values. **Keep Editing** retains your draft.
+Speed, direction, smoke, and other operating updates do not trigger this warning.
+Route protection includes the saved element list and order, including Out orientation.
+
 Tap an enabled state tile below the controls to edit its value. Dimmed tiles are unavailable for the selected engine.
 
 | Tile | How to use it |

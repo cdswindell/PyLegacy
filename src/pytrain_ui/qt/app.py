@@ -123,6 +123,7 @@ def _run(
         from PySide6.QtGui import QGuiApplication, QIcon, QPixmap
         from PySide6.QtQml import QQmlApplicationEngine
         from PySide6.QtQuickControls2 import QQuickStyle
+        from shiboken6 import delete
     except ImportError as exc:
         raise SystemExit("The Qt UI is not installed. Install PyTrain with the 'qt-gui' extra.") from exc
 
@@ -226,6 +227,7 @@ def _run(
         if row_height is not None:
             row_preferences.setPreferredSize(row_height)
         engine.rootContext().setContextProperty("rowHeightPreferences", row_preferences)
+    catalog = None
     for pane_index, side in enumerate(sides):
         cab = CabController(
             scope,
@@ -243,8 +245,11 @@ def _run(
             command_sender=QueuedCommandSender(coalesce_throttles=False, delivery_group=emergency_stop.delivery_group),
             background_refresh=True,
         )
-        catalog = EngineCatalogController(background_refresh=True)
-        state_bridge.changesReady.connect(catalog.applyStateChanges)
+        if catalog is None:
+            # Presentation data is shared; each workspace owns its filters and selection.
+            # Capture after the first cab has established its initial state.
+            catalog = EngineCatalogController(parent=app, background_refresh=True)
+            state_bridge.changesReady.connect(catalog.applyStateChanges)
         selection = SelectedEngineController(cab, background_refresh=True)
         state_bridge.changesReady.connect(selection.applyTrainStateChanges)
         train_links = TrainLinkController(cab, background_refresh=True)
@@ -376,6 +381,9 @@ def _run(
             ("session preferences", remember_current_engine),
             ("button haptics", haptics.close),
             ("gamepad", gamepad.close if gamepad is not None else lambda: None),
+            # Retire QML while its context controllers and application still exist.
+            # Python frame teardown otherwise leaves their destruction order undefined.
+            ("QML view", lambda: delete(engine)),
         ]
         if selection_observer is not None:
             cleanup.insert(0, ("startup selection observer", selection_observer.close))
@@ -392,10 +400,11 @@ def _run(
                     ("switches", bundle["switchOpsController"].close),
                     ("train links", bundle["trainLinkController"].close),
                     ("selection", bundle["selectedEngineController"].close),
-                    ("catalog", bundle["engineCatalogController"].close),
                     ("cab", bundle["cabController"].close),
                 ]
             )
+        if catalog is not None:
+            cleanup.append(("catalog", catalog.close))
         if pdi_dispatcher is not None:
             cleanup.insert(
                 0,
