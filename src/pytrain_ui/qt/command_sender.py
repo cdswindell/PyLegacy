@@ -7,6 +7,8 @@ from queue import Queue
 from threading import Condition, Thread
 
 from pytrain.protocol.sequence.ramp_speed_req import RampSpeedReqBase
+from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1HaltCommandEnum
+from pytrain.protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum, TMCC2HaltCommandEnum
 
 log = logging.getLogger(__name__)
 
@@ -17,6 +19,8 @@ class QueuedCommandSender:
     def __init__(self, *, coalesce_throttles: bool = True) -> None:
         self._coalesce_throttles = coalesce_throttles
         self._normal = Queue()
+        self._emergency = Queue()
+        self._emergency_started = False
         self._lock = Condition()
         self._throttles = {}
         self._inflight_throttles = {}
@@ -40,7 +44,22 @@ class QueuedCommandSender:
         with self._lock:
             if self._closed:
                 return
-            self._normal.put((request, kwargs))
+            if getattr(request, "command", None) in (
+                TMCC1HaltCommandEnum.HALT,
+                TMCC2HaltCommandEnum.HALT,
+                TMCC2EngineCommandEnum.SYSTEM_HALT,
+            ):
+                self._emergency.put((request, kwargs))
+                if not self._emergency_started:
+                    self._emergency_started = True
+                    Thread(
+                        target=self._run,
+                        args=(self._emergency, True),
+                        name="PyCab emergency halt",
+                        daemon=True,
+                    ).start()
+            else:
+                self._normal.put((request, kwargs))
 
     def _submit_throttle(self, request, kwargs):
         key = (request.scope, request.address)
@@ -139,22 +158,24 @@ class QueuedCommandSender:
                         except Exception:
                             log.exception("Error retiring canceled Deck throttle")
 
-    def _run(self) -> None:
+    def _run(self, requests=None, emergency=False) -> None:
+        requests = self._normal if requests is None else requests
         while True:
-            item = self._normal.get()
+            item = requests.get()
             try:
                 if item is None:
                     return
                 request, kwargs = item
                 with self._lock:
-                    if self._closed:
+                    # Accepted halt requests remain best effort during shutdown.
+                    if self._closed and not emergency:
                         continue
                 try:
                     request.send(**kwargs)
                 except Exception:
                     log.exception("Error sending queued cab command")
             finally:
-                self._normal.task_done()
+                requests.task_done()
 
     def close(self) -> None:
         # A socket acknowledgment may be outstanding. Daemon workers must never
@@ -165,3 +186,5 @@ class QueuedCommandSender:
                 self._throttles.clear()
                 self._lock.notify_all()
                 self._normal.put(None)
+                if self._emergency_started:
+                    self._emergency.put(None)

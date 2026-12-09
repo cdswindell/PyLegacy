@@ -43,6 +43,7 @@ from ..accessory_contracts import (
     AnimationPolicy,
     animation_policy,
 )
+from .command_sender import QueuedCommandSender
 from .layout_config import PANELS
 from .presentation import format_road_number
 from .snapshot_loader import SnapshotLoader
@@ -177,7 +178,9 @@ class AccessoryCatalogController(QObject):
         self._loader = SnapshotLoader(self._read_catalog, self) if background_refresh else None
         if self._loader is not None:
             self._loader.ready.connect(self._apply_catalog)
-        self._command_sender = command_sender
+        self._command_sender = (
+            command_sender if command_sender is not None else QueuedCommandSender(coalesce_throttles=False)
+        )
         self._rows: list[dict] = []
         self._asc2_relays: dict[int, Asc2RelayFeedback] = {}
         self._relay_timer = QTimer(self)
@@ -232,10 +235,7 @@ class AccessoryCatalogController(QObject):
                 self._command_sender.close()
 
     def _send(self, request) -> None:
-        if self._command_sender is None:
-            request.send()
-        else:
-            self._command_sender.submit(request)
+        self._command_sender.submit(request)
 
     def _accessory_command(self, command) -> None:
         if command.command == TMCC1AuxCommandEnum.RELATIVE_SPEED:
@@ -790,7 +790,7 @@ class AccessoryCatalogController(QObject):
 
     @Slot()
     def halt(self) -> None:
-        CommandReq.build(TMCC1HaltCommandEnum.HALT).send()
+        self._send(CommandReq.build(TMCC1HaltCommandEnum.HALT))
 
     @staticmethod
     def _send_asc2(tmcc_id: int, on: bool) -> None:

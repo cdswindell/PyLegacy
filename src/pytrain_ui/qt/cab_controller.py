@@ -31,6 +31,7 @@ from ..contracts import EngineViewState
 from ..panels import panel_actions, panel_title
 from ..profiles import equipment_flag
 from .artwork import ArtworkLoader
+from .command_sender import QueuedCommandSender
 from .presentation import format_road_number, is_pseudo_train, target_kind
 
 _VOLUME_ACTION_KEYS = frozenset(
@@ -76,7 +77,8 @@ class CabController(QObject):
         throttle_pending=None,
     ) -> None:
         super().__init__(parent)
-        self.request_sender = request_sender
+        self._owned_sender = QueuedCommandSender(coalesce_throttles=False) if request_sender is None else None
+        self.request_sender = request_sender if request_sender is not None else self._owned_sender.submit
         self._throttle_canceler = throttle_canceler
         self._throttle_pending = throttle_pending
         self.stateChanged.connect(self.controllerThrottleChanged.emit)
@@ -142,8 +144,12 @@ class CabController(QObject):
         self._switch_target(scope, tmcc_id, remember=remember_initial)
 
     def close(self) -> None:
-        self._artwork_loader.close()
-        self._release_target()
+        try:
+            self._artwork_loader.close()
+            self._release_target()
+        finally:
+            if self._owned_sender is not None:
+                self._owned_sender.close()
 
     @Slot(str)
     def _on_artwork_ready(self, source: str) -> None:
@@ -980,10 +986,7 @@ class CabController(QObject):
             self.previewControllerThrottle(None)
 
     def sendControllerCommand(self, request) -> None:
-        if self.request_sender is None:
-            request.send()
-        else:
-            self.request_sender(request)
+        self.request_sender(request)
 
     def setControllerTargetSpeed(self, speed: int) -> None:
         """Retarget the same software ramp used by the legacy Deck joystick."""

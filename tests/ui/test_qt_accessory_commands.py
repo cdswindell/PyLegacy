@@ -37,7 +37,9 @@ def controller(monkeypatch):
     monkeypatch.setattr(module.ComponentStateStore, "get_state", lambda *_args, **_kwargs: None)
     monkeypatch.setitem(vars(module), "occupants_of", lambda *_args, **_kwargs: [])
     monkeypatch.setitem(vars(module), "occupants", lambda *_args, **_kwargs: [])
-    catalog = AccessoryCatalogController()
+    # Model/action tests use deterministic delivery; separate tests cover the real worker.
+    sender = SimpleNamespace(submit=lambda request: request.send(), close=lambda: None)
+    catalog = AccessoryCatalogController(command_sender=sender)
     yield catalog
     catalog.close()
 

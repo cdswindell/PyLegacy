@@ -58,14 +58,8 @@ class OpsController(QObject):
             self._loader.ready.connect(self._apply_rows)
         self._scope = scope
         self._closed = False
-        self._owned_route_sender = (
-            QueuedCommandSender(coalesce_throttles=False)
-            if scope == CommandScope.ROUTE and request_sender is None
-            else None
-        )
-        self._request_sender = request_sender or (
-            self._owned_route_sender.submit if self._owned_route_sender is not None else None
-        )
+        self._owned_sender = QueuedCommandSender(coalesce_throttles=False) if request_sender is None else None
+        self._request_sender = request_sender or (self._owned_sender.submit if self._owned_sender is not None else None)
         self._pending_routes: dict[int, float] = {}
         self._route_timer = QTimer(self)
         self._route_timer.setInterval(100)
@@ -94,8 +88,8 @@ class OpsController(QObject):
             self._loader.close()
         self._route_timer.stop()
         self._pending_routes.clear()
-        if self._owned_route_sender is not None:
-            self._owned_route_sender.close()
+        if self._owned_sender is not None:
+            self._owned_sender.close()
         self._dispatcher.unsubscribe(self._command_received, self._scope)
         if self._scope == CommandScope.ROUTE:
             self._dispatcher.unsubscribe(self._command_received, CommandScope.SWITCH)
@@ -265,7 +259,7 @@ class OpsController(QObject):
         else:
             self.fireRoute(self._selected_id)
             return
-        CommandReq.build(command, self._selected_id).send()
+        self._request_sender(CommandReq.build(command, self._selected_id))
 
     @Slot(int, str)
     def operateSwitch(self, tmcc_id: int, action: str) -> None:
@@ -274,7 +268,7 @@ class OpsController(QObject):
         if not any(row["tmccId"] == tmcc_id for row in self._rows):
             return
         command = TMCC1SwitchCommandEnum.THRU if action == "THRU" else TMCC1SwitchCommandEnum.OUT
-        CommandReq.build(command, tmcc_id).send()
+        self._request_sender(CommandReq.build(command, tmcc_id))
 
     @Slot(int)
     def toggleSwitch(self, tmcc_id: int) -> None:
@@ -284,7 +278,7 @@ class OpsController(QObject):
         if not isinstance(state, SwitchState):
             return
         command = TMCC1SwitchCommandEnum.OUT if state.is_thru else TMCC1SwitchCommandEnum.THRU
-        CommandReq.build(command, tmcc_id).send()
+        self._request_sender(CommandReq.build(command, tmcc_id))
 
     @Slot(int, result=str)
     def switchRoadName(self, tmcc_id: int) -> str:
@@ -778,7 +772,7 @@ class OpsController(QObject):
 
     @Slot()
     def halt(self) -> None:
-        CommandReq.build(TMCC1HaltCommandEnum.HALT).send()
+        self._request_sender(CommandReq.build(TMCC1HaltCommandEnum.HALT))
 
     @Property(str, constant=True)
     def scope(self) -> str:

@@ -107,11 +107,9 @@ def test_base_name_is_read_from_synced_state_and_accents_match_panel(layout):
     assert {panel["key"]: panel["label"] for panel in controller.choices}["power"] == "Track Power"
 
 
-@pytest.mark.parametrize(
-    "scope,enum", [(CommandScope.ACC, TMCC1AuxCommandEnum), (CommandScope.TRAIN, TMCC2EngineCommandEnum)]
-)
+@pytest.mark.parametrize("scope", [CommandScope.ACC, CommandScope.TRAIN])
 @pytest.mark.parametrize("on", [False, True])
-def test_power_districts_include_train_addresses_and_preserve_command_scope(layout, monkeypatch, scope, enum, on):
+def test_power_districts_include_train_addresses_and_preserve_command_scope(layout, monkeypatch, scope, on):
     controller, _, states = layout
     state = power_state(scope, 7, on)
     states[scope, 7] = state
@@ -124,9 +122,9 @@ def test_power_districts_include_train_addresses_and_preserve_command_scope(layo
     monkeypatch.setattr(module.CommandReq, "build", send)
     controller.activate(row["key"])
     if scope == CommandScope.TRAIN:
-        command = enum.AUX2_OPTION_ONE if on else enum.AUX1_OPTION_ONE
+        command = TMCC2EngineCommandEnum.AUX2_OPTION_ONE if on else TMCC2EngineCommandEnum.AUX1_OPTION_ONE
     else:
-        command = enum.AUX2_OPT_ONE if on else enum.AUX1_OPT_ONE
+        command = TMCC1AuxCommandEnum.AUX2_OPT_ONE if on else TMCC1AuxCommandEnum.AUX1_OPT_ONE
     send.assert_called_once_with(command, 7, scope=scope)
     send.return_value.send.assert_called_once_with(repeat=2)
     assert state.is_aux_on == on, "Sending a command must not fabricate state feedback"
@@ -275,7 +273,7 @@ def test_pycontrols_entry_point_uses_one_runtime_and_supports_size_overrides(mon
     from pytrain_ui.qt import pycontrols
 
     launch = Mock(return_value=0)
-    monkeypatch.setattr(pycontrols, "cab_main", launch)
+    monkeypatch.setitem(vars(pycontrols), "cab_main", launch)
     assert pycontrols.main(["-width", "1600", "-panels", "power,routes", "-panels", "motors"]) == 0
     launch.assert_called_once_with(
         [
@@ -487,3 +485,12 @@ def test_all_qt_startup_options_accept_single_dash_and_legacy_aliases(prefix):
     assert options.controller_profile == "/profiles/My Deck.json"
     assert parser.parse_args([prefix + "deck"]).deck
     assert "-width WIDTH" in parser.format_help()
+
+
+def test_layout_all_stop_uses_the_cab_background_delivery_path(layout, monkeypatch):
+    controller, bundle, _states = layout
+    send = Mock()
+    monkeypatch.setattr(module.CommandReq, "send", send)
+    controller.halt()
+    bundle["cabController"].halt.assert_called_once_with()
+    send.assert_not_called()

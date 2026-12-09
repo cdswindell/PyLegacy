@@ -19,7 +19,7 @@ See [CommBufferProxy.enqueue_command](../../src/pytrain/comm/comm_buffer.py).
 | ID | Priority | Remaining GUI thread work | Disposition |
 | --- | --- | --- | --- |
 | G01 | Critical | Route command delivery | Fixed and verified in this revision |
-| G02 | Critical | Switch operations and direct All Stop delivery | Open |
+| G02 | Critical | Switch operations and direct All Stop delivery | Fixed and verified in the emergency-delivery revision |
 | G03 | Critical | Accessory quick actions, relay operations, and IR Track selection delivery | Open; production IR selection now queued |
 | G04 | High | Info, address programming, and record editing delivery | Open |
 | G05 | High | Layout power and launchpad command delivery | Open |
@@ -56,18 +56,30 @@ Sources: [OpsController](../../src/pytrain_ui/qt/ops_controller.py),
 
 ## G02 Switch operations and All Stop delivery
 
-`OpsController.operate()`, `operateSwitch()`, and `toggleSwitch()` still send
-switch commands directly. `OpsController.halt()`,
-`AccessoryCatalogController.halt()`, and `LayoutController.halt()` also send
-requests directly. A Stop key can remain visible and pressable yet freeze the
-GUI when its handler enters a blocking transport call.
+Fixed and verified. Switch operations now use the shared background sender in
+the application, with an owned sender for standalone controllers. Cab and
+Accessory controllers also supply an owned sender when no sender is injected;
+the Qt direct-delivery fallback is removed. Layout All Stop delegates to its
+cab's background path.
 
-Route these through background delivery, retaining command order where it
-matters. Emergency halt needs a delivery path that is not queued indefinitely
-behind a blocked ordinary command. Verify both the GUI's continued response and
-halt delivery while an ordinary request is held at a test barrier.
+All Stop keeps its existing button handlers and builds the same global halt
+request. The shared `QueuedCommandSender` recognizes TMCC1/TMCC2 halt requests
+and delivers them on a separate emergency worker, so an ordinary request's
+blocked acknowledgment cannot hold Stop behind it. Reset, Bell, Smoke, and
+other ordinary requests retain FIFO order. Shutdown never joins either worker;
+accepted halt requests remain best-effort deliveries during cleanup.
 
-Sources: [OpsController](../../src/pytrain_ui/qt/ops_controller.py),
+The native test holds a real switch request at a transport barrier, opens
+popups, and taps the real Engine, Switch, Route, and Accessory All Stop keys on
+Pi/PyCab/Deck profiles. Every press delivers exactly one global `fe ff ff` packet
+outside Qt before ordinary transport is released, and repainting continues.
+Units cover every standalone switch entry path, standalone Cab/Accessory halt,
+nonblocking close, ordinary ordering, and layout delegation. Existing route
+feedback also passes. See [the safety-delivery tests](../../tests/ui/test_qt_safety_delivery.py).
+
+Sources: [QueuedCommandSender](../../src/pytrain_ui/qt/command_sender.py),
+[OpsController](../../src/pytrain_ui/qt/ops_controller.py),
+[CabController](../../src/pytrain_ui/qt/cab_controller.py),
 [AccessoryCatalogController](../../src/pytrain_ui/qt/accessory_controller.py), and
 [LayoutController](../../src/pytrain_ui/qt/layout_controller.py).
 
@@ -80,9 +92,8 @@ writes, IR Track sequence selection, and configured operations that bypass
 `_send()`.
 
 The sensor GUI cleanup routes IR Track selection through `_send()` and verifies
-Back and repainting while its production sender is blocked. Controllers built
-without a sender still retain a synchronous fallback, and the other paths listed
-above remain open. This partial change does not close G03.
+Back and repainting while its production sender is blocked. Standalone Qt controllers now also create a background sender under G02.
+The other direct-delivery paths listed above remain open. This partial change does not close G03.
 
 Move every remaining GUI entry path to background delivery. Preserve captured
 targets, gesture repetition, relay confirmation deadlines, and failure status.
@@ -297,3 +308,4 @@ unit suite, the existence of a worker elsewhere, or a decision to defer work.
 
 | December 8, 2026 | Sensor GUI cleanup revision | Production IR selection queued; G03 remains partially open. David requested implementation of G02–G09 after the GUI cleanup push; G10/G11 require discussion and are not accepted. |
 | December 8, 2026 | Background snapshot revision | G09 passes controlled blocked-work verification. G06/G07 partially addressed; their remaining paths and G02–G08 stay open. G10/G11 await discussion. |
+| December 8, 2026 | Emergency-delivery revision | G02 fixed and verified across scopes/platforms; ordinary ordering and normal button processing preserved. G03–G08 remain open or partially addressed; G10/G11 await discussion. |

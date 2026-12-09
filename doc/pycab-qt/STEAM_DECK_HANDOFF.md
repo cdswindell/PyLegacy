@@ -1804,3 +1804,27 @@ PyCharm inspections; whole-repository Ruff and whitespace checks pass. G09 is
 verified with controlled blocking; physical sync evaluation remains. G06/G07
 are partially addressed, with layout/application and other state-read paths
 still open. Continue G02–G09 implementation; G10/G11 are awaiting discussion.
+
+
+## G02 switch and emergency delivery, December 8
+
+Switch commands and every Qt All Stop path now use background delivery.
+Standalone Cab/Accessory/Switch controllers create an owned sender when needed.
+Layout All Stop uses its cab. Existing button handlers, gestures, popup access,
+and global halt packet are preserved. The common sender gives halt requests
+a separate worker so a blocked ordinary acknowledgment cannot delay Stop.
+Ordinary Reset/Bell/Smoke ordering is preserved; shutdown does not join workers.
+
+The full suite passed 11,346 unit tests, with 35 skipped, 95 native scenarios
+deselected, and the same two existing fixture-order warnings. The new native
+regression covers the real All Stop key in four scopes, with popups and blocked
+ordinary transport, on Pi/PyCab/Deck. Exactly one global packet is sent per tap.
+Existing route feedback passes. Standalone commands and cleanup are verified
+with transport barriers. All four changed test files have clean PyCharm
+inspections, including weak warnings; repository Ruff/whitespace checks pass.
+G02 is closed in the risk register; continue G03–G08. G09 has its verified
+background status/catalog work and awaits physical sync confirmation.
+
+The user approved the Deck's fixed white thumbnail cards and current Aux size.
+Preserve their dimensions, padding, title alignment, and font while doing the
+remaining GUI-thread changes.

@@ -10,7 +10,7 @@ from PySide6.QtCore import QObject, Property, Signal, Slot, QUrl
 from pytrain.db.component_state_store import ComponentStateStore
 from pytrain.protocol.command_req import CommandReq
 from pytrain.protocol.constants import CommandScope
-from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1AuxCommandEnum, TMCC1HaltCommandEnum
+from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1AuxCommandEnum
 from pytrain.protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum
 from pytrain.utils.path_utils import find_file
 
@@ -390,7 +390,7 @@ class LayoutController(QObject):
 
     @Slot()
     def halt(self) -> None:
-        CommandReq.build(TMCC1HaltCommandEnum.HALT).send()
+        self.cab.halt()
 
     def close(self) -> None:
         self._closed = True

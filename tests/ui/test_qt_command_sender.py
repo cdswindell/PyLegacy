@@ -12,9 +12,9 @@ from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1HaltCommandEnum
 from pytrain_ui.qt.command_sender import QueuedCommandSender
 
 
-def test_reset_bell_smoke_and_halt_share_ordered_delivery():
+def test_normal_commands_preserve_order_while_halt_bypasses_blocked_delivery():
     sender = QueuedCommandSender()
-    started, unblock, completed = Event(), Event(), Event()
+    started, unblock, halted, ordinary_done = (Event() for _ in range(4))
     delivered = []
 
     def slow_send():
@@ -24,18 +24,23 @@ def test_reset_bell_smoke_and_halt_share_ordered_delivery():
 
     def send_halt():
         delivered.append("HALT")
-        completed.set()
+        halted.set()
+
+    def send_smoke():
+        delivered.append("SMOKE")
+        ordinary_done.set()
 
     try:
         sender.submit(SimpleNamespace(command="RESET", send=slow_send))
         assert started.wait(1)
         sender.submit(SimpleNamespace(command="BELL", send=lambda: delivered.append("BELL")))
-        sender.submit(SimpleNamespace(command="SMOKE", send=lambda: delivered.append("SMOKE")))
+        sender.submit(SimpleNamespace(command="SMOKE", send=send_smoke))
         sender.submit(SimpleNamespace(command=TMCC1HaltCommandEnum.HALT, send=send_halt))
-        assert delivered == ["RESET"], "HALT must use the same queue as the other keys"
+        assert halted.wait(1), "HALT must not wait for an ordinary command's acknowledgment"
+        assert delivered == ["RESET", "HALT"] and not unblock.is_set()
         unblock.set()
-        assert completed.wait(1)
-        assert delivered == ["RESET", "BELL", "SMOKE", "HALT"]
+        assert ordinary_done.wait(1)
+        assert delivered == ["RESET", "HALT", "BELL", "SMOKE"]
     finally:
         unblock.set()
         sender.close()
