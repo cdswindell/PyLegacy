@@ -223,7 +223,8 @@ navigation acts on press rather than waiting for its engine-command hold timer.
 
 The Steam Deck's Controls & Bindings guide derives navigation labels, operating
 commands, targets, and hold/repeat timing from the resolved profile. Open it with
-the configured help chord (L3 + R3 by default), or the Controls & Bindings entry
+the configured help chord (L3 + R3 by default), press a pane's joystick again
+when that pane is already active (L3/R3 by default), or use Controls & Bindings
 in Manage PyTrain. Opening it captures the focused pane's current roster,
 operating scope, or topmost editor and selects the relevant tab, placing that
 context first within its category.
@@ -253,3 +254,12 @@ behavior. The same profile-derived guide displays the resolved assignments.
 Help opened from a roster selects that scope's category, with its roster
 navigation first; Engine/Train, Accessory, and Switch/Route rosters no longer
 fall back to the wrong Help tab during delegate replacement.
+
+
+TMCC accessory roster rows have an inline pencil Edit key on Pi, Deck, and Mac.
+It opens that accessory's embedded Info tab. Save keeps the tab and accepted
+identity values visible; an explicit tab or Back action leaves it. Row-body
+activation and haptics exclude the pencil key, preserving the ordinary Controls
+shortcut without sending a second action. Compact roster control keys are 56
+pixels tall with 10-pixel gaps; ordinary control rows use 60/75/90-pixel keys
+for Small/Medium/Large and 12-pixel gaps. Row heights and state colors remain.

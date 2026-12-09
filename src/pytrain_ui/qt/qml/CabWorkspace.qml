@@ -752,6 +752,12 @@ Rectangle {
                             window.activeAccessoryKey = key
                             window.accessoryOperatingVisible = true
                         }
+                        onInfoRequested: key => window.requestEditorExit(() => {
+                            window.activeAccessoryKey = key
+                            window.accessoryOperatingVisible = true
+                            window.openStateInfo("ACC", window.activeAccessory.tmccId, false,
+                                                 window.activeAccessory.kind || "", true)
+                        })
                         onEditRequested: (tmccId, kind) => window.openStateInfo("ACC", tmccId, true, kind)
                         onAddRequested: window.openStateInfo("ACC", 0, true)
                         onLcsRequested: accessoryCatalog.openLcsConfiguration()

@@ -246,6 +246,23 @@ def factory(argv):
             assert deck.controlsContext == "Manage PyTrain"
             deck.closeControls()
             assert deck.right.workspace.property("manageVisible")
+            deck.right.evaluate('window.manageVisible=false')
+            # Physical stick presses select a pane, then open its context guide on a second press.
+            for side,scope,category in (("left","ACCESSORY","accessories"),("right","ROUTE","routes")):
+                deck.focusPane("right" if side=="left" else "left")
+                current = deck.left if side=="left" else deck.right
+                current.evaluate('window.changeScope("' + scope + '",false);window.accessoryOperatingVisible=false')
+                action = DeckAction("focus_" + side,"global",1,"pressed")
+                deck._router.handle(action)
+                assert deck.focusedPane==side and not deck.controlsVisible
+                deck.focusPane(side)
+                assert not deck.controlsVisible, "Passive touch focus must remain idempotent"
+                deck._router.handle(action)
+                QTest.qWait(45)
+                assert deck.controlsVisible and guide.property("sectionId")==category
+                deck._router.handle(action)
+                assert deck.controlsVisible, "An already-open guide stays open"
+                deck.closeControls()
 
         except BaseException:
             traceback.print_exc()

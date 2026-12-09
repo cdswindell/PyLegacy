@@ -76,6 +76,7 @@ ApplicationWindow {
         compactTabs: win.deck
         typeFilter: win.filterKey
         onAccessoryRequested: key => win.opened = key
+        onInfoRequested: key => win.calls += "INFO" + key
         onEditRequested: (address, kind) => win.calls += "EDIT" + address + kind
     }
 }
@@ -132,6 +133,9 @@ for size, plain_height in (("small", 62), ("medium", 86), ("large", 112)):
             row = row_for(kind)
             if kind == "TMCC":
                 assert row.height() == plain_height, (size, width, row.height())
+                edit = named(row,"tmccAccessoryEditButton")
+                assert edit.isVisible() and edit.width() >= 70 and edit.height() >= 56
+                inside_row(edit,row)
             elif size == "small":
                 assert row.height() <= 90, (kind, width, row.height())
             badge = named(row, "accessoryIdBadge")
@@ -193,10 +197,11 @@ for size, plain_height in (("small", 62), ("medium", 86), ("large", 112)):
                 actions = named(row, "accessoryQuickActions")
                 identity = named(row, "accessoryIdentityRow")
                 assert actions.parentItem() == identity, "Compact actions belong beside the row identity"
+                assert actions.property("spacing") == 10
                 for button in actions.childItems():
                     if button.metaObject().indexOfSignal("clicked()") < 0:
                         continue
-                    assert button.width() >= 48 and button.height() >= 48
+                    assert button.width() >= 70 and button.height() >= 56
                     inside_row(button, row)
                     if button.property("action"):
                         group = named(button, "accessoryActionCaption")
@@ -293,6 +298,16 @@ QTest.touchEvent(window, device).release(0, point + QPoint(0,100), window).commi
 QTest.qWait(650)
 assert window.property("calls") == "", "A scroll must not start an ASC2 hold or toggle"
 
+row = row_for("TMCC")
+window.setProperty("calls", "")
+window.setProperty("opened", "")
+point = scene_center(named(row,"tmccAccessoryEditButton"))
+QTest.touchEvent(window, device).press(0,point,window).commit()
+QTest.touchEvent(window, device).release(0,point,window).commit()
+QTest.qWait(40)
+assert window.property("calls") == "INFOTMCC"
+assert window.property("opened") == "", "Edit must not also open the row's Controls page"
+
 row = row_for("OPERATING")
 window.setProperty("opened", "")
 QTest.touchEvent(window, device).press(0, scene_center(row), window).commit()
@@ -303,7 +318,8 @@ assert window.property("opened") == "OPERATING"
 # Switching back to an ordinary profile restores its approved sizes and placement.
 window.setProperty("deck", False)
 window.setProperty("pi", False)
-for size, normal_height, relay_height in (("small",112,146),("medium",140,183),("large",168,219)):
+for size, normal_height, relay_height, action_height in (
+        ("small",112,146,60),("medium",140,183,75),("large",168,219,90)):
     preferences.setPreferredSize(size)
     for kind in ("TMCC","BPC2","ASC2","SENSOR","OPERATING"):
         row = row_for(kind)
@@ -316,6 +332,11 @@ for size, normal_height, relay_height in (("small",112,146),("medium",140,183),(
         if kind in ("BPC2","ASC2"):
             actions = named(row,"accessoryQuickActions")
             assert actions.parentItem() != named(row,"accessoryIdentityRow")
+            assert actions.property("spacing") == 12
+            for button in actions.childItems():
+                if button.metaObject().indexOfSignal("clicked()") >= 0:
+                    assert abs(button.height() - action_height) < 1
+                    inside_row(button,row)
             edit = named(row,"accessoryEditButton")
             assert edit.property("text") == "✎" and edit.width() >= 70
             first_action = next(item for item in descendants(actions) if item.property("action") == "ON")

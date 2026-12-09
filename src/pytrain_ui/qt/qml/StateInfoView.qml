@@ -87,6 +87,7 @@ Rectangle {
     property string initialAccessoryName: ""
     property string initialAccessoryNumber: ""
     property string populatedAccessoryNumber: ""
+    property var submittedAccessoryIdentity: null
     readonly property bool accessoryIdentityDirty: inlineIdentity && accessoryDraftId === record.tmccId &&
         (accessoryName.text !== initialAccessoryName || accessoryNumber.text !== initialAccessoryNumber)
     readonly property bool hasUnsavedChanges: !!record.unsaved || fieldEditor.hasUnsavedChanges || roadNameKeyboard.hasUnsavedChanges || accessoryIdentityDirty || (addingAccessory && accessoryId.text.length > 0)
@@ -150,6 +151,7 @@ Rectangle {
             populatedAccessoryNumber = ""
             accessoryId.clear()
             accessoryDraftId = -1
+            submittedAccessoryIdentity = null
         } else {
             Qt.callLater(syncAccessoryIdentity)
         }
@@ -170,9 +172,20 @@ Rectangle {
         function onActionFinished(kind, error) {
             if (kind === "identity") {
                 if (!error) {
-                    root.loadAccessoryIdentity()
-                    root.closeRequested()
+                    const submitted = root.submittedAccessoryIdentity
+                    if (root.showCloseButton) {
+                        root.loadAccessoryIdentity()
+                        root.closeRequested()
+                    } else if (submitted && submitted.id === root.record.tmccId) {
+                        // The worker's refreshed record may arrive after actionFinished.
+                        // Keep the accepted values visible and preserve any newer draft.
+                        root.initialAccessoryName = submitted.name.trim()
+                        root.initialAccessoryNumber = submitted.number ? submitted.number.padStart(4, "0") : ""
+                        if (accessoryName.text === submitted.name) accessoryName.text = root.initialAccessoryName
+                        if (accessoryNumber.text === submitted.number) accessoryNumber.text = root.initialAccessoryNumber
+                    }
                 }
+                root.submittedAccessoryIdentity = null
             } else if (kind === "field") {
                 if (error) {
                     fieldEditor.errorText = error
@@ -644,7 +657,10 @@ Rectangle {
                         edits.name = accessoryName.text
                     if (accessoryNumber.text !== root.initialAccessoryNumber)
                         edits.number = accessoryNumber.text
-                    root.controller.saveAccessoryIdentity(edits)
+                    root.submittedAccessoryIdentity = {
+                        id: root.record.tmccId, name: accessoryName.text, number: accessoryNumber.text
+                    }
+                    if (!root.controller.saveAccessoryIdentity(edits)) root.submittedAccessoryIdentity = null
                 }
             }
             RecordFooterButton {

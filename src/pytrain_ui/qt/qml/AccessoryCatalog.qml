@@ -96,6 +96,7 @@ RosterPanel {
     }
 
     signal accessoryRequested(string key)
+    signal infoRequested(string key)
     signal editRequested(int tmccId, string kind)
     signal addRequested()
     signal lcsRequested()
@@ -480,6 +481,10 @@ RosterPanel {
                 readonly property bool canHold: modelData.kind === "ASC2" &&
                     modelData.quickActions.some(action => action.key === "HOLD" && action.enabled !== false)
 
+                function acceptsBodyTap(position) {
+                    return modelData.kind !== "TMCC" || !tmccEdit.contains(tmccEdit.mapFromItem(row, position))
+                }
+
                 function beginHold() {
                     if (!canHold || heldAddress ||
                         !quickActionTap.acceptsTap(quickActionTap.point.position))
@@ -581,6 +586,16 @@ RosterPanel {
                                 elide: Text.ElideRight
                             }
                         }
+                        RosterEditButton {
+                            id: tmccEdit
+                            objectName: "tmccAccessoryEditButton"
+                            visible: row.modelData.kind === "TMCC"
+                            Layout.minimumWidth: 70
+                            Layout.preferredWidth: root.compactRows ? 70 : 124
+                            Layout.minimumHeight: root.compactRows ? 56 : 0
+                            Layout.preferredHeight: root.compactRows ? 56 : 60 * root.rowScale
+                            onClicked: root.infoRequested(row.modelData.key)
+                        }
                         Label { visible: !quickActions.visible; text: "›"; color: "#8fc9ef"; font.pixelSize: root.compactRows ? 28 : 42 }
                     }
                     RowLayout {
@@ -590,7 +605,7 @@ RosterPanel {
                         Layout.fillWidth: !root.compactRows
                         Layout.minimumWidth: root.compactRows ? implicitWidth : 0
                         visible: !row.modelData.uncoupler && (row.modelData.kind === "ASC2" || row.modelData.kind === "BPC2")
-                        spacing: root.compactRows ? 6 : 8
+                        spacing: root.compactRows ? 10 : 12
                         Repeater {
                             model: row.modelData.quickActions
                             AccessoryActionButton {
@@ -609,8 +624,8 @@ RosterPanel {
                                 Layout.fillWidth: !root.compactRows
                                 Layout.minimumWidth: root.compactRows ? 70 : 0
                                 Layout.preferredWidth: root.compactRows ? Layout.minimumWidth : 102
-                                Layout.minimumHeight: root.compactRows ? 48 : 0
-                                Layout.preferredHeight: root.compactRows ? 48 : 57 * root.rowScale
+                                Layout.minimumHeight: root.compactRows ? 56 : 0
+                                Layout.preferredHeight: root.compactRows ? 56 : 60 * root.rowScale
                                 text: modelData.label
                                 Accessible.name: modelData.label
                                 font.pixelSize: root.compactRows ? 16 : 23 + 2 * root.rowSizeIndex
@@ -624,8 +639,8 @@ RosterPanel {
                             Layout.fillWidth: !root.compactRows
                             Layout.minimumWidth: 70
                             Layout.preferredWidth: root.compactRows ? 70 : 124
-                            Layout.minimumHeight: root.compactRows ? 48 : 0
-                            Layout.preferredHeight: root.compactRows ? 48 : 57 * root.rowScale
+                            Layout.minimumHeight: root.compactRows ? 56 : 0
+                            Layout.preferredHeight: root.compactRows ? 56 : 60 * root.rowScale
                             onClicked: root.editRequested(row.modelData.primaryTmccId, row.modelData.kind)
                         }
                     }
@@ -645,10 +660,15 @@ RosterPanel {
                 }
                 TapHandler {
                     id: tapHandler
-                    property TapHaptics feedback: TapHaptics { target: tapHandler }
+                    property TapHaptics feedback: TapHaptics {
+                        target: tapHandler
+                        acceptsTap: row.acceptsBodyTap
+                    }
                     enabled: !quickActions.visible
                     gesturePolicy: TapHandler.DragThreshold
-                    onTapped: root.accessoryRequested(row.modelData.key)
+                    onTapped: point => {
+                        if (row.acceptsBodyTap(point.position)) root.accessoryRequested(row.modelData.key)
+                    }
                 }
                 ControlTapHandler {
                     id: quickActionTap

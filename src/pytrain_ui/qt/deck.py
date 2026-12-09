@@ -643,8 +643,8 @@ class QtDeckController(QObject):
             focused=lambda: self.left if self._focused == "left" else self.right,
             global_actions={
                 "halt": self.halt,
-                "focus_left": lambda: self.focusPane("left"),
-                "focus_right": lambda: self.focusPane("right"),
+                "focus_left": lambda: self.activatePane("left"),
+                "focus_right": lambda: self.activatePane("right"),
                 "focus_toggle": self.toggleFocus,
                 "show_controls": self.showControls,
             },
@@ -674,6 +674,13 @@ class QtDeckController(QObject):
     def halt(self):
         pane = self.left if self._focused == "left" else self.right
         pane.cab.halt()
+
+    def activatePane(self, pane):
+        if pane == self._focused:
+            if not self._controls_visible:
+                self.showControls()
+        else:
+            self.focusPane(pane)
 
     @Slot(str)
     def focusPane(self, pane):

@@ -68,6 +68,8 @@ def _entry(control, action, note="", target="") -> dict:
 
 
 def _note(action: str, binding, profile: ControlProfile) -> str:
+    if action in {"focus_left", "focus_right"}:
+        return "Press again while this pane is active to open its controls guide."
     if action in {"startup", "shutdown"}:
         return f"Short press: immediate. Hold {profile.long_press_seconds:g} s: with dialog, when supported."
     repeat = getattr(binding, "repeat", False)

@@ -2213,3 +2213,41 @@ Verification: native measurement/visual inspection of the real builder on Pi,
 Mac, and Deck previews, including restoration after a Deck preview, plus the
 Deck panel-navigation scenario. All 11,487 unit tests pass (35 skipped, 111 native
 deselected, two existing fixture warnings). No test-source files were changed.
+
+
+## TMCC roster Edit, control spacing, and active-stick Help, December 9
+
+All platforms now show the pencil Edit key inline in ordinary TMCC accessory
+rows. It selects that accessory and opens its embedded Info tab. Save stays on
+Info; explicit navigation leaves it. Ordinary row taps retain Controls. The
+pencil is excluded from row-body activation and haptics, so one tap has one
+owner. Category/state colors, row-size preferences, and row heights are retained.
+
+Accessory roster control gaps increase to 10 pixels in the compact Pi/Deck rows
+and 12 in ordinary Mac rows. Compact controls are 56 pixels tall; ordinary
+Small/Medium/Large controls use 60/75/90 pixels. TMCC's inline Edit uses the same
+height policy. Existing On/Off, momentary Hold, double-tap/hold row gestures, and
+scroll cancellation remain.
+
+The new embedded Save check exposed a display race: actionFinished could reload
+the old cached identity before the worker's refreshed model arrived. Embedded
+Info now retains the values captured when Save was requested, normalizes the
+accepted baseline, and preserves any newer draft. Standalone Info keeps its
+existing close-on-save behavior. Saving and refresh remain asynchronous.
+
+Configured physical focus-left/focus-right actions now open context Help when
+their pane is already active. L3/R3 retain their first-press focus behavior and
+open Help on a subsequent press of the active pane's stick. An open guide stays
+open. Passive touch focus remains idempotent, and the help chord is unchanged.
+The guide explains this behavior using the loaded profile's controls.
+
+
+Verification: all 11,487 unit tests pass (35 skipped, 112 native scenarios
+excluded, two existing fixture warnings). Seven affected native checks pass:
+TMCC roster Edit/Save retention on Pi/Mac/Deck, both compact roster variants,
+shared badges/marquee geometry, the full Deck Help/navigation scenario, and both
+Info editing/permission scenarios. Touch checks exclude nested Edit activation,
+retain hold/double-tap/scroll cancellation and state colors, and verify taller
+controls remain inside unchanged row bounds. All three new/modified test files
+have clean PyCharm reports including warnings and weak warnings. Physical-device
+acceptance remains an operator check.
