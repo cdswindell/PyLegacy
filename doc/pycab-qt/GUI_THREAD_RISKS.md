@@ -23,7 +23,7 @@ See [CommBufferProxy.enqueue_command](../../src/pytrain/comm/comm_buffer.py).
 | G03 | Critical | Accessory quick actions, relay operations, and IR Track selection delivery | Fixed and verified in the accessory-delivery revision |
 | G04 | High | Info, address programming, and record editing delivery | Fixed and verified in the record-transaction revision |
 | G05 | High | Layout power and launchpad command delivery | Fixed and verified in the layout-delivery revision |
-| G06 | High | Catalog rebuilds and refresh bursts during synchronization | Partly fixed; production live catalogs capture in workers; layout and application costs remain open |
+| G06 | High | Catalog rebuilds and refresh bursts during synchronization | Partly fixed; catalog/editor capture uses workers; working-set/cab capture and application costs remain open |
 | G07 | High | State-lock acquisition in GUI refresh paths | Partly fixed; production Ops roster locks moved to workers; other paths remain open |
 | G08 | Medium | Artwork file discovery and metadata reads | Fixed and verified in the asset-discovery revision |
 | G09 | High | Admin status polling and closing during synchronization | Fixed in controlled blocked-work tests; physical sync confirmation remains |
@@ -198,9 +198,9 @@ Accessory registry bootstrap is guarded against concurrent readers. Initial
 pre-event-loop loads remain unchanged under G11; direct controller construction
 without background refresh also retains its synchronous behavior.
 
-G06 remains open for accessory operating-view capture used by layout details,
-other live model/property paths, and bounding GUI-side application costs under sustained load. Moving
-capture does not by itself prove those remaining paths are safe.
+G06 remains open for selected-working-set/cab model capture and bounding
+GUI-side application costs under sustained load. Moving catalog capture does
+not by itself prove those remaining paths are safe.
 
 A further G06 milestone separates artwork arrival from cab control
 configuration. Asset/preparation notifications update image bindings through
@@ -303,6 +303,25 @@ readiness checks. See
 [Train Link snapshot checks](../../tests/ui/test_qt_train_link_snapshot.py).
 Cab construction when selecting a car remains part of the open target-setup
 work, rather than being implied closed by moving membership reads.
+
+Switch/Route editor reads now share the completed roster snapshot: identity,
+LCS ownership/board details, clear eligibility, related route graphs, and route
+candidates. Component and alignment dictionaries are detached under state
+Conditions. Applying related metadata updates bindings even if the main row is
+unchanged and preserves the open draft. Writes validate live route graphs and
+LCS ownership on their worker. Cleanup captures live identity for its worker
+and verifies replacement there; completion performs no live lookup on Qt.
+Busy-state completion notifies independently of unchanged roster data, allowing
+the same Clear hold to retry after failure.
+
+Actual Switch/Route Condition barriers cover getter/draft operations, a thousand
+invalidations, close, and late results. Units verify related-name refresh,
+draft retention, detached alignment, ownership changes before programming, and
+clear validation on workers. Native editing, route feedback, and all four
+success/failure cleanup cases remain covered. See
+[Ops snapshot checks](../../tests/ui/test_qt_ops_snapshot.py).
+Selected-working-set/cab paths, LCS configurator state-map reads, and sustained
+application costs remain open; G07 is not closed by these editor changes.
 
 Sources: [OpsController](../../src/pytrain_ui/qt/ops_controller.py),
 [StateInfoController](../../src/pytrain_ui/qt/state_info_controller.py), and

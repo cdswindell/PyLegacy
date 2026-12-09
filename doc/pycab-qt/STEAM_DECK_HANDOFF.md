@@ -1929,3 +1929,23 @@ The full suite passes 11,408 unit tests, with 35 skipped, 106 native scenarios
 deselected and the same two existing fixture-order warnings. Remaining G06/G07
 work includes cab/selected-working-set capture, cab/car target setup, other
 property/draft paths, and sustained application costs. G10/G11 remain deferred.
+
+
+## Switch and Route editor snapshots, December 9
+
+Production Ops snapshots now include detached Switch/Route editor records,
+related graphs/names, LCS ownership and board details, and clear eligibility.
+GUI getters and draft graph operations use captured data. Related metadata
+updates bindings without replacing drafts. Writes still validate current route
+graphs and LCS ownership in workers; clear captures the original live identity
+and checks replacements there. Completion does not look up live state on Qt.
+Busy transitions notify independently of roster changes, restoring Clear retry
+after failed cleanup even when the record is unchanged.
+
+Real state-Condition barriers cover editor getters, draft operations, a thousand
+invalidations, Close and late results. Ownership changes, detached alignment,
+related names, preserved drafts and background clear validation are covered.
+Existing native operations/route feedback/editing and all four cleanup outcomes
+remain required. Next G06/G07 work: selected-engine/cab capture and target setup,
+LCS configurator state maps, and bounded GUI application under sustained load.
+G10/G11 remain deferred for discussion.

@@ -29,6 +29,9 @@ def detached_state(state: ComponentState | None, copies: dict | None = None):
         result._comp_data = deepcopy(state.comp_data)
         if hasattr(state, "_config_req"):
             result._config_req = deepcopy(state._config_req)
+        for field in ("_signature", "_current_state"):
+            if hasattr(state, field):
+                setattr(result, field, deepcopy(getattr(state, field)))
         parent = getattr(state, "_parent", None)
     if parent is not None:
         result._parent = detached_state(parent, copies)

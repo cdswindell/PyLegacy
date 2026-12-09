@@ -13,7 +13,7 @@ from pytrain.comm.command_listener import CommandDispatcher
 from pytrain.db.component_state import RouteState, SwitchState
 from pytrain.db.component_state_store import ComponentStateStore
 from pytrain.db.state_changes import StateChange
-from pytrain.gui.controller.lcs_id_map import occupants_of
+from pytrain.gui.controller.lcs_id_map import occupants, occupants_of
 from pytrain.gui.controller.route_draft import RouteDraft
 from pytrain.pdi.base_req import BaseReq
 from pytrain.pdi.constants import PdiCommand
@@ -28,8 +28,66 @@ from .command_sender import QueuedCommandSender
 from .presentation import format_road_number, lcs_board_details
 from .snapshot_loader import SnapshotLoader
 from .state_info_controller import start_record_clear
+from .state_snapshot import detached_state
 
 log = logging.getLogger(__name__)
+
+
+class _OpsReadSnapshot:
+    """Own editor inputs and retain live identities only for worker-side edits."""
+
+    def __init__(self, scope, row_builder):
+        self.states, self.live_states = {}, {}
+        for namespace in (CommandScope.SWITCH, CommandScope.ROUTE):
+            for state in ComponentStateStore.get().get_all(namespace):
+                view = detached_state(state)
+                if not view.is_deleted:
+                    self.states[namespace, view.tmcc_id] = view
+                    self.live_states[namespace, view.tmcc_id] = state
+        modules = tuple(occupants(scope=CommandScope.SWITCH))
+        self.associations = {}
+        self.asc2_ids = set()
+        self.boards = {}
+        for address in range(1, 99):
+            owners = [item.at(address) for item in modules if item.claims(address)]
+            self.associations[address] = OpsController._association_labels(owners)
+            if any(item.device.key == "asc2" for item in owners):
+                self.asc2_ids.add(address)
+            self.boards[address] = lcs_board_details(
+                self.states.get((scope, address)), known_device=bool(self.associations[address])
+            )
+        self.rows = [
+            row_builder(state, self.associations.get(address, ""))
+            for (namespace, address), state in self.states.items()
+            if namespace == scope
+        ]
+        self.rows.sort(key=lambda item: item["tmccId"])
+        self.clearable = {
+            address
+            for (namespace, address), state in self.states.items()
+            if namespace == scope and OpsController._clearable_state(state)
+        }
+        # Include related names, board details, route structure and eligibility,
+        # so editor bindings refresh even when the main roster row is unchanged.
+        self.signature = (
+            self.rows,
+            self.boards,
+            self.asc2_ids,
+            self.clearable,
+            [
+                (
+                    namespace,
+                    address,
+                    OpsController._identity(state),
+                    bool(state.is_user_defined),
+                    bool(state.is_comp_data_empty),
+                    tuple((item.tmcc_id, item.flags) for item in (state.components or ()))
+                    if isinstance(state, RouteState)
+                    else (),
+                )
+                for (namespace, address), state in self.states.items()
+            ],
+        )
 
 
 class OpsController(QObject):
@@ -74,6 +132,7 @@ class OpsController(QObject):
         self._clear_pending: tuple[SwitchState | RouteState, RouteDraft | None] | None = None
         self._clearCompleted.connect(self._on_clear_completed, Qt.ConnectionType.QueuedConnection)
         self._rows: list[dict] = []
+        self._read_snapshot = None
         self._selected_id = 0
         self._route_draft: RouteDraft | None = None
         self._route_component_index = -1
@@ -109,6 +168,10 @@ class OpsController(QObject):
         """Refresh completed updates, including newly created or deleted states."""
         if self._closed:
             return
+        if self._loader is not None:
+            if any(change.scope in {CommandScope.SWITCH, CommandScope.ROUTE} for change in changes):
+                self.reload()
+            return
         addresses = {change.address for change in changes if change.scope == self._scope}
         if not addresses:
             return
@@ -126,7 +189,17 @@ class OpsController(QObject):
     def _state(self):
         if not self._selected_id:
             return None
-        return ComponentStateStore.get_state(self._scope, self._selected_id, create=False)
+        return self._view_state(self._scope, self._selected_id)
+
+    def _view_state(self, scope, address):
+        if self._loader is not None:
+            return self._read_snapshot.states.get((scope, address)) if self._read_snapshot is not None else None
+        return ComponentStateStore.get_state(scope, address, create=False)
+
+    def _view_states(self, scope):
+        if self._loader is not None:
+            return [state for (namespace, _address), state in self._read_snapshot.states.items() if namespace == scope]
+        return ComponentStateStore.get().get_all(scope)
 
     @staticmethod
     def _identity(state) -> tuple[str, str]:
@@ -148,8 +221,12 @@ class OpsController(QObject):
     @staticmethod
     def _switch_lcs_associations(tmcc_id: int) -> str:
         """Describe each STM2/ASC2 module and port that owns this switch address."""
+        return OpsController._association_labels(occupants_of(tmcc_id, scope=CommandScope.SWITCH))
+
+    @staticmethod
+    def _association_labels(owners):
         associations = []
-        for occupant in occupants_of(tmcc_id, scope=CommandScope.SWITCH):
+        for occupant in owners:
             if occupant.device.key not in {"stm2", "asc2"}:
                 continue
             port = occupant.port_index
@@ -159,10 +236,14 @@ class OpsController(QObject):
             associations.append(label)
         return " · ".join(associations)
 
-    def _row(self, state) -> dict:
+    def _row(self, state, associations=None) -> dict:
         road_name, road_number = self._identity(state)
         inactive = isinstance(state, SwitchState) and not state.is_user_defined
-        lcs_associations = self._switch_lcs_associations(int(state.tmcc_id)) if isinstance(state, SwitchState) else ""
+        lcs_associations = (
+            (self._switch_lcs_associations(int(state.tmcc_id)) if associations is None else associations)
+            if isinstance(state, SwitchState)
+            else ""
+        )
         return {
             "tmccId": int(state.tmcc_id),
             "roadName": road_name,
@@ -208,7 +289,7 @@ class OpsController(QObject):
 
     @Slot(int, str)
     def _refresh_after_command(self, tmcc_id: int, scope_name: str) -> None:
-        """Read state on the Qt thread after packet or completed-state notifications."""
+        """Request a completed-state refresh after packet notifications."""
         if self._closed:
             return
         if self._scope == CommandScope.ROUTE and scope_name == CommandScope.SWITCH.name:
@@ -226,7 +307,9 @@ class OpsController(QObject):
         else:
             self._apply_rows(self._read_rows())
 
-    def _read_rows(self) -> list[dict]:
+    def _read_rows(self):
+        if self._loader is not None:
+            return _OpsReadSnapshot(self._scope, self._row)
         states = sorted(
             (state for state in ComponentStateStore.get().get_all(self._scope) if not state.is_deleted),
             key=lambda item: item.tmcc_id,
@@ -239,16 +322,21 @@ class OpsController(QObject):
         return rows
 
     @Slot(object)
-    def _apply_rows(self, rows: list[dict]) -> None:
+    def _apply_rows(self, rows) -> None:
         if self._closed or self._clear_pending is not None:
             return
+        metadata_changed = False
+        if isinstance(rows, _OpsReadSnapshot):
+            metadata_changed = self._read_snapshot is None or rows.signature != self._read_snapshot.signature
+            self._read_snapshot = rows
+            rows = rows.rows
         state_ids = {row["tmccId"] for row in rows}
         if self._selected_id and self._selected_id not in state_ids:
             self._selected_id = 0
         changed = rows != self._rows
         self._rows = rows
         self._settle_route_requests()
-        if changed:
+        if changed or metadata_changed:
             self.changed.emit()
 
     @Slot(int)
@@ -281,7 +369,7 @@ class OpsController(QObject):
     def toggleSwitch(self, tmcc_id: int) -> None:
         if self._scope != CommandScope.SWITCH:
             return
-        state = ComponentStateStore.get_state(CommandScope.SWITCH, tmcc_id, create=False)
+        state = self._view_state(CommandScope.SWITCH, tmcc_id)
         if not isinstance(state, SwitchState):
             return
         command = TMCC1SwitchCommandEnum.OUT if state.is_thru else TMCC1SwitchCommandEnum.THRU
@@ -289,17 +377,19 @@ class OpsController(QObject):
 
     @Slot(int, result=str)
     def switchRoadName(self, tmcc_id: int) -> str:
-        state = ComponentStateStore.get_state(CommandScope.SWITCH, tmcc_id, create=False)
+        state = self._view_state(CommandScope.SWITCH, tmcc_id)
         return self._identity(state)[0] if isinstance(state, SwitchState) else ""
 
     @Slot(int, result=str)
     def switchRoadNumber(self, tmcc_id: int) -> str:
-        state = ComponentStateStore.get_state(CommandScope.SWITCH, tmcc_id, create=False)
+        state = self._view_state(CommandScope.SWITCH, tmcc_id)
         return self._identity(state)[1] if isinstance(state, SwitchState) else ""
 
     @Slot(int, result="QVariantList")
     def lcsBoardDetails(self, tmcc_id: int) -> list[dict]:
-        state = ComponentStateStore.get_state(self._scope, tmcc_id, create=False)
+        state = self._view_state(self._scope, tmcc_id)
+        if self._loader is not None:
+            return self._read_snapshot.boards.get(tmcc_id, [])
         return lcs_board_details(state, known_device=bool(self._switch_lcs_associations(tmcc_id)))
 
     @Slot(int, str, str, result=str)
@@ -316,12 +406,12 @@ class OpsController(QObject):
 
         def work():
             state = ComponentStateStore.get_state(CommandScope.SWITCH, tmcc_id, create=False)
-            if state is None and self._is_asc2_switch(tmcc_id):
+            if state is None and self._live_asc2_switch(tmcc_id):
                 state = ComponentStateStore.get_state(CommandScope.SWITCH, tmcc_id, create=True)
             if not isinstance(state, SwitchState):
                 raise ValueError("The switch record is no longer available.")
             if state.comp_data is None:
-                if not self._is_asc2_switch(tmcc_id):
+                if not self._live_asc2_switch(tmcc_id):
                     raise ValueError("The switch record is no longer available.")
                 state.initialize(CommandScope.SWITCH, tmcc_id)
             current_name, current_number = self._identity(state)
@@ -375,7 +465,12 @@ class OpsController(QObject):
             return False
         if not 1 <= tmcc_id <= 98:
             return False
-        state = ComponentStateStore.get_state(self._scope, tmcc_id, create=False)
+        if self._loader is not None:
+            return tmcc_id in self._read_snapshot.clearable
+        return self._clearable_state(self._view_state(self._scope, tmcc_id))
+
+    @staticmethod
+    def _clearable_state(state):
         return bool(
             isinstance(state, (SwitchState, RouteState))
             and not state.is_deleted
@@ -397,7 +492,11 @@ class OpsController(QObject):
             return "A record is already being cleared."
         if not self.canClearRecord(tmcc_id):
             return "No clearable Base 3 record at this TMCC ID."
-        state = ComponentStateStore.get_state(self._scope, tmcc_id, create=False)
+        state = (
+            self._read_snapshot.live_states.get((self._scope, tmcc_id))
+            if self._loader is not None
+            else ComponentStateStore.get_state(self._scope, tmcc_id, create=False)
+        )
         if state is None:
             return "The record is no longer available."
         request = (state, self._route_draft)
@@ -407,12 +506,22 @@ class OpsController(QObject):
         def work() -> None:
             cleared, error = False, ""
             try:
+                current = ComponentStateStore.get_state(self._scope, tmcc_id, create=False)
+                if current is not state:
+                    raise ValueError("The record was replaced before cleanup started.")
                 cleared = bool(state.clear(notify=True, clear_db=True))
             except Exception as exc:
                 error = str(exc) or "The record could not be cleared."
                 log.exception("Unable to clear %s %s", self._scope.title, tmcc_id)
             finally:
                 if not self._closed:
+                    try:
+                        current = ComponentStateStore.get_state(self._scope, tmcc_id, create=False)
+                        if current is not None and current is not state and not current.is_deleted:
+                            cleared, error = False, "The record was replaced while cleanup was running."
+                    except Exception as exc:
+                        cleared, error = False, str(exc) or "Unable to validate record cleanup."
+                        log.exception("Unable to validate record cleanup")
                     self._clearCompleted.emit(request, cleared, error)
 
         try:
@@ -428,16 +537,16 @@ class OpsController(QObject):
             return
         state, draft = request
         self._clear_pending = None
-        current = ComponentStateStore.get_state(self._scope, state.tmcc_id, create=False)
-        if current is not None and current is not state and not current.is_deleted:
-            error = "The record was replaced while cleanup was running."
-        elif cleared:
+        if cleared:
             error = ""
             if self._scope == CommandScope.ROUTE and self._route_draft is draft:
                 self._route_draft = None
                 self._route_component_index = -1
         else:
             error = error or "The record could not be cleared."
+        # Eligibility and roster rows may be unchanged after a failed cleanup.
+        # Notify the busy transition independently so the same hold can retry.
+        self.changed.emit()
         self.reload()
         self.clearFinished.emit(state.tmcc_id, error)
 
@@ -455,7 +564,13 @@ class OpsController(QObject):
             return "Enter a switch address from 1 to 98."
         if self._is_asc2_switch(tmcc_id):
             return "This switch address belongs to an ASC2 port."
-        return self._start_edit("address", tmcc_id, lambda: self._send_switch_set_address(tmcc_id))
+
+        def work():
+            if self._live_asc2_switch(tmcc_id):
+                raise ValueError("This switch address belongs to an ASC2 port.")
+            self._send_switch_set_address(tmcc_id)
+
+        return self._start_edit("address", tmcc_id, work)
 
     def _provision_switch(self, tmcc_id: int, road_name: str, road_number: str, command_control: bool) -> None:
         """Program the switch, persist its Base record, then request authoritative config."""
@@ -480,8 +595,11 @@ class OpsController(QObject):
         BaseReq(tmcc_id, PdiCommand.BASE_SWITCH).send()
 
     @staticmethod
-    def _is_asc2_switch(tmcc_id: int) -> bool:
+    def _live_asc2_switch(tmcc_id: int) -> bool:
         return any(occupant.device.key == "asc2" for occupant in occupants_of(tmcc_id, scope=CommandScope.SWITCH))
+
+    def _is_asc2_switch(self, tmcc_id: int) -> bool:
+        return tmcc_id in self._read_snapshot.asc2_ids if self._loader is not None else self._live_asc2_switch(tmcc_id)
 
     @Slot(int, result="QVariantMap")
     def switchIdentity(self, tmcc_id: int) -> dict:
@@ -490,7 +608,7 @@ class OpsController(QObject):
         if not 1 <= tmcc_id <= 98:
             return result
         result["asc2Switch"] = self._is_asc2_switch(tmcc_id)
-        state = ComponentStateStore.get_state(CommandScope.SWITCH, tmcc_id, create=False)
+        state = self._view_state(CommandScope.SWITCH, tmcc_id)
         if isinstance(state, SwitchState):
             result["exists"] = True
             if state.comp_data is not None or not result["asc2Switch"]:
@@ -513,7 +631,7 @@ class OpsController(QObject):
             return "TMCC ID must be between 1 and 98; 99 is the broadcast address."
         if self._is_asc2_switch(tmcc_id):
             return self.saveSwitchIdentity(tmcc_id, road_name, road_number)
-        exists = ComponentStateStore.get_state(CommandScope.SWITCH, tmcc_id, create=False) is not None
+        exists = self._view_state(CommandScope.SWITCH, tmcc_id) is not None
         if exists and not overwrite:
             return f"Switch {tmcc_id} already exists."
 
@@ -525,9 +643,14 @@ class OpsController(QObject):
             return "Road Number must contain no more than four digits."
         road_number = road_number.zfill(4) if road_number else ""
 
-        return self._start_edit(
-            "add", tmcc_id, lambda: self._provision_switch(tmcc_id, road_name, road_number, command_control)
-        )
+        def work():
+            if self._live_asc2_switch(tmcc_id):
+                raise ValueError("This switch address now belongs to an ASC2 port. Reopen it to edit its identity.")
+            if not overwrite and ComponentStateStore.get_state(CommandScope.SWITCH, tmcc_id, create=False) is not None:
+                raise ValueError(f"Switch {tmcc_id} already exists.")
+            self._provision_switch(tmcc_id, road_name, road_number, command_control)
+
+        return self._start_edit("add", tmcc_id, work)
 
     @staticmethod
     def _existing_route(state) -> bool:
@@ -539,8 +662,13 @@ class OpsController(QObject):
             and bool(not state.is_comp_data_empty or state.is_user_defined or state.components)
         )
 
-    def _lookup_route(self, tmcc_id: int) -> RouteState | None:
+    @staticmethod
+    def _live_route(tmcc_id: int) -> RouteState | None:
         state = ComponentStateStore.get_state(CommandScope.ROUTE, tmcc_id, create=False)
+        return state if isinstance(state, RouteState) else None
+
+    def _lookup_route(self, tmcc_id: int) -> RouteState | None:
+        state = self._view_state(CommandScope.ROUTE, tmcc_id)
         return state if isinstance(state, RouteState) else None
 
     @Slot()
@@ -676,14 +804,14 @@ class OpsController(QObject):
             return str(exc)
 
         def work():
-            draft.validate(self._lookup_route)
-            state = self._lookup_route(draft.tmcc_id)
+            draft.validate(self._live_route)
+            state = self._live_route(draft.tmcc_id)
             if state is None:
                 state = ComponentStateStore.get_state(CommandScope.ROUTE, draft.tmcc_id, create=True)
                 if state is None:
                     raise ValueError("Unable to create the route state.")
                 state.initialize(CommandScope.ROUTE, draft.tmcc_id)
-            requests = draft.build_requests(state, self._lookup_route)
+            requests = draft.build_requests(state, self._live_route)
             BaseReq.process_sync_reqs([*requests, state])
 
         def complete(_value):
@@ -736,7 +864,7 @@ class OpsController(QObject):
         rows = []
         for index, component in enumerate(self._route_draft.components):
             scope = CommandScope.ROUTE if component.is_route else CommandScope.SWITCH
-            state = ComponentStateStore.get_state(scope, component.tmcc_id, create=False)
+            state = self._view_state(scope, component.tmcc_id)
             name = self._identity(state)[0] if state is not None else ""
             rows.append(
                 {
@@ -756,7 +884,7 @@ class OpsController(QObject):
             return []
         rows = []
         for scope in (CommandScope.SWITCH, CommandScope.ROUTE):
-            for state in ComponentStateStore.get().get_all(scope):
+            for state in self._view_states(scope):
                 if state.is_deleted or not 1 <= state.tmcc_id <= 99:
                     continue
                 if scope == CommandScope.ROUTE and state.tmcc_id == self._route_draft.tmcc_id:
