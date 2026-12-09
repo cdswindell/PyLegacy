@@ -1,6 +1,9 @@
 #!/bin/bash
 # Output-only diagnostic: never starts PyTrain or sends a train command.
 set -eu
+if [[ "${1:-}" == "clicks" ]]; then
+    exec "${PYTRAIN_PYTHON:-$HOME/Applications/PyTrain/env/bin/python}" -m pytrain_ui.qt.deck_haptics --compare-clicks
+fi
 if [[ "${1:-}" == "bursts" ]]; then
     exec "${PYTRAIN_PYTHON:-$HOME/Applications/PyTrain/env/bin/python}" -m pytrain_ui.qt.deck_haptics --compare-bursts
 fi

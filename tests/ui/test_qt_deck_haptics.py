@@ -80,7 +80,7 @@ def test_native_output_reuses_the_validated_descriptor_and_closes_it(native_devi
         assert requests == [deck_haptics.RAW_INFO_REQUEST, deck_haptics.FEATURE_REQUEST, deck_haptics.FEATURE_REQUEST]
         assert len(set(descriptors)) == 1
         for call in ioctl.call_args_list[1:]:
-            assert bytes(call.args[2]) == deck_haptics.pulse_report()
+            assert bytes(call.args[2]) == bytes.fromhex("00 ea 0d 02 02 03 05") + bytes(58)
     finally:
         assert output.close()
     assert_closed(descriptors[0])
@@ -180,41 +180,44 @@ def test_failed_close_retains_the_descriptor_for_explicit_retry(monkeypatch, nat
 
 
 @pytest.mark.parametrize(
-    ("kind", "command", "intensity", "selector"),
+    ("kind", "command", "intensity", "selector", "gain"),
     [
-        ("tick", 1, 3, 2),
-        ("click", 2, 3, 2),
-        ("click", 2, 4, 2),
-        ("tick", 1, 3, 3),
-        ("click", 2, 3, 3),
-        ("click", 2, 4, 3),
+        ("tick", 1, 3, 2, 0),
+        ("click", 2, 3, 2, 0),
+        ("click", 2, 4, 2, 0),
+        ("click", 2, 3, 2, 5),
+        ("click", 2, 3, 0, -3),
+        ("click", 2, 3, 1, -24),
     ],
 )
 def test_firmware_effect_reports_use_explicit_intensity_and_no_continuous_parameters(
-    kind, command, intensity, selector
+    kind, command, intensity, selector, gain
 ):
-    report = deck_haptics.effect_report(kind, intensity, selector)
+    report = deck_haptics.effect_report(kind, intensity, selector, gain_db=gain)
     assert len(report) == 65
-    assert report[:7] == bytes((0, 0xEA, 13, selector, command, intensity, 0))
+    assert report[:7] == bytes((0, 0xEA, 13, selector, command, intensity, gain & 0xFF))
     assert not any(report[7:]), "Tone, duration, modulation, and script fields must stay zero"
 
 
 @pytest.mark.parametrize(
-    ("kind", "intensity", "selector"),
+    ("kind", "intensity", "selector", "gain"),
     [
-        ("tone", 3, 2),
-        ("script", 3, 2),
-        ("click", 0, 2),
-        ("click", 5, 2),
-        ("click", 3, 0),
+        ("tone", 3, 2, 0),
+        ("script", 3, 2, 0),
+        ("click", 0, 2, 0),
+        ("click", 5, 2, 0),
+        ("click", 3, 3, 0),
+        ("click", 3, -1, 0),
+        ("click", 3, 2, -25),
+        ("click", 3, 2, 6),
     ],
 )
-def test_firmware_comparison_rejects_continuous_effects_and_unknown_levels(kind, intensity, selector):
-    with pytest.raises(ValueError, match="Unsupported native comparison"):
-        deck_haptics.effect_report(kind, intensity, selector)
+def test_firmware_comparison_rejects_continuous_effects_unknown_sides_and_excess_gain(kind, intensity, selector, gain):
+    with pytest.raises(ValueError, match="Unsupported native effect"):
+        deck_haptics.effect_report(kind, intensity, selector, gain_db=gain)
 
 
-def test_comparison_effect_reuses_identity_validation_without_changing_the_app_pulse(native_device):
+def test_zero_gain_comparison_reuses_identity_validation_without_changing_the_app_click(native_device):
     path, ioctl, requests, descriptors = native_device
     output = deck_haptics.DeckHaptics(paths=lambda: [path], ioctl=ioctl)
     try:
@@ -222,7 +225,7 @@ def test_comparison_effect_reuses_identity_validation_without_changing_the_app_p
         assert output.press()
         assert requests == [deck_haptics.RAW_INFO_REQUEST, deck_haptics.FEATURE_REQUEST, deck_haptics.FEATURE_REQUEST]
         assert bytes(ioctl.call_args_list[1].args[2]) == deck_haptics.effect_report("click", 3, 2)
-        assert bytes(ioctl.call_args_list[2].args[2]) == deck_haptics.pulse_report()
+        assert bytes(ioctl.call_args_list[2].args[2]) == deck_haptics.effect_report(gain_db=5)
     finally:
         assert output.close()
     assert_closed(descriptors[0])
@@ -247,26 +250,46 @@ def test_firmware_effect_failure_closes_the_descriptor_and_returns_without_repea
     assert output.close()
 
 
-def test_effect_comparison_labels_each_finite_sample_and_preserves_the_current_baseline(capsys):
-    output = Mock(press=Mock(return_value=True), effect=Mock(return_value=True))
+def test_effect_comparison_retains_valid_zero_gain_samples_without_unsupported_selector_three(capsys):
+    output = Mock(pulse=Mock(return_value=True), effect=Mock(return_value=True))
     sleep = Mock()
     deck_haptics.compare_effects(output, sleep=sleep)
-    output.press.assert_called_once_with()
+    output.pulse.assert_called_once_with()
+    output.press.assert_not_called()
     assert [call.args for call in output.effect.call_args_list] == [
         ("tick", 3, 2),
         ("click", 3, 2),
         ("click", 4, 2),
-        ("tick", 3, 3),
-        ("click", 3, 3),
-        ("click", 4, 3),
     ]
-    assert [call.args for call in sleep.call_args_list] == [(2,), (1,)] * 7
+    assert [call.args for call in sleep.call_args_list] == [(2,), (1,)] * 4
     text = capsys.readouterr().out
-    for letter in ("A", "B", "C", "D", "E", "F", "G"):
+    for letter in ("A", "B", "C", "D"):
         assert f"{letter}:" in text
     assert "keyboard" in text
     assert "fingers off both trackpads" in text
     assert "does not confirm the physical effect" in text
+    assert "selector 3" not in text
+
+
+def test_click_comparison_isolates_legacy_zero_gain_and_the_new_app_default(native_device, capsys):
+    path, ioctl, requests, _descriptors = native_device
+    output = deck_haptics.DeckHaptics(paths=lambda: [path], ioctl=ioctl)
+    sleep = Mock()
+    try:
+        deck_haptics.compare_clicks(output, sleep=sleep)
+        assert requests == [deck_haptics.RAW_INFO_REQUEST] + [deck_haptics.FEATURE_REQUEST] * 3
+        reports = [bytes(call.args[2]) for call in ioctl.call_args_list[1:]]
+        assert reports[0] == deck_haptics.pulse_report()
+        assert reports[1] == bytes.fromhex("00 ea 0d 02 02 03 00") + bytes(58)
+        assert reports[2] == bytes.fromhex("00 ea 0d 02 02 03 05") + bytes(58)
+        assert [call.args for call in sleep.call_args_list] == [(2,), (1,)] * 3
+        text = capsys.readouterr().out
+        assert "previous legacy pulse" in text
+        assert "gain 0 dB" in text and "gain +5 dB" in text
+        assert "fingers off both trackpads" in text
+        assert "does not confirm the physical effect" in text
+    finally:
+        assert output.close()
 
 
 @pytest.mark.parametrize(
@@ -306,17 +329,18 @@ def test_burst_is_one_validated_output_report_and_does_not_change_the_next_ordin
         assert requests == [deck_haptics.RAW_INFO_REQUEST, deck_haptics.FEATURE_REQUEST]
         assert bytes(ioctl.call_args_list[1].args[2]) == deck_haptics.pulse_report(interval_us=4000, count=5)
         assert output.press()
-        assert bytes(ioctl.call_args_list[2].args[2]) == bytes.fromhex("00 8f 08 02 d0 07 00 00 01 00 06") + bytes(54)
+        assert bytes(ioctl.call_args_list[2].args[2]) == bytes.fromhex("00 ea 0d 02 02 03 05") + bytes(58)
     finally:
         assert output.close()
     assert_closed(descriptors[0])
 
 
 def test_burst_comparison_announces_four_finite_samples_without_extra_baseline_or_effects(capsys):
-    output = Mock(press=Mock(return_value=True), burst=Mock(return_value=True))
+    output = Mock(pulse=Mock(return_value=True), burst=Mock(return_value=True))
     sleep = Mock()
     deck_haptics.compare_bursts(output, sleep=sleep)
-    output.press.assert_called_once_with()
+    output.pulse.assert_called_once_with()
+    output.press.assert_not_called()
     assert [call.args for call in output.burst.call_args_list] == [(2000, 3), (2000, 5), (4000, 5)]
     output.effect.assert_not_called()
     assert [call.args for call in sleep.call_args_list] == [(2,), (1,)] * 4
@@ -325,17 +349,20 @@ def test_burst_comparison_announces_four_finite_samples_without_extra_baseline_o
         assert f"{letter}:" in text
     assert "at most 30 ms" in text
     assert "fingers off both trackpads" in text
-    assert "app default stays A" in text
+    assert "app uses the +5 dB Click" in text
     assert "does not confirm the physical effect" in text
 
 
-def test_burst_cli_selects_only_the_burst_comparison_and_closes_its_output(monkeypatch):
+@pytest.mark.parametrize(
+    ("option", "comparison"), [("--compare-bursts", "compare_bursts"), ("--compare-clicks", "compare_clicks")]
+)
+def test_comparison_cli_selects_only_its_requested_mode_and_closes_output(monkeypatch, option, comparison):
     output = Mock()
     compare = Mock()
     monkeypatch.setattr(deck_haptics.sys, "platform", "linux")
     monkeypatch.setattr(deck_haptics, "DeckHaptics", Mock(return_value=output))
-    monkeypatch.setattr(deck_haptics, "compare_bursts", compare)
-    deck_haptics.main(["--compare-bursts"])
+    monkeypatch.setattr(deck_haptics, comparison, compare)
+    deck_haptics.main([option])
     compare.assert_called_once_with(output)
     output.close.assert_called_once_with()
     output.press.assert_not_called()
