@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
+from dataclasses import dataclass
 import logging
 
 from PySide6.QtCore import QObject, Property, Signal, Slot
@@ -20,8 +22,28 @@ from .launch_controller import LaunchPadController
 from .layout_config import PANELS
 from .tile_view_preferences import TileViewPreferences
 from .presentation import format_road_number
+from .snapshot_loader import SnapshotLoader
 
 log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class _PowerDelivery:
+    scope: CommandScope
+    address: int
+    on: bool
+
+    def send(self) -> None:
+        # Validate the captured target against current state on the sender worker.
+        state = ComponentStateStore.get_state(self.scope, self.address, create=False)
+        with getattr(state, "synchronizer", nullcontext()):
+            if state is None or state.is_deleted or not state.is_power_district:
+                return
+            if self.scope == CommandScope.ACC:
+                command = TMCC1AuxCommandEnum.AUX1_OPT_ONE if self.on else TMCC1AuxCommandEnum.AUX2_OPT_ONE
+            else:
+                command = TMCC2EngineCommandEnum.AUX1_OPTION_ONE if self.on else TMCC2EngineCommandEnum.AUX2_OPTION_ONE
+        CommandReq.build(command, self.address, scope=self.scope).send(repeat=2)
 
 
 class LayoutController(QObject):
@@ -41,6 +63,7 @@ class LayoutController(QObject):
         *,
         tile_view: TileViewPreferences | None = None,
         request_sender=None,
+        background_refresh: bool = False,
     ):
         super().__init__()
         if not panels or any(panel not in PANELS for panel in panels):
@@ -63,6 +86,10 @@ class LayoutController(QObject):
         self._target = {"scope": "", "tmccId": 0}
         self._error = ""
         self._closed = False
+        self._live_power_rows, self._live_power_states, self._layout_name = self._read_live()
+        self._live_loader = SnapshotLoader(self._read_live, self) if background_refresh else None
+        if self._live_loader is not None:
+            self._live_loader.ready.connect(self._apply_live)
         self._launch = LaunchPadController(launch_id, track_id, request_sender=self._request_sender)
         bundle["accessoryCatalogController"].changed.connect(self.refresh)
         bundle["accessoryCatalogController"].operatingChanged.connect(self.refresh)
@@ -94,8 +121,7 @@ class LayoutController(QObject):
 
     @Property(str, notify=changed)
     def layoutName(self) -> str:
-        state = ComponentStateStore.get_state(CommandScope.BASE, 0, create=False)
-        return getattr(state, "base_name", None) or "PyTrain"
+        return self._layout_name
 
     @Property(QObject, constant=True)
     def accessories(self):
@@ -202,15 +228,32 @@ class LayoutController(QObject):
             return -1
         return {"ON": 1, "OFF": 0}.get(operation.get("state"), -1)
 
+    @classmethod
+    def _read_live(cls) -> tuple:
+        rows, power = [], {}
+        store = ComponentStateStore.get()
+        for scope in (CommandScope.ACC, CommandScope.TRAIN):
+            for state in store.get_all(scope):
+                with getattr(state, "synchronizer", nullcontext()):
+                    if state.is_deleted:
+                        continue
+                    power[scope, state.tmcc_id] = cls._power(state)
+                    if state.is_power_district:
+                        rows.append(cls._state_row(state))
+        base = ComponentStateStore.get_state(CommandScope.BASE, 0, create=False)
+        with getattr(base, "synchronizer", nullcontext()):
+            name = getattr(base, "base_name", None) or "PyTrain"
+        return rows, power, name
+
+    @Slot(object)
+    def _apply_live(self, snapshot: tuple) -> None:
+        if not self._closed:
+            self._live_power_rows, self._live_power_states, self._layout_name = snapshot
+            self._project()
+
     def _build_rows(self) -> list:
         if self._panel == "power":
-            store = ComponentStateStore.get()
-            return [
-                self._state_row(state)
-                for scope in (CommandScope.ACC, CommandScope.TRAIN)
-                for state in store.get_all(scope)
-                if not state.is_deleted and state.is_power_district
-            ]
+            return self._live_power_rows
         if self._panel in {"switches", "routes"}:
             scope = "SWITCH" if self._panel == "switches" else "ROUTE"
             controller = self._bundle["switchOpsController" if scope == "SWITCH" else "routeOpsController"]
@@ -253,8 +296,7 @@ class LayoutController(QObject):
             elif kind == "OPERATING":
                 power = self._operating_power_state(self.accessories.operatingView(row["key"]))
             else:
-                state = ComponentStateStore.get_state(CommandScope.ACC, row["primaryTmccId"], create=False)
-                power = self._power(state) if state else -1
+                power = self._live_power_states.get((CommandScope.ACC, row["primaryTmccId"]), -1)
             result.append(
                 dict(
                     row,
@@ -270,6 +312,15 @@ class LayoutController(QObject):
 
     @Slot()
     def refresh(self) -> None:
+        if self._closed:
+            return
+        if self._live_loader is not None:
+            self._live_loader.refresh()
+            self._project()
+        else:
+            self._apply_live(self._read_live())
+
+    def _project(self) -> None:
         if self._closed:
             return
         rows = sorted(self._build_rows(), key=lambda row: (row["tmccId"], row["scope"]))
@@ -364,17 +415,8 @@ class LayoutController(QObject):
         self._target = {"scope": row["scope"], "tmccId": row["tmccId"]}
         self.targetChanged.emit()
         scope = CommandScope[row["scope"]]
-        state = ComponentStateStore.get_state(scope, row["tmccId"], create=False)
         if row["kind"] == "POWER":
-            if state is None or state.is_deleted or not state.is_power_district:
-                return
-            enum = TMCC1AuxCommandEnum if scope == CommandScope.ACC else TMCC2EngineCommandEnum
-            command = (
-                (enum.AUX2_OPT_ONE if state.is_aux_on else enum.AUX1_OPT_ONE)
-                if scope == CommandScope.ACC
-                else (enum.AUX2_OPTION_ONE if state.is_aux_on else enum.AUX1_OPTION_ONE)
-            )
-            self._request_sender(CommandReq.build(command, row["tmccId"], scope=scope), repeat=2)
+            self._request_sender(_PowerDelivery(scope, row["tmccId"], row["state"] != 1))
         elif scope in {CommandScope.SWITCH, CommandScope.ROUTE}:
             controller = self._bundle["switchOpsController" if scope == CommandScope.SWITCH else "routeOpsController"]
             controller.select(row["tmccId"])
@@ -411,6 +453,8 @@ class LayoutController(QObject):
     def close(self) -> None:
         self._closed = True
         self._assets.close()
+        if self._live_loader is not None:
+            self._live_loader.close()
         for cleanup in (
             self.back,
             self._launch.close,

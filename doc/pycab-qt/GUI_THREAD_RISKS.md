@@ -198,8 +198,8 @@ Accessory registry bootstrap is guarded against concurrent readers. Initial
 pre-event-loop loads remain unchanged under G11; direct controller construction
 without background refresh also retains its synchronous behavior.
 
-G06 remains open for `LayoutController.refresh()`, other live model/property
-paths, and bounding GUI-side application costs under sustained load. Moving
+G06 remains open for accessory operating-view capture used by layout details,
+other live model/property paths, and bounding GUI-side application costs under sustained load. Moving
 capture does not by itself prove those remaining paths are safe.
 
 A further G06 milestone separates artwork arrival from cab control
@@ -210,6 +210,18 @@ notification, verifies that the same delegate remains alive, and releases it;
 exactly one command reaches the selected car. This fixes an input-loss source
 found while exercising the new asset workers. All existing routing/geometry
 assertions remain in place. Remaining capture/application work above is open.
+
+Layout power rows, power readings, and Base layout name now come from a
+coalescing worker snapshot in production. Getters and navigation project cached
+values. Power requests capture the displayed intent, validate the target under
+its state lock on the delivery worker, then release that lock before transport.
+A thousand invalidations produce one active read and one follow-up. Late reads
+are ignored after close. A real two-pane layout test holds an ACC state lock
+while the header, navigation, opposite All Stop, repainting, and close work.
+The complete single/two-pane/fullscreen layout and blocked-delivery scenarios
+pass. See [layout snapshot checks](../../tests/ui/test_qt_layout_snapshot.py).
+Accessory operating views used by detail/motor panels remain a separate open
+read path, rather than being implied safe by the power capture change.
 
 Sources: [EngineCatalogController](../../src/pytrain_ui/qt/catalog_controller.py),
 [AccessoryCatalogController](../../src/pytrain_ui/qt/accessory_controller.py),
@@ -388,3 +400,5 @@ unit suite, the existence of a worker elsewhere, or a decision to defer work.
 | December 8, 2026 | State-retirement milestone | G07 watcher/subscription cleanup and notifier-to-Qt delivery fixed and verified. Remaining read-side G06/G07 paths remain open. |
 
 | December 8, 2026 | Artwork-notification milestone | G06 icon arrivals no longer rebuild cab action models or cancel in-progress presses; verified with real pointer input. Remaining G06/G07 read/projection paths are open. |
+
+| December 8, 2026 | Layout capture milestone | G06/G07 layout power/base capture and power-request validation moved to workers and verified. Accessory operating views, other live properties/drafts, and sustained application costs remain open. |

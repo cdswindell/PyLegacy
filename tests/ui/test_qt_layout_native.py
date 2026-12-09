@@ -19,6 +19,7 @@ from PySide6.QtGui import QGuiApplication, QWindow
 from PySide6.QtQml import QQmlEngine, QQmlExpression
 from PySide6.QtTest import QTest
 from pytrain.db.component_state_store import ComponentStateStore
+from pytrain.db.state_changes import StateChange
 from pytrain.db.comp_data import RouteData, SwitchData
 from pytrain.db.components import RouteComponent
 from pytrain.protocol.constants import CommandScope
@@ -941,7 +942,8 @@ def app_factory(argv):
                     pump_events(60)
             for layout_name in ["Sprucewood Lines", "North Valley Railroad", "A Very Long Railroad Layout Name"]:
                 layout_name_value.return_value = layout_name
-                controller.changed.emit()
+                controller.applyStateChanges(frozenset({StateChange(CommandScope.BASE, 0)}))
+                wait_until(lambda: title.property("text") == layout_name)
                 for pane_width in [720, 480, 440, 400, 360, 800]:
                     window.setWidth(pane_width * len(panes))
                     pump_events(30)

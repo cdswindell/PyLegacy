@@ -1828,3 +1828,44 @@ background status/catalog work and awaits physical sync confirmation.
 The user approved the Deck's fixed white thumbnail cards and current Aux size.
 Preserve their dimensions, padding, title alignment, and font while doing the
 remaining GUI-thread changes.
+
+
+## GUI-thread revisions and remaining capture work, December 8
+
+Work continues on the established `qt-ui-rearchitecture` task branch. The user
+requested completing G02–G09 and pushing verified batches. G10/G11 require
+separate discussion and have not been accepted or changed.
+
+Completed and pushed since the preceding entry:
+
+- `c198770ec`: G03 accessory delivery, delivery-aware relay confirmation,
+  independent held-output cleanup, and retained failed cleanup ownership.
+- `2dd19d2f4`: G05 layout/Launch Pad delivery, preserving FIFO order and protocol
+  delays/repeats; closing never joins blocked delivery.
+- `1a73137bd`: G04 background Info/record transactions. Captured drafts and
+  targets, queued completion, same-draft retry after failures, and late-view
+  fencing. Identity builders use detached data before authoritative readback.
+- `aacc76dee`: G08 background source/JSON/icon discovery and image path/stat.
+  Revision-aware asset/preparation caches; explicit image refresh invalidates
+  caches without filesystem probes in live getters.
+- `2d7e3e988`: G07 watcher/subscription retirement on independent workers,
+  retained failed ownership, and owner-thread working-set callbacks with stale
+  subscription tokens. Also separates image notifications from cab action-model
+  configuration: an icon arrival must not replace a key during a press.
+
+This layout-capture revision moves production power rows/readings and the Base
+layout name to worker snapshots. Power actions preserve the tapped intent and
+validate the captured target on their sender worker. A real layout test holds
+an ACC state lock while navigating, using the other pane's All Stop, repainting,
+and closing. Units cover a thousand coalesced invalidations and late close.
+The full unit suite and six affected native layout scenarios pass. New/modified
+tests have clean PyCharm inspections, including weak warnings; repository Ruff
+and whitespace checks pass.
+
+G06/G07 remain open for accessory operating-view capture, readonly Info/draft
+refreshes, selected-engine/Train Link/cab live reads and target setup, and
+bounding GUI-side model application under sustained feedback. Continue those
+paths; do not mark the grouped risks closed merely because power or transport
+is isolated. The risk register contains the detailed dispositions. G09 retains
+its controlled blocking proof and still awaits physical sync evaluation.
+Preserve the approved Deck thumbnail cards, Aux sizes, and existing layouts.

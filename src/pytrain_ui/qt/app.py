@@ -271,6 +271,7 @@ def _run(
                 track_id,
                 tile_view=tile_view,
                 request_sender=request_sender.submit,
+                background_refresh=True,
             )
             bundle["layoutController"] = layout
             state_bridge.changesReady.connect(layout.applyStateChanges)
