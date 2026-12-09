@@ -6,14 +6,13 @@ No Tk application or accessory GUI classes are constructed here.
 
 from __future__ import annotations
 
-from contextlib import nullcontext
-import json
+from contextlib import ExitStack, contextmanager, nullcontext
 import logging
 import time
 
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, Property, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QMouseEvent
-from PySide6.QtQml import QQmlEngine, QQmlExpression
+from PySide6.QtQml import QQmlEngine
 
 from pytrain.gui.controller.control_labels import (
     action_label,
@@ -33,6 +32,7 @@ from pytrain.protocol.command_req import CommandReq
 from pytrain.protocol.multibyte.multibyte_constants import TMCC2EffectsControl
 
 from .deck_controls import build_controls_guide, guide_category, guide_heading, guide_shortcuts
+from .workspace_input import WorkspaceInput
 
 log = logging.getLogger(__name__)
 
@@ -44,7 +44,7 @@ class QtDeckPane:
 
     def __init__(self, controllers: dict) -> None:
         self.controllers = controllers
-        self.workspace = None
+        self._input = WorkspaceInput()
         self._pending_speed = None
         self._committed_speed = None
         self._committed_at = 0.0
@@ -59,30 +59,47 @@ class QtDeckPane:
     def cab(self):
         return self.controllers["cabController"]
 
+    @property
+    def workspace(self):
+        return self._input.workspace
+
+    @workspace.setter
+    def workspace(self, value):
+        self._input.attach(value)
+
+    def input_operation(self):
+        return self._input.operation()
+
     def evaluate(self, source):
-        if self.workspace is None:
-            return None
-        # The first visual child belongs to CabWorkspace's component context,
-        # which contains its private IDs; the instance itself has the host context.
-        context = QQmlEngine.contextForObject(self.workspace.childItems()[0])
-        expression = QQmlExpression(context, self.workspace, source)
-        result = expression.evaluate()
-        if expression.hasError():
-            log.warning("Steam Deck workspace action failed: %s", expression.error().toString())
-            return None
-        return result[0] if isinstance(result, tuple) else result
+        """Diagnostic compatibility only; production actions use the named API."""
+        return self._input.inspect(source)
+
+    def input_action(self, method, *arguments):
+        return self._input.call(method, *arguments)
 
     @property
     def input_state(self):
-        value = self.evaluate("JSON.stringify(window.controllerInputState)")
-        return json.loads(value) if value else {}
+        return self._input.state
+
+    @property
+    def input_token(self):
+        state = self.input_state
+        return (
+            self.throttle_generation,
+            state.get("scope"),
+            state.get("blocked"),
+            state.get("manage"),
+            state.get("catalog"),
+            state.get("accessory", {}).get("key") if not state.get("catalog") else None,
+            state.get("accessoryAnalog", {}).get("identity"),
+        )
 
     @property
     def popup_visible(self):
         return self.input_state.get("blocked", False)
 
     def close_popup(self):
-        self.evaluate("window.controllerClosePopup()")
+        self.input_action("closePopup")
 
     @property
     def admin_visible(self):
@@ -141,58 +158,58 @@ class QtDeckPane:
         return self.input_state.get("chooser", False)
 
     def move_chooser(self, forward=True):
-        self.evaluate(f"window.controllerInfo.controllerMoveChoice({1 if forward else -1})")
+        self.input_action("moveChooser", 1 if forward else -1)
 
     def select_chooser(self):
-        self.evaluate("window.controllerInfo.controllerSelectChoice()")
+        self.input_action("selectChooser")
 
     def cancel_chooser(self):
-        self.evaluate("window.controllerInfo.controllerCancelChoice()")
+        self.input_action("cancelChooser")
 
     @property
     def lcs_config_visible(self):
         return self.input_state.get("lcs", False)
 
     def move_lcs_config(self, forward=True):
-        self.evaluate(f"window.controllerLcs.controllerMove({1 if forward else -1})")
+        self.input_action("moveLcs", 1 if forward else -1)
 
     def mark_lcs_config(self):
-        self.evaluate("window.controllerLcs.controllerMark()")
+        self.input_action("markLcs")
 
     def revert_lcs_config(self):
-        self.evaluate("window.controllerLcs.controllerRevert()")
+        self.input_action("revertLcs")
 
     def advance_lcs_config(self):
-        self.evaluate("window.controllerLcs.controllerAdvance()")
+        self.input_action("advanceLcs")
 
     def back_lcs_config(self):
-        self.evaluate("window.controllerLcs.controllerBack()")
+        self.input_action("backLcs")
 
     def scroll_lcs_config(self, pixels):
-        self.evaluate(f"window.controllerLcs.controllerScroll({int(pixels)})")
+        self.input_action("scrollLcs", int(pixels))
 
     @property
     def route_picker(self):
         return self if self.input_state.get("routePicker") else None
 
     def edit_route(self, action, delta=0):
-        self.evaluate(f"routeOpsView.controllerEditRoute({json.dumps(action)}, {int(delta)})")
+        self.input_action("editRoute", action, int(delta))
 
     @property
     def pad_ready(self):
         return self.input_state.get("routePicker", False)
 
     def pad_step(self, delta):
-        return self.evaluate(f"routeOpsView.controllerPickerMove({int(delta)})")
+        return self.input_action("moveRoutePicker", int(delta))
 
     def pad_add(self):
-        self.evaluate("routeOpsView.controllerPickerAdd()")
+        self.input_action("addRoutePicker")
 
     def pad_clear(self):
-        self.evaluate("routeOpsView.controllerPickerClear()")
+        self.input_action("clearRoutePicker")
 
     def cancel(self):
-        self.evaluate("routeOpsView.controllerPickerCancel()")
+        self.input_action("cancelRoutePicker")
 
     @property
     def catalog_visible(self):
@@ -202,8 +219,8 @@ class QtDeckPane:
     @property
     def catalog_context(self):
         state = self.input_state
-        if state.get("scope") == "ACCESSORY" and state.get("row", {}).get("kind") in {"ASC2", "BPC2"}:
-            return "relay_catalog"
+        if state.get("scope") == "ACCESSORY":
+            return "relay_catalog" if state.get("row", {}).get("kind") in {"ASC2", "BPC2"} else "accessory_catalog"
         return {"SWITCH": "switch_catalog", "ROUTE": "route_catalog"}.get(state.get("scope"), "catalog")
 
     @property
@@ -385,12 +402,12 @@ class QtDeckPane:
 
     def show_scope_catalog(self):
         if self.input_state.get("scope") in {"SWITCH", "ROUTE", "ACCESSORY"}:
-            self.evaluate("window.controllerToggleRosterOptions()")
+            self.input_action("toggleRosterOptions")
         else:
-            self.evaluate("window.controllerToggleRoster()")
+            self.input_action("toggleRoster")
 
     def hide_scope_catalog(self):
-        self.evaluate("window.controllerHideRoster()")
+        self.input_action("hideRoster")
 
     @property
     def list_scroll_panel(self):
@@ -409,17 +426,13 @@ class QtDeckPane:
 
     def scroll_by_pixels(self, delta):
         if self.input_state.get("routeList"):
-            self.evaluate(f"routeOpsView.controllerRouteScroll({int(delta)})")
+            self.input_action("scrollRoute", int(delta))
             return
         if self.input_state.get("manageScroll"):
-            self.evaluate(f"window.controllerScrollAdmin({int(delta)})")
+            self.input_action("scrollAdmin", int(delta))
             return
         # Accumulate the router's continuous stick/pad travel into whole roster rows.
-        stride = self.evaluate(
-            "window.controllerRoster.inputRoster.currentItem "
-            "? window.controllerRoster.inputRoster.currentItem.height "
-            "+ window.controllerRoster.inputRoster.spacing : 70"
-        )
+        stride = self.input_state.get("rosterStride", 70)
         if not stride or stride <= 0:
             return
         if delta * self._roster_scroll_pixels < 0:
@@ -431,16 +444,16 @@ class QtDeckPane:
             self.scroll_catalog(steps)
 
     def scroll_catalog(self, delta):
-        self.evaluate(f"window.controllerNavigate({int(delta)})")
+        self.input_action("navigateRoster", int(delta), 0)
 
     def scroll_catalog_to_end(self, to_top):
-        self.evaluate(f"window.controllerNavigate(0, {-1 if to_top else 1})")
+        self.input_action("navigateRoster", 0, -1 if to_top else 1)
 
     def select_catalog_entry(self):
-        self.evaluate("window.controllerSelect()")
+        self.input_action("selectRoster")
 
     def edit_catalog_entry(self):
-        self.evaluate("window.controllerEditCatalog()")
+        self.input_action("editRoster")
 
     def on_switch_command(self, thru):
         state = self.input_state
@@ -512,11 +525,9 @@ class QtDeckPane:
             return True
         movement_axis = "direction" if analog["orientation"] == "horizontal" else "throttle"
         if action.name == movement_axis:
-            self.evaluate(f"accessoryOperatingView.controllerMoveAnalog({step})")
+            self.input_action("moveAnalog", step)
         elif analog.get("direction"):
-            self._slider_direction(
-                action.value, profile, lambda: self.evaluate("accessoryOperatingView.controllerAnalogDirection()")
-            )
+            self._slider_direction(action.value, profile, lambda: self.input_action("analogDirection"))
         return True
 
     def _slider_direction(self, value, profile, activate):
@@ -533,7 +544,7 @@ class QtDeckPane:
         state = self.input_state
         accessory = state.get("accessory", {})
         if not state.get("blocked"):
-            self.evaluate(f"accessoryCatalog.clearPendingMomentary({json.dumps(accessory.get('key', ''))})")
+            self.input_action("clearMomentary", accessory.get("key", ""))
             self.controllers["accessoryCatalogController"].quickAction(
                 "ON" if on else "OFF",
                 accessory.get("tmccId", accessory.get("primaryTmccId", 0)),
@@ -546,7 +557,7 @@ class QtDeckPane:
             if self._held_relay is not None:
                 address, key = self._held_relay
                 self._held_relay = None
-                self.evaluate(f"accessoryCatalog.previewMomentary({json.dumps(key)}, accessoryCatalog, false)")
+                self.input_action("previewMomentary", key, False)
                 controller.holdQuickAction(address, False)
         elif self._held_relay is None:
             state = self.input_state
@@ -563,21 +574,21 @@ class QtDeckPane:
             ):
                 key = accessory.get("key", "")
                 self._held_relay = (address, key)
-                self.evaluate(f"accessoryCatalog.previewMomentary({json.dumps(key)}, accessoryCatalog, true)")
+                self.input_action("previewMomentary", key, True)
                 controller.holdQuickAction(address, True)
 
     def on_sensor_track_step(self, delta):
-        self.evaluate(f"window.controllerStepSensor({int(delta)})")
+        self.input_action("stepSensor", int(delta))
 
     def on_sensor_track_select(self):
-        self.evaluate("window.controllerSelectSensor()")
+        self.input_action("selectSensor")
 
     def on_sensor_track_revert(self):
-        self.evaluate("window.controllerRevertSensor()")
+        self.input_action("revertSensor")
 
     def release(self):
         self._slider_direction_latched = False
-        self.evaluate("accessoryOperatingView.controllerReleaseAnalog()")
+        self.input_action("releaseAnalog")
         self._committed_speed = None
         self.cab.cancelControllerThrottle()
         self._roster_scroll_pixels = 0
@@ -598,12 +609,33 @@ class QtDeckInputRouter(DeckInputRouter):
         self._route_edit_buttons = {}
         self._route_reorder_modifiers = set()
 
+    @contextmanager
+    def input_operation(self):
+        with ExitStack() as stack:
+            panes = (self._left(), self._right(), self._focused())
+            seen = set()
+            for pane in panes:
+                operation = getattr(pane, "input_operation", None)
+                if operation is not None and id(pane) not in seen:
+                    seen.add(id(pane))
+                    stack.enter_context(operation())
+            yield
+
     def clear(self):
-        self._help_tab_latches.clear()
-        self._route_element_latches.clear()
-        self._route_edit_buttons.clear()
-        self._route_reorder_modifiers.clear()
-        super().clear()
+        with self.input_operation():
+            self._help_tab_latches.clear()
+            self._route_element_latches.clear()
+            self._route_edit_buttons.clear()
+            self._route_reorder_modifiers.clear()
+            super().clear()
+
+    def tick(self, now):
+        with self.input_operation():
+            super().tick(now)
+
+    def fires_on_press(self, target):
+        with self.input_operation():
+            return super().fires_on_press(target)
 
     def _controls_only(self, action):
         pane = self._target_gui(action.target)
@@ -658,6 +690,10 @@ class QtDeckInputRouter(DeckInputRouter):
         return True
 
     def ui_claims(self, action):
+        with self.input_operation():
+            return self._ui_claims(action)
+
+    def _ui_claims(self, action):
         pane = self._target_gui(action.target)
         if pane is not None and pane.input_state.get("routeBuilder"):
             return True
@@ -671,11 +707,15 @@ class QtDeckInputRouter(DeckInputRouter):
         )
 
     def handle(self, action):
+        with self.input_operation():
+            self._handle(action)
+
+    def _handle(self, action):
         if self._route_builder_only(action):
             return
         if self.profile.ui_action("accessory", action) == "back" and action.phase == "pressed":
             pane = self._target_gui(action.target)
-            if pane is not None and not pane.controls_visible and pane.evaluate("window.controllerAccessoryBack()"):
+            if pane is not None and not pane.controls_visible and pane.input_action("accessoryBack"):
                 return
         if action.name in {"throttle", "direction"}:
             pane = self._target_gui(action.target)
@@ -739,6 +779,11 @@ class QtDeckController(QObject):
             self._timer.start()
         except Exception as exc:
             log.warning("Steam Deck controller unavailable; touchscreen remains active: %s", exc)
+
+    @Slot()
+    def emergencyStop(self):
+        self.release()
+        self._router.emergency_stop()
 
     @Slot()
     def halt(self):
@@ -901,18 +946,8 @@ class QtDeckController(QObject):
     @Slot()
     def poll(self):
         try:
-            tokens = tuple(
-                (
-                    pane.throttle_generation,
-                    pane.input_state.get("scope"),
-                    pane.input_state.get("blocked"),
-                    pane.input_state.get("manage"),
-                    pane.input_state.get("catalog"),
-                    pane.accessory.get("key") if not pane.input_state.get("catalog") else None,
-                    pane.input_state.get("accessoryAnalog", {}).get("identity"),
-                )
-                for pane in (self.left, self.right)
-            )
+            with self._router.input_operation():
+                tokens = tuple(pane.input_token for pane in (self.left, self.right))
             if self._tokens is not None and tokens != self._tokens:
                 self.release()
             self._tokens = tokens

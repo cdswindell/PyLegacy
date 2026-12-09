@@ -351,6 +351,11 @@
         "button:3"
       ]
     },
+    "accessory_catalog": {
+      "edit": [
+        "button:3"
+      ]
+    },
     "relay_catalog": {
       "on": [
         "button:0",

@@ -310,8 +310,9 @@ Deck roster UI roles are configurable in `steam_deck_default.json` (and the same
 | Switch | A / D-pad Right | X / D-pad Left | — | Y |
 | Route | A / D-pad Right: Align | — | — | Y |
 | BPC2 / ASC2 | A / D-pad Right | X / D-pad Left | B, supported ASC2 ports | Y |
+| Other accessories, including TMCC | A / D-pad Right: Open | D-pad Left: Back | — | Y: Info |
 
-The contexts are `switch_catalog`, `route_catalog`, and `relay_catalog`.
+The contexts are `switch_catalog`, `route_catalog`, `accessory_catalog`, and `relay_catalog`.
 `edit`, `on`, `off`, and `hold` are semantic roles rather than raw-button tests
 in the Qt adapter. Editors reuse their onscreen entry points. A relay Hold
 captures its receiving pane and address; release/disconnect targets that owner

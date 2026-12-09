@@ -28,6 +28,7 @@ CONTEXT_CATEGORIES = {
     "Switch controls": "routes",
     "Switch roster": "routes",
     "Route roster": "routes",
+    "Accessory roster": "accessories",
     "BPC2/ASC2 roster": "accessories",
     "Route controls": "routes",
     "Route Builder": "routes",

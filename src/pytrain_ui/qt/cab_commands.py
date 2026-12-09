@@ -6,11 +6,34 @@ from functools import partial
 from pytrain.db.component_state_store import ComponentStateStore
 from pytrain.pdi.base_req import BaseReq
 from pytrain.protocol.multibyte.multibyte_constants import TMCC2RailSoundsDialogControl
-from pytrain.protocol.sequence.ramp_speed_req import RampSpeedReq
+from pytrain.protocol.sequence.ramp_speed_req import RampSpeedReq, RampSpeedReqBase
 
 from ..actions import cab_action
 from ..adapters.commands import PyTrainCabCommandAdapter
 from ..adapters.state import PyTrainCabStateAdapter
+
+
+class CommandCanceled(RuntimeError):
+    """The operator canceled this request before its next delivery boundary."""
+
+
+def send_if_current(request, is_current, **kwargs):
+    """Check each deferred preparation/delivery boundary without holding a GUI lock."""
+    if not is_current():
+        raise CommandCanceled("Canceled by All Stop or input cancellation")
+    if isinstance(request, (CabIntent, CabThrottleIntent)):
+        return request.send_if_current(is_current, **kwargs)
+    state = request.state if isinstance(request, RampSpeedReqBase) else None
+    previous_ramp = state.ramp if state is not None else None
+    if not is_current():
+        raise CommandCanceled("Canceled during command preparation")
+    try:
+        request.send(**kwargs)
+    finally:
+        if state is not None and not is_current():
+            ramp = state.ramp
+            if ramp is not None and ramp is not previous_ramp and ramp.claim == state.ramp_claim:
+                ramp.abort(reason="Throttle intent canceled")
 
 
 def live_target(scope, address, expected):
@@ -28,8 +51,13 @@ class CabIntent:
     method: str
     args: tuple
 
-    def send(self, **_kwargs):
+    def send(self, **kwargs):
+        return self.send_if_current(lambda: True, **kwargs)
+
+    def send_if_current(self, is_current, **_kwargs):
         state = live_target(self.scope, self.address, self.expected)
+        if not is_current():
+            raise CommandCanceled("Canceled while resolving the cab target")
         if self.method == "set_speed_limit":
             value = self.args[0]
             maximum = 199 if state.is_legacy or state.is_transformer else 31
@@ -38,7 +66,10 @@ class CabIntent:
             return
         port = PyTrainCabStateAdapter(self.scope, self.address, watch=False)
         try:
-            getattr(PyTrainCabCommandAdapter(port), self.method)(*self.args)
+            adapter = PyTrainCabCommandAdapter(port, request_sender=partial(send_if_current, is_current=is_current))
+            if not is_current():
+                raise CommandCanceled("Canceled while preparing cab commands")
+            getattr(adapter, self.method)(*self.args)
         finally:
             port.shutdown()
 
@@ -57,8 +88,12 @@ class CabThrottleIntent:
         return live_target(self.scope, self.address, self.expected)
 
     def send(self, **kwargs):
+        return self.send_if_current(lambda: True, **kwargs)
+
+    def send_if_current(self, is_current, **kwargs):
         live_target(self.scope, self.address, self.expected)
-        RampSpeedReq(self.address, self.target_speed, self.scope).send(**kwargs)
+        request = RampSpeedReq(self.address, self.target_speed, self.scope)
+        send_if_current(request, is_current, **kwargs)
 
 
 _MUTATIONS = frozenset(

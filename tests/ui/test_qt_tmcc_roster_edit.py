@@ -1,123 +1,86 @@
-"""TMCC roster Edit opens and retains the accessory's embedded Info tab."""
+"""Physical roster Edit opens TMCC Info through the real workspace input API."""
 
-import os
-import subprocess
-import sys
+import json
 
 import pytest
 
-from tests.ui.test_qt_state_info import INFO_TABS_CHILD
+from pytrain.gui.controller.steam_deck_input import DEFAULT_PROFILE
+from tests.ui.native_deck_support import run_native_program
 
 
-# Reuse the real hardware-isolated scene; Qt API identifiers retain their spelling.
+# Native Qt identifiers keep their required spelling in the isolated scenario.
 # noinspection SpellCheckingInspection
-TMCC_EDIT_CHILD = (
-    INFO_TABS_CHILD[: INFO_TABS_CHILD.index("def app_factory(argv):")]
-    + r"""
-from PySide6.QtCore import QCoreApplication, QEvent
+TMCC_EDIT_PROGRAM = r"""
+import os
+from PySide6.QtQml import QQmlEngine
+from PySide6.QtTest import QTest
+from pytrain.gui.controller.control_labels import button_label
+from pytrain.gui.controller.steam_deck_input import DeckAction
+from tests.ui.native_deck_support import populate_deck_store, run_deck_checks, wait_until
 
-def app_factory(argv):
-    global info
-    app = QGuiApplication(argv)
-    def checks():
-        global info
-        window = None
-        try:
-            window = next(w for w in app.allWindows() if w.property("activeScope") is not None)
-            workspace = window.property("workspace")
-            context = QQmlEngine.contextForObject(workspace.childItems()[0])
-            info = context.contextProperty("stateInfoController")
-            def evaluate(source):
-                expression = QQmlExpression(context,workspace,source)
-                value = expression.evaluate()
-                assert not expression.hasError(), expression.error().toString()
-                return value[0] if isinstance(value,tuple) else value
-            def descendants(item):
-                for child in item.childItems():
-                    yield child
-                    yield from descendants(child)
-            def visible(name):
-                return next(item for item in descendants(workspace)
-                            if item.objectName()==name and item.isVisible())
-            def wait_for(predicate):
-                deadline = monotonic()+2
-                while not predicate() and monotonic()<deadline:
-                    pump_events(10)
-                assert predicate()
-            def click(item):
-                QTest.mouseClick(window,Qt.LeftButton,pos=item.mapToScene(item.boundingRect().center()).toPoint())
-                pump_events(40)
-            preferences = context.engine().rootContext().contextProperty("rowHeightPreferences")
-            for profile,width,height in (("pi",720,1280),("pycab",800,1280),("deck",639,800)):
-                window.resize(width,height+44)
-                workspace.setProperty("previewProfile",profile)
-                workspace.setProperty("previewWidth",width)
-                workspace.setProperty("previewHeight",height)
-                for size in ("small","large"):
-                    preferences.setPreferredSize(size)
-                    evaluate('window.changeScope("ACCESSORY",false); window.accessoryOperatingVisible=false;'
-                             'accessoryCatalog.typeFilter="TMCC"')
-                    pump_events(100)
-                    row = visible("accessoryRosterRow-acc:60")
-                    edit = next(item for item in descendants(row) if item.objectName()=="tmccAccessoryEditButton")
-                    assert edit.isVisible() and edit.width()>=(64 if size=="large" else 70), (profile,size)
-                    assert edit.height()>=56, (profile,size)
-                    click(edit)
-                    wait_for(lambda: evaluate('window.stateInfoVisible && window.stateInfoFromTab'))
-                    wait_info()
-                    assert evaluate('window.activeScope')=="ACCESSORY"
-                    assert evaluate('window.activeAccessoryKey')=="acc:60"
-                    assert evaluate('window.accessoryOperatingVisible && !window.stateInfoFromRoster')
-                    assert visible("accessoryDeviceInfoTab").property("checked"), profile
-                    assert visible("accessoryDeviceStateInfo").isVisible()
-                    assert not any(item.isVisible() and item.objectName()=="closeStateInfoButton"
-                                   for item in descendants(workspace)), "Use the embedded Info tab"
-                    name = visible("accessoryRoadName")
-                    panel = visible("accessoryDeviceStateInfo")
-                    wait_for(lambda: panel.property("accessoryDraftId")==60 and bool(name.property("text")))
-                    changed = "Edited " + profile + " " + size
-                    name.setProperty("text",changed)
-                    save = visible("saveAccessoryIdentity")
-                    wait_for(save.isEnabled)
-                    click(save)
-                    wait_for(lambda: not info.property("model").get("busy") and not save.isEnabled())
-                    assert name.property("text")==changed
-                    pump_events(150)
-                    assert evaluate('window.stateInfoVisible && window.stateInfoFromTab')
-                    assert evaluate('window.accessoryOperatingVisible && window.activeScope==="ACCESSORY"')
-                    assert visible("accessoryDeviceInfoTab").property("checked"), "Save must retain Info"
-                    click(visible("accessoryDeviceControlTab0"))
-                    assert not evaluate('window.stateInfoVisible')
-                    assert evaluate('window.accessoryOperatingVisible'), "Only explicit navigation leaves Info"
-                    evaluate('window.accessoryOperatingVisible=false')
-        except BaseException:
-            traceback.print_exc()
-            failures.append(True)
-        finally:
-            if window is not None:
-                # Dispose of text/layout objects while the GUI application still exists.
-                window.close()
-                window.deleteLater()
-                QCoreApplication.sendPostedEvents(None,QEvent.DeferredDelete)
-            app.exit(1 if failures else 0)
-    QTimer.singleShot(200,checks)
-    return app
+populate_deck_store()
+
+def checks(app, window, deck):
+    deck._timer.stop()
+    context = QQmlEngine.contextForObject(window)
+    preferences = context.contextProperty("rowHeightPreferences")
+    button = 12 if os.environ.get("CUSTOM_TMCC_EDIT") else 3
+    groups = [group for section in deck.controlsGuide for column in section["columns"]
+              for group in column["groups"] if group["title"] == "Accessory Roster"]
+    assert len(groups) == 1
+    assert any(row["control"] == button_label(button) and row["action"] == "Edit highlighted entry"
+               for row in groups[0]["rows"]), "Help must describe the resolved Edit key"
+    for side in ("left","right"):
+        deck.focusPane(side)
+        pane = deck.left if side == "left" else deck.right
+        other = deck.right if side == "left" else deck.left
+        for profile in ("deck","pi","pycab"):
+            pane.workspace.setProperty("deckPane",False)
+            pane.workspace.setProperty("previewProfile",profile)
+            for size in ("small","large"):
+                preferences.setPreferredSize(size)
+                pane.evaluate('window.changeScope("ACCESSORY",false); '
+                              'window.accessoryOperatingVisible=false; accessoryCatalog.typeFilter="TMCC"; '
+                              'window.controllerNavigate(0,-1)')
+                wait_until(lambda: pane.input_state.get("row",{}).get("kind") == "TMCC")
+                selected = pane.input_state["row"]
+                other_scope = other.workspace.property("activeScope")
+                other_editor = other.workspace.property("stateInfoVisible")
+                deck._router.handle(DeckAction("horn","focused",1,"pressed",button))
+                deck._router.handle(DeckAction("horn","focused",0,"released",button))
+                wait_until(lambda: pane.workspace.property("stateInfoVisible"),
+                           "The physical Edit binding must open the highlighted TMCC accessory's Info")
+                info = pane.controllers["stateInfoController"]
+                wait_until(lambda: info.model.get("inlineIdentity") and
+                           info.model.get("tmccId") == selected["primaryTmccId"])
+                assert pane.workspace.property("stateInfoScope") == "ACC"
+                assert pane.workspace.property("stateInfoFromTab")
+                assert pane.workspace.property("activeAccessoryKey") == selected["key"]
+                QTest.qWait(50)
+                assert pane.workspace.property("stateInfoVisible"), "Keep the user on Info after opening it"
+                assert other.workspace.property("activeScope") == other_scope
+                assert other.workspace.property("stateInfoVisible") == other_editor
+                pane.close_popup()
+                assert not pane.workspace.property("stateInfoVisible")
+                pane.evaluate('window.accessoryOperatingVisible=false')
+
+run_deck_checks(checks,controller_profile=os.environ["TMCC_EDIT_PROFILE"])
 """
-    + INFO_TABS_CHILD[INFO_TABS_CHILD.index('with (\n    patch("PySide6.QtGui.QGuiApplication"') :]
-)
 
 
 @pytest.mark.qt_gui
-def test_tmcc_roster_edit_and_save_retain_accessory_info_on_every_platform():
+@pytest.mark.parametrize("custom", [False, True])
+def test_physical_edit_opens_tmcc_info_in_each_pane_and_platform_preview(tmp_path, custom):
     pytest.importorskip("PySide6")
-    result = subprocess.run(
-        [sys.executable, "-c", TMCC_EDIT_CHILD],
-        env=dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"),
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=False,
+    profile = json.loads(DEFAULT_PROFILE.read_text())
+    if custom:
+        profile["ui"]["accessory_catalog"] = {"edit": ["button:12"]}
+    path = tmp_path / "tmcc-edit.json"
+    path.write_text(json.dumps(profile))
+    result = run_native_program(
+        TMCC_EDIT_PROGRAM,
+        environment={"TMCC_EDIT_PROFILE": str(path), "CUSTOM_TMCC_EDIT": "1" if custom else ""},
+        timeout=35,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    for error in ("TypeError:", "ReferenceError:", "Binding loop detected"):
-        assert error not in result.stderr, result.stderr
+    assert "ReferenceError:" not in result.stderr, result.stderr

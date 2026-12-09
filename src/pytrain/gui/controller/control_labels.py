@@ -718,6 +718,7 @@ def binding_context_sections(profile: ControlProfile) -> tuple[ControlSection, .
         "catalog": "Rosters",
         "switch_catalog": "Switch roster",
         "route_catalog": "Route roster",
+        "accessory_catalog": "Accessory roster",
         "relay_catalog": "BPC2/ASC2 roster",
         "lcs": "LCS configurator",
         "route_picker": "Route picker",

@@ -200,7 +200,11 @@ def _run(
     bundles = []
     from .command_sender import QueuedCommandSender
 
-    request_sender = QueuedCommandSender(coalesce_throttles=deck)
+    from .emergency_stop import EmergencyStopController
+
+    emergency_stop = EmergencyStopController(app)
+    engine.rootContext().setContextProperty("emergencyStopController", emergency_stop)
+    request_sender = QueuedCommandSender(coalesce_throttles=deck, delivery_group=emergency_stop.delivery_group)
     sides = (
         tuple(f"pane{index}" for index in range(len(layout_panels)))
         if layout_panels
@@ -232,9 +236,12 @@ def _run(
             throttle_canceler=request_sender.cancel_throttle if deck else None,
             throttle_pending=request_sender.throttle_pending if deck else None,
         )
+        emergency_stop.stopped.connect(cab.cancelControllerThrottle)
+        emergency_stop.stopped.connect(cab.cancelRelativeThrottle)
         state_bridge.changesReady.connect(cab.applyStateChanges)
         accessories = AccessoryCatalogController(
-            command_sender=QueuedCommandSender(coalesce_throttles=False), background_refresh=True
+            command_sender=QueuedCommandSender(coalesce_throttles=False, delivery_group=emergency_stop.delivery_group),
+            background_refresh=True,
         )
         catalog = EngineCatalogController(background_refresh=True)
         state_bridge.changesReady.connect(catalog.applyStateChanges)
@@ -247,7 +254,10 @@ def _run(
         if not layout_panels:
             state_bridge.changesReady.connect(switches.applyStateChanges)
             state_bridge.changesReady.connect(routes.applyStateChanges)
-        lcs = LcsConfigController(command_sender=QueuedCommandSender(coalesce_throttles=False), background_refresh=True)
+        lcs = LcsConfigController(
+            command_sender=QueuedCommandSender(coalesce_throttles=False, delivery_group=emergency_stop.delivery_group),
+            background_refresh=True,
+        )
         state_bridge.changesReady.connect(lcs.applyStateChanges)
         admin = AdminController(network, state_bridge=state_bridge)
         admin.exitRequested.connect(app.quit)
@@ -295,6 +305,9 @@ def _run(
         engine.rootContext().setContextProperty("deckController", gamepad)
         engine.rootContext().setContextProperty("deckWindowWidth", width)
         engine.rootContext().setContextProperty("deckWindowHeight", height)
+
+    if gamepad is not None:
+        emergency_stop.stopped.connect(gamepad.emergencyStop)
 
     if layout_panels:
         engine.rootContext().setContextProperty(

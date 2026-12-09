@@ -588,6 +588,8 @@ RosterPanel {
                     root.controller.holdQuickAction(heldAddress, true)
                 }
 
+                EmergencyStopGuard { control: row }
+                function cancelInteraction() { releaseHold() }
                 function releaseHold() {
                     if (!heldAddress)
                         return
@@ -759,7 +761,7 @@ RosterPanel {
                                 font.pixelSize: root.compactRows ? 16 : 23 + 2 * root.rowSizeIndex
                                 font.bold: true
                                 selected: modelData.key === "ON" ? row.stateOn : modelData.key === "OFF" ? row.stateOff
-                                    : modelData.selected || row.heldAddress !== 0
+                                    : modelData.selected || row.heldAddress !== 0 || actionKey.feedbackPressed
                                 enabled: modelData.enabled === undefined || modelData.enabled
                             }
                         }

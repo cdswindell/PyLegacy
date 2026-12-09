@@ -2098,9 +2098,29 @@ class DeckInputRouter:
         # of its own merged over the defaults; until then it is the defaults.
         self.contexts: Mapping[str, ContextSpec] = getattr(profile, "contexts", None) or DEFAULT_CONTEXTS
         self._last_tick: float | None = None
+        self._last_inputs: dict[tuple, float] = {}
+        self._halted_inputs: set[tuple] = set()
+
+    def emergency_stop(self) -> None:
+        """Drop repeats and require held controls to return to neutral before rearming."""
+        self._halted_inputs = {key for key, value in self._last_inputs.items() if value}
+        self.clear()
 
     def handle(self, action: DeckAction) -> None:
+        if action.target != "global":
+            key = (action.target, action.name, action.button)
+            value = 0.0 if action.phase == "released" else action.value
+            self._last_inputs[key] = value
+            if key in self._halted_inputs:
+                if value and not (action.phase == "changed" and abs(value) <= self.profile.dead_zone):
+                    return
+                self._halted_inputs.discard(key)
+                if action.phase != "changed":
+                    return
+                # Let neutral finish the ordinary slider lifecycle without sending motion.
         if action.name == "disconnect":
+            self._last_inputs.clear()
+            self._halted_inputs.clear()
             self.clear()
             return
         if action.phase == "released" and (action.target, action.name) in self._momentary_holds:

@@ -120,6 +120,7 @@ Rectangle {
         Accessible.name: delta < 0 ? "Move left one step" : "Move right one step"
         font.pixelSize: 26
         onClicked: {
+            if (!slider.controllerHeld) slider.controllerMove(0)
             slider.controllerMove(delta)
             if (!isPointerPressed()) slider.controllerMove(0)
         }
@@ -419,6 +420,7 @@ Rectangle {
 
                             Rectangle {
                                 id: operationRow
+                                EmergencyStopGuard { control: operationRow }
                                 readonly property var modelData: operationSlot.operation
                                 readonly property var analog: modelData.analogInput || null
                                 readonly property bool vertical: analog !== null && analog.orientation === "vertical"
@@ -474,6 +476,10 @@ Rectangle {
                                         playbackTimer.restart()
                                 }
 
+                                function cancelInteraction() {
+                                    playbackTimer.stop()
+                                    release()
+                                }
                                 function release() {
                                     if (!heldAccessory)
                                         return
@@ -652,6 +658,7 @@ Rectangle {
                                             }
                                             Slider {
                                                 id: analogSlider
+                                                EmergencyStopGuard { control: analogSlider }
                                                 objectName: "accessoryAnalogSlider-" + (operationRow.modelData.key || "")
                                                 Accessible.name: operationRow.modelData.label || ""
                                                 readonly property var input: operationRow.analog
@@ -663,6 +670,7 @@ Rectangle {
                                                 function controllerMove(step) {
                                                     if (!step) {
                                                         if (controllerHeld) resetGesture()
+                                                        haltCanceled = false
                                                         return
                                                     }
                                                     if (!enabled || !visible || pressed) return
@@ -751,7 +759,13 @@ Rectangle {
                                                     }
                                                 }
 
+                                                property bool haltCanceled: false
+                                                function cancelInteraction() {
+                                                    haltCanceled = true
+                                                    resetGesture()
+                                                }
                                                 function sendStep(repeated) {
+                                                    if (haltCanceled) return
                                                     if ((!pressed && !controllerHeld) || pressedIdentity !== operationIdentity || !enabled || !visible)
                                                         return
                                                     const step = Math.round(value)
@@ -773,6 +787,7 @@ Rectangle {
                                                         resetGesture(false)
                                                         return
                                                     }
+                                                    haltCanceled = false
                                                     controllerHeld = false
                                                     lastSent = neutral
                                                     pressedIdentity = operationIdentity
@@ -782,6 +797,7 @@ Rectangle {
                                                 TapHandler {
                                                     enabled: analogSlider.enabled
                                                     onTapped: point => {
+                                                        if (analogSlider.haltCanceled) return
                                                         const slider = analogSlider
                                                         const horizontal = slider.orientation === Qt.Horizontal
                                                         const size = horizontal ? slider.availableWidth : slider.availableHeight

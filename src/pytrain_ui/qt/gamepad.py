@@ -55,6 +55,8 @@ class QtGamepadInput(QObject):
         self._pygame = None
         self._joystick = None
         self._horn_down = False
+        self._halted_throttle = False
+        self._last_throttle_delta = 0
         self._hat = (0, 0)
         self._throttle = RateThrottle(dead_zone=self.DEAD_ZONE, min_step=1, max_step=5)
         self._throttle_repeat = RepeatGate(self.THROTTLE_REPEAT_SECONDS)
@@ -74,6 +76,14 @@ class QtGamepadInput(QObject):
     @property
     def name(self) -> str:
         return self._joystick.get_name() if self._joystick is not None else ""
+
+    def emergencyStop(self) -> None:
+        self._halted_throttle = bool(self._last_throttle_delta)
+        self._horn_down = False
+        self._hat = (0, 0)
+        self._throttle_repeat.reset()
+        self._horn_repeat.reset()
+        self._dpad_repeat.reset()
 
     def close(self) -> None:
         self._timer.stop()
@@ -186,6 +196,11 @@ class QtGamepadInput(QObject):
 
         # SDL left-stick Y is negative upward. Convert upward to positive rate.
         delta = self._throttle.delta(-float(joystick.get_axis(1)))
+        self._last_throttle_delta = delta
+        if self._halted_throttle:
+            if not delta:
+                self._halted_throttle = False
+            return
         if delta == 0:
             self._throttle_repeat.reset()
             return

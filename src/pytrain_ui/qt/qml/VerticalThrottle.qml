@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Item {
     id: root
+    EmergencyStopGuard { control: root }
 
     property int minimumValue: 0
     property int maximumValue: 199

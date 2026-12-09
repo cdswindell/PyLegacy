@@ -198,9 +198,8 @@ Rectangle {
         }
     }
 
-    component InfoButton: Button {
+    component InfoButton: DialogActionButton {
         id: button
-        property bool selected: false
         property bool singleLine: false
         font.bold: true
         contentItem: BevelCaption {

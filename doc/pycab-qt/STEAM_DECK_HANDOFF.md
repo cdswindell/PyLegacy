@@ -2487,3 +2487,45 @@ The exact priority QML was tested against the pushed baseline independently of
 the paused consolidation work. The full working-tree unit suite, repository
 Ruff checks, and PyCharm inspection of the new test are also required before
 this priority revision is committed.
+
+
+## Consolidation batch: R1/R2/R4/R5, December 9
+
+All Stop now invalidates pending ordinary delivery across cab, accessory and LCS
+senders, including pending sound/light requests. Emergency delivery remains
+independent. Active input repeats are canceled, observed held physical controls
+must rearm through release/neutral, and canceled late ramp startup is retired
+without GUI-thread transport waits. Keyboard Hold now completes the same shared
+press/release/cancel lifecycle, with native-dialog key and hit-area policies
+preserved through explicit FunctionButton configuration.
+
+Seven native action skins now use DialogActionButton over FunctionButton. The
+button agent verified identical geometry and 30 baseline/current renders across
+Pi/Deck/PyCab, plus action/haptic counts, disabled controls, scrolling,
+outside/re-entry behavior, keyboard silence and hold-to-clear. Existing editor
+and keypad integrations pass. The new public WorkspaceInput boundary removes
+private child-index/expression/JSON access from production Deck routing and
+captures state once per operation while refreshing after navigation. The
+compatibility evaluate method is diagnostic-only; WORKSPACE_INPUT.md describes
+the device-neutral contract for future handheld adapters.
+
+The full working-tree unit suite and repository Ruff checks pass. Modified/new
+safety tests and both agents' dedicated new tests have clean PyCharm inspections,
+including warnings and weak warnings. Native keyboard/scroll/emergency, dialog
+skins, editors, keypads, public API, workspace/navigation, and default/custom Route
+Builder scenarios pass. Physical haptic prominence remains an operator check.
+
+## Follow-up: physical accessory Edit and Hold appearance, December 9
+
+Ordinary accessory rosters now have a configurable Y/Edit binding inherited
+from the same roster navigation defaults. It opens the highlighted TMCC
+accessory's existing Info editor and leaves that panel open. Help uses the
+resolved default or user-provided selector. Relay, Switch, and Route editing
+bindings retain their specialized contexts.
+
+Physical B Hold now sets both the selected and depressed face of the visible
+Hold key. The previous visual-only press changed its flat face too subtly while
+leaving selection tied to pointer ownership. A real-router regression reproduced
+that failure, then verified Small/Large rows in both panes, fixed viewport/target,
+and release in the original pane after focus changes. Its PyCharm inspection is
+clean, including warnings and weak warnings.

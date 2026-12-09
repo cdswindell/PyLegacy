@@ -10,10 +10,10 @@ import pytest
 from pytrain.protocol.sequence.ramp_speed_req import RampSpeedReqBase
 
 from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1HaltCommandEnum
-from pytrain_ui.qt.command_sender import QueuedCommandSender
+from pytrain_ui.qt.command_sender import CommandDeliveryGroup, QueuedCommandSender
 
 
-def test_normal_commands_preserve_order_while_halt_bypasses_blocked_delivery():
+def test_halt_discards_pending_commands_while_bypassing_blocked_delivery():
     sender = QueuedCommandSender()
     started, unblock, halted, ordinary_done = (Event() for _ in range(4))
     delivered = []
@@ -39,9 +39,10 @@ def test_normal_commands_preserve_order_while_halt_bypasses_blocked_delivery():
         sender.submit(SimpleNamespace(command=TMCC1HaltCommandEnum.HALT, send=send_halt))
         assert halted.wait(1), "HALT must not wait for an ordinary command's acknowledgment"
         assert delivered == ["RESET", "HALT"] and not unblock.is_set()
+        sender.submit(SimpleNamespace(command="FRESH", send=ordinary_done.set))
         unblock.set()
         assert ordinary_done.wait(1)
-        assert delivered == ["RESET", "HALT", "BELL", "SMOKE"]
+        assert delivered == ["RESET", "HALT"], "Halt cancels even queued horn/light commands"
     finally:
         unblock.set()
         sender.close()
@@ -144,7 +145,7 @@ def test_cancellation_retires_late_startup_and_discards_pending_intent(cancel):
         unblock.set()
         assert retired.wait(1), "A canceled startup must retire its late ramp"
         assert not stale.is_set()
-        assert aborts == [{"reason": "Deck throttle intent canceled"}]
+        assert aborts == [{"reason": "Throttle intent canceled"}]
     finally:
         unblock.set()
         sender.close()
@@ -257,3 +258,47 @@ def test_cleanup_runs_without_waiting_for_normal_transport_and_retains_failed_ow
     finally:
         release.set()
         sender.close()
+
+
+@pytest.mark.parametrize("coalesce", [False, True])
+def test_halt_cancels_all_senders_and_throttle_generations(coalesce):
+    group = CommandDeliveryGroup()
+    cab = QueuedCommandSender(coalesce_throttles=coalesce, delivery_group=group)
+    accessory = QueuedCommandSender(coalesce_throttles=False, delivery_group=group)
+    entered, other_entered, release, halted, completed = (Event() for _ in range(5))
+    stale, completions = [], []
+
+    def block(event):
+        event.set()
+        assert release.wait(3)
+
+    try:
+        cab.submit(SimpleNamespace(send=lambda: block(entered)))
+        accessory.submit(SimpleNamespace(send=lambda: block(other_entered)))
+        assert entered.wait(1) and other_entered.wait(1)
+        for sender in (cab, accessory):
+            sender.submit(
+                SimpleNamespace(send=lambda: stale.append("relative")),
+                on_complete=lambda error: completions.append(error),
+            )
+            sender.submit(SimpleNamespace(send=lambda: stale.append("horn/lights")))
+        # A ramp in readiness must also be invalidated, not just the ordinary FIFO.
+        state = SimpleNamespace(
+            ramp_claim="local", ramp=SimpleNamespace(claim="local", is_active=False, abort_reason=None)
+        )
+        cab.submit(_ramp_request(2, 50, lambda: stale.append("absolute"), state))
+        accessory.submit(SimpleNamespace(command=TMCC1HaltCommandEnum.HALT, send=halted.set))
+        assert halted.wait(1) and not release.is_set()
+        assert not cab.throttle_pending("ENGINE", 2)
+        release.set()
+        cab.submit(SimpleNamespace(send=completed.set))
+        assert completed.wait(1)
+        accessory_done = Event()
+        accessory.submit(SimpleNamespace(send=accessory_done.set))
+        assert accessory_done.wait(1)
+        assert stale == []
+        assert len(completions) == 2 and all(isinstance(error, RuntimeError) for error in completions)
+    finally:
+        release.set()
+        cab.close()
+        accessory.close()

@@ -79,7 +79,7 @@ Popup {
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     background: Rectangle { color: "#102858"; radius: 12; border.color: "#7094c0" }
 
-    component KeyboardKey: Button {
+    component KeyboardKey: DialogActionButton {
         id: key
         focusPolicy: Qt.NoFocus
         Layout.fillWidth: true
@@ -157,7 +157,9 @@ Popup {
                         required property string modelData
                         text: root.upperCase ? modelData.toUpperCase() : modelData
                         Accessible.name: modelData === "⌫" ? "Backspace" : modelData === "⇧" ? "Shift" : text
-                        onPressAndHold: if (modelData === "⌫") root.clearEntry()
+                        activateOnHold: true
+                        gestureHoldThreshold: Qt.styleHints.mousePressAndHoldInterval / 1000
+                        onGestureHeld: if (modelData === "⌫") root.clearEntry()
                         onClicked: root.typeKey(modelData)
                     }
                 }

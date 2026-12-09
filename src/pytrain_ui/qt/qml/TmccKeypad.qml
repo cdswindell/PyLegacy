@@ -163,9 +163,8 @@ Popup {
     padding: 16
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
-    component KeyButton: Button {
+    component KeyButton: DialogActionButton {
         id: keyControl
-        property bool beveled: false
         implicitHeight: 62
         focusPolicy: Qt.NoFocus
         font.bold: true
@@ -246,7 +245,7 @@ Popup {
             columnSpacing: 8
             Repeater {
                 model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "Del", "0", "↵"]
-                // Standard Button consumes the pointer gesture and clicks on release.
+                // Complete the shared pointer gesture on release.
                 // Closing a popup on press lets the remaining gesture hit its catalog.
                 KeyButton {
                     required property string modelData
@@ -260,7 +259,9 @@ Popup {
                                      modelData === "Del" ? "Backspace" : modelData
                     highlighted: modelData === "↵"
                     enabled: modelData !== "↵" || root.acceptableInput
-                    onPressAndHold: {
+                    activateOnHold: true
+                    gestureHoldThreshold: Qt.styleHints.mousePressAndHoldInterval / 1000
+                    onGestureHeld: {
                         if (modelData === "Del") {
                             tmccIdEntry.clear()
                             tmccKeypadError.text = ""

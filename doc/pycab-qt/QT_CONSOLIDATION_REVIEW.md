@@ -14,15 +14,15 @@ The Large Accessory roster and renewed haptics investigation were in progress du
 
 The branch already has useful shared foundations: `FunctionButton`, `QueuedCommandSender`, `SnapshotLoader`, `BackgroundTasks`, and the Qt state-change bridge. Retain those foundations and consolidate the remaining behavior around them. A broad architectural rewrite is not recommended.
 
-Four behavior gaps were reproduced with hardware-free checks. Four additional items are preventive cleanup or optimization opportunities. **The first four findings remain unresolved recommendations; this review does not fix them.**
+Four behavior gaps were reproduced with hardware-free checks. Four additional items are preventive cleanup or optimization opportunities. **Follow-up implementation status is recorded below; the original evidence describes the reviewed baseline.**
 
 | ID | Priority | Classification | Status |
 | --- | --- | --- | --- |
-| R1 | P1 | Motion queued before HALT can be delivered afterward | Unresolved; cancellation policy and implementation needed |
-| R2 | P1 | Keyboard ASC2 Hold does not finish on key release | Unresolved; shared input lifecycle needed |
+| R1 | P1 | Motion queued before HALT can be delivered afterward | Resolved; application-wide queue invalidation and held-input cancellation |
+| R2 | P1 | Keyboard ASC2 Hold does not finish on key release | Resolved; shared keyboard press/release/cancel lifecycle |
 | R3 | P2 | Record edits can operate on a replacement record | Unresolved; captured-target policy needed |
-| R4 | P2 | Independent action-button skins omit haptic requests | Unresolved; shared input/feedback coverage needed |
-| R5 | P2 | Deck routing relies on private QML contexts and repeated serialization | Preventive consolidation |
+| R4 | P2 | Independent action-button skins omit haptic requests | Resolved; shared ordinary action skin with preserved native contracts |
+| R5 | P2 | Deck routing relies on private QML contexts and repeated serialization | Resolved; public workspace API and per-operation snapshots |
 | R6 | P3 | Slider interaction state is implemented several ways | Preventive consolidation |
 | R7 | P3 | Panes independently capture overlapping presentation data | Optimization candidate; measure before broadening |
 | R8 | P3 | Native tests splice other tests' source strings | Preventive test cleanup |
@@ -193,3 +193,39 @@ Small cleanup candidates include the unreferenced `RosterMenuButton.qml` and the
 - Preserve the existing emergency button flow, independent panes, approved platform layouts, custom bindings, and worker-only transport guarantees.
 - The focused reproductions used fake senders/controllers and in-memory records. No train commands, Base writes, or physical haptic output were sent.
 - No production or test files were edited by this review. The complete unit/native suite was not rerun for this read-only audit. Each accepted implementation change still requires its targeted checks, full unit suite, repository Ruff checks, and modified-test inspections under `AGENTS.md`.
+
+
+## Follow-up: R1, R2, R4, and R5
+
+R1 now invalidates every pending ordinary request across the application's shared
+cab sender and separate accessory/LCS senders when Halt is submitted. This
+includes queued horn and light requests, as explicitly requested. Emergency
+requests bypass blocked ordinary work. Captured cancellation generations are
+checked again after deferred preparation and before delivery; canceled late ramp
+startup is retired on its worker. Already submitted transport cannot be recalled.
+Direct input cancellation stops repeat sources, and an observed held physical
+control must release/recenter before it can act again. Release cleanup remains
+best effort and does not wait on the GUI thread.
+
+R2 moves keyboard input through the existing shared semantic press lifecycle.
+Space/Return/Enter release the owned Hold exactly once; focus loss, disabling,
+hiding, destruction, and Halt cancel it. Explicit release activation and declared
+repeat timing are retained. Native-dialog compatibility options preserve the
+original Space-only policy and native pointer hit behavior where appropriate.
+
+R4 migrates seven ordinary missing-feedback skins through DialogActionButton,
+an appearance adapter over FunctionButton. Native dimensions, padding, fonts,
+selected/disabled appearance, pointer re-entry, release timing, scrolling and
+hold-to-clear were characterized before migration. Three platform profile cases
+verify accepted action and haptic counts; 30 saved baseline/current render pairs
+match. This verifies feedback requests, not physical vibration strength.
+
+R5 exposes a versioned WorkspaceInput QML/Python boundary with typed actions and
+detached structured snapshots. Production routing no longer depends on visual
+child order, private QML expression strings, or JSON serialization. Input
+operations reuse a capture and invalidate it after navigation, so subsequent
+events see the newly opened panel. The diagnostic evaluate hook remains for
+existing tests only. See [the public API contract](WORKSPACE_INPUT.md).
+
+R3 and the characterization-first R6/R7/R8 changes are separately authorized and
+remain in progress; G10/G11 remain accepted without expansion.

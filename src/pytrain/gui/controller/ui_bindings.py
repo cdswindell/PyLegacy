@@ -36,6 +36,7 @@ DEFAULT_UI_BINDINGS: dict[str, dict[str, tuple[str, ...]]] = {
         "edit": ("button:3",),
     },
     "route_catalog": {"edit": ("button:3",)},
+    "accessory_catalog": {"edit": ("button:3",)},
     "relay_catalog": {
         "on": ("button:0", "dpad:right"),
         "off": ("button:2", "dpad:left"),
@@ -79,7 +80,9 @@ DEFAULT_UI_BINDINGS: dict[str, dict[str, tuple[str, ...]]] = {
     },
 }
 UI_PARENTS = {name: "popup" for name in ("help", "chooser", "lcs", "route_picker", "route_builder")}
-UI_PARENTS.update({name: "catalog" for name in ("switch_catalog", "route_catalog", "relay_catalog")})
+UI_PARENTS.update(
+    {name: "catalog" for name in ("switch_catalog", "route_catalog", "accessory_catalog", "relay_catalog")}
+)
 
 
 @dataclass(frozen=True)

@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Rectangle {
     id: root
+    EmergencyStopGuard { control: root }
     objectName: "tmccAccessoryThrottle"
     required property var controller
     property var accessory: ({})
@@ -18,6 +19,7 @@ Rectangle {
     onAccessoryKeyChanged: releaseHolds()
 
     function releaseHolds() { endThrottle() }
+    function cancelInteraction() { endThrottle() }
 
     border.color: "#496b9d"
     color: "#102858"

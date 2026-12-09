@@ -166,7 +166,7 @@ Item {
                         font.bold: true
                         feedbackPressed: modelData.key === "HOLD" && root.holdActive
                         selected: modelData.key === "ON" ? root.stateOn : modelData.key === "OFF" ? root.stateOff
-                            : modelData.selected || root.heldAddress !== 0
+                            : modelData.selected || root.heldAddress !== 0 || actionKey.feedbackPressed
                         enabled: modelData.enabled === undefined || modelData.enabled
                         onAccessoryPressChanged: active => root.accessoryPressChanged(active)
                     }

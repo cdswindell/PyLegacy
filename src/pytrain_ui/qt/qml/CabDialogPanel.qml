@@ -148,7 +148,7 @@ Rectangle {
         onActivated: root.close()
     }
 
-    component DialogButton: Button {
+    component DialogButton: DialogActionButton {
         id: button
         property bool navigates: false
         padding: 10
@@ -184,7 +184,7 @@ Rectangle {
         id: choice
         required property var modelData
         readonly property bool opensCategory: !modelData.command
-        readonly property int speedChevrons: Math.max(0, root.speedRank(modelData.command))
+        speedChevrons: Math.max(0, root.speedRank(modelData.command))
         topPadding: speedChevrons > 0 ? 32 : padding
 
         SpeedChevrons {

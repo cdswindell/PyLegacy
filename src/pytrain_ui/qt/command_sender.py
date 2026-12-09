@@ -4,21 +4,48 @@ from __future__ import annotations
 
 import logging
 from queue import Queue
-from threading import Condition, Thread
+from threading import Condition, Lock, Thread
 
 from pytrain.protocol.sequence.ramp_speed_req import RampSpeedReqBase
 from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1HaltCommandEnum
 from pytrain.protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum, TMCC2HaltCommandEnum
 
-from .cab_commands import CabThrottleIntent
+from .cab_commands import CabThrottleIntent, CommandCanceled, send_if_current
 
 log = logging.getLogger(__name__)
+
+
+class CommandDeliveryGroup:
+    """One cancellation generation for all delivery workers in an application."""
+
+    def __init__(self, on_halt=None):
+        self._lock = Lock()
+        self._generation = 0
+        self.on_halt = on_halt
+
+    @property
+    def generation(self):
+        with self._lock:
+            return self._generation
+
+    def invalidate(self):
+        with self._lock:
+            self._generation += 1
+            return self._generation
+
+    def notify_halt(self):
+        if self.on_halt is not None:
+            try:
+                self.on_halt()
+            except Exception:
+                log.exception("Unable to cancel held inputs after halt")
 
 
 class QueuedCommandSender:
     """Keep transport waits off Qt, preserving order within ordinary requests."""
 
-    def __init__(self, *, coalesce_throttles: bool = True) -> None:
+    def __init__(self, *, coalesce_throttles: bool = True, delivery_group=None) -> None:
+        self.delivery_group = delivery_group if delivery_group is not None else CommandDeliveryGroup()
         self._coalesce_throttles = coalesce_throttles
         self._normal = Queue()
         self._emergency = Queue()
@@ -55,7 +82,8 @@ class QueuedCommandSender:
                 TMCC2HaltCommandEnum.HALT,
                 TMCC2EngineCommandEnum.SYSTEM_HALT,
             ):
-                self._emergency.put((request, kwargs, on_complete))
+                generation = self.delivery_group.invalidate()
+                self._emergency.put((generation, request, kwargs, on_complete))
                 if not self._emergency_started:
                     self._emergency_started = True
                     Thread(
@@ -65,14 +93,17 @@ class QueuedCommandSender:
                         daemon=True,
                     ).start()
             else:
-                self._normal.put((request, kwargs, on_complete))
+                self._normal.put((self.delivery_group.generation, request, kwargs, on_complete))
+                return
+        # No sender lock is held while Qt cancels active controls and submits releases.
+        self.delivery_group.notify_halt()
 
     def _submit_throttle(self, request, kwargs):
         key = (request.scope, request.address)
         with self._lock:
             if self._closed:
                 return
-            token = self._throttle_generations.get(key, 0)
+            token = (self._throttle_generations.get(key, 0), self.delivery_group.generation)
             self._throttles[key] = (token, request, kwargs)
             if key not in self._throttle_workers:
                 self._throttle_workers.add(key)
@@ -92,10 +123,13 @@ class QueuedCommandSender:
         key = (scope, address)
         with self._lock:
             token = self._inflight_throttles.get(key)
-            return key in self._throttles or (token is not None and self._throttle_valid(key, token))
+            pending = self._throttles.get(key)
+            return bool(pending and self._throttle_valid(key, pending[0])) or (
+                token is not None and self._throttle_valid(key, token)
+            )
 
     def _throttle_valid(self, key, token):
-        return not self._closed and token == self._throttle_generations.get(key, 0)
+        return not self._closed and token == (self._throttle_generations.get(key, 0), self.delivery_group.generation)
 
     @staticmethod
     def _local_claim_finishing(state):
@@ -119,6 +153,9 @@ class QueuedCommandSender:
                     return
                 item = self._throttles[key]
                 token, request, kwargs = item
+                if not self._throttle_valid(key, token):
+                    self._throttles.pop(key, None)
+                    continue
             # Read protocol state outside the delivery lock; input submission must
             # never inherit a state-store or ramp lock held by another thread.
             try:
@@ -147,7 +184,9 @@ class QueuedCommandSender:
                     continue
                 self._inflight_throttles[key] = token
             try:
-                request.send(**kwargs)
+                send_if_current(request, lambda: self._throttle_valid(key, token), **kwargs)
+            except CommandCanceled:
+                pass
             except ValueError:
                 # A local ramp can finish between the readiness check and send.
                 # Retry only that transition; foreign owners retain the core guard.
@@ -163,17 +202,6 @@ class QueuedCommandSender:
             finally:
                 with self._lock:
                     self._inflight_throttles.pop(key, None)
-                    canceled = not self._throttle_valid(key, token)
-                if canceled:
-                    # Startup may have been blocked when the target or context changed.
-                    # Retire its late local ramp from this worker, never from Qt.
-                    try:
-                        state = request.state
-                        ramp = state.ramp
-                        if ramp is not None and ramp.claim == state.ramp_claim:
-                            ramp.abort(reason="Deck throttle intent canceled")
-                    except Exception:
-                        log.exception("Error retiring canceled Deck throttle")
 
     def _run(self, requests=None, emergency=False) -> None:
         requests = self._normal if requests is None else requests
@@ -182,14 +210,21 @@ class QueuedCommandSender:
             try:
                 if item is None:
                     return
-                request, kwargs, on_complete = item
+                generation, request, kwargs, on_complete = item
                 with self._lock:
                     # Accepted halt requests remain best effort during shutdown.
                     if self._closed and not emergency:
                         continue
                 error = None
                 try:
-                    request.send(**kwargs)
+                    if emergency:
+                        request.send(**kwargs)
+                    else:
+                        send_if_current(
+                            request, lambda: not self._closed and generation == self.delivery_group.generation, **kwargs
+                        )
+                except CommandCanceled as exc:
+                    error = exc
                 except Exception as exc:
                     error = exc
                     log.exception("Error sending queued cab command")

@@ -30,7 +30,7 @@ Popup {
 
     background: Rectangle { color: "#102858"; radius: 12; border.color: "#626c79" }
 
-    component OptionButton: Button {
+    component OptionButton: DialogActionButton {
         id: button
         property url artwork: ""
         property int buttonHeight: root.operatingButtonHeight

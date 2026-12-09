@@ -71,7 +71,7 @@ Popup {
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
-    component EditorButton: Button {
+    component EditorButton: DialogActionButton {
         id: button
         focusPolicy: Qt.NoFocus
         font.bold: true

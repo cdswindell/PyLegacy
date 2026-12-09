@@ -76,7 +76,7 @@ Popup {
         radius: 14
         border.color: "#78bff0"
     }
-    component EditorButton: Button {
+    component EditorButton: DialogActionButton {
         id: button
         font.bold: true
         font.pixelSize: 24

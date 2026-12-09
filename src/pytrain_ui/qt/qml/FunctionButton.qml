@@ -4,7 +4,8 @@ import QtQuick.Layouts
 
 Control {
     id: root
-    ButtonHaptics {}
+    ButtonHaptics { parent: root.pointerTarget }
+    EmergencyStopGuard { control: root }
 
     property bool beveled: false
     property string text: ""
@@ -71,6 +72,9 @@ Control {
     property color textColor: "#f5f7fa"
     // All engine, header, editor, and accessory keys use this input implementation.
     // CabButton only supplies the plain caption and face used by its existing callers.
+    property bool acceptReturnKey: true
+    property int pointerGesturePolicy: TapHandler.DragThreshold
+    property Item pointerTarget: root
     property bool activateOnRelease: false
     property bool activateOnHold: false
     property bool distinguishDoubleClick: false
@@ -85,11 +89,37 @@ Control {
     property bool keyboardPressed: false
     // Visual feedback from a physical controller never activates this key.
     property bool feedbackPressed: false
-    readonly property bool pressed: isPointerPressed() && !interactionCanceled
-    readonly property bool visualPressed: pressed || keyboardPressed || feedbackPressed
+    property int keyboardKey: 0
+    readonly property bool pressed: (isPointerPressed() || keyboardPressed) && !interactionCanceled
+    readonly property bool pointerInside: pointerGesturePolicy !== TapHandler.ReleaseWithinBounds ||
+        pointerTarget.contains(touchHandler.pressed ? touchHandler.point.position : tapHandler.point.position)
+    readonly property bool visualPressed: feedbackPressed || (!interactionCanceled &&
+        (keyboardPressed || (isPointerPressed() && pointerInside)))
 
     function isPointerPressed() {
         return tapHandler.pressed || touchHandler.pressed
+    }
+    function beginPress(fromKeyboard = false) {
+        interactionCanceled = false
+        holdTriggered = false
+        repeatTriggered = false
+        if (deferForHold) {
+            pressGuard.prepare()
+            holdTimer.restart()
+        } else if (activateOnRelease || distinguishDoubleClick) {
+            pressGuard.prepare()
+        } else if (fromKeyboard) {
+            pressGuard.prepare()
+            pressGuard.commit()
+        } else {
+            pressGuard.begin()
+        }
+    }
+    function activateCommand() {
+        commandPressed = true
+        clicked()
+        // Activation can synchronously replace the control or end a short tap.
+        if (!destroying && !pressed) finishPress()
     }
     function cancelPendingTap() {
         doubleTapTimer.stop()
@@ -107,6 +137,7 @@ Control {
         holdTimer.stop()
         doubleTapTimer.stop()
         keyboardPressed = false
+        keyboardKey = 0
         pressGuard.cancel()
         if (commandPressed) {
             commandPressed = false
@@ -115,7 +146,7 @@ Control {
     }
     onVisibleChanged: if (!visible) cancelInteraction()
     onEnabledChanged: if (!enabled) cancelInteraction()
-    onActiveFocusChanged: if (!activeFocus) keyboardPressed = false
+    onActiveFocusChanged: if (!activeFocus && keyboardPressed) cancelInteraction()
     Component.onDestruction: {
         destroying = true
         cancelInteraction()
@@ -128,13 +159,7 @@ Control {
     ScrollPressGuard {
         id: pressGuard
         control: root
-        onActivated: {
-            root.commandPressed = true
-            root.clicked()
-            // Activation can synchronously replace a delegate or end a short tap.
-            if (!root.destroying && !root.isPointerPressed())
-                root.finishPress()
-        }
+        onActivated: root.activateCommand()
     }
     DoubleTapWindow {
         id: doubleTapTimer
@@ -611,7 +636,7 @@ Control {
         interval: root.holdThreshold
         repeat: false
         onTriggered: {
-            if (!root.interactionCanceled && root.enabled && root.visible && root.isPointerPressed() && root.deferForHold) {
+            if (!root.interactionCanceled && root.enabled && root.visible && root.pressed && root.deferForHold) {
                 root.holdTriggered = true
                 root.held()
             }
@@ -641,7 +666,7 @@ Control {
     component ButtonTapHandler: TapHandler {
         enabled: root.enabled
         acceptedButtons: Qt.LeftButton
-        gesturePolicy: TapHandler.DragThreshold
+        gesturePolicy: root.pointerGesturePolicy
         longPressThreshold: root.gestureHoldThreshold >= 0 ? root.gestureHoldThreshold
             : root.holdWithinBounds ? 0.55 : undefined
         onTapped: {
@@ -667,17 +692,7 @@ Control {
         onCanceled: root.cancelInteraction()
         onPressedChanged: {
             if (pressed) {
-                root.interactionCanceled = false
-                root.holdTriggered = false
-                root.repeatTriggered = false
-                if (root.deferForHold) {
-                    pressGuard.prepare()
-                    holdTimer.restart()
-                } else if (root.activateOnRelease || root.distinguishDoubleClick) {
-                    pressGuard.prepare()
-                } else {
-                    pressGuard.begin()
-                }
+                root.beginPress()
             } else {
                 holdTimer.stop()
                 pressGuard.finish()
@@ -688,31 +703,42 @@ Control {
 
     ButtonTapHandler {
         id: tapHandler
+        parent: root.pointerTarget
         acceptedDevices: root.holdWithinBounds
             ? PointerDevice.AllDevices & ~PointerDevice.TouchScreen : PointerDevice.AllDevices
     }
     ButtonTapHandler {
         id: touchHandler
+        parent: root.pointerTarget
         enabled: root.enabled && root.holdWithinBounds
         acceptedDevices: PointerDevice.TouchScreen
         gesturePolicy: pressGuard.scrollable ? TapHandler.DragThreshold : TapHandler.DragWithinBounds
     }
 
     Keys.onPressed: function(event) {
-        if (!root.enabled || event.isAutoRepeat)
+        if (event.key !== Qt.Key_Space && (!root.acceptReturnKey || (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter)))
             return
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            root.keyboardPressed = true
-            root.repeatTriggered = false
-            root.clicked()
-            event.accepted = true
-        }
+        event.accepted = true
+        if (!root.enabled || !root.visible || event.isAutoRepeat || root.keyboardPressed || root.isPointerPressed())
+            return
+        root.keyboardKey = event.key
+        root.keyboardPressed = true
+        root.beginPress(true)
     }
     Keys.onReleased: function(event) {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            root.keyboardPressed = false
-            event.accepted = true
-        }
+        if (event.key !== Qt.Key_Space && (!root.acceptReturnKey || (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter)))
+            return
+        event.accepted = true
+        if (event.isAutoRepeat || !root.keyboardPressed || event.key !== root.keyboardKey)
+            return
+        holdTimer.stop()
+        if (!root.interactionCanceled && !root.holdTriggered &&
+            (root.deferForHold || root.activateOnRelease || root.distinguishDoubleClick))
+            root.activateCommand()
+        root.keyboardPressed = false
+        root.keyboardKey = 0
+        pressGuard.finish()
+        root.finishPress()
     }
 
 }
