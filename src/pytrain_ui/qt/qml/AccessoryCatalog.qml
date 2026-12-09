@@ -254,6 +254,7 @@ RosterPanel {
         const tailHeight = tail.reduce((height, row) => height + rosterRowHeight(row), 0)
             + (tail.length - 1) * listView.spacing
         listView.returnSpace = Math.max(0, listView.height - tailHeight)
+        listView.currentIndex = index
         listView.forceLayout()
         listView.positionViewAtIndex(index, ListView.Beginning)
     }
@@ -512,6 +513,11 @@ RosterPanel {
                 if (model === rows)
                     return
 
+                // Feedback replaces the array model; retain the controller target by identity.
+                const hadRows = model && model.length > 0
+                const selectedKey = currentIndex >= 0 && model && currentIndex < model.length
+                    ? model[currentIndex].key : ""
+                const previousY = contentY
                 // The top of the viewport may fall in the gap between delegates.
                 let index = indexAt(width / 2, contentY)
                 if (index < 0)
@@ -521,6 +527,9 @@ RosterPanel {
                 const anchorIndex = item ? rows.findIndex(entry => entry.key === item.modelData.key) : -1
 
                 model = rows
+                if (selectedKey || hadRows)
+                    currentIndex = selectedKey ? rows.findIndex(entry => entry.key === selectedKey) : -1
+                forceLayout()
                 if (anchorIndex >= 0) {
                     positionViewAtIndex(anchorIndex, ListView.Beginning)
                     forceLayout()
@@ -529,6 +538,9 @@ RosterPanel {
                         const bottom = originY + Math.max(0, contentHeight - height)
                         contentY = Math.min(bottom, Math.max(originY, anchor.y + offset))
                     }
+                } else {
+                    const bottom = originY + Math.max(0, contentHeight - height)
+                    contentY = Math.min(bottom, Math.max(originY, previousY))
                 }
             }
             Component.onCompleted: refreshRows()
@@ -598,6 +610,7 @@ RosterPanel {
                         entry: row.modelData
                         controller: root.controller
                         heldAddress: row.heldAddress
+                        holdActive: root.momentaryPreviews[row.modelData.key]?.active === true
                         stateOn: row.stateOn
                         stateOff: row.stateOff
                         onMomentaryChanged: (owner, active) => root.previewMomentary(row.modelData.key, owner, active)
@@ -727,6 +740,8 @@ RosterPanel {
                                 tmccId: row.modelData.primaryTmccId
                                 deviceKind: row.modelData.kind
                                 action: modelData.key
+                                feedbackPressed: modelData.key === "HOLD" &&
+                                    root.momentaryPreviews[row.modelData.key]?.active === true
                                 onAccessoryPressChanged: active => {
                                     if (active)
                                         ++root.activeQuickActions

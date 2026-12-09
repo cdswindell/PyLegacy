@@ -11,6 +11,7 @@ Item {
     readonly property bool relay: !entry.uncoupler && (entry.kind === "BPC2" || entry.kind === "ASC2")
     readonly property bool operating: entry.kind === "OPERATING"
     readonly property bool sensor: entry.kind === "SENSOR"
+    property bool holdActive: false
     property bool stateOn: false
     property bool stateOff: false
     readonly property Item actionPanel: relay ? quickActions : directActions
@@ -163,6 +164,7 @@ Item {
                         Accessible.name: modelData.label
                         font.pixelSize: root.actionWidth >= 88 ? 24 : 21
                         font.bold: true
+                        feedbackPressed: modelData.key === "HOLD" && root.holdActive
                         selected: modelData.key === "ON" ? root.stateOn : modelData.key === "OFF" ? root.stateOff
                             : modelData.selected || root.heldAddress !== 0
                         enabled: modelData.enabled === undefined || modelData.enabled

@@ -2463,3 +2463,27 @@ Final checks: 11,507 unit tests pass (35 skipped, 114 native scenarios deselecte
 two existing fixture warnings). All five affected native scenarios pass. The five
 modified test files have zero PyCharm findings, including warnings and weak
 warnings. Whole-repository Ruff lint and formatting checks pass.
+
+## Priority: retain accessory controller selection during feedback, December 9
+
+Accessory array-model refreshes now preserve the controller-selected entry by
+its stable key as well as retaining the visible anchor and scroll offset.
+Repeated hardware On/Off/Hold commands therefore continue targeting the same
+entry. Reordering retains that identity; removing the entry clears selection
+instead of silently selecting a neighbor. Initial population keeps the existing
+first-entry default. Returning to an operated entry also restores its highlight.
+
+The physical ASC2 Hold preview now depresses the corresponding on-screen Hold
+key in Small and Large rows, rising immediately on release. This uses a shared
+visual-only FunctionButton input; it neither activates the button nor adds
+transport or haptic requests. Engine/Train and Switch/Route rosters already
+update their existing ListModels in place rather than replacing their models.
+
+The new isolated native regression reproduced the original reset to port 0,
+then passed across all six Pi/Deck/Mac and Small/Large combinations. It verifies
+unchanged viewport position, stable subsequent addresses, explicit navigation,
+scrolling, reordering/removal, restored highlights, and physical Hold appearance.
+The exact priority QML was tested against the pushed baseline independently of
+the paused consolidation work. The full working-tree unit suite, repository
+Ruff checks, and PyCharm inspection of the new test are also required before
+this priority revision is committed.

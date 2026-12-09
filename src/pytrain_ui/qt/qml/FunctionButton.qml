@@ -83,8 +83,10 @@ Control {
     property bool commandPressed: false
     property bool destroying: false
     property bool keyboardPressed: false
+    // Visual feedback from a physical controller never activates this key.
+    property bool feedbackPressed: false
     readonly property bool pressed: isPointerPressed() && !interactionCanceled
-    readonly property bool visualPressed: pressed || keyboardPressed
+    readonly property bool visualPressed: pressed || keyboardPressed || feedbackPressed
 
     function isPointerPressed() {
         return tapHandler.pressed || touchHandler.pressed
