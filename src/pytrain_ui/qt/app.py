@@ -227,10 +227,12 @@ def _run(
             scope,
             tmcc_id,
             remember_initial=not show_catalog,
+            background_refresh=True,
             request_sender=request_sender.submit,
             throttle_canceler=request_sender.cancel_throttle if deck else None,
             throttle_pending=request_sender.throttle_pending if deck else None,
         )
+        state_bridge.changesReady.connect(cab.applyStateChanges)
         accessories = AccessoryCatalogController(
             command_sender=QueuedCommandSender(coalesce_throttles=False), background_refresh=True
         )

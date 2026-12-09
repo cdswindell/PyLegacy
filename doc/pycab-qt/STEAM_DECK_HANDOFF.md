@@ -1993,3 +1993,30 @@ geometry and scrolling, with an explicit wait for asynchronous membership.
 The full unit suite passes 11,428 tests (35 skipped, 107 native deselected).
 Cab properties/target setup and sustained-load application costs remain open
 under G06/G07; G10/G11 remain deferred for discussion.
+
+## Cab presentation and command preparation, December 9
+
+Production cabs now share worker-captured scalar records with their Train Link
+car controls. Target selection, remembered scopes, labels, profiles, artwork
+identity, ramp/claim status and QML properties use the captured records. Opening
+car controls does not construct a live adapter or wait on a component Condition.
+Newly discovered targets wait for capture; newer navigation cancels that intent.
+Initial cache construction remains separately tracked under G11.
+
+Every cab mutation captures its target identity and method arguments. Delivery
+workers validate that identity and prepare the live adapter/request/sequence.
+Speed-limit writes retain FIFO order. Deck ramp destinations remain replaceable
+per target and independent of ordinary transport; failed preparation discards
+only that intent and leaves the worker usable. All Stop retains its separate
+emergency queue. Retirement callbacks weakly reference the Qt owner, preventing
+cleanup workers from owning its final release. Close continues remaining cleanup
+after ordinary failures and does not join reads or delivery.
+
+Real Condition barriers cover all cab properties, target changes, car setup and
+close. Tests cover blocked command preparation/FIFO target capture, replaced
+records, new discovery, failed throttle preparation and Qt owner lifetime.
+Native tests cover held capture, opposite-pane input, painting/exit, Reset
+release, Train Link routing/gestures/scrolling, and relative throttles. The full
+suite passes 11,436 unit tests (35 skipped, 108 native deselected). G06/G07 still
+need sustained-load publication/application checks and a final live-read audit;
+G10/G11 remain deferred for discussion.

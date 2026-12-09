@@ -63,6 +63,9 @@ class TrainLinkController(QObject):
         self.clearSelection()
         sender = getattr(self._cab, "request_sender", None)
         options = {} if sender is None else {"request_sender": sender}
+        cache = getattr(self._cab, "presentation_cache", None)
+        if cache is not None:
+            options["presentation_cache"] = cache
         self._selected_cab = CabController(CommandScope.ENGINE, address, self, remember_initial=False, **options)
         self.changed.emit()
         return True

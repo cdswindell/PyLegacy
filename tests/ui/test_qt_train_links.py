@@ -712,6 +712,13 @@ def factory(argv):
             selection.applyTrainStateChanges(frozenset({StateChange(CommandScope.TRAIN, 41)}))
             for address in (12, 34, 77, 56):
                 selection.selectEngine(address)
+            # Wait for the edited membership before testing the stable list's scrollbar.
+            deadline = monotonic() + 2
+            while (
+                cab.tmccId != 56 or any(row.get("trainLinked") for row in selection.selectedEngines)
+            ) and monotonic() < deadline:
+                pump_events(10)
+            assert cab.tmccId == 56 and not any(row.get("trainLinked") for row in selection.selectedEngines)
             pump_events(30)
             active_list = visible("activeEngineTrainList")
             assert active_list.property("overflow")
@@ -857,8 +864,11 @@ def factory(argv):
 
             # Relative speed repeats belong to the train and must end when leaving the scope.
             train.comp_data.control_type = 0
+            cab.applyStateChanges(frozenset({StateChange(CommandScope.TRAIN, 41)}))
             assert cab.selectAddress("TRAIN", 41)
-            app.processEvents()
+            deadline = monotonic() + 2
+            while not cab.isCab1 and monotonic() < deadline:
+                pump_events(10)
             throttle = visible("targetSpeedThrottle")
             assert throttle.property("springReturn")
             point = throttle.mapToScene(QPointF(throttle.width()/2, throttle.height()*0.1)).toPoint()

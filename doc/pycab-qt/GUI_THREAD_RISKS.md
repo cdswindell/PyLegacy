@@ -363,6 +363,28 @@ complete Train Link routing/gesture/geometry/scroll scenario passes. See
 Cab live properties/target setup and sustained-load application costs remain
 open; this milestone does not close G06/G07.
 
+Cab target setup and presentation reads now use worker-captured scalar frames,
+shared with Train Link car controls. The frames materialize computed equipment,
+head, ramp and ownership values. GUI properties, selection, remembered scopes
+and artwork identity do not consult live component records. New discovery is
+resolved by capture; newer navigation and close discard pending target intent.
+
+Cab mutations now capture method arguments and the displayed record identity.
+Delivery workers validate replacement/deletion and prepare live adapters,
+sequences and ramps. Deck destinations keep per-target coalescing independent
+of ordinary FIFO work and All Stop's emergency worker. Preparation errors no
+longer abandon the target's worker. Speed-limit writes keep FIFO order.
+Retirement callbacks weakly reference Qt owners, avoiding final owner release
+on a cleanup worker. Teardown continues after ordinary resource failures.
+
+Blocked-state/preparation tests cover properties, navigation, car setup, captured
+target ordering, replacement guards, close and worker recovery. Native tests
+retain Reset release, Train Link command counts/routing, gestures, scrolling,
+relative throttles, opposite-pane input, painting and exit. See
+[cab snapshot checks](../../tests/ui/test_qt_cab_snapshot.py).
+Sustained-load publication/application and the final live-read audit remain
+open under G06/G07; G10/G11 are still deferred for discussion.
+
 ## G08 Artwork discovery and metadata
 
 Fixed and verified. Cab artwork resolution captures the target's immutable

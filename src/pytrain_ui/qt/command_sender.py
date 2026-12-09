@@ -10,6 +10,8 @@ from pytrain.protocol.sequence.ramp_speed_req import RampSpeedReqBase
 from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1HaltCommandEnum
 from pytrain.protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum, TMCC2HaltCommandEnum
 
+from .cab_commands import CabThrottleIntent
+
 log = logging.getLogger(__name__)
 
 
@@ -38,9 +40,10 @@ class QueuedCommandSender:
         if (
             self._coalesce_throttles
             and on_complete is None
-            and isinstance(request, RampSpeedReqBase)
-            and request.is_ramp
-            and not request.requests
+            and (
+                isinstance(request, CabThrottleIntent)
+                or (isinstance(request, RampSpeedReqBase) and request.is_ramp and not request.requests)
+            )
         ):
             self._submit_throttle(request, kwargs)
             return
@@ -118,14 +121,21 @@ class QueuedCommandSender:
                 token, request, kwargs = item
             # Read protocol state outside the delivery lock; input submission must
             # never inherit a state-store or ramp lock held by another thread.
-            state = request.state
-            ramp = state.ramp
-            unchanged = (
-                getattr(ramp, "requested_speed", None) == request.target_speed
-                if ramp is not None and ramp.is_active
-                else getattr(state, "speed", None) == request.target_speed
-            )
-            finishing = self._local_claim_finishing(state)
+            try:
+                state = request.state
+                ramp = state.ramp
+                unchanged = (
+                    getattr(ramp, "requested_speed", None) == request.target_speed
+                    if ramp is not None and ramp.is_active
+                    else getattr(state, "speed", None) == request.target_speed
+                )
+                finishing = self._local_claim_finishing(state)
+            except Exception:
+                log.exception("Unable to prepare Deck throttle intent")
+                with self._lock:
+                    if self._throttles.get(key) is item:
+                        self._throttles.pop(key, None)
+                continue
             with self._lock:
                 if not self._throttle_valid(key, token) or self._throttles.get(key) is not item:
                     continue
@@ -141,7 +151,10 @@ class QueuedCommandSender:
             except ValueError:
                 # A local ramp can finish between the readiness check and send.
                 # Retry only that transition; foreign owners retain the core guard.
-                finishing = self._local_claim_finishing(request.state)
+                try:
+                    finishing = self._local_claim_finishing(request.state)
+                except Exception:
+                    finishing = False
                 with self._lock:
                     if self._throttle_valid(key, token) and key not in self._throttles and finishing:
                         self._throttles[key] = (token, request, kwargs)
@@ -154,12 +167,13 @@ class QueuedCommandSender:
                 if canceled:
                     # Startup may have been blocked when the target or context changed.
                     # Retire its late local ramp from this worker, never from Qt.
-                    ramp = request.state.ramp
-                    if ramp is not None and ramp.claim == request.state.ramp_claim:
-                        try:
+                    try:
+                        state = request.state
+                        ramp = state.ramp
+                        if ramp is not None and ramp.claim == state.ramp_claim:
                             ramp.abort(reason="Deck throttle intent canceled")
-                        except Exception:
-                            log.exception("Error retiring canceled Deck throttle")
+                    except Exception:
+                        log.exception("Error retiring canceled Deck throttle")
 
     def _run(self, requests=None, emergency=False) -> None:
         requests = self._normal if requests is None else requests

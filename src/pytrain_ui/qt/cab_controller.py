@@ -4,15 +4,18 @@ from __future__ import annotations
 
 from dataclasses import replace
 import json
+import logging
 from pathlib import Path, PurePosixPath
 from time import monotonic
 from types import SimpleNamespace
 from urllib.parse import urlparse
+from weakref import ref
 
 from PySide6.QtCore import Property, QObject, QSettings, Qt, QTimer, QUrl, Signal, Slot
 
 from pytrain.comm.command_listener import CommandDispatcher
 from pytrain.db.component_state_store import ComponentStateStore
+from pytrain.db.state_changes import StateChange
 from pytrain.db.prod_info import ENGINE_IMAGES_CACHE_DIR, ENGINE_INFO_CACHE_DIR
 from pytrain.protocol.constants import DEFAULT_DURATION_INTERVAL_MSEC, CommandScope
 from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1EngineCommandEnum
@@ -34,8 +37,12 @@ from ..profiles import equipment_flag
 from .artwork import ArtworkLoader
 from .asset_cache import AssetCache
 from .command_sender import QueuedCommandSender
+from .cab_snapshot import CabStateCache, CachedCabStateAdapter
+from .cab_commands import QueuedCabCommands
 from .retirement import retirements
 from .presentation import format_road_number, is_pseudo_train, target_kind
+
+log = logging.getLogger(__name__)
 
 _VOLUME_ACTION_KEYS = frozenset(
     {"master_volume_up", "master_volume_down", "blend_up", "blend_down", "labor_up", "labor_down"}
@@ -79,8 +86,14 @@ class CabController(QObject):
         request_sender=None,
         throttle_canceler=None,
         throttle_pending=None,
+        background_refresh: bool = False,
+        presentation_cache=None,
     ) -> None:
         super().__init__(parent)
+        self._closed = False
+        self._cab_cache = presentation_cache
+        self._owns_cab_cache = background_refresh and presentation_cache is None
+        self._pending_target = None
         self._owned_sender = QueuedCommandSender(coalesce_throttles=False) if request_sender is None else None
         self.request_sender = request_sender if request_sender is not None else self._owned_sender.submit
         self._throttle_canceler = throttle_canceler
@@ -148,18 +161,68 @@ class CabController(QObject):
         self._target_labels: list[str] = []
         self._target_index = -1
         self._last_targets: dict[CommandScope, int] = {}
+        if self._owns_cab_cache:
+            # Preserve existing target creation during pre-event-loop startup (G11).
+            ComponentStateStore.get_state(scope, tmcc_id, create=True)
+            self._cab_cache = CabStateCache(self)
+        if self._cab_cache is not None:
+            self._cab_cache.changed.connect(self._apply_cab_cache)
         self._reload_roster()
         self._switch_target(scope, tmcc_id, remember=remember_initial)
 
+    @property
+    def presentation_cache(self):
+        return self._cab_cache
+
+    def _target_state(self, scope, address):
+        if self._cab_cache is not None:
+            frame = self._cab_cache.get(scope, address)
+            return frame.state if frame is not None else None
+        return ComponentStateStore.get_state(scope, address, create=False)
+
+    @Slot(object)
+    def applyStateChanges(self, changes: frozenset[StateChange]) -> None:
+        if (
+            not self._closed
+            and self._cab_cache is not None
+            and any(change.scope in {CommandScope.ENGINE, CommandScope.TRAIN, CommandScope.SYNC} for change in changes)
+        ):
+            self._cab_cache.refresh()
+
+    @Slot()
+    def _apply_cab_cache(self) -> None:
+        if self._closed:
+            return
+        self._reload_roster()
+        if self._pending_target is not None:
+            scope, address, remember = self._pending_target
+            self._pending_target = None
+            if self._cab_cache.get(scope, address) is not None:
+                self._switch_target(scope, address, remember=remember)
+                return
+        if isinstance(self._state_port, CachedCabStateAdapter):
+            frame = self._cab_cache.get(CommandScope[self.scope], self.tmccId)
+            if frame is not None:
+                self._state_port.frame = frame
+                self._on_state(self._target_generation, frame.view)
+
     def close(self) -> None:
-        try:
-            self._assets.close()
-            self._artwork_loader.close()
-            self._release_target()
-        finally:
-            if self._owned_sender is not None:
-                self._owned_sender.close()
-            retirements.retry()
+        self._closed = True
+        cleanup = [
+            ("cab assets", self._assets.close),
+            ("cab artwork", self._artwork_loader.close),
+            ("cab target", self._release_target),
+        ]
+        if self._owns_cab_cache:
+            cleanup.append(("cab state cache", self._cab_cache.close))
+        if self._owned_sender is not None:
+            cleanup.append(("cab command sender", self._owned_sender.close))
+        cleanup.append(("cab retirement", retirements.retry))
+        for name, close in cleanup:
+            try:
+                close()
+            except Exception:
+                log.exception("Unable to close %s; continuing shutdown", name)
 
     @Slot(object)
     def _on_asset_ready(self, _key) -> None:
@@ -190,10 +253,21 @@ class CabController(QObject):
             retirements.retire(unsubscribe, unsubscribe)
         if self._state_port is not None:
             state_port, self._state_port = self._state_port, None
-            retirements.retire(state_port)
+            if not isinstance(state_port, CachedCabStateAdapter):
+                retirements.retire(state_port)
         self._command_port = None
 
     def _reload_roster(self) -> None:
+        if self._cab_cache is not None:
+            targets = self._cab_cache.snapshot.targets
+            if targets != self._targets:
+                self._targets = list(targets)
+                self._target_labels = [item[2] for item in targets]
+                self._target_index = next(
+                    (i for i, item in enumerate(targets) if (item[0].name, item[1]) == (self.scope, self.tmccId)), -1
+                )
+                self.rosterChanged.emit()
+            return
         store = ComponentStateStore.get()
         targets: list[tuple[CommandScope, int, str]] = []
         for scope in (CommandScope.ENGINE, CommandScope.TRAIN):
@@ -213,25 +287,49 @@ class CabController(QObject):
         self.rosterChanged.emit()
 
     def _switch_target(self, scope: CommandScope, tmcc_id: int, *, remember: bool = True) -> None:
+        frame = self._cab_cache.get(scope, tmcc_id) if self._cab_cache is not None else None
+        if self._cab_cache is not None and frame is None:
+            self._pending_target = (scope, tmcc_id, remember)
+            self._cab_cache.refresh()
+            return
+        self._pending_target = None
         self._release_target()
-        self._state_port = PyTrainCabStateAdapter(scope, tmcc_id)
-        self._command_port = PyTrainCabCommandAdapter(self._state_port, request_sender=self.request_sender)
+        self._state_port = CachedCabStateAdapter(frame) if frame is not None else PyTrainCabStateAdapter(scope, tmcc_id)
+        self._command_port = (
+            QueuedCabCommands(self._state_port, self.request_sender)
+            if frame is not None
+            else PyTrainCabCommandAdapter(self._state_port, request_sender=self.request_sender)
+        )
         self._snapshot = self._state_port.current()
         if remember and tmcc_id > 0:
             self._last_targets[scope] = tmcc_id
         generation = self._target_generation
+        owner = ref(self)
         if CommandDispatcher.is_built():
             dispatcher = CommandDispatcher.get()
             topic = (scope, tmcc_id, TMCC1EngineCommandEnum.RELATIVE_SPEED)
 
             def receive_relative_speed(command) -> None:
-                self.relativeSpeedReceived.emit(generation, command.data)
+                controller = owner()
+                if controller is not None and not controller._closed:
+                    try:
+                        controller.relativeSpeedReceived.emit(generation, command.data)
+                    except RuntimeError:
+                        pass
 
             dispatcher.subscribe(receive_relative_speed, *topic)
             self._unsubscribe_relative_speed = lambda: dispatcher.unsubscribe(receive_relative_speed, *topic)
-        self._unsubscribe = self._state_port.subscribe(
-            lambda snapshot: self.stateUpdateReceived.emit(generation, snapshot)
-        )
+        if frame is None:
+
+            def receive_state(snapshot):
+                controller = owner()
+                if controller is not None and not controller._closed:
+                    try:
+                        controller.stateUpdateReceived.emit(generation, snapshot)
+                    except RuntimeError:
+                        pass
+
+            self._unsubscribe = self._state_port.subscribe(receive_state)
         self._target_index = next(
             (i for i, item in enumerate(self._targets) if item[0] == scope and item[1] == tmcc_id),
             -1,
@@ -316,7 +414,7 @@ class CabController(QObject):
         if state is not None and state.scope == CommandScope.TRAIN:
             head_id = int(getattr(state, "head_tmcc_id", 0) or 0)
             if head_id:
-                head = ComponentStateStore.get_state(CommandScope.ENGINE, head_id, create=False)
+                head = self._target_state(CommandScope.ENGINE, head_id)
                 if head is not None:
                     state = head
         return state
@@ -443,8 +541,14 @@ class CabController(QObject):
         if scope_name not in {CommandScope.ENGINE.name, CommandScope.TRAIN.name}:
             return False
         scope = CommandScope[scope_name]
-        if ComponentStateStore.get_state(scope, tmcc_id, create=False) is None:
-            return False
+        if self._cab_cache is not None:
+            self._cab_cache.refresh()
+        if self._target_state(scope, tmcc_id) is None:
+            if self._cab_cache is None:
+                return False
+            self._pending_target = (scope, tmcc_id, True)
+            self._cab_cache.refresh()
+            return True
         self._switch_target(scope, tmcc_id)
         return True
 
@@ -453,7 +557,7 @@ class CabController(QObject):
         return [
             scope.name
             for scope, tmcc_id in self._last_targets.items()
-            if ComponentStateStore.get_state(scope, tmcc_id, create=False) is not None
+            if self._target_state(scope, tmcc_id) is not None
         ]
 
     @Slot(str, result=bool)
@@ -462,7 +566,7 @@ class CabController(QObject):
         tmcc_id = self._last_targets.get(scope)
         if tmcc_id is None:
             return False
-        if ComponentStateStore.get_state(scope, tmcc_id, create=False) is None:
+        if self._target_state(scope, tmcc_id) is None:
             del self._last_targets[scope]
             self.rosterChanged.emit()
             return False
@@ -485,6 +589,9 @@ class CabController(QObject):
 
     @Slot()
     def refreshRoster(self) -> None:
+        if self._cab_cache is not None:
+            self._cab_cache.refresh()
+            return
         current_scope = CommandScope[self.scope]
         current_id = self.tmccId
         self._reload_roster()
@@ -1179,12 +1286,19 @@ class CabController(QObject):
         if scope_name not in {CommandScope.ENGINE.name, CommandScope.TRAIN.name} or not 1 <= tmcc_id <= 9999:
             return "Enter a valid engine or train TMCC ID."
         scope = CommandScope[scope_name]
-        state = ComponentStateStore.get_state(scope, tmcc_id, create=False)
+        state = self._target_state(scope, tmcc_id)
         if state is None or state.is_deleted:
             return f"{scope.label.title()} {tmcc_id} is not in the roster."
-        target = PyTrainCabStateAdapter(scope, tmcc_id, watch=False)
+        frame = self._cab_cache.get(scope, tmcc_id) if self._cab_cache is not None else None
+        target = (
+            CachedCabStateAdapter(frame) if frame is not None else PyTrainCabStateAdapter(scope, tmcc_id, watch=False)
+        )
         try:
-            commands = PyTrainCabCommandAdapter(target, request_sender=self.request_sender)
+            commands = (
+                QueuedCabCommands(target, self.request_sender)
+                if frame is not None
+                else PyTrainCabCommandAdapter(target, request_sender=self.request_sender)
+            )
             keys = (
                 ("startup", "acela_startup", "transformer_on")
                 if startup
@@ -1196,7 +1310,8 @@ class CabController(QObject):
             sent = commands.perform_hold(action) if held and action.hold else commands.perform(action)
             return "" if sent else "This equipment does not support that power action."
         finally:
-            target.shutdown()
+            if frame is None:
+                target.shutdown()
 
     @Slot()
     def startup(self) -> None:
