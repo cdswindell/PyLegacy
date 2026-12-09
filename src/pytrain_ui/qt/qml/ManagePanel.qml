@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Rectangle {
     id: root
+    objectName: root.layoutMode ? "layoutManagePyTrainPanel" : "managePyTrainPanel"
 
     PanelMetrics { id: metrics }
     required property var admin
@@ -220,7 +221,11 @@ Rectangle {
             contentHeight: adminBody.implicitHeight
             clip: true
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-            ScrollBar.vertical.policy: ScrollBar.AsNeeded
+            ScrollBar.vertical: ListScrollBar {
+                objectName: "managePyTrainScrollBar"
+                policy: root.deckLayout && root.contentOverflows ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                width: root.deckLayout ? 14 : 10
+            }
             Binding {
                 target: scroll.contentItem
                 property: "interactive"
@@ -397,9 +402,22 @@ Rectangle {
                 }
             }
         }
+        Label {
+            objectName: "managePyTrainScrollHint"
+            readonly property bool moreBelow: scroll.contentItem.contentY
+                < Math.max(0, scroll.contentHeight - scroll.availableHeight) - 1
+            visible: root.deckLayout && root.contentOverflows
+            Layout.fillWidth: true
+            Layout.topMargin: -8
+            text: moreBelow ? "More below ▼" : "▲ More above"
+            color: "#bcd9f0"
+            font.pixelSize: 16
+            horizontalAlignment: Text.AlignHCenter
+        }
         PanelButton {
+            objectName: "managePyTrainCloseButton"
             visible: !root.layoutMode
-            Layout.topMargin: metrics.footerOffset(root.buttonHeight, parent.spacing)
+            Layout.topMargin: root.deckLayout ? -8 : metrics.footerOffset(root.buttonHeight, parent.spacing)
             Layout.preferredHeight: metrics.footerActionHeight(font.pixelSize)
             Layout.fillWidth: false
             Layout.alignment: Qt.AlignHCenter

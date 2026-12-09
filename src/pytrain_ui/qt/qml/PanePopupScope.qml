@@ -12,6 +12,7 @@ Item {
     property Item owner: null
     property Item boundsOwner: null
     property bool centerPopup: true
+    property bool paneScoped: true
     property real margin: 12
     readonly property Item workspace: findWorkspace(owner)
     readonly property Item overlay: owner ? owner.Overlay.overlay : null
@@ -67,7 +68,9 @@ Item {
         const top = Math.max(0, Math.min(first.y, last.y))
         const right = Math.min(overlay.width, Math.max(first.x, last.x))
         const bottom = Math.min(overlay.height, Math.max(first.y, last.y))
-        const bounds = Qt.rect(left, top, Math.max(0, right - left), Math.max(0, bottom - top))
+        const bounds = paneScoped
+            ? Qt.rect(left, top, Math.max(0, right - left), Math.max(0, bottom - top))
+            : Qt.rect(0, 0, overlay.width, overlay.height)
         if (paneBounds.x !== bounds.x || paneBounds.y !== bounds.y
             || paneBounds.width !== bounds.width || paneBounds.height !== bounds.height)
             paneBounds = bounds
@@ -81,6 +84,21 @@ Item {
             const edgeY = Math.min(bounds.y + bounds.height, Math.max(start.y, end.y))
             popupArea = Qt.rect(x, y, Math.max(0, edgeX - x), Math.max(0, edgeY - y))
         }
+        // Keep the existing header key outside every Deck popup, including
+        // nested keyboards. The overlay key remains the same ordinary button.
+        let clearTop = popupArea.y
+        for (const child of overlay.children) {
+            if (child.objectName !== "allStopButton" || !child.visible)
+                continue
+            const start = child.mapToItem(overlay, 0, 0)
+            const end = child.mapToItem(overlay, child.width, child.height)
+            const stop = Qt.rect(start.x, start.y, end.x - start.x, end.y - start.y)
+            if (stop.x < bounds.x + bounds.width && stop.x + stop.width > bounds.x
+                && stop.y < bounds.y + bounds.height && stop.y + stop.height > bounds.y)
+                clearTop = Math.max(clearTop, stop.y + stop.height)
+        }
+        popupArea = Qt.rect(popupArea.x, clearTop, popupArea.width,
+            Math.max(0, popupArea.y + popupArea.height - clearTop))
         if (popupBounds.x !== popupArea.x || popupBounds.y !== popupArea.y
             || popupBounds.width !== popupArea.width || popupBounds.height !== popupArea.height)
             popupBounds = popupArea
@@ -201,14 +219,14 @@ Item {
     Binding {
         target: root.popup
         property: "modal"
-        when: root.active
+        when: root.active && root.paneScoped
         value: false
         restoreMode: Binding.RestoreBindingOrValue
     }
     Binding {
         target: root.popup
         property: "dim"
-        when: root.active
+        when: root.active && root.paneScoped
         value: false
         restoreMode: Binding.RestoreBindingOrValue
     }
@@ -317,7 +335,7 @@ Item {
         width: root.paneBounds.width
         height: root.paneBounds.height
         z: root.popupLayer - 1
-        visible: root.active
+        visible: root.active && root.paneScoped
         color: root.originalDim ? "#66000000" : "transparent"
         MouseArea {
             anchors.fill: parent

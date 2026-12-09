@@ -719,3 +719,27 @@ targets, and the smaller gap beside the scrollbar. On Switch, Route, and
 Accessory rosters, tap the pencil Edit key and verify it opens the same editor
 as before; it must not operate the row or alter existing tap/hold/double-tap
 and drag-cancellation behavior.
+
+
+## Deck motor and panel refinements, December 8
+
+- Open AMC2 Motors in either pane. Check smaller square power keys, Sync between
+  channels, and longer sliders. Verify single/double power taps, slider release,
+  matching-speed Sync disabling, and continued opposite-pane operation. Check
+  Lights and ordinary Pi/Mac preview geometry separately.
+- Check Engine and Train state tiles clear the scope frame after the one-pixel
+  correction. The Active sidebar should align with throttle/tab tops. Check
+  tighter one/two-line cards, dismiss keys, linked cars, and overflow scrolling.
+- Check Aux 1/2/3 face captions are centered and clear their gesture decorators.
+- Open keypads, keyboards, Info fields, LCS configuration, menus, confirmations,
+  and controller help. Each must leave the existing All Stop exposed and
+  pressable, with no second popup Stop key. Include Manage PyTrain's own header
+  All Stop. Pane-local editors must leave the opposite pane usable.
+- In Manage PyTrain, check the visible scrollbar and More below hint at the top
+  and middle, then More above at the bottom. Touch and joystick scrolling should
+  work. Physical X must invoke Close and restore the prior operating destination.
+- On every platform, check larger badge category/road text, extra top clearance,
+  unchanged badge/row sizes, four-digit IDs/road numbers, and scrolling titles.
+- Verify unsupported haptic hardware hides both the setting and its otherwise
+  empty section heading. Supported hardware should retain the saved toggle and
+  allow it to be re-enabled after starting with feedback disabled.

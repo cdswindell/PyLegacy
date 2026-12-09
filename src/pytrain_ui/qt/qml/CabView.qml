@@ -18,6 +18,7 @@ Rectangle {
     readonly property bool drivingStandaloneCar: cab.isStandalonePassenger || cab.isStandaloneFreight
     required property var selection
     property bool deckLayout: false
+    property real stateTilesBottomExtension: 0
     property var trainLinks: null
     signal sidebarEngineRequested(int tmccId)
     signal sidebarTrainRequested(int tmccId)
@@ -487,6 +488,9 @@ Rectangle {
         auxFace: auxiliary && /^Aux ?[123](?:$| · )/.test(action.label)
         auxFontPointReduction: root.deckLayout ? 4 : 0
         auxLabelRightInset: root.deckLayout ? 14 : 0
+        auxLabelSizingWidth: auxFace && root.deckLayout
+            ? Math.max(1, Math.floor((auxGrid.width - 2 * auxGrid.columnSpacing) / 3)
+                - leftPadding - rightPadding - 2 * auxLabelRightInset) : 0
         largeLabel: action.key === "set_address"
         subtitle: auxFace ? (action.label.split(" · ")[1] || "") : ""
         trialIcon: ({
@@ -1227,7 +1231,7 @@ Rectangle {
                 id: targetSidebar
                 objectName: "deckTargetSidebar"
                 anchors.right: parent.right
-                anchors.top: parent.top
+                anchors.top: drivingSliders.top
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: -(cabStateTiles.height + cabLayout.spacing + cabStateTiles.Layout.topMargin)
                 width: root.deckLayout ? Math.max(96, Math.min(108, drivingArea.width * 0.175)) : 0
@@ -1319,6 +1323,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.rightMargin: root.deckLayout ? targetSidebar.width + root.gap : 0
             Layout.topMargin: -4
+            Layout.bottomMargin: -root.stateTilesBottomExtension
             columns: 6
             columnSpacing: 4
             Repeater {
@@ -1340,7 +1345,7 @@ Rectangle {
                     objectName: modelData.label === "Speed Lim" ? "speedLimitStateTile" : "stateTile_" + modelData.label
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    Layout.preferredHeight: root.compact ? 38 : 54
+                    Layout.preferredHeight: (root.compact ? 38 : 54) + root.stateTilesBottomExtension
                     activateOnRelease: true
                     enabled: editable
                     focusPolicy: editable ? Qt.StrongFocus : Qt.NoFocus

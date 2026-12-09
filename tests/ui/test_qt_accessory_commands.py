@@ -1235,7 +1235,7 @@ def test_roster_filters_power_state_colors_and_momentary_pointer_behavior() -> N
 
 # The embedded Qt API identifiers retain their exact spelling.
 # noinspection SpellCheckingInspection
-AMC_SYNC_CHILD = r"""
+AMC_SYNC_SETUP = r"""
 from pathlib import Path
 import sys
 
@@ -1261,6 +1261,7 @@ ApplicationWindow {
     visible: true
     property var motorReadings: []
     property bool motorsSelected: true
+    property bool deckMode: false
     property string calls: ""
     property string powerCalls: ""
     property string levelCalls: ""
@@ -1275,7 +1276,9 @@ ApplicationWindow {
         function synchronizeAmc2Motors(key) { window.calls += key + ";" }
     }
     Amc2Controls {
+        objectName: "amc2Controls"
         anchors.fill: parent
+        deckLayout: window.deckMode
         controller: backend
         motorsSelected: window.motorsSelected
         accessory: ({key: "amc2:25", motors: window.motorReadings,
@@ -1289,6 +1292,14 @@ window.requestActivate()
 QTest.qWait(60)
 button = window.findChild(QQuickItem, "amc2SynchronizeMotors")
 assert button is not None
+"""
+
+
+# The embedded Qt API identifiers retain their exact spelling.
+# noinspection SpellCheckingInspection
+AMC_SYNC_CHILD = (
+    AMC_SYNC_SETUP
+    + r"""
 assert button.height() == 66
 
 def descendants(parent):
@@ -1370,11 +1381,127 @@ assert window.property("powerCalls") == "L2=true;"
 assert window.property("levelCalls") == "L2=0;"
 window.close()
 """
+)
 
 
 @pytest.mark.qt_gui
 def test_amc2_synchronize_button_tracks_effective_speeds_and_fits_below_both_motors() -> None:
     assert_qml_scenario(AMC_SYNC_CHILD)
+
+
+# The embedded Qt API identifiers retain their exact spelling.
+# noinspection SpellCheckingInspection
+AMC_DECK_MOTORS_CHILD = (
+    AMC_SYNC_SETUP
+    + r"""
+def descendants(parent):
+    for child in parent.childItems():
+        yield child
+        yield from descendants(child)
+
+def named(name):
+    return next(item for item in descendants(window.contentItem()) if item.objectName() == name)
+
+def bounds(item):
+    return item.mapRectToScene(item.boundingRect())
+
+def center(item):
+    return bounds(item).center().toPoint()
+
+window.setProperty("deckMode", True)
+window.setProperty("motorReadings", [{"level": 20, "on": True}, {"level": 70, "on": True}])
+for width, height in ((639, 520), (480, 350), (720, 700)):
+    window.resize(width, height)
+    QTest.qWait(50)
+    left, right = (named("amc2Channel" + str(output)) for output in (1, 2))
+    assert button.property("text") == "Sync" and button.isEnabled()
+    assert button.width() >= 64 and button.height() >= 48
+    assert bounds(left).right() + 8 <= bounds(button).left()
+    assert bounds(button).right() + 8 <= bounds(right).left()
+    assert abs(bounds(button).center().y() - bounds(left).center().y()) < 1
+    for output, channel in enumerate((left, right), 1):
+        slider = named("amc2Slider" + str(output))
+        assert abs(bounds(channel).bottom() - (height - 8)) < 1
+        assert bounds(slider).bottom() <= height - 8
+        assert slider.height() >= height - 120, "Recovered space must extend slider travel"
+        assert bounds(slider).top() < 110
+        for action in ("On", "Off"):
+            power = named("amc2" + action + str(output))
+            assert power.width() == power.height() == 64
+            assert bounds(power).bottom() <= bounds(slider).top()
+            icon = power.findChild(QQuickItem, "amc2PowerIcon")
+            caption = power.findChild(QQuickItem, "amc2PowerLabel")
+            assert icon.width() >= 24 and not caption.property("truncated")
+            assert bounds(power).contains(bounds(icon))
+            assert bounds(power).contains(bounds(caption))
+    assert window.property("calls") == window.property("powerCalls") == window.property("levelCalls") == ""
+
+window.resize(639, 520)
+QTest.qWait(40)
+touch = QTest.createTouchDevice()
+point = center(button)
+QTest.touchEvent(window, touch).press(0, point, window).commit()
+QTest.qWait(20)
+assert window.property("calls") == "", "Sync must still activate on release"
+QTest.touchEvent(window, touch).release(0, point, window).commit()
+QTest.qWait(30)
+assert window.property("calls") == "amc2:25;"
+window.setProperty("motorReadings", [{"level": 70, "on": True}] * 2)
+QTest.qWait(30)
+assert not button.isEnabled(), "Matching motor readbacks must disable Sync"
+
+on = named("amc2On1")
+point = center(on)
+QTest.touchEvent(window, touch).press(0, point, window).commit()
+QTest.touchEvent(window, touch).release(0, point, window).commit()
+QTest.qWait(450)
+assert window.property("powerCalls") == "M1=true;"
+off = named("amc2Off1")
+for fraction in (0.2, 0.8):
+    point = off.mapToScene(QPointF(off.width() * fraction, off.height() / 2)).toPoint()
+    QTest.touchEvent(window, touch).press(0, point, window).commit()
+    QTest.touchEvent(window, touch).release(0, point, window).commit()
+    QTest.qWait(40)
+assert window.property("powerCalls") == "M1=true;"
+assert window.property("levelCalls") == "M1=0;"
+window.setProperty("levelCalls", "")
+slider = named("amc2Slider2")
+start = slider.mapToScene(QPointF(slider.width() / 2, slider.height() / 2)).toPoint()
+end = slider.mapToScene(QPointF(slider.width() / 2, 1)).toPoint()
+QTest.touchEvent(window, touch).press(0, start, window).commit()
+QTest.touchEvent(window, touch).move(0, end, window).commit()
+QTest.touchEvent(window, touch).release(0, end, window).commit()
+QTest.qWait(30)
+assert window.property("levelCalls") == "M2=100;"
+assert not slider.property("dragging")
+
+# The Lights tab and ordinary profiles retain their existing layouts.
+window.setProperty("motorsSelected", False)
+QTest.qWait(40)
+assert not button.isVisible()
+for output in (1, 2, 3, 4):
+    channel = named("amc2Channel" + str(output))
+    assert bounds(channel).right() <= window.width()
+    power = named("amc2On" + str(output))
+    assert power.width() == power.height()
+window.setProperty("deckMode", False)
+window.setProperty("motorsSelected", True)
+QTest.qWait(40)
+assert button.property("text") == "Synchronize" and button.height() == 66
+assert named("amc2On1").height() == 144
+assert bounds(named("amc2Channel1")).bottom() + 8 <= bounds(button).top()
+window.setProperty("deckMode", True)
+QTest.qWait(40)
+assert button.property("text") == "Sync" and button.height() == 52
+assert named("amc2Slider1").height() >= 400
+window.close()
+"""
+)
+
+
+@pytest.mark.qt_gui
+def test_deck_motor_sliders_reclaim_space_and_preserve_touch_actions_and_other_profiles() -> None:
+    assert_qml_scenario(AMC_DECK_MOTORS_CHILD)
 
 
 # The embedded Qt API identifiers retain their exact spelling.

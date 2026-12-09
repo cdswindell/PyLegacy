@@ -28,10 +28,13 @@ Rectangle {
             visible: root.abbreviation.length > 0
             text: root.abbreviation
             color: "#9ea6b0"
-            font.pixelSize: root.tight ? 10 : 11
+            font.pixelSize: root.tight ? 11 : 12
             font.bold: true
+            // Use the intended line box instead of the font's extra leading.
+            height: lineHeight
+            verticalAlignment: Text.AlignVCenter
             lineHeightMode: Text.FixedHeight
-            lineHeight: root.tight ? 11 : 12
+            lineHeight: root.tight ? 12 : 13
         }
         Label {
             objectName: "rosterBadgeId"
@@ -40,8 +43,11 @@ Rectangle {
             color: "white"
             font.pixelSize: root.numberSize
             font.bold: true
+            // Use the intended line box instead of the font's extra leading.
+            height: lineHeight
+            verticalAlignment: Text.AlignVCenter
             lineHeightMode: Text.FixedHeight
-            lineHeight: root.tight ? 22 : 26
+            lineHeight: root.tight ? 23 : 26
         }
         Label {
             objectName: "rosterBadgeRoadNumber"
@@ -49,9 +55,12 @@ Rectangle {
             visible: root.roadNumber.length > 0
             text: visible ? "#" + root.roadNumber : ""
             color: "#b9c9d9"
-            font.pixelSize: root.tight ? 11 : 12
+            font.pixelSize: root.tight ? 12 : 13
+            // Use the intended line box instead of the font's extra leading.
+            height: lineHeight
+            verticalAlignment: Text.AlignVCenter
             lineHeightMode: Text.FixedHeight
-            lineHeight: root.tight ? 12 : 14
+            lineHeight: root.tight ? 13 : 15
         }
     }
 }

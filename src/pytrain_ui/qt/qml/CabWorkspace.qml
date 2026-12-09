@@ -166,6 +166,10 @@ Rectangle {
             discardChanges.close()
             return
         }
+        if (manageVisible && !cabMenu.visible) {
+            adminPanel.closeRequested()
+            return
+        }
         if (controllerRoster && controllerRoster.controllerPopupOpen) {
             controllerRoster.controllerClosePopup()
             return
@@ -624,6 +628,8 @@ Rectangle {
                         deckLayout: window.steamDeckLayout
                         trainLinks: window.activeScope === "TRAIN" ? window.trainLinkController : null
                         headerCompact: window.compactHeader
+                        stateTilesBottomExtension: window.steamDeckLayout
+                            ? panelMetrics.cabStateTilesBottomInset + viewportLayout.spacing + scopeBar.buttonInset - 4 : 0
                         operatingEdgeInset: scopeBar.Layout.leftMargin + scopeBar.buttonInset
                         anchors.fill: parent
                         visible: window.stateInfoVisible || !window.engineCatalogVisible
@@ -1056,7 +1062,7 @@ Rectangle {
     Shortcut {
         sequence: "Escape"
         enabled: window.inputActive && window.manageVisible
-        onActivated: window.manageVisible = false
+        onActivated: adminPanel.closeRequested()
     }
 
     Shortcut {

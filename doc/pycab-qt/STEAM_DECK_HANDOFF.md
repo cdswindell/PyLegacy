@@ -1553,3 +1553,63 @@ its scene before its controllers/application to preserve Qt teardown order.
 All five changed test files had clean PyCharm inspections, including warnings
 and weak warnings. Whole-repository Ruff lint/format and patch-whitespace
 checks passed.
+
+
+## Deck motor, panel, and badge refinements, December 8
+
+AMC2 Motors now uses 64-pixel square On/Off keys on Deck and explicit Deck
+preview. The existing synchronization button reads Sync and sits between the
+two motor panels. Removing its bottom row and shrinking the power keys gives
+404 pixels of slider height instead of 271 at a 639-by-520 control area. Single
+and double taps, readback-based synchronization availability, colors, and
+background command delivery are preserved. Pi/Mac motors and the Lights tab
+retain their existing geometry and synchronization behavior.
+
+Deck Engine/Train state tiles extend downward through the previous bottom gap.
+At 1280-by-800, the row grows from 38 to 48 pixels, its top stays at the same
+position, and four pixels remain above the actual scope keys. The user asked
+for a one-pixel reduction after reviewing the initial 49-pixel version; this
+keeps the tiles clear of the scope frame. Responsive layouts can allocate less
+height when the operating controls require it. Ordinary Pi/Mac tiles are
+unchanged.
+
+Deck popups now reserve the header area containing the existing All Stop key,
+including nested keyboards and full-window controller help. The normal key
+keeps its existing input flow and overlay visibility; no duplicate popup key
+is added. Pane-local shielding and opposite-pane operation remain intact.
+Manage PyTrain retains its own necessary header All Stop because it replaces
+the normal cab page. All of its popups must leave that key exposed too.
+
+The Deck Active engine/train sidebar now top-aligns with the throttle and tab
+tops. Cards pack identity, title, and live-state lines without a stretching
+blank title area. Cards use at least 88 pixels and expand for two-line names;
+the 44-pixel dismiss key, colors, selections, linked cars, and scrolling remain.
+Aux face labels now use symmetric decorator clearance and center on the full
+key. All three share one fitted font size, measured against the widest caption,
+so Aux 1 cannot grow larger than Aux 2/3. Pi/Mac have no extra Aux inset, so their presentation remains unchanged.
+
+The shared roster badges on every platform and scope keep their existing
+sizes. Category and road-number text gain one pixel; explicit compact line
+boxes leave an extra pixel above the category without increasing row heights.
+Standard category/ID/road sizes are 12/22/13, and tight badges use 11/20/12.
+The main ID font, four-digit road numbers, and title marquee behavior remain.
+
+On Deck, Manage PyTrain uses the persistent 14-pixel scrollbar and the same
+single-direction hint as LCS configuration: More below until the bottom, then
+More above. Reducing the former footer gap gives the scroll area more height.
+Physical X and Escape invoke the same Close signal as the on-screen key,
+retaining the underlying operating destination. A follow-up haptics change will
+hide the Local Feedback section when no usable output backend is available;
+capability detection belongs outside Qt's GUI thread, including when the saved
+preference is disabled.
+
+
+Verification: all 11,319 unit tests passed (35 skipped, 90 native scenarios
+deselected, the same two preexisting fixture-order warnings). Eleven affected
+native Qt scenarios passed, including real mouse/touch motor and Admin actions,
+background slider delivery, all-profile/all-scope badges, pane navigation,
+Info/LCS/keypad behavior, popup All Stop access, and the final uniform Aux font.
+All three modified test files had clean PyCharm inspections, including warnings
+and weak warnings. Whole-repository Ruff lint/format and patch-whitespace checks
+passed. Physical Deck evaluation of the new dimensions and hint presentation
+remains with the user. Haptics capability gating is a separate follow-up.

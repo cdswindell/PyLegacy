@@ -75,6 +75,8 @@ CabWindow {
     }
     Popup {
         id: helpPopup
+        objectName: "deckControlsHelp"
+        PanePopupScope { popup: helpPopup; owner: leftWorkspace; paneScoped: false }
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(host.width - 40, 760)

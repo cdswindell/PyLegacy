@@ -115,6 +115,23 @@ def factory(argv):
                 assert abs(roster_top - tabs_bottom - 5) <= 1, "Keep a five-pixel gap below the roster tabs"
                 assert abs(scope_top - roster_bottom) <= 1, "Use the roster space down to the scope-button frame"
 
+            def check_state_tiles(workspace):
+                view = workspace.findChild(QObject, "operatingCabView")
+                row = workspace.findChild(QObject, "cabStateTiles")
+                tile = visual_named(row, "stateTile_Mom")
+                base_height = 38 if view.property("compact") else 54
+                if view.property("deckLayout"):
+                    key = visual_named(workspace, "scopeButton-SWITCH")
+                    viewport = workspace.findChild(QObject, "cabPreviewViewport")
+                    bottom = row.mapToItem(viewport, QPointF(0, row.height())).y()
+                    top = key.mapToItem(viewport, QPointF(0, 0)).y()
+                    # The scope frame starts four pixels above its keys.
+                    assert abs(top - bottom - 4) < 0.5
+                    assert tile.height() == row.height()
+                    assert tile.height() >= base_height, "Keep the enlarged tiles usable when controls need extra room"
+                else:
+                    assert tile.height() <= base_height, "Regular profiles must retain their existing tile height"
+
             for pane, workspace in ((deck.left, left), (deck.right, right)):
                 workspace.setProperty("engineCatalogVisible", True)
                 QTest.qWait(40)
@@ -360,12 +377,14 @@ def factory(argv):
             for pane, workspace in ((deck.left, left), (deck.right, right)):
                 view = workspace.findChild(QObject, "operatingCabView")
                 assert view.property("deckLayout"), "Only Deck mode should enable the sidebar layout"
+                check_state_tiles(workspace)
                 assert not workspace.findChild(QObject, "activeEngineTrainBar").isVisible()
                 assert workspace.findChild(QObject, "cabScopeBar").height() == 64
                 sidebar = workspace.findChild(QObject, "deckTargetSidebar")
                 sliders = workspace.findChild(QObject, "drivingSliders")
                 controls = workspace.findChild(QObject, "operatingColumns")
                 assert sidebar.isVisible() and sidebar.x() >= sliders.x() + sliders.width()
+                assert sidebar.y() == sliders.y(), "Top-align Active with the throttle panel"
                 assert controls.x() + controls.width() <= sliders.x()
                 throttle = workspace.findChild(QObject, "targetSpeedThrottle")
                 thumb = throttle.findChild(QObject, "throttleThumb")
@@ -378,6 +397,23 @@ def factory(argv):
                 )
                 auxiliary = workspace.findChild(QObject, "auxiliaryGrid")
                 assert auxiliary.y() + auxiliary.height() <= controls.height() + 1
+                aux_sizes = []
+                def check_aux_labels(item):
+                    if item.objectName() == "functionButtonAuxLabel" and item.isVisible():
+                        button = item.parentItem()
+                        while button is not None and not button.property("auxFace"):
+                            button = button.parentItem()
+                        assert button is not None
+                        center = item.mapToItem(button,QPointF(item.width()/2,0)).x()
+                        assert abs(center-button.width()/2) <= 0.5, "Center Aux text on the whole key"
+                        aux_sizes.append(item.property("font").pointSizeF())
+                        assert item.property("contentWidth") <= item.width()+1, (
+                            item.property("text"),item.width(),item.property("contentWidth"))
+                    for child in item.childItems():
+                        check_aux_labels(child)
+                QTest.qWait(30)  # Horizontal text fitting completes during the next scene polish.
+                check_aux_labels(auxiliary)
+                assert len(aux_sizes) == 3 and len(set(aux_sizes)) == 1, "All Aux labels must share one font size"
                 # Verify the actual pointer path and signal, without sending a train command.
                 committed = []
                 throttle.valueCommitted.connect(committed.append)
@@ -397,6 +433,7 @@ def factory(argv):
                 assert left.property("steamDeckLayout") == expected_deck
                 view = left.findChild(QObject, "operatingCabView")
                 assert view.property("deckLayout") == expected_deck
+                check_state_tiles(left)
                 assert left.findChild(QObject, "deckTargetSidebar").isVisible() == expected_deck
                 assert left.findChild(QObject, "activeEngineTrainBar").isVisible() != expected_deck
                 assert left.findChild(QObject, "cabScopeBar").height() == (64 if expected_deck else 84)
@@ -413,11 +450,28 @@ def factory(argv):
             left.setProperty("previewProfile", "")
             left.setProperty("deckPane", True)
             selection = deck.left.controllers["selectedEngineController"]
+            # Smaller Active cards fit more targets; seed enough to exercise overflow.
+            for address in range(9, 17):
+                extra = store.get_state(CommandScope.ENGINE, address)
+                extra.initialize(CommandScope.ENGINE, address)
+                extra.comp_data.road_name = f"Deck engine {address}"
+                extra.comp_data.control_type = 1
+                extra.comp_data.engine_type = 0
+                selection.selectEngine(address)
             for address in range(2, 9):
                 selection.selectEngine(address)
             QTest.qWait(30)
             target_list = left.findChild(QObject, "deckTargetList")
             assert target_list.property("overflow"), "Long target lists must remain scrollable"
+            for target in target_list.property("contentItem").childItems():
+                if not target.objectName().startswith("deckTarget-"):
+                    continue
+                name = visual_named(target, "activeTargetName")
+                state = visual_named(target, "activeTargetState")
+                assert 0 <= state.y() - name.y() - name.height() <= 3
+                assert target.height() < 106, "Pack Active tile lines without shrinking the dismiss key"
+                dismiss = visual_named(target, target.objectName().replace("deckTarget-", "deckDismiss-", 1))
+                assert dismiss.width() == dismiss.height() == 44
             assert target_list.height() >= 4 * 106, "At least four complete target tiles should fit"
             target_list.setProperty("contentY", target_list.property("contentHeight") - target_list.height())
             assert target_list.property("contentY") > 0
@@ -433,6 +487,7 @@ def factory(argv):
             deck.left.evaluate('operatingCabView.sidebarTrainRequested(41)')
             QTest.qWait(30)
             assert left.property("activeScope") == "TRAIN" and deck.left.cab.tmccId == 41
+            check_state_tiles(left)
             assert left.findChild(QObject, "deckTargetSidebar").isVisible()
             assert not left.findChild(QObject, "trainLinkedCarBar").isVisible()
             links = deck.left.controllers["trainLinkController"]
@@ -851,6 +906,20 @@ def factory(argv):
                 scroll = pane.workspace.findChild(QObject, "managePyTrainScroll")
                 flick = scroll.property("contentItem")
                 assert flick.property("contentHeight") > flick.height()
+                hint = pane.workspace.findChild(QObject, "managePyTrainScrollHint")
+                bar = pane.workspace.findChild(QObject, "managePyTrainScrollBar")
+                close = pane.workspace.findChild(QObject, "managePyTrainCloseButton")
+                assert hint.isVisible() and hint.property("text") == "More below ▼"
+                assert bar.isVisible() and bar.width() == 14
+                gap = close.mapToScene(QPointF(0,0)).y() - scroll.mapToScene(QPointF(0,scroll.height())).y()
+                assert gap <= 40, "Use more of the former footer gap for scrolling"
+                flick.setProperty("contentY", flick.property("contentHeight") - flick.height())
+                QTest.qWait(30)
+                assert hint.property("text") == "▲ More above"
+                flick.setProperty("contentY", flick.property("contentHeight") / 3)
+                QTest.qWait(30)
+                assert hint.property("text") == "More below ▼", "Show one hint while mid-scroll"
+                flick.setProperty("contentY", 0)
                 admin = pane.controllers["managePyTrainController"]
                 with patch.object(admin, "canRun", return_value=True), patch.object(admin, "run") as run:
                     admin.changed.emit()
@@ -924,7 +993,13 @@ def factory(argv):
                     deck._router.handle(DeckAction("quilling_horn", target, 0.0, "changed"))
                     assert flick.property("contentY") == stopped
                     run.assert_not_called()
-                pane.workspace.setProperty("manageVisible", False)
+                closed = []
+                panel = pane.workspace.findChild(QObject, "managePyTrainPanel")
+                panel.closeRequested.connect(lambda: closed.append(True))
+                deck._router.handle(DeckAction("reset", target, 1.0, "pressed", 2))
+                deck._router.handle(DeckAction("reset", target, 0.0, "released", 2))
+                assert closed == [True], "Physical X must use the on-screen Close action"
+                assert not pane.workspace.property("manageVisible")
                 deck._router.clear()
         except BaseException:
             traceback.print_exc()
@@ -1835,7 +1910,7 @@ def factory(argv):
 )
 
 
-# Keep All Stop above modal input on every profile, using its ordinary button handler.
+# Keep All Stop accessible on every profile and outside Deck popup bounds.
 # noinspection SpellCheckingInspection
 ALL_STOP_POPUP_CHILD = (
     DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
@@ -1893,7 +1968,16 @@ def factory(argv):
                             point = stop.mapToScene(stop.boundingRect().center()).toPoint()
                             for popup in ("cabMenu", "discardChanges"):
                                 pane.evaluate(popup + '.open()')
-                                QTest.qWait(20)
+                                QTest.qWait(60)
+                                assert [item for item in pane.workspace.findChildren(QObject, "allStopButton")
+                                        if item.isVisible()] == [stop], "Popups must not add another All Stop key"
+                                if profile == "deck":
+                                    name = "cabNavigationMenu" if popup == "cabMenu" else "discardChangesConfirmation"
+                                    panel = pane.workspace.findChild(QObject, name)
+                                    content = panel.property("contentItem")
+                                    top = content.mapToScene(QPointF(0, -panel.property("topPadding"))).y()
+                                    bottom = stop.mapToScene(QPointF(0, stop.height())).y()
+                                    assert top >= bottom + 8, "Keep popup panels below the existing All Stop"
                                 for use_touch in (False, True):
                                     before = len(sent)
                                     if use_touch:
@@ -1921,7 +2005,14 @@ def factory(argv):
                     )
                     point = stop.mapToScene(stop.boundingRect().center()).toPoint()
                     deck.showControls()
-                    QTest.qWait(30)
+                    QTest.qWait(60)
+                    help_panel = window.findChild(QObject, "deckControlsHelp")
+                    content = help_panel.property("contentItem")
+                    top = content.mapToScene(QPointF(0, -help_panel.property("topPadding"))).y()
+                    for other in (deck.left, deck.right):
+                        existing = next(item for item in other.workspace.findChildren(QObject, "allStopButton")
+                                        if item.isVisible())
+                        assert top >= existing.mapToScene(QPointF(0, existing.height())).y() + 8
                     before = len(sent)
                     QTest.mouseClick(window, Qt.LeftButton, pos=point)
                     wait_until(lambda: len(sent) == before + 1)

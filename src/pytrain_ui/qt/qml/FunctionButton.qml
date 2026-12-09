@@ -18,6 +18,8 @@ Control {
     property bool auxFace: false
     property real auxFontPointReduction: 0
     property real auxLabelRightInset: 0
+    property real auxLabelSizingWidth: 0
+    readonly property real auxFontPointSize: root.largeLabelSize * root.pointsPerPixel - root.auxFontPointReduction
     property bool steelFace: false
     property bool largeLabel: false
     property int labelSideInset: 0
@@ -478,14 +480,29 @@ Control {
             spacing: 2
             transform: Translate { y: root.visualPressed ? 2 : 0 }
 
+            Text {
+                id: auxSizingText
+                visible: false
+                text: "Aux 1\nAux 2\nAux 3"
+                font.family: root.font.family
+                font.bold: root.font.bold
+                font.pointSize: root.auxFontPointSize
+            }
             BevelCaption {
                 objectName: "functionButtonAuxLabel"
                 depressed: root.visualPressed
-                width: Math.max(1, parent.width - root.auxLabelRightInset)
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.max(1, parent.width - 2 * root.auxLabelRightInset)
                 text: root.displayLabel
                 color: root.enabled ? "#ffffff" : "#858c96"
-                font.pointSize: root.largeLabelSize * root.pointsPerPixel - root.auxFontPointReduction
-                fontSizeMode: root.auxLabelRightInset > 0 ? Text.HorizontalFit : Text.FixedSize
+                font.family: root.font.family
+                font.pointSize: root.auxLabelSizingWidth > 0
+                    ? Math.max(1, Math.floor(root.auxFontPointSize * Math.min(1,
+                        Math.max(1, root.auxLabelSizingWidth - 2) / Math.max(1, auxSizingText.contentWidth)) * 4) / 4)
+                    : root.auxFontPointSize
+                fontSizeMode: root.auxLabelSizingWidth > 0 ? Text.FixedSize
+                    : root.auxLabelRightInset > 0 ? Text.HorizontalFit : Text.FixedSize
+                minimumPointSize: Math.floor(root.minimumLabelPixelSize * root.pointsPerPixel)
                 minimumPixelSize: root.minimumLabelPixelSize
                 font.bold: root.font.bold
                 horizontalAlignment: Text.AlignHCenter

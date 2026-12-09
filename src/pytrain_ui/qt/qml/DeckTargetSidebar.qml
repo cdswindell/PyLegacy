@@ -50,7 +50,7 @@ Rectangle {
                 required property var modelData
                 objectName: "deckTarget-" + (modelData.linkedCar ? "CAR" : modelData.scope) + "-" + modelData.tmccId
                 width: targets.width - (targets.overflow ? 8 : 0)
-                height: 106
+                height: Math.max(88, cardContents.implicitHeight + 8)
                 radius: 6
                 readonly property bool train: modelData.scope === "TRAIN"
                 readonly property bool current: modelData.linkedCar ? root.links.selectedId === modelData.tmccId : modelData.current === true
@@ -59,7 +59,10 @@ Rectangle {
                 border.color: current ? "#78bff0" : train ? "#b3a0e0" : "#5275a4"
 
                 ColumnLayout {
-                    anchors.fill: parent
+                    id: cardContents
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
                     anchors.margins: 4
                     spacing: 2
                     RowLayout {
@@ -94,8 +97,8 @@ Rectangle {
                         }
                     }
                     Label {
+                        objectName: "activeTargetName"
                         Layout.fillWidth: true
-                        Layout.fillHeight: true
                         Layout.minimumWidth: 0
                         text: (card.modelData.roadName || (card.train ? "Train" : "Engine"))
                             + (card.modelData.roadNumber ? " #" + card.modelData.roadNumber : "")
@@ -106,6 +109,7 @@ Rectangle {
                         maximumLineCount: 2
                     }
                     Label {
+                        objectName: "activeTargetState"
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         text: card.modelData.linkedCar ? card.modelData.engineType

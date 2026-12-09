@@ -94,6 +94,12 @@ def app_factory(argv):
                             labels = {item.objectName():item for item in descendants(badge)
                                       if item.objectName().startswith("rosterBadge")}
                             road = labels["rosterBadgeRoadNumber"]
+                            category = labels["rosterBadgeCategory"]
+                            tight = badge.height() < 60
+                            assert category.property("font").pixelSize()==(11 if tight else 12)
+                            assert road.property("font").pixelSize()==(12 if tight else 13)
+                            assert category.mapToItem(badge,QPointF(0,0)).y() >= 3, (
+                                profile,scope,size,badge.height(),category.mapToItem(badge,QPointF(0,0)).y())
                             assert road.isVisible() and road.property("text")=="#9999", (
                                 profile,scope,size,road.property("text"))
                             for label in labels.values():
@@ -115,9 +121,9 @@ def app_factory(argv):
                         if profile=="pi" and scope=="SWITCH" and size=="small":
                             badge = next(item for item in descendants(rows[0]) if item.objectName()==badge_name)
                             assert (badge.width(),badge.height())==(68,64)
-                            assert labels["rosterBadgeCategory"].property("font").pixelSize()==11
+                            assert labels["rosterBadgeCategory"].property("font").pixelSize()==12
                             assert labels["rosterBadgeId"].property("font").pixelSize()==22
-                            assert road.property("font").pixelSize()==12
+                            assert road.property("font").pixelSize()==13
                     # Check actual marquee travel after its initial pause, not just the overflow flag.
                     name = next(item for item in descendants(rows[0]) if item.objectName()==title_name)
                     start = name.childItems()[0].x()
