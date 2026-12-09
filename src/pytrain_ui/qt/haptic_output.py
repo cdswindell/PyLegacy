@@ -83,13 +83,13 @@ class ControllerHaptics:
         for index in range(pygame.joystick.get_count()):
             self._add(index)
         if not self._devices:
-            log.info("No SDL controllers available for button haptics")
+            log.debug("No SDL controllers available for button haptics")
 
     def _add(self, index) -> None:
         device = self._pygame.joystick.Joystick(index)
         instance_id = device.get_instance_id()
         self._devices[instance_id] = device
-        log.info(
+        log.debug(
             "Haptic SDL controller: instance=%s name=%s guid=%s", instance_id, device.get_name(), device.get_guid()
         )
 
@@ -113,7 +113,7 @@ class ControllerHaptics:
                 self._pygame.set_error("")
                 if device.rumble(self._pulse_strength, self._pulse_strength, self._pulse_ms):
                     if instance_id not in self._reported:
-                        log.info(
+                        log.debug(
                             "SDL accepted button haptics: instance=%s strength=%s duration_ms=%s",
                             instance_id,
                             self._pulse_strength,
@@ -121,9 +121,9 @@ class ControllerHaptics:
                         )
                         self._reported.add(instance_id)
                     return True
-                log.info("SDL rejected button haptics: instance=%s error=%s", instance_id, self._pygame.get_error())
+                log.debug("SDL rejected button haptics: instance=%s error=%s", instance_id, self._pygame.get_error())
             except RuntimeError as exc:
-                log.info("SDL button haptics failed: instance=%s error=%s", instance_id, exc)
+                log.debug("SDL button haptics failed: instance=%s error=%s", instance_id, exc)
             self._unsupported.add(instance_id)
         return False
 
@@ -152,17 +152,17 @@ def run(stream) -> None:
             native = deck_haptics.DeckHaptics()
             native_enabled = True
         except Exception as exc:
-            log.info("Native Deck haptics unavailable: %s", exc)
+            log.debug("Native Deck haptics unavailable: %s", exc)
     if sys.platform == "darwin":
         try:
             mac = MacHaptics()
         except Exception as exc:
-            log.info("Mac button haptics unavailable: %s", exc)
+            log.debug("Mac button haptics unavailable: %s", exc)
     try:
         controller = ControllerHaptics()
     except Exception as exc:
-        log.info("Controller button haptics unavailable: %s", exc)
-    log.info(
+        log.debug("Controller button haptics unavailable: %s", exc)
+    log.debug(
         "Haptic output initialized: native_deck=%s SDL=%s native_mac=%s",
         native_enabled,
         controller is not None,
@@ -175,7 +175,7 @@ def run(stream) -> None:
                 try:
                     controller.poll()
                 except Exception as exc:
-                    log.info("Controller haptics stopped: %s", exc)
+                    log.debug("Controller haptics stopped: %s", exc)
                     controller = None
             try:
                 pressed_at = pending.get(timeout=0.01)
@@ -186,14 +186,14 @@ def run(stream) -> None:
             if not 0 <= time.monotonic() - pressed_at <= MAX_PRESS_AGE:
                 continue
             if not reported:
-                log.info("First button haptic request received by output helper")
+                log.debug("First button haptic request received by output helper")
                 reported = True
             if native_enabled:
                 try:
                     if native.press():
                         continue
                 except Exception as exc:
-                    log.info("Native Deck haptics stopped; using SDL fallback: %s", exc)
+                    log.debug("Native Deck haptics stopped; using SDL fallback: %s", exc)
                     native_enabled = False
             try:
                 if controller is not None and controller.press():
@@ -201,15 +201,18 @@ def run(stream) -> None:
                 if mac is not None:
                     mac.press()
             except Exception as exc:
-                log.info("Button feedback unavailable: %s", exc)
+                log.debug("Button feedback unavailable: %s", exc)
     finally:
         if native is not None:
             try:
                 native.close()
             except Exception as exc:
-                log.warning("Native Deck haptic cleanup failed: %s", exc)
+                log.debug("Native Deck haptic cleanup failed: %s", exc)
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="[%(asctime)s] [%(name)s] [%(levelname)s] %(message)s")
+    logging.basicConfig(
+        level=logging.DEBUG if "--debug" in sys.argv[1:] else logging.INFO,
+        format="[%(asctime)s] [%(name)s] [%(levelname)s] %(message)s",
+    )
     run(sys.stdin.buffer)

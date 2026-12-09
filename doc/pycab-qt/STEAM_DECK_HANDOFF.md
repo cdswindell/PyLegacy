@@ -1413,3 +1413,34 @@ the final extended CAB-1 reentry check also passed. Both modified test files had
 clean PyCharm inspections, including warnings and weak warnings. Whole-repository
 Ruff lint/format and patch-whitespace checks passed. This shared feedback fix
 applies to Pi, Mac, and Deck Qt profiles.
+
+
+## Quieter haptics and taller Deck relative trough, December 8
+
+All haptic messages now use DEBUG, including initialization, first output,
+fallbacks, and cleanup failures. The output helper inherits debug mode from the
+parent at launch, so `-debug` still exposes the diagnostics. Pygame's startup
+banner and the actual feedback patterns are unchanged. This logging change
+applies across platforms.
+
+Deck joystick recentering now clears local relative-throttle intent and stops
+repeats without sending RELATIVE_SPEED 0. The generic vertical accessory path
+previously sent that unnecessary packet; configured horizontal and CAB-1
+joystick paths already omitted it. Touch/mouse and step-key release behavior
+remains unchanged. Native coverage checks both accessory orientations and the
+CAB-1 throttle for absence of joystick neutral packets, with transport still
+off Qt's GUI thread and feedback excluded from roster notifications.
+
+On the Deck and explicit Mac Deck preview, the vertical accessory Dir, +, and
+− keys are 20 percent shorter than their previous dimensions. Width and font
+sizes are unchanged. The slider fills the released height: in the real two-pane
+render, each key shrank from 57.9 to 46.3 pixels and the slider grew from 379 to
+412 pixels. The Pi and ordinary Mac layout are unchanged. Native assertions
+verify key heights, fonts, and that the trough occupies the space between the
+step keys apart from the existing layout gaps.
+
+Validation: all 11,316 unit tests passed (35 skipped, 86 native scenarios
+deselected, the same two preexisting fixture-order warnings). Seven affected
+native slider/accessory scenarios passed. Both modified test files had clean
+PyCharm inspections, including warnings and weak warnings. Whole-repository
+Ruff lint/format and patch-whitespace checks passed.

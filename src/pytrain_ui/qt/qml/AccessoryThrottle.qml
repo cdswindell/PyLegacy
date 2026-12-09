@@ -52,11 +52,12 @@ Rectangle {
     function endThrottle() {
         const key = heldKey
         const address = heldAddress
+        const sendNeutral = !(root.deckLayout && controllerHeld)
         heldAddress = 0
         heldKey = ""
         step = 0
         controllerHeld = false
-        if (address)
+        if (address && sendNeutral)
             root.controller.tmccCommand(key, address, "RELATIVE_SPEED", 0)
     }
 
@@ -102,7 +103,7 @@ Rectangle {
             Layout.fillWidth: !root.deckLayout
             Layout.preferredWidth: root.deckLayout ? parent.width * 0.85 : -1
             Layout.alignment: Qt.AlignHCenter
-            Layout.preferredHeight: root.actionButtonHeight * (root.deckLayout ? 0.85 : 1)
+            Layout.preferredHeight: root.actionButtonHeight * (root.deckLayout ? 0.68 : 1)
             font.pixelSize: root.deckLayout ? 16 : 20
             text: "◀ Dir ▶"
             Accessible.name: "Toggle Direction"
@@ -137,7 +138,7 @@ Rectangle {
         Layout.fillWidth: !root.deckLayout
         Layout.preferredWidth: root.deckLayout ? parent.width * 0.85 : -1
         Layout.alignment: Qt.AlignHCenter
-        Layout.preferredHeight: root.actionButtonHeight * (root.deckLayout ? 0.85 : 1)
+        Layout.preferredHeight: root.actionButtonHeight * (root.deckLayout ? 0.68 : 1)
         text: delta > 0 ? "+" : "−"
         font.pixelSize: root.deckLayout ? 26 : 32
         onClicked: {

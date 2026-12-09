@@ -97,7 +97,7 @@ class DeckHaptics:
     def _warn(self, key, message):
         if key not in self._warnings:
             self._warnings.add(key)
-            log.info("Native Deck haptics: %s", message)
+            log.debug("Native Deck haptics: %s", message)
 
     def _open(self):
         self._next_scan = self._clock() + 2
@@ -141,7 +141,7 @@ class DeckHaptics:
         if not self._send(pulse_report(duration_us, gain_db)):
             return False
         if not self._reported:
-            log.info("Native Deck pulse sent: path=%s duration_us=%s gain_db=%s", self._path, duration_us, gain_db)
+            log.debug("Native Deck pulse sent: path=%s duration_us=%s gain_db=%s", self._path, duration_us, gain_db)
             self._reported = True
         return True
 
@@ -159,7 +159,7 @@ class DeckHaptics:
                 os.close(self._fd)
             except OSError as exc:
                 self._failed = True
-                log.warning("Native Deck haptic descriptor retained for cleanup retry: %s", exc)
+                log.debug("Native Deck haptic descriptor retained for cleanup retry: %s", exc)
                 return False
             self._fd = None
             self._path = None

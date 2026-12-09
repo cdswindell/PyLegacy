@@ -516,6 +516,20 @@ def factory(argv):
                     assert slider is not None
                     assert slider.property("from" if axis == 3 else "minimumValue") == -5
                     assert slider.property("to" if axis == 3 else "maximumValue") == 5
+                    if axis == 4:
+                        throttle = visible_named(pane.workspace, "deckAccessoryThrottle")
+                        buttons = [visible_named(throttle, name) for name in (
+                            "accessoryDirectionButton", "accessoryRelativePlusButton", "accessoryRelativeMinusButton")]
+                        previous_height = throttle.property("actionButtonHeight") * 0.85
+                        for button, font_size in zip(buttons, (16, 26, 26)):
+                            assert abs(button.height() - previous_height * 0.8) <= 1
+                            assert button.property("font").pixelSize() == font_size
+                        spacing = slider.parentItem().property("spacing")
+                        above = slider.y() - buttons[1].y() - buttons[1].height()
+                        below = buttons[2].y() - slider.y() - slider.height()
+                        assert spacing <= above <= spacing + 1 and spacing <= below <= spacing + 1, (
+                            "The trough must fill the space between the step keys, allowing pixel rounding",
+                            above, below)
                     for raw in ((-1 if axis == 3 else 1), 0, (-1 if axis == 3 else 1),
                                 0, (1 if axis == 3 else -1), (-1 if axis == 3 else 1), 0):
                         expected = round(raw * (5 if axis == 3 else -5))
@@ -573,6 +587,9 @@ def factory(argv):
                     deck.poll()
                     assert slider.property("value") == -5 * raw
                 assert not roster_updates
+                relative = (TMCC1AuxCommandEnum.RELATIVE_SPEED, TMCC1EngineCommandEnum.RELATIVE_SPEED)
+                assert not any(request.command in relative and request.data == 0 for request, _thread in deliveries), (
+                    "Deck joystick recentering must stop repeats without sending a neutral speed packet")
                 assert all(thread != gui_thread for _request, thread in deliveries)
         except BaseException:
             traceback.print_exc()

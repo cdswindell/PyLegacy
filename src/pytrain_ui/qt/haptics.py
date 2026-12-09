@@ -49,17 +49,20 @@ class HapticOutput:
                 process.terminate()
             except OSError as exc:
                 # Retain the process for an explicit cleanup retry; never wait on exit.
-                log.warning("Unable to stop button haptics: %s", exc)
+                log.debug("Unable to stop button haptics: %s", exc)
 
     def _run(self) -> None:
         try:
+            command = [sys.executable, "-m", "pytrain_ui.qt.haptic_output"]
+            if log.isEnabledFor(logging.DEBUG):
+                command.append("--debug")
             self._process = subprocess.Popen(
-                [sys.executable, "-m", "pytrain_ui.qt.haptic_output"],
+                command,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.DEVNULL,
                 bufsize=0,
             )
-            log.info("Button haptic output helper started: pid=%s", self._process.pid)
+            log.debug("Button haptic output helper started: pid=%s", self._process.pid)
             reported = False
             while not self._closed.is_set():
                 try:
@@ -69,10 +72,10 @@ class HapticOutput:
                 if time.monotonic() - pressed_at <= MAX_PRESS_AGE and not self._closed.is_set():
                     self._process.stdin.write(struct.pack("!d", pressed_at))
                     if not reported:
-                        log.info("First button haptic request forwarded to output helper")
+                        log.debug("First button haptic request forwarded to output helper")
                         reported = True
         except Exception as exc:
-            log.info("Button haptics unavailable; controls remain active: %s", exc)
+            log.debug("Button haptics unavailable; controls remain active: %s", exc)
         finally:
             self._closed.set()
             self._terminate()
@@ -85,9 +88,9 @@ class HapticOutput:
                         self._process.kill()
                         self._process.wait(timeout=0.25)
                     except (OSError, subprocess.TimeoutExpired) as exc:
-                        log.warning("Unable to reap button haptics; retaining helper for retry: %s", exc)
+                        log.debug("Unable to reap button haptics; retaining helper for retry: %s", exc)
                 except OSError as exc:
-                    log.warning("Unable to reap button haptics; retaining helper for retry: %s", exc)
+                    log.debug("Unable to reap button haptics; retaining helper for retry: %s", exc)
             if self._process is not None and self._process.stdin is not None:
                 try:
                     self._process.stdin.close()
@@ -122,7 +125,7 @@ class HapticFeedback(QObject):
             try:
                 self._output = self._output_factory()
             except Exception as exc:
-                log.info("Button haptics unavailable; controls remain active: %s", exc)
+                log.debug("Button haptics unavailable; controls remain active: %s", exc)
 
     @Property(bool, notify=changed)
     def enabled(self) -> bool:
@@ -163,14 +166,14 @@ class HapticFeedback(QObject):
         try:
             self._output.press()
         except Exception as exc:
-            log.info("Button feedback unavailable; controls remain active: %s", exc)
+            log.debug("Button feedback unavailable; controls remain active: %s", exc)
 
     def _close_output(self) -> None:
         if self._output is not None:
             try:
                 self._output.close()
             except Exception as exc:
-                log.warning("Unable to close button haptics; retaining output for retry: %s", exc)
+                log.debug("Unable to close button haptics; retaining output for retry: %s", exc)
             else:
                 self._retired_outputs.append(self._output)
                 self._output = None
@@ -181,7 +184,7 @@ class HapticFeedback(QObject):
             try:
                 output.close()
             except Exception as exc:
-                log.warning("Unable to close retired button haptics; retaining output for retry: %s", exc)
+                log.debug("Unable to close retired button haptics; retaining output for retry: %s", exc)
         self._close_output()
         self._retired_outputs = [
             output

@@ -104,11 +104,14 @@ Hold the Deck and compare the ordinary 20 ms / 25% pulse with a diagnostic
 app can stay open; the diagnostic starts no GUI or train connection. Set
 `PYTRAIN_PYTHON` to use a different interpreter if needed.
 
-The helper now logs its discovered devices, first received request, and first
-accepted or rejected SDL result. Parent launch/forwarding messages use PyTrain's
-normal logging; helper messages go to the launcher's stderr log. These identify
-where a request stops without logging every press. Periodic faulthandler thread
-dumps from an earlier startup-debug wrapper are not haptic device results.
+All haptic diagnostics use DEBUG, including device discovery, helper startup,
+first received/forwarded requests, accepted or rejected output, and cleanup
+failures. Start PyCab with `-debug` to see them. At launch, the output helper
+inherits the parent's debug mode through its internal `--debug` flag; helper
+messages go to the launcher's stderr log. The Pygame startup banner is unchanged.
+These messages identify where a request stops without logging every press.
+Periodic faulthandler thread dumps from an earlier startup-debug wrapper are not
+haptic device results.
 
 Successful SDL calls do not clear earlier error strings. The probe and backend
 now clear the old message before rumble and report an SDL error only when the

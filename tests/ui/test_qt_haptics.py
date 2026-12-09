@@ -207,12 +207,15 @@ def test_helper_routes_fresh_presses_to_controller_or_mac_and_ignores_stale_feed
     assert mac.press.call_count == (0 if age or controller_accepts else 1)
 
 
-def test_output_only_helper_exits_on_eof_without_a_gui_or_train_connection():
-    result = subprocess.run(
-        [sys.executable, "-m", "pytrain_ui.qt.haptic_output"], input=b"", capture_output=True, timeout=10
-    )
+@pytest.mark.parametrize("debug", [False, True])
+def test_output_only_helper_exits_on_eof_without_a_gui_or_train_connection(debug):
+    command = [sys.executable, "-m", "pytrain_ui.qt.haptic_output"]
+    if debug:
+        command.append("--debug")
+    result = subprocess.run(command, input=b"", capture_output=True, timeout=10)
     assert result.returncode == 0, result.stderr.decode()
     assert not result.stdout
+    assert (b"Haptic output initialized" in result.stderr) is debug
 
 
 def test_disabled_saved_preference_defers_hardware_until_enabled(settings):
@@ -287,7 +290,7 @@ def test_successful_rumble_does_not_report_stale_device_discovery_errors(monkeyp
     monkeypatch.setitem(vars(pygame), "set_error", lambda value: error.__setitem__(0, value))
     get_error = Mock(side_effect=AssertionError("A successful SDL call must not report an old error"))
     monkeypatch.setitem(vars(pygame), "get_error", get_error)
-    caplog.set_level("INFO", logger=haptic_output.__name__)
+    caplog.set_level("DEBUG", logger=haptic_output.__name__)
     controller = haptic_output.ControllerHaptics()
     assert controller.press()
     assert error == [""]
@@ -314,3 +317,26 @@ def test_deck_helper_prefers_native_output_falls_back_and_closes_on_eof(monkeypa
     native.press.assert_called_once_with()
     assert controller.press.call_count == (0 if result is True else 1)
     native.close.assert_called_once_with()
+
+
+@pytest.mark.parametrize("debug", [False, True])
+def test_output_helper_inherits_parent_debug_mode(monkeypatch, caplog, debug):
+    written, finished = threading.Event(), threading.Event()
+    process = Mock(
+        stdin=Mock(write=lambda _payload: written.set()),
+        poll=Mock(return_value=None),
+        wait=Mock(side_effect=lambda **_kwargs: finished.set()),
+    )
+    launch = Mock(return_value=process)
+    # The subprocess factory name must retain its public API spelling.
+    # noinspection SpellCheckingInspection
+    monkeypatch.setattr(haptics.subprocess, "Popen", launch)
+    caplog.set_level("DEBUG" if debug else "INFO", logger=haptics.__name__)
+    output = haptics.HapticOutput()
+    try:
+        output.press()
+        assert written.wait(1)
+        assert ("--debug" in launch.call_args.args[0]) is debug
+    finally:
+        output.close()
+        assert finished.wait(1)
