@@ -320,8 +320,28 @@ draft retention, detached alignment, ownership changes before programming, and
 clear validation on workers. Native editing, route feedback, and all four
 success/failure cleanup cases remain covered. See
 [Ops snapshot checks](../../tests/ui/test_qt_ops_snapshot.py).
-Selected-working-set/cab paths, LCS configurator state-map reads, and sustained
-application costs remain open; G07 is not closed by these editor changes.
+Selected-working-set/cab paths and sustained application costs remain open;
+G07 is not closed by these editor changes.
+
+LCS configuration now captures component records under their Conditions and
+copies the PDI configuration store on a worker. Existing registry discovery
+runs against those detached inputs. Module rows, assignment/overlap checks,
+reported options and train names use the captured address map. Selecting a
+reported module reconciles one completed read; subsequent user edits and
+Configure commit the displayed draft and cannot be reseeded by late metadata.
+Fingerprints include reported option values as well as packet bytes. Live
+ACC/IRDA and synchronization updates reach this reader through the state bridge.
+
+Production readback unsubscription retires independently, retains failures for
+retry, and ignores replies after close. Shutdown attempts every owned resource
+after ordinary failures. Actual component-lock and blocked-unsubscribe tests
+cover queries, edits, Configure and close; a thousand refreshes coalesce. Packet
+ownership and draft preservation are verified. Native checks retain real touch,
+scrolling, opposite-pane commands, blocked transport and late-close assertions.
+Touch tests wait for stable popup geometry after resize and yield a real touch
+frame; they do not invoke action signals in place of pointer input. See
+[LCS snapshot checks](../../tests/ui/test_qt_lcs_snapshot.py).
+Initial pre-event-loop capture remains part of the open G11 startup discussion.
 
 Sources: [OpsController](../../src/pytrain_ui/qt/ops_controller.py),
 [StateInfoController](../../src/pytrain_ui/qt/state_info_controller.py), and

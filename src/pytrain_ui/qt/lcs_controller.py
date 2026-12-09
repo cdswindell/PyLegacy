@@ -35,6 +35,9 @@ from pytrain.gui.controller.lcs_id_map import occupants, occupants_of, overlaps,
 
 from .asset_cache import AssetCache
 from .command_sender import QueuedCommandSender
+from .lcs_snapshot import LcsAddressSnapshot
+from .snapshot_loader import SnapshotLoader
+from .retirement import retirements
 
 log = logging.getLogger(__name__)
 
@@ -62,8 +65,22 @@ class LcsConfigController(QObject):
     readbackReceived = Signal(int, object)
     configurationDelivered = Signal(int, str)
 
-    def __init__(self, parent: QObject | None = None, *, command_sender: QueuedCommandSender | None = None) -> None:
+    def __init__(
+        self,
+        parent: QObject | None = None,
+        *,
+        command_sender: QueuedCommandSender | None = None,
+        background_refresh: bool = False,
+    ) -> None:
         super().__init__(parent)
+        self._closed = False
+        self._address_snapshot = LcsAddressSnapshot() if background_refresh else None
+        self._address_loader = SnapshotLoader(LcsAddressSnapshot, self) if background_refresh else None
+        if self._address_loader is not None:
+            self._address_loader.ready.connect(self._apply_addresses)
+        self._edit_revision = 0
+        self._reported_seed = None
+        self._pending_reported = None
         self._assets = AssetCache(self)
         self._assets.ready.connect(lambda _key: self.changed.emit())
         self._command_sender = command_sender
@@ -78,6 +95,55 @@ class LcsConfigController(QObject):
         self._sent_program: LcsProgram | None = None
         self.readbackReceived.connect(self._on_readback_received, Qt.ConnectionType.QueuedConnection)
         self.configurationDelivered.connect(self._on_configuration_delivered, Qt.ConnectionType.QueuedConnection)
+
+    def _occupants_at(self, address, *, scope):
+        if self._address_snapshot is not None:
+            return self._address_snapshot.occupants_of(address, scope=scope)
+        return occupants_of(address, scope=scope)
+
+    def _overlaps(self, address, ports, *, scope):
+        if self._address_snapshot is not None:
+            return self._address_snapshot.overlaps(address, ports, scope=scope)
+        return overlaps(address, ports, scope=scope)
+
+    def _trains_at(self, address):
+        return self._address_snapshot.trains_of(address) if self._address_snapshot is not None else trains_of(address)
+
+    def _train_overlaps(self, address, ports):
+        return (
+            self._address_snapshot.train_overlaps(address, ports)
+            if self._address_snapshot is not None
+            else train_overlaps(address, ports)
+        )
+
+    def _user_edited(self):
+        self._edit_revision += 1
+        self._pending_reported = None
+
+    @Slot(object)
+    def _apply_addresses(self, snapshot):
+        if self._closed:
+            return
+        changed = self._address_snapshot is None or snapshot.signature != self._address_snapshot.signature
+        self._address_snapshot = snapshot
+        before = dict(self._options)
+        pending = self._pending_reported
+        if pending is not None and pending[3] == self._edit_revision:
+            self._pending_reported = None
+            self._select_reported_module(*pending[:3], refresh=False)
+            self._reported_seed = None
+        elif self._reported_seed == (self._device_key, self._mode_key, self._base_id, self._edit_revision):
+            self._load_reported_options(refresh=False)
+            self._reported_seed = None
+        if changed or before != self._options:
+            self.changed.emit()
+
+    @Slot(object)
+    def applyStateChanges(self, changes):
+        if self._address_loader is not None and any(
+            change.scope.name in {"ACCESSORY", "ACC", "ENGINE", "SWITCH", "TRAIN", "IRDA", "SYNC"} for change in changes
+        ):
+            self.refreshModules()
 
     @Property("QVariantList", notify=changed)
     def devices(self) -> list[dict]:
@@ -192,17 +258,20 @@ class LcsConfigController(QObject):
         return next(
             (
                 item
-                for item in occupants_of(self._base_id, scope=mode.scope)
+                for item in self._occupants_at(self._base_id, scope=mode.scope)
                 if item.device is device and item.base_id == self._base_id
             ),
             None,
         )
 
-    def _load_reported_options(self) -> None:
+    def _load_reported_options(self, *, refresh=True) -> None:
         device = self._device()
         mode = self._mode()
         occupant = self._reported_occupant()
         self._options = {}
+        self._reported_seed = (self._device_key, self._mode_key, self._base_id, self._edit_revision)
+        if refresh and self._address_loader is not None:
+            self._address_loader.refresh()
         if device is None or mode is None or occupant is None:
             return
         for option in programmed_options(device, mode):
@@ -271,11 +340,13 @@ class LcsConfigController(QObject):
             return
         if not 0 <= index < len(option.choices):
             return
+        self._user_edited()
         self._options[key] = option.choices[index][1]
         self.changed.emit()
 
     @Slot(str, bool)
     def setOptionChecked(self, key: str, checked: bool) -> None:
+        self._user_edited()
         self._options[key] = checked
         self.changed.emit()
 
@@ -303,7 +374,14 @@ class LcsConfigController(QObject):
     def _stop_readback(self) -> None:
         unsubscribe, self._unsubscribe_readback = self._unsubscribe_readback, None
         if unsubscribe is not None:
-            unsubscribe()
+            if self._address_loader is not None:
+                retirements.retire(unsubscribe, unsubscribe)
+            else:
+                try:
+                    unsubscribe()
+                except Exception:
+                    log.exception("Unable to remove LCS readback subscription; retaining it for retry")
+                    retirements.retire(unsubscribe, unsubscribe)
 
     def _listen_for_readback(self, program: LcsProgram, generation: int) -> None:
         if not PdiDispatcher.is_built():
@@ -313,8 +391,11 @@ class LcsConfigController(QObject):
         action = program.verify[0].action
 
         def receive(reply: LcsReq) -> None:
-            if reply.tmcc_id == program.base_id and not reply.is_error:
-                self.readbackReceived.emit(generation, reply)
+            if not self._closed and reply.tmcc_id == program.base_id and not reply.is_error:
+                try:
+                    self.readbackReceived.emit(generation, reply)
+                except RuntimeError:
+                    log.debug("Discarding LCS readback after Qt shutdown")
 
         dispatcher.subscribe(receive, command, action=action)
         self._unsubscribe_readback = partial(dispatcher.unsubscribe, receive, command, command=action)
@@ -363,10 +444,14 @@ class LcsConfigController(QObject):
 
     @Slot(result=str)
     def configure(self) -> str:
+        if self._closed:
+            return "The configurator is closed."
         device = self._device()
         mode = self._mode()
         if device is None or mode is None:
             return "Select a module and mode first."
+        # Configure commits the displayed draft. A later read must not reseed it.
+        self._user_edited()
         try:
             program = build_program(device, mode, self._base_id, self._options)
         except ValueError as exc:
@@ -412,12 +497,19 @@ class LcsConfigController(QObject):
             QTimer.singleShot(READBACK_TIMEOUT_MSEC, lambda: self._readback_timeout(generation))
 
     def close(self) -> None:
-        self._assets.close()
-        try:
-            self.clearConfigureStatus()
-        finally:
-            if self._command_sender is not None:
-                self._command_sender.close()
+        self._closed = True
+        cleanup = [("LCS assets", self._assets.close), ("LCS readback", self.clearConfigureStatus)]
+        if self._address_loader is not None:
+            cleanup.insert(0, ("LCS address reader", self._address_loader.close))
+        if self._command_sender is not None:
+            cleanup.append(("LCS command sender", self._command_sender.close))
+        cleanup.append(("LCS subscription retirement", retirements.retry))
+        for name, close in cleanup:
+            try:
+                close()
+            except Exception:
+                # Keep the resource on this controller for a later explicit retry.
+                log.exception("Unable to close %s; continuing shutdown", name)
 
     @staticmethod
     def _verify_times(presses: int) -> list[float]:
@@ -433,7 +525,7 @@ class LcsConfigController(QObject):
         if mode is None:
             return []
         rows = []
-        for occupant in occupants_of(self._base_id, scope=mode.scope):
+        for occupant in self._occupants_at(self._base_id, scope=mode.scope):
             rows.append(
                 {
                     "text": (
@@ -443,7 +535,7 @@ class LcsConfigController(QObject):
                 }
             )
         if mode.scope.name == "TRAIN":
-            rows.extend({"text": f"Train {train.base_id}: {train.name}"} for train in trains_of(self._base_id))
+            rows.extend({"text": f"Train {train.base_id}: {train.name}"} for train in self._trains_at(self._base_id))
         return rows
 
     @Property("QVariantList", notify=changed)
@@ -454,9 +546,9 @@ class LcsConfigController(QObject):
         rows = []
         assigned = {
             (occupant.device.key, occupant.base_id, occupant.last_id, occupant.effective_scope)
-            for occupant in occupants_of(self._base_id, scope=mode.scope)
+            for occupant in self._occupants_at(self._base_id, scope=mode.scope)
         }
-        for occupant in overlaps(self._base_id, mode.ports, scope=mode.scope):
+        for occupant in self._overlaps(self._base_id, mode.ports, scope=mode.scope):
             identity = (occupant.device.key, occupant.base_id, occupant.last_id, occupant.effective_scope)
             if identity in assigned:
                 continue
@@ -470,7 +562,8 @@ class LcsConfigController(QObject):
             )
         if mode.scope.name == "TRAIN":
             rows.extend(
-                {"text": f"Train {train.base_id}: {train.name}"} for train in train_overlaps(self._base_id, mode.ports)
+                {"text": f"Train {train.base_id}: {train.name}"}
+                for train in self._train_overlaps(self._base_id, mode.ports)
             )
         return rows
 
@@ -482,6 +575,7 @@ class LcsConfigController(QObject):
         mode = next((item for item in enabled_modes(device) if item.key == key), None)
         if mode is None:
             return
+        self._user_edited()
         self._mode_key = mode.key
         self._base_id = min(self._base_id, mode.max_base)
         self._load_reported_options()
@@ -493,6 +587,7 @@ class LcsConfigController(QObject):
         maximum = mode.max_base if mode is not None else MAX_TMCC_ID
         value = min(max(int(value), 1), maximum)
         if value != self._base_id:
+            self._user_edited()
             self._base_id = value
             self._load_reported_options()
             self.changed.emit()
@@ -501,7 +596,7 @@ class LcsConfigController(QObject):
     def modules(self) -> list[dict]:
         """Return the LCS modules currently reported by the layout."""
         rows = []
-        for occupant in occupants():
+        for occupant in self._address_snapshot.modules if self._address_snapshot is not None else occupants():
             mode = occupant.mode
             scope = SCOPE_LABEL.get(occupant.effective_scope, "")
             action = ""
@@ -531,7 +626,15 @@ class LcsConfigController(QObject):
 
     @Slot(str, int, str)
     def selectConfiguredModule(self, key: str, base_id: int, scope: str) -> None:
-        """Load a reported module into the configuration editor."""
+        """Load a module, then reconcile its reported settings without overwriting edits."""
+        self._user_edited()
+        self._select_reported_module(key, base_id, scope)
+        if self._address_loader is not None:
+            self._pending_reported = (key, base_id, scope, self._edit_revision)
+            self._address_loader.refresh()
+
+    def _select_reported_module(self, key, base_id, scope, *, refresh=True):
+        previous = (self._device_key, self._mode_key, self._base_id, dict(self._options))
         device = next((item for item in configurable_devices() if item.key == key), None)
         if device is None:
             return
@@ -544,7 +647,7 @@ class LcsConfigController(QObject):
             reported = next(
                 (
                     item
-                    for item in occupants_of(base_id, scope=mode.scope)
+                    for item in self._occupants_at(base_id, scope=mode.scope)
                     if item.device is device and item.base_id == base_id and item.mode is not None
                 ),
                 None,
@@ -555,8 +658,9 @@ class LcsConfigController(QObject):
         self._mode_key = mode.key if mode is not None else ""
         maximum = mode.max_base if mode is not None else MAX_TMCC_ID
         self._base_id = min(max(int(base_id), 1), maximum)
-        self._load_reported_options()
-        self.changed.emit()
+        self._load_reported_options(refresh=refresh)
+        if previous != (self._device_key, self._mode_key, self._base_id, self._options):
+            self.changed.emit()
 
     @Slot(str)
     def selectDevice(self, key: str) -> None:
@@ -564,6 +668,7 @@ class LcsConfigController(QObject):
             return
         if key and key not in {device.key for device in configurable_devices()}:
             return
+        self._user_edited()
         self._device_key = key
         device = self._device()
         modes = enabled_modes(device) if device is not None else ()
@@ -576,10 +681,16 @@ class LcsConfigController(QObject):
 
     @Slot()
     def refreshModules(self) -> None:
-        self.changed.emit()
+        if self._closed:
+            return
+        if self._address_loader is not None:
+            self._address_loader.refresh()
+        else:
+            self.changed.emit()
 
     @Slot()
     def reset(self) -> None:
+        self._user_edited()
         self._device_key = ""
         self._mode_key = ""
         self._base_id = 1

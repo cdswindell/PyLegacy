@@ -1949,3 +1949,28 @@ Existing native operations/route feedback/editing and all four cleanup outcomes
 remain required. Next G06/G07 work: selected-engine/cab capture and target setup,
 LCS configurator state maps, and bounded GUI application under sustained load.
 G10/G11 remain deferred for discussion.
+
+
+## LCS configurator state snapshots, December 9
+
+Production module, assignment/overlap, reported-option and train-name queries
+now use a worker-captured address map. Component data is copied under Conditions;
+PDI configuration records are detached before existing registry discovery.
+A selected reported module reconciles one completed read, while touched fields
+and Configure preserve the displayed draft. Packet fingerprints include option
+values. The shared state bridge now includes ACC/IRDA for live configuration
+refreshes. Initial capture stays in pre-event-loop startup, still tracked G11.
+
+Readback subscription retirement no longer delays production close, failed
+ownership remains available for retry, and late replies are ignored. Ordinary
+resource cleanup failures do not stop remaining teardown; explicit close retries
+the retained resources. Real state-lock and blocked-unsubscribe units cover
+queries, edits, Configure, a thousand invalidations and close. Packet ownership
+and newer drafts are covered. Existing native touch scrolling, other-pane
+commands, blocked configuration transport, close and Info navigation remain.
+Native touch tests now wait for stable geometry after resize and deliver a
+real touch frame while yielding to snapshot workers; all action assertions stay.
+
+Remaining G06/G07 work: selected-engine/working-set projection, cab live
+properties and target/car setup, and sustained GUI application costs. G10/G11
+remain open for discussion; none is accepted implicitly.

@@ -15,6 +15,7 @@ from tests.ui.test_qt_deck import DECK_CHILD
 LCS_SCROLL_CHILD = (
     DECK_CHILD[: DECK_CHILD.index("def factory(argv):")]
     + r"""
+from time import monotonic, sleep
 from PySide6.QtCore import QMetaObject, QPoint
 from PySide6.QtQml import QQmlEngine, QQmlExpression
 from pytrain.pdi.pdi_req import PdiReq
@@ -45,10 +46,30 @@ def top(flick):
     QTest.qWait(40)
 
 def tap(window, device, item):
+    # Resize and asynchronous metadata can finish polishing this popup later.
+    # Hit a stable control; a key moving during touch correctly cancels its tap.
     point = item.mapToScene(item.boundingRect().center()).toPoint()
+    deadline = monotonic() + 2
+    stable_since = monotonic()
+    while monotonic() < deadline and monotonic() - stable_since < .08:
+        QGuiApplication.processEvents()
+        sleep(.002)
+        current = item.mapToScene(item.boundingRect().center()).toPoint()
+        if current != point:
+            point = current
+            stable_since = monotonic()
+    assert monotonic() - stable_since >= .08, "The touched control did not settle"
     QTest.touchEvent(window, device).press(0, point, window).commit()
+    # Deliver a real touch frame and let Python snapshot workers run before release.
+    deadline = monotonic() + .016
+    while monotonic() < deadline:
+        QGuiApplication.processEvents()
+        sleep(.002)
     QTest.touchEvent(window, device).release(0, point, window).commit()
-    QTest.qWait(60)
+    deadline = monotonic() + .06
+    while monotonic() < deadline:
+        QGuiApplication.processEvents()
+        sleep(.002)
 
 def factory(argv):
     app = QGuiApplication(argv)

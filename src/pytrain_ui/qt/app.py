@@ -187,6 +187,8 @@ def _run(
         CommandScope.TRAIN,
         CommandScope.BASE,
         CommandScope.SYNC,
+        CommandScope.ACC,
+        CommandScope.IRDA,
     }
     if layout_panels:
         scopes.update({CommandScope.ACC, CommandScope.IRDA, CommandScope.BASE, CommandScope.SYNC})
@@ -243,7 +245,8 @@ def _run(
         if not layout_panels:
             state_bridge.changesReady.connect(switches.applyStateChanges)
             state_bridge.changesReady.connect(routes.applyStateChanges)
-        lcs = LcsConfigController(command_sender=QueuedCommandSender(coalesce_throttles=False))
+        lcs = LcsConfigController(command_sender=QueuedCommandSender(coalesce_throttles=False), background_refresh=True)
+        state_bridge.changesReady.connect(lcs.applyStateChanges)
         admin = AdminController(network, state_bridge=state_bridge)
         admin.exitRequested.connect(app.quit)
         state_info = StateInfoController(background_refresh=True)
