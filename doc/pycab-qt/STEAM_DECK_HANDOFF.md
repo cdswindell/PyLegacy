@@ -1692,3 +1692,16 @@ including warnings and weak warnings. The test singleton is isolated so it does
 not affect subsequent Info/roster tests. Repository-wide Ruff lint/format and
 patch-whitespace checks passed. No acceptance decision was inferred for the ten
 remaining risks in the register.
+
+
+## Additional Deck Aux caption increase, December 8
+
+Fast-tracked a further three-point increase for Aux 1, Aux 2, and Aux 3 on
+Steam Deck and its explicit preview. The shared fitted base now receives five
+points total, including the two-point increase already pushed. All three
+remain the same size and horizontally centered. Pi and ordinary Mac captions
+are unchanged. The real two-pane native scenario verifies the actual point
+size, matching fonts, centering, caption fit, and restoration of other profiles.
+It passes, as do the full unit suite, clean PyCharm inspection of the changed
+test file, and repository-wide Ruff lint/format checks. This small revision is
+separate from the ongoing Admin, sensor-track, and GUI-thread-risk work.

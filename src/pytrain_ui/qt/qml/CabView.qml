@@ -487,7 +487,7 @@ Rectangle {
                                              || trialIcon.startsWith("speaker-")
         auxFace: auxiliary && /^Aux ?[123](?:$| · )/.test(action.label)
         auxFontPointReduction: root.deckLayout ? 4 : 0
-        auxFontPointIncrease: root.deckLayout ? 2 : 0
+        auxFontPointIncrease: root.deckLayout ? 5 : 0
         auxLabelRightInset: root.deckLayout ? 14 : 0
         auxLabelSizingWidth: auxFace && root.deckLayout
             ? Math.max(1, Math.floor((auxGrid.width - 2 * auxGrid.columnSpacing) / 3)

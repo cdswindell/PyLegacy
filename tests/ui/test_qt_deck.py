@@ -407,7 +407,7 @@ def factory(argv):
                         center = item.mapToItem(button,QPointF(item.width()/2,0)).x()
                         assert abs(center-button.width()/2) <= 0.5, "Center Aux text on the whole key"
                         aux_sizes.append(item.property("font").pointSizeF())
-                        assert abs(aux_sizes[-1] - item.property("fittedBasePointSize") - 2) < 0.01
+                        assert abs(aux_sizes[-1] - item.property("fittedBasePointSize") - 5) < 0.01
                         assert item.property("contentWidth") <= item.width()+1, (
                             item.property("text"),item.width(),item.property("contentWidth"))
                     for child in item.childItems():
