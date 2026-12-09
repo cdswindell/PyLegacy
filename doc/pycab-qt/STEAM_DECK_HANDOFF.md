@@ -1486,3 +1486,32 @@ regression also passed. A real QML Small render fits all six sample entries
 without status overlap. Both modified test files had clean PyCharm inspections,
 including warnings and weak warnings. Whole-repository Ruff lint/format and
 patch-whitespace checks passed.
+
+
+## Deck accessory Back and Options return, December 8
+
+Physical B now invokes AccessoryOperatingView's existing closeRequested action
+for Operating and generic TMCC accessories. The on-screen Back handler still
+owns closing Info and checking unsaved edits. Qt's router claims this context
+before the shared accessory command bindings, while leaving help, choosers,
+LCS configuration, and other scopes to their existing handlers. Engine B
+continues to send Bell.
+
+Menu now captures the selected accessory, Operating tab, device control tab,
+and TMCC Info state before opening roster Options. Menu or B closes Options
+and restores that destination. The on-screen Close key and X use the same
+restoration. Closing Options opened from the roster returns there. Scope
+navigation clears the saved destination, and a missing or changed selection
+cannot reopen stale controls. The existing Menu behavior in Switch, Route,
+Engine, and Train scopes is preserved. Pi and ordinary Mac UI behavior is
+unchanged.
+
+The native two-pane regression exercises Controls/ACC/Info return, all four
+Options close paths, B through the actual Back signal, roster-origin Options,
+scope-change cancellation, unchanged Engine Bell, absence of accessory
+commands, and independence of the other pane. The existing button and panel
+navigation scenarios also passed. All 11,319 unit tests passed (35 skipped,
+88 native scenarios deselected, the same two preexisting fixture-order
+warnings). The new test had clean fresh-index PyCharm inspections, including
+warnings and weak warnings. Whole-repository Ruff lint/format and patch-
+whitespace checks passed.

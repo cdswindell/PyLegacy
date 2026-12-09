@@ -51,6 +51,7 @@ Rectangle {
     readonly property real controlsContentHeight: pageLayout.implicitHeight + (controlsOnly ? 12 : 24)
     property var infoController
     property bool infoSelected: false
+    property alias controllerTabIndex: operatingTabs.currentIndex
     property int deviceControlTabIndex: 0
     readonly property int deviceInfoTabIndex: deviceControls.infoTabIndex
     readonly property bool infoHasUnsavedChanges: deviceControls.infoHasUnsavedChanges

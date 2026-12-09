@@ -24,6 +24,7 @@ from pytrain.gui.controller.control_labels import (
     touchpad_label,
 )
 from pytrain.gui.controller.steam_deck_input import (
+    BACK_PAGE_BUTTON,
     ControlProfile,
     DeckInputRouter,
     SteamDeckInputProvider,
@@ -558,9 +559,13 @@ class QtDeckPane:
 
 
 class QtDeckInputRouter(DeckInputRouter):
-    """Let visible Qt accessory sliders own their axes and repeat timers."""
+    """Route Qt accessory navigation and visible sliders before shared bindings."""
 
     def handle(self, action):
+        if action.button == BACK_PAGE_BUTTON and action.phase == "pressed":
+            pane = self._target_gui(action.target)
+            if pane is not None and not pane.controls_visible and pane.evaluate("window.controllerAccessoryBack()"):
+                return
         if action.name in {"throttle", "direction"}:
             pane = self._target_gui(action.target)
             if pane is not None and pane.on_slider_axis(action, self.profile):
@@ -675,6 +680,7 @@ class QtDeckController(QObject):
                 "",
                 "Accessory controls",
                 "Accessory sliders: stick follows the visible slider axis; the other axis operates Dir when shown.",
+                "Operating/TMCC: B = Back. Menu opens Options; Menu or B returns to the previous accessory tab.",
                 "TMCC: coupler keys and Boost/Brake retain their meanings.",
                 "BPC2/ASC2: R2 or Right = On; L2 or Left = Off, immediately on squeeze/press.",
                 "ASC2: A, Up, or vertical stick holds the output; release turns it off.",

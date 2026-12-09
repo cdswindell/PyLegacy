@@ -209,6 +209,36 @@ Rectangle {
         controllerResetSensor()
     }
 
+    property var controllerAccessoryOptionsReturn: null
+
+    function controllerRestoreAccessoryPanel() {
+        const previous = controllerAccessoryOptionsReturn
+        controllerAccessoryOptionsReturn = null
+        if (!previous || activeScope !== "ACCESSORY" || activeAccessoryKey !== previous.key ||
+                !accessoryCatalogController.descriptor(previous.key).key)
+            return
+        accessoryOperatingVisible = true
+        accessoryOperatingView.controllerTabIndex = previous.tab
+        accessoryOperatingView.deviceControlTabIndex = previous.deviceTab
+        if (previous.info)
+            openStateInfo("ACC", activeAccessory.tmccId, false, activeAccessory.kind, true)
+    }
+
+    function controllerAccessoryBack() {
+        if (!steamDeckLayout || activeScope !== "ACCESSORY" || !controllerPanelAvailable ||
+                accessoryLcsConfig.visible || controllerInputState.chooser)
+            return false
+        if (accessoryCatalog.optionsOpen) {
+            accessoryCatalog.closeOptions()
+            return true
+        }
+        if (!accessoryOperatingVisible || !["OPERATING", "TMCC"].includes(activeAccessory.kind) ||
+                (controllerInputState.blocked && !(stateInfoVisible && stateInfoFromTab)))
+            return false
+        accessoryOperatingView.closeRequested()
+        return true
+    }
+
     function controllerToggleRosterOptions() {
         if (!["SWITCH", "ROUTE", "ACCESSORY"].includes(activeScope))
             return
@@ -217,17 +247,29 @@ Rectangle {
             roster.closeOptions()
             return
         }
-        if (controllerInputState.blocked)
+        const fromAccessory = steamDeckLayout && activeScope === "ACCESSORY" && accessoryOperatingVisible &&
+            ["OPERATING", "TMCC"].includes(activeAccessory.kind)
+        const fromInfo = fromAccessory && stateInfoVisible && stateInfoFromTab && controllerPanelAvailable &&
+            !controllerInputState.chooser && !accessoryLcsConfig.visible
+        if (controllerInputState.blocked && !fromInfo)
             return
         const scope = activeScope
         requestEditorExit(function() {
             if (window.activeScope !== scope)
                 return
+            window.controllerAccessoryOptionsReturn = fromAccessory ? ({
+                key: window.activeAccessoryKey, tab: accessoryOperatingView.controllerTabIndex,
+                deviceTab: accessoryOperatingView.deviceControlTabIndex, info: fromInfo
+            }) : null
+            if (fromInfo)
+                window.closeStateInfo()
             if (scope === "ACCESSORY")
                 window.accessoryOperatingVisible = false
             Qt.callLater(function() {
                 if (window.controllerRoster === roster && !window.controllerInputState.blocked)
                     roster.openOptions()
+                else
+                    window.controllerAccessoryOptionsReturn = null
             })
         })
     }
@@ -305,6 +347,7 @@ Rectangle {
     }
 
     function closeOpenPanels() {
+        controllerAccessoryOptionsReturn = null
         window.manageVisible = false
         operatingCabView.cancelTransientPanels()
         engineCatalog.cancelTransientPanels()
@@ -679,6 +722,7 @@ Rectangle {
                         onEditRequested: (tmccId, kind) => window.openStateInfo("ACC", tmccId, true, kind)
                         onAddRequested: window.openStateInfo("ACC", 0, true)
                         onLcsRequested: accessoryCatalog.openLcsConfiguration()
+                        onOptionsOpenChanged: if (!optionsOpen) window.controllerRestoreAccessoryPanel()
                     }
 
                     AccessoryOperatingView {
