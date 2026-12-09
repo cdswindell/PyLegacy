@@ -280,7 +280,10 @@ def app_factory(argv):
             check_row_size(132)
             name = visible("operationsRoadName")
             assert name.property("text") == "North Passenger Terminal to Yard"
-            assert name.property("lineCount") == 2
+            assert name.property("overflowing"), "Long titles must retain marquee scrolling at every row size"
+            before_scroll = name.childItems()[0].x()
+            QTest.qWait(1100)
+            assert name.childItems()[0].x() < before_scroll, "The complete title must scroll into view"
             assert command_sender.call_count == sent_before_resize, "Changing row height must not send train commands"
             check_turnout_font_width(132)
             window.resize(480, 800)

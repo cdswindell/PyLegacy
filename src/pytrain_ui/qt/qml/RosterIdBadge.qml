@@ -7,41 +7,51 @@ Rectangle {
     required property string abbreviation
     required property int tmccId
     property string displayValue: String(tmccId)
-    property int numberSize: 36
-    property url imageSource
+    property string roadNumber: ""
+    readonly property bool tight: height < 60
+    property int numberSize: tight ? 20 : 22
+    implicitWidth: 68
+    implicitHeight: 64
 
     radius: 7
     color: "#18232e"
     border.width: 1
     border.color: "#596574"
 
-    Image {
-        id: badgeArtwork
-        anchors.fill: parent
-        anchors.margins: 4
-        source: root.imageSource
-        fillMode: Image.PreserveAspectFit
-        asynchronous: true
-        visible: status === Image.Ready
-    }
-
     Column {
         anchors.centerIn: parent
-        visible: !badgeArtwork.visible
+        width: parent.width - 8
+        spacing: root.tight ? 0 : 1
         Label {
+            objectName: "rosterBadgeCategory"
             anchors.horizontalCenter: parent.horizontalCenter
             visible: root.abbreviation.length > 0
             text: root.abbreviation
             color: "#9ea6b0"
-            font.pixelSize: 14
+            font.pixelSize: root.tight ? 10 : 11
             font.bold: true
+            lineHeightMode: Text.FixedHeight
+            lineHeight: root.tight ? 11 : 12
         }
         Label {
+            objectName: "rosterBadgeId"
             anchors.horizontalCenter: parent.horizontalCenter
             text: root.displayValue
             color: "white"
             font.pixelSize: root.numberSize
             font.bold: true
+            lineHeightMode: Text.FixedHeight
+            lineHeight: root.tight ? 22 : 26
+        }
+        Label {
+            objectName: "rosterBadgeRoadNumber"
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: root.roadNumber.length > 0
+            text: visible ? "#" + root.roadNumber : ""
+            color: "#b9c9d9"
+            font.pixelSize: root.tight ? 11 : 12
+            lineHeightMode: Text.FixedHeight
+            lineHeight: root.tight ? 12 : 14
         }
     }
 }

@@ -1,0 +1,155 @@
+import os
+import subprocess
+import sys
+
+import pytest
+
+from tests.ui.test_qt_switch_filters import FILTER_CHILD
+
+
+# Reuse the real hardware-free cab scene; Qt identifiers keep their API spelling.
+# noinspection SpellCheckingInspection
+BADGE_CHILD = (
+    FILTER_CHILD[: FILTER_CHILD.index("def app_factory(argv):")]
+    + r"""
+from unittest.mock import PropertyMock
+from PySide6.QtCore import QCoreApplication, QEvent
+from pytrain.db.component_state import ComponentState
+
+title = "W" * 32
+# Exercise the presentation limit independently of Base memory serialization.
+identity_patches = (
+    patch.object(ComponentState,"road_name",new_callable=PropertyMock,return_value=title),
+    patch.object(ComponentState,"road_number",new_callable=PropertyMock,return_value="9999"),
+)
+for identity_patch in identity_patches:
+    identity_patch.start()
+# Switch edits intentionally read CompData before a Base state refresh.
+for switch in store.get_all(CommandScope.SWITCH):
+    switch.comp_data.road_name = title
+    switch.comp_data.road_number = "9999"
+
+applications = []
+def app_factory(argv):
+    app = QGuiApplication(argv)
+    applications.append(app)
+    def checks():
+        try:
+            window = next(w for w in app.allWindows() if w.property("activeScope") is not None)
+            workspace = window.property("workspace")
+            context = QQmlEngine.contextForObject(workspace.childItems()[0])
+            preferences = context.engine().rootContext().contextProperty("rowHeightPreferences")
+
+            def evaluate(source, target=workspace):
+                expression = QQmlExpression(context,target,source)
+                value = expression.evaluate()
+                assert not expression.hasError(), expression.error().toString()
+                return value[0] if isinstance(value,tuple) else value
+
+            def descendants(item):
+                yield item
+                for child in item.childItems():
+                    yield from descendants(child)
+
+            def inside(item, parent):
+                top = item.mapToItem(parent,QPointF(0,0))
+                bottom = item.mapToItem(parent,QPointF(item.width(),item.height()))
+                assert top.x() >= 1 and top.y() >= 1, (item.objectName(),top)
+                assert bottom.x() <= parent.width()-1 and bottom.y() <= parent.height()-1, (
+                    item.objectName(),bottom,parent.width(),parent.height())
+
+            before_commands = command_sender.call_count
+            for profile,width,height in (("pi",720,1280),("pycab",720,1280),("deck",639,800)):
+                window.resize(width,height+44)
+                workspace.setProperty("previewProfile",profile)
+                workspace.setProperty("previewWidth",width)
+                workspace.setProperty("previewHeight",height)
+                for scope,row_name,badge_name,title_name,roster_name in (
+                    ("ENGINE","engineRosterRow","engineRosterIdBadge","engineRosterRoadName","engineRoster"),
+                    ("TRAIN","engineRosterRow","engineRosterIdBadge","engineRosterRoadName","engineRoster"),
+                    ("SWITCH","operationsRosterRow","operationsIdBadge","operationsRoadName","operationsRoster"),
+                    ("ROUTE","operationsRosterRow","operationsIdBadge","operationsRoadName","operationsRoster"),
+                    ("ACCESSORY","accessoryRosterRow-acc:8","accessoryIdBadge",
+                     "accessoryRoadNameLabel","accessoryRoster"),
+                ):
+                    evaluate('window.changeScope("'+scope+'",false);window.engineCatalogVisible=true;'
+                             'window.accessoryOperatingVisible=false')
+                    if scope == "ACCESSORY":
+                        evaluate('accessoryCatalog.typeFilter="TMCC"')
+                    for size,index in (("small",0),("medium",1),("large",2)):
+                        preferences.setPreferredSize(size)
+                        QTest.qWait(60)
+                        roster = next(item for item in descendants(workspace)
+                                      if item.isVisible() and item.objectName()==roster_name)
+                        rows = [item for item in descendants(roster)
+                                if item.isVisible() and item.objectName()==row_name]
+                        assert rows, (profile,scope,size)
+                        for row in rows:
+                            expected_height = ((64 if profile=="deck" else 94) if scope in ("ENGINE","TRAIN")
+                                else [62,86,112][index] if scope=="ACCESSORY" and profile=="deck"
+                                else [112,140,168][index] if scope=="ACCESSORY" else [76,104,132][index])
+                            assert row.height()==expected_height, (profile,scope,size,row.height())
+                            badge = next(item for item in descendants(row) if item.objectName()==badge_name)
+                            inside(badge,row)
+                            labels = {item.objectName():item for item in descendants(badge)
+                                      if item.objectName().startswith("rosterBadge")}
+                            road = labels["rosterBadgeRoadNumber"]
+                            assert road.isVisible() and road.property("text")=="#9999", (
+                                profile,scope,size,road.property("text"))
+                            for label in labels.values():
+                                inside(label,badge)
+                                assert label.property("contentWidth") <= label.width()+1
+                            visible_road_text = [item for item in descendants(row)
+                                                 if item.isVisible() and item.property("text")=="#9999"]
+                            assert visible_road_text==[road], "Road number belongs only inside the ID badge"
+                            if scope in ("SWITCH","ROUTE","ACCESSORY"):
+                                edit = next(item for item in descendants(row)
+                                            if item.property("text")=="✎" and
+                                            item.metaObject().indexOfSignal("clicked()")>=0)
+                                assert edit.width()>=48 and edit.height()>=48
+                                inside(edit,row)
+                            name = next(item for item in descendants(row) if item.objectName()==title_name)
+                            assert name.property("text")==title, "Keep the complete 32-character title"
+                            assert name.property("overflowing"), "Use marquee text at every size"
+                        # The existing small switch layout and compact badge must match the approved Pi preview.
+                        if profile=="pi" and scope=="SWITCH" and size=="small":
+                            badge = next(item for item in descendants(rows[0]) if item.objectName()==badge_name)
+                            assert (badge.width(),badge.height())==(68,64)
+                            assert labels["rosterBadgeCategory"].property("font").pixelSize()==11
+                            assert labels["rosterBadgeId"].property("font").pixelSize()==22
+                            assert road.property("font").pixelSize()==12
+                    # Check actual marquee travel after its initial pause, not just the overflow flag.
+                    name = next(item for item in descendants(rows[0]) if item.objectName()==title_name)
+                    start = name.childItems()[0].x()
+                    QTest.qWait(1050)
+                    assert name.childItems()[0].x() < start, (profile,scope,"Marquee must move")
+            assert command_sender.call_count==before_commands, "Presentation changes must not send commands"
+        except BaseException:
+            traceback.print_exc()
+            failures.append(True)
+        finally:
+            # Destroy the scene while its controllers and application still exist.
+            window.close()
+            window.deleteLater()
+            QCoreApplication.sendPostedEvents(None,QEvent.DeferredDelete)
+            app.exit(1 if failures else 0)
+    QTimer.singleShot(200,checks)
+    return app
+"""
+    + FILTER_CHILD[FILTER_CHILD.index('with (\n    patch("PySide6.QtGui.QGuiApplication"') :]
+)
+
+
+@pytest.mark.qt_gui
+def test_stacked_badges_preserve_row_density_and_marquees_on_all_platforms_and_scopes():
+    result = subprocess.run(
+        [sys.executable, "-c", BADGE_CHILD],
+        env=dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"),
+        capture_output=True,
+        text=True,
+        timeout=45,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    for error in ("TypeError:", "ReferenceError:", "Binding loop detected"):
+        assert error not in result.stderr, result.stderr

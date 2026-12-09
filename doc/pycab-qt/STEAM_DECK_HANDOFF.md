@@ -1515,3 +1515,41 @@ navigation scenarios also passed. All 11,319 unit tests passed (35 skipped,
 warnings). The new test had clean fresh-index PyCharm inspections, including
 warnings and weak warnings. Whole-repository Ruff lint/format and patch-
 whitespace checks passed.
+
+
+## Compact stacked roster identities on every platform, December 8
+
+The user approved stacked category/TMCC ID/road-number badges for Engines,
+Trains, Switches, Routes, and Accessories on all platforms. Road numbers have
+at most four digits; retain their # prefix and leading zeros. Titles have at
+most 32 characters and must scroll when they do not fit. The compact Pi preview
+was selected to preserve its existing 76-pixel Small switch/route rows.
+
+RosterIdBadge is now the common identity presentation. Standard badges use the
+approved 68-by-64-pixel form with 11/22/12-pixel category/ID/road type. Shorter
+existing Engine/Accessory slots use the same arrangement with compact 10/20/11
+type, avoiding a row-height increase. Missing road numbers produce no empty #
+label. Road numbers no longer consume title or metadata space. Operating
+accessories retain their artwork beside the numeric badge. Existing category,
+state, selected-key, and active-row colors remain.
+
+All row heights and row-size choices are preserved. Switch and Route titles now
+use the existing MarqueeLabel at every row size instead of wrapping and eliding
+larger titles. Engine, Train, and Accessory titles retain their marquee path.
+The Deck additionally reclaims four pixels beside its scrollbar, gives the
+short plain-ACC badge more room within its existing row, and uses 70-by-48-pixel
+On/Off/Hold keys with centered icon/caption groups. Edit has one shared pencil
+button and an accessible Edit label on Switch, Route, and Accessory rosters
+on every platform. All input still uses the existing FunctionButton handlers.
+
+Validation: all 11,319 unit tests passed (35 skipped, 89 native scenarios
+deselected, the same two preexisting fixture-order warnings). Five affected
+native scenarios passed. The new scenario covers every scope, all three row
+sizes, Pi/Mac/Deck profiles, four-digit road labels, label/button bounds,
+unchanged heights, complete 32-character titles, actual marquee travel, and
+absence of presentation-triggered commands. Existing switch, accessory, touch,
+color, and Deck-preview regressions also passed. The native fixture destroys
+its scene before its controllers/application to preserve Qt teardown order.
+All five changed test files had clean PyCharm inspections, including warnings
+and weak warnings. Whole-repository Ruff lint/format and patch-whitespace
+checks passed.

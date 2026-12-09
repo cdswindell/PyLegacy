@@ -825,7 +825,7 @@ RosterPanel {
             clip: true
             spacing: 6
             model: rosterModel
-            ScrollBar.vertical: ListScrollBar { id: rosterScrollBar }
+            ScrollBar.vertical: ListScrollBar { id: rosterScrollBar; gutterGap: root.deckLayout ? 2 : 6 }
 
             delegate: Rectangle {
                 id: row
@@ -861,11 +861,11 @@ RosterPanel {
                         objectName: "operationsIdBadge"
                         color: row.aligned ? "#23694c" : row.unaligned ? "#4b3920" : "#18232e"
                         border.color: row.aligned ? "#6abb86" : row.unaligned ? "#bd914b" : "#596574"
-                        Layout.preferredWidth: 56 + (root.narrowRows ? 6 : 12) * root.rowSizeIndex
-                        Layout.fillHeight: true
+                        Layout.preferredWidth: implicitWidth
+                        Layout.preferredHeight: implicitHeight
+                        roadNumber: rowData.roadNumber || ""
                         abbreviation: row.isRoute ? "RTE" : "SW"
                         tmccId: rowData.tmccId
-                        numberSize: 26 + 6 * root.rowSizeIndex
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
@@ -873,26 +873,13 @@ RosterPanel {
                         spacing: 2
 
                         MarqueeLabel {
-                            visible: root.rowSizeIndex === 0
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            text: rowData.roadName || (row.isRoute ? "Route" : "Switch")
-                            color: "#f4f6f8"
-                            font.pixelSize: 22
-                            font.bold: false
-                        }
-                        Label {
                             objectName: "operationsRoadName"
-                            visible: root.rowSizeIndex > 0
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             text: rowData.roadName || (row.isRoute ? "Route" : "Switch")
                             color: "#f4f6f8"
                             font.pixelSize: 22 + (root.narrowRows ? 4 : 6) * root.rowSizeIndex
                             font.bold: false
-                            wrapMode: Text.Wrap
-                            maximumLineCount: 2
-                            elide: Text.ElideRight
                         }
                         Label {
                             visible: root.rowSizeIndex === 0 && !row.isRoute && !!rowData.lcsAssociations
@@ -907,27 +894,10 @@ RosterPanel {
                             visible: root.rowSizeIndex > 0 && text.length > 0
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            text: [rowData.roadNumber ? "#" + rowData.roadNumber : "",
-                                !row.isRoute ? rowData.lcsAssociations || "" : ""].filter(value => value.length > 0).join(" · ")
+                            text: !row.isRoute ? rowData.lcsAssociations || "" : ""
                             color: "#aeb5bf"
                             font.pixelSize: 17
                             elide: Text.ElideRight
-                        }
-                    }
-                    Label {
-                        id: roadNumberLabel
-                        visible: root.rowSizeIndex === 0 && (row.isRoute || !!rowData.roadNumber)
-                        Layout.preferredWidth: row.isRoute ? Math.ceil(roadNumberMetrics.advanceWidth) : implicitWidth
-                        text: rowData.roadNumber ? "#" + rowData.roadNumber : ""
-                        color: "#aeb5bf"
-                        font.pixelSize: 17
-                        font.features: row.isRoute ? ({ "tnum": 1 }) : ({})
-                        horizontalAlignment: Text.AlignRight
-
-                        TextMetrics {
-                            id: roadNumberMetrics
-                            font: roadNumberLabel.font
-                            text: "#0000"
                         }
                     }
                     Label {
@@ -983,8 +953,12 @@ RosterPanel {
                             pressedColor: "#d65a20"
                             onClicked: controller.fireRoute(row.rowData.tmccId)
                         }
-                        RosterActionButton {
-                            text: "Edit…"
+                        RosterEditButton {
+                            objectName: "operationsRosterAction"
+                            Layout.preferredWidth: Math.min(root.rowActionWidth, root.rowActionHeight)
+                            Layout.minimumWidth: 48
+                            Layout.minimumHeight: root.rowActionHeight
+                            Layout.maximumHeight: root.rowActionHeight
                             onClicked: {
                                 if (row.isRoute) root.editRoute(row.rowData.tmccId)
                                 else root.editSwitch(row.rowData.tmccId)

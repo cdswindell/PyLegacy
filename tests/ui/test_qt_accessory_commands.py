@@ -1104,7 +1104,8 @@ for action in ("ON", "OFF", "HOLD", "EDIT"):
     window.setProperty("calls", "")
     row = next(item for item in descendants(viewport) if item.objectName() == "accessoryRosterRow-ASC2")
     button = next(item for item in descendants(row)
-                  if item.property("action") == action or (action == "EDIT" and item.property("text") == "Edit"))
+                  if item.property("action") == action or
+                  (action == "EDIT" and item.objectName() == "accessoryEditButton"))
     point = button.mapToScene(button.boundingRect().center()).toPoint()
     QTest.mousePress(window, Qt.LeftButton, pos=point)
     QTest.qWait(700)

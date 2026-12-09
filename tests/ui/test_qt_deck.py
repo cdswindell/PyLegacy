@@ -324,8 +324,8 @@ def factory(argv):
                                if item.objectName() == "engineRosterRow")
                     assert row.height() == (64 if compact else 94)
                     badge = row.findChild(QObject, "engineRosterIdBadge")
-                    assert badge.height() == (52 if compact else 78)
-                    assert badge.property("numberSize") == (24 if compact else 36)
+                    assert badge.height() == (58 if compact else 64)
+                    assert badge.property("numberSize") == (20 if compact else 22)
                 for scope, view_name, prefix in roster_scopes:
                     deck.left.evaluate('window.changeScope("' + scope + '", false)')
                     for profile, compact in (("deck", True), ("pi", False), ("pycab", False)):

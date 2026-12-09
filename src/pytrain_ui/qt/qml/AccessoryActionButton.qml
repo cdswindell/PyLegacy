@@ -15,25 +15,32 @@ CabButton {
 
     activateOnRelease: action !== "HOLD"
 
-    contentItem: RowLayout {
-        spacing: root.compact ? 4 : 6
-        Item { Layout.fillWidth: true }
-        PowerIcon {
-            visible: root.action === "ON" || root.action === "OFF"
-            powerOn: root.action === "ON"
-            depressed: root.visualPressed
-            opacity: root.enabled ? 1 : 0.5
-            Layout.preferredWidth: root.compact ? 18 : 32
-            Layout.preferredHeight: root.compact ? 18 : 32
+    contentItem: Item {
+        implicitWidth: caption.implicitWidth
+        implicitHeight: caption.implicitHeight
+        Row {
+            id: caption
+            objectName: "accessoryActionCaption"
+            anchors.centerIn: parent
+            spacing: root.compact ? 4 : 6
+            PowerIcon {
+                visible: root.action === "ON" || root.action === "OFF"
+                powerOn: root.action === "ON"
+                depressed: root.visualPressed
+                opacity: root.enabled ? 1 : 0.5
+                width: root.compact ? 18 : 32
+                height: width
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Label {
+                text: root.text
+                font: root.font
+                color: root.enabled ? "#ffffff" : "#7d8591"
+                anchors.verticalCenter: parent.verticalCenter
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+            }
         }
-        Label {
-            text: root.text
-            font: root.font
-            color: root.enabled ? "#ffffff" : "#7d8591"
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
-        }
-        Item { Layout.fillWidth: true }
     }
 
     Item {

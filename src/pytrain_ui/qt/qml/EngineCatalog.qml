@@ -324,7 +324,7 @@ RosterPanel {
             flickDeceleration: 1800
             model: rosterModel
 
-            ScrollBar.vertical: ListScrollBar { id: rosterScrollBar }
+            ScrollBar.vertical: ListScrollBar { id: rosterScrollBar; gutterGap: root.deckLayout ? 2 : 6 }
 
             delegate: Rectangle {
                 id: row
@@ -349,9 +349,9 @@ RosterPanel {
                     spacing: root.deckLayout ? 10 : 14
                     RosterIdBadge {
                         objectName: "engineRosterIdBadge"
-                        Layout.preferredWidth: root.deckLayout ? 76 : 132
-                        Layout.preferredHeight: root.deckLayout ? 52 : 78
-                        numberSize: root.deckLayout ? 24 : 36
+                        Layout.preferredWidth: implicitWidth
+                        Layout.preferredHeight: root.deckLayout ? 58 : 64
+                        roadNumber: row.rowData.roadNumber || ""
                         abbreviation: root.scope === "TRAIN" ? "TRN" : "ENG"
                         tmccId: row.rowData.tmccId
                     }
@@ -361,7 +361,8 @@ RosterPanel {
                         MarqueeLabel {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            text: (row.rowData.roadName || (root.scope === "TRAIN" ? "Train" : "Engine")) + (row.rowData.roadNumber ? "  #" + row.rowData.roadNumber : "")
+                            objectName: "engineRosterRoadName"
+                            text: row.rowData.roadName || (root.scope === "TRAIN" ? "Train" : "Engine")
                             color: "#f3f5f7"
                             font.pixelSize: root.deckLayout ? 24 : 28
                             font.bold: false

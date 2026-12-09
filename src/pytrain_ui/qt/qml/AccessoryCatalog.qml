@@ -452,7 +452,7 @@ RosterPanel {
             }
             Component.onCompleted: refreshRows()
 
-            ScrollBar.vertical: ListScrollBar { id: rosterScrollBar }
+            ScrollBar.vertical: ListScrollBar { id: rosterScrollBar; gutterGap: root.deckLayout ? 2 : 6 }
 
             delegate: Rectangle {
                 id: row
@@ -460,7 +460,8 @@ RosterPanel {
                 objectName: "accessoryRosterRow-" + modelData.key
                 readonly property bool controllerHighlighted: root.deckLayout && ListView.isCurrentItem
                 width: listView.width - rosterScrollBar.gutterWidth
-                readonly property real contentInset: root.deckLayout ? 7 + 4 * root.rowSizeIndex : 12
+                readonly property real contentInset: root.deckLayout
+                    ? (modelData.kind === "TMCC" && root.rowSizeIndex === 0 ? 3 : 7 + 4 * root.rowSizeIndex) : 12
                 height: Math.max(root.rosterRowHeight(modelData),
                     root.deckLayout || modelData.kind === "SENSOR" ? rowContent.implicitHeight + 2 * contentInset : 0)
                 radius: 8
@@ -512,20 +513,20 @@ RosterPanel {
                             readonly property string kind: row.modelData.kind
                             border.color: row.modelData.categoryAccent || "#596574"
                             border.width: 2
-                            Layout.preferredWidth: root.deckLayout ? 58 : 70 + 8 * root.rowSizeIndex
-                            Layout.preferredHeight: root.deckLayout ? (kind === "OPERATING" ? 52 : 44) : 54 * root.rowScale
-                            abbreviation: kind === "OPERATING" ? "" : kind === "TMCC" ? "ACC" :
+                            Layout.preferredWidth: implicitWidth
+                            Layout.preferredHeight: root.deckLayout
+                                ? (root.rowSizeIndex > 0 ? 64 : kind === "TMCC" ? 56 : 58) : 54 * root.rowScale
+                            roadNumber: row.modelData.roadNumber || ""
+                            abbreviation: kind === "OPERATING" ? "OP" : kind === "TMCC" ? "ACC" :
                                           kind === "SENSOR" ? "IRDA" : kind
                             tmccId: row.modelData.primaryTmccId
-                            displayValue: kind === "OPERATING" ? "OP" : String(tmccId)
-                            imageSource: kind === "OPERATING" ? row.modelData.imageSource : ""
-                            numberSize: root.deckLayout ? 22 : 26 + 4 * root.rowSizeIndex
                         }
                         Image {
-                            visible: !root.deckLayout && row.modelData.kind !== "OPERATING" && row.modelData.imageSource.length > 0
+                            objectName: "accessoryRosterArtwork"
+                            visible: (row.modelData.kind === "OPERATING" || !root.deckLayout) && row.modelData.imageSource.length > 0
                             source: visible ? row.modelData.imageSource : ""
-                            Layout.preferredWidth: visible ? 68 + 8 * root.rowSizeIndex : 0
-                            Layout.preferredHeight: 54 * root.rowScale
+                            Layout.preferredWidth: visible ? (root.deckLayout ? 58 : 68 + 8 * root.rowSizeIndex) : 0
+                            Layout.preferredHeight: root.deckLayout ? 52 : 54 * root.rowScale
                             fillMode: Image.PreserveAspectFit
                             asynchronous: true
                         }
@@ -545,12 +546,6 @@ RosterPanel {
                                     color: "#f4f6f8"
                                     font.pixelSize: root.deckLayout ? 20 : 28 + 4 * root.rowSizeIndex
                                     font.bold: false
-                                }
-                                Label {
-                                    visible: !!row.modelData.roadNumber
-                                    text: "#" + row.modelData.roadNumber
-                                    color: "#b8c0ca"
-                                    font.pixelSize: root.deckLayout ? 14 : 20 + 2 * root.rowSizeIndex
                                 }
                             }
                             Label {
@@ -592,7 +587,7 @@ RosterPanel {
                                 }
                                 compact: root.deckLayout
                                 Layout.fillWidth: !root.deckLayout
-                                Layout.minimumWidth: root.deckLayout ? 64 : 0
+                                Layout.minimumWidth: root.deckLayout ? 70 : 0
                                 Layout.preferredWidth: root.deckLayout ? Layout.minimumWidth : 102
                                 Layout.minimumHeight: root.deckLayout ? 48 : 0
                                 Layout.preferredHeight: root.deckLayout ? 48 : 57 * root.rowScale
@@ -604,17 +599,13 @@ RosterPanel {
                                 enabled: modelData.enabled === undefined || modelData.enabled
                             }
                         }
-                        CabButton {
+                        RosterEditButton {
                             objectName: "accessoryEditButton"
                             Layout.fillWidth: !root.deckLayout
                             Layout.minimumWidth: root.deckLayout ? 48 : 0
                             Layout.preferredWidth: root.deckLayout ? 48 : 102
                             Layout.minimumHeight: root.deckLayout ? 48 : 0
                             Layout.preferredHeight: root.deckLayout ? 48 : 57 * root.rowScale
-                            font.pixelSize: root.deckLayout ? 24 : 20 + 2 * root.rowSizeIndex
-                            text: root.deckLayout ? "✎" : "Edit"
-                            Accessible.name: "Edit"
-                            activateOnRelease: true
                             onClicked: root.editRequested(row.modelData.primaryTmccId, row.modelData.kind)
                         }
                     }

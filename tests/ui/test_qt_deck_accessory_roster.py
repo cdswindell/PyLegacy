@@ -48,7 +48,7 @@ ApplicationWindow {
             kind: kind, key: kind, primaryTmccId: index + 10, tmccIds: [index + 10],
             roadName: ({OPERATING: "Coal Loader", BPC2: "Yard Track", ASC2: "Platform Lights",
                 AMC2: "Motors", SENSOR: "Mainline Sensor", TMCC: "Announcement"})[kind],
-            roadNumber: "", imageSource: "", uncoupler: false,
+            roadNumber: "9999", imageSource: "", uncoupler: false,
             categoryAccent: ({BPC2: "#b28aff", ASC2: "#e5ac45", AMC2: "#9fe9e2",
                 SENSOR: "#c1ccd8", OPERATING: "", TMCC: "#e5ac45"})[kind],
             lcsAssociations: kind === "TMCC" ? "" : kind === "SENSOR" ? "Sensor Track 14" : "ASC2 10 Port 1",
@@ -125,6 +125,9 @@ for size, plain_height in (("small", 62), ("medium", 86), ("large", 112)):
                 assert row.height() <= 90, (kind, width, row.height())
             badge = named(row, "accessoryIdBadge")
             inside_row(badge, row)
+            road = named(badge, "rosterBadgeRoadNumber")
+            assert road.property("text") == "#9999" and road.isVisible()
+            inside_row(road, badge)
             expected_accent = {"TMCC":"#e5ac45", "BPC2":"#b28aff", "ASC2":"#e5ac45",
                                "AMC2":"#9fe9e2", "SENSOR":"#c1ccd8", "OPERATING":"#596574"}[kind]
             assert evaluate(badge, "border.color").name() == expected_accent
@@ -149,6 +152,10 @@ for size, plain_height in (("small", 62), ("medium", 86), ("large", 112)):
                         continue
                     assert button.width() >= 48 and button.height() >= 48
                     inside_row(button, row)
+                    if button.property("action"):
+                        group = named(button, "accessoryActionCaption")
+                        center = group.mapToItem(button, QPointF(group.width()/2,group.height()/2))
+                        assert abs(center.x()-button.width()/2) <= 0.5, "Center icon and caption together"
                     caption = button.property("contentItem")
                     for label in descendants(caption):
                         if label.property("text") == button.property("text"):
@@ -258,7 +265,7 @@ for size, normal_height, relay_height in (("small",112,146),("medium",140,183),(
         if kind in ("BPC2","ASC2"):
             actions = named(row,"accessoryQuickActions")
             assert actions.parentItem() != named(row,"accessoryIdentityRow")
-            assert named(row,"accessoryEditButton").property("text") == "Edit"
+            assert named(row,"accessoryEditButton").property("text") == "✎"
 window.close()
 """
 
