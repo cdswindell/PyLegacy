@@ -230,7 +230,7 @@ def _run(
         train_links = TrainLinkController(cab)
         state_bridge.changesReady.connect(train_links.applyStateChanges)
         switches = OpsController(CommandScope.SWITCH)
-        routes = OpsController(CommandScope.ROUTE)
+        routes = OpsController(CommandScope.ROUTE, request_sender=request_sender.submit)
         if not layout_panels:
             state_bridge.changesReady.connect(switches.applyStateChanges)
             state_bridge.changesReady.connect(routes.applyStateChanges)

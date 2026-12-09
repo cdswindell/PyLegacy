@@ -752,3 +752,15 @@ without closing Info. Check ordinary Info-tab entry separately. Admin remains
 the sole Deck overlay/page exception with its own necessary header. The latest
 Deck Aux captions should be two points larger than the shared fitted base,
 identical across all three keys, and horizontally centered.
+
+
+## Pending route requests, December 8
+
+On Pi, Mac, and Deck, request an unaligned route through Align, a row double
+tap, and physical selection. Its row must pulse immediately. Confirm real
+feedback changes the state to Aligned and stops the pulse. Withhold alignment
+feedback and verify the pulse stops after ten seconds while observed state
+colors remain. Fire two routes and repeat one request: deadlines must remain
+independent. Scroll/filter/switch scopes while pending, and check that expiry
+or feedback clears pending status even while the row is hidden. A blocked send
+must not stop repainting, scope navigation, or closing the app.

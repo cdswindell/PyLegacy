@@ -1,0 +1,270 @@
+# Remaining GUI thread risks
+
+Updated December 8, 2026. Audit baseline: `36d2f6525` on
+`qt-ui-rearchitecture`. Covers the shared Qt application on Steam Deck,
+Raspberry Pi, and Mac, including the layout frontend.
+
+Every risk below must be fixed and verified or explicitly accepted by David.
+None is accepted by default. An implementation in progress is still open until
+its checks pass and its disposition is recorded here.
+
+The highest priority is synchronous command delivery: the client transport
+connects with a five-second timeout, then removes that timeout before waiting
+for the server response. Retries can extend the wait further. Calling this
+transport from a Qt slot can therefore stop input and painting indefinitely.
+See [CommBufferProxy.enqueue_command](../../src/pytrain/comm/comm_buffer.py).
+
+## Risk register
+
+| ID | Priority | Remaining GUI thread work | Disposition |
+| --- | --- | --- | --- |
+| G01 | Critical | Route command delivery | Fixed and verified in this revision |
+| G02 | Critical | Switch operations and direct All Stop delivery | Open |
+| G03 | Critical | Accessory quick actions, relay operations, and IR Track selection delivery | Open |
+| G04 | High | Info, address programming, and record editing delivery | Open |
+| G05 | High | Layout power and launchpad command delivery | Open |
+| G06 | High | Catalog rebuilds and refresh bursts during synchronization | Open |
+| G07 | High | State-lock acquisition in GUI refresh paths | Open |
+| G08 | Medium | Artwork file discovery and metadata reads | Open |
+| G09 | High | Admin status polling and closing during synchronization | Open |
+| G10 | Low | Synchronous OS interface enumeration exposed by Admin | Open; current QML does not use this property |
+| G11 | Low | File and platform probes during initial application construction | Open; acceptance may be appropriate after measurement |
+
+## G01 Route command delivery
+
+At the audit baseline, `OpsController.fireRoute()` and the Route branch of
+`operate()` call `CommandReq.send()` on their caller's thread. They are invoked
+by roster Align, row gestures, controller actions, and layout route activation.
+
+Route requests now use `QueuedCommandSender`, including a route controller
+constructed without application wiring. Pending state is recorded immediately.
+The roster row pulses until state feedback reports Aligned or ten seconds
+elapse. Four focused unit tests and a native scenario verify independent
+requests, retry deadlines, deletion, failure cleanup, background delivery, and
+closing an owned sender without joining it. The native scenario covers
+Pi/PyCab/Deck, repainting and another control while transport remains blocked,
+then alignment and timeout. See
+[the route feedback tests](../../tests/ui/test_qt_route_feedback.py).
+
+This closes G01's transport work. State-lock and model-rebuild risks remain
+tracked separately in G06/G07. The implementation and this disposition are
+versioned together; the change record identifies this revision in Git history.
+
+Sources: [OpsController](../../src/pytrain_ui/qt/ops_controller.py),
+[application wiring](../../src/pytrain_ui/qt/app.py), and
+[OpsView](../../src/pytrain_ui/qt/qml/OpsView.qml).
+
+## G02 Switch operations and All Stop delivery
+
+`OpsController.operate()`, `operateSwitch()`, and `toggleSwitch()` still send
+switch commands directly. `OpsController.halt()`,
+`AccessoryCatalogController.halt()`, and `LayoutController.halt()` also send
+requests directly. A Stop key can remain visible and pressable yet freeze the
+GUI when its handler enters a blocking transport call.
+
+Route these through background delivery, retaining command order where it
+matters. Emergency halt needs a delivery path that is not queued indefinitely
+behind a blocked ordinary command. Verify both the GUI's continued response and
+halt delivery while an ordinary request is held at a test barrier.
+
+Sources: [OpsController](../../src/pytrain_ui/qt/ops_controller.py),
+[AccessoryCatalogController](../../src/pytrain_ui/qt/accessory_controller.py), and
+[LayoutController](../../src/pytrain_ui/qt/layout_controller.py).
+
+## G03 Accessory and IR Track delivery
+
+The accessory controller already queues its relative throttles, AMC2 controls,
+and some configured actions through `_send()`. Other paths still call
+`send()` directly: quick power actions, uncoupler pulses and relay queries or
+writes, IR Track sequence selection, and configured operations that bypass
+`_send()`.
+
+Move every remaining GUI entry path to background delivery. Preserve captured
+targets, gesture repetition, relay confirmation deadlines, and failure status.
+The deadline for a hardware response must account for when delivery actually
+finishes. Block each transport boundary in a test and exercise release,
+Cancel/Back, and the opposite pane before allowing the send to return.
+
+Source: [AccessoryCatalogController](../../src/pytrain_ui/qt/accessory_controller.py).
+
+## G04 Info and record editing delivery
+
+`StateInfoController.openFor()` can request missing accessory identity directly.
+Accessory creation and identity saving, engine address programming, and
+EngineAddSession operations can also initiate delivery from GUI slots.
+Switch identity saving and parts of switch/route creation in `OpsController`
+have similar paths. Record clearing already uses workers and must retain that
+behavior.
+
+Queue these transactions and return results through queued Qt notifications.
+Keep the editor draft until confirmation, fence late results after navigation,
+and retain address-programming order. Verify that Close/Cancel, keyboard entry,
+and another pane remain responsive during a blocked read or write.
+
+Sources: [StateInfoController](../../src/pytrain_ui/qt/state_info_controller.py),
+[OpsController](../../src/pytrain_ui/qt/ops_controller.py), and the draft/session
+objects those controllers invoke.
+
+## G05 Layout and launchpad delivery
+
+`LayoutController.activate()` still sends power and generic TMCC accessory
+commands directly. Its switch/route branches delegate to `OpsController` and
+inherit that controller's delivery behavior. `LaunchPadController._send()` is
+called by GUI actions and timers and sends directly, including countdown and
+sound/light changes.
+
+Use background delivery for these paths too. Timer callbacks must schedule work
+and return, and navigation or shutdown must cancel future local repetitions
+without waiting for transport. Verify normal operation, repeat ordering, and
+closing during a blocked command.
+
+Sources: [LayoutController](../../src/pytrain_ui/qt/layout_controller.py) and
+[LaunchPadController](../../src/pytrain_ui/qt/launch_controller.py).
+
+## G06 Catalog rebuilds during synchronization
+
+`EngineCatalogController.reload()` enumerates and transforms the engine/train
+store on Qt's thread. `AccessoryCatalogController.reload()` reloads accessory
+configuration and rebuilds descriptors, LCS associations, and rows. That
+configuration loader constructs a new set and reads the file; it is not a
+cached lookup. Switch/route reloads and `LayoutController.refresh()` also build
+models on Qt's thread. Multiple notifications can cause repeated work in both
+Deck panes even when the roster is hidden.
+
+An earlier local measurement recorded about 82 ms for a 98-record accessory
+rebuild on the Mac before QML refresh work; see the relative-throttle findings
+in [the handoff](STEAM_DECK_HANDOFF.md). Full synchronization can generate many
+such refresh triggers. This is a concrete remaining source of GUI latency,
+though it does not identify the sole cause of the reported Admin freeze.
+
+Build snapshots in workers, coalesce invalidations, apply only the latest
+completed result on Qt, and keep live operating values separate from identity
+changes. A synchronization watcher can defer redundant catalog work until a
+stable snapshot is available. Preserve live discovery, deletions, selection,
+scroll position, and ordinary operating feedback. Validate populated rosters
+and sustained feedback while interacting with both panes.
+
+Sources: [EngineCatalogController](../../src/pytrain_ui/qt/catalog_controller.py),
+[AccessoryCatalogController](../../src/pytrain_ui/qt/accessory_controller.py),
+[ConfiguredAccessorySet.from_file](../../src/pytrain/gui/accessories/configured_accessory.py),
+[OpsController](../../src/pytrain_ui/qt/ops_controller.py), and
+[LayoutController](../../src/pytrain_ui/qt/layout_controller.py).
+
+## G07 State lock waits
+
+`OpsController.reload()` and `_refresh_row()` explicitly acquire each state's
+`synchronizer` on Qt's thread. Other refresh and draft paths consult state
+properties or helpers that can acquire locks. A background update or cleanup
+that owns one of these locks can consequently delay the GUI, even though the
+network work itself is elsewhere.
+
+Capture consistent snapshots outside Qt or use a nonblocking read with a later
+retry. Do not remove synchronization or read partially updated structures to
+hide the stall. Hold the relevant lock in a worker test and prove that input,
+painting, and closing continue before the lock is released.
+
+Sources: [OpsController](../../src/pytrain_ui/qt/ops_controller.py),
+[StateInfoController](../../src/pytrain_ui/qt/state_info_controller.py), and
+[state synchronization](../../src/pytrain/db/component_state.py).
+
+## G08 Artwork discovery and metadata
+
+Image preparation runs in `ArtworkLoader`'s worker, but source discovery still
+runs from `CabController.artworkSource`/`artworkKind`. Those paths search files
+and read product JSON. A reset or cold path index can walk directories.
+`ArtworkLoader.request()` also resolves paths and calls filesystem stat before
+enqueuing preparation. A slow filesystem can therefore delay a GUI property
+read before the image worker is involved.
+
+Resolve source paths and metadata asynchronously and cache the result by target
+and configuration revision. Show a placeholder or the previous image until the
+result arrives. Verify navigation and repainting while file discovery, JSON
+reading, and stat are each blocked.
+
+Sources: [CabController](../../src/pytrain_ui/qt/cab_controller.py),
+[ArtworkLoader](../../src/pytrain_ui/qt/artwork.py), and
+[path lookup](../../src/pytrain/utils/path_utils.py).
+
+## G09 Admin synchronization and Close
+
+Admin's RESYNC transport already runs in `AdminController._dispatch()` on a
+worker. Moving that send alone would not address the reported freeze.
+`ManagePanel` currently polls `refresh()` every 500 ms; `changed` causes GUI
+properties to read runtime/state data again. At the same time, synchronization
+notifications can drive the catalog work described in G06 and G07.
+
+Use a background watcher with cached status and queued notifications. Closing
+Admin must neither wait for synchronization nor trigger a blocking refresh of
+the page it reveals. Cover Close, physical X, reopening during sync, and the
+other pane while transport/state access is held at a test barrier. Keep the
+request open until that complete path is verified; a responsive status watcher
+alone is insufficient evidence.
+
+Sources: [AdminController](../../src/pytrain_ui/qt/admin_controller.py),
+[ManagePanel](../../src/pytrain_ui/qt/qml/ManagePanel.qml), and G06/G07.
+
+## G10 Admin interface enumeration
+
+`AdminController.addresses` calls `psutil.net_if_addrs()` synchronously. Current
+Manage QML uses the background `NetworkMonitor` instead, so this exposed
+property is a dormant risk rather than a confirmed active freeze path.
+
+Remove/deprecate the property, return the cached network reading, or explicitly
+accept its limited use. If retained as an active API, test a blocked OS query.
+
+Source: [AdminController.addresses](../../src/pytrain_ui/qt/admin_controller.py).
+
+## G11 Initial application file probes
+
+Initial construction still performs local work such as application-icon reads,
+preference access, installed-version checks, and path/configuration discovery.
+These occur before normal interaction, so their primary impact is launch delay.
+Slow storage or unexpectedly expensive platform probes can extend that delay.
+
+Measure cold startup on Pi, Deck, and Mac. Move expensive probes to workers or
+record an explicit acceptance limited to startup, with the measured bound and
+revisit conditions. Acceptance here must not cover repeating the same work from
+a live GUI property or button handler.
+
+Sources: [application construction](../../src/pytrain_ui/qt/app.py),
+[AdminController construction](../../src/pytrain_ui/qt/admin_controller.py), and
+[session preferences](../../src/pytrain_ui/qt/session.py).
+
+## Paths already isolated from the GUI thread
+
+These are regression obligations rather than acceptance of the open items:
+
+- Cab command/throttle delivery uses `QueuedCommandSender` in production.
+- Relative accessory sliders and AMC2 delivery use background senders.
+- LCS configuration delivery and record deletion have worker completion paths.
+- Network sampling and haptic capability/output run outside Qt's event loop.
+- Image decoding/preparation is asynchronous; G08 covers the preceding lookup.
+- Worker shutdown paths must remain best effort and must not join the GUI.
+
+A worker's result handler must still keep GUI-side model application bounded;
+background computation does not by itself close G06 or G07.
+
+## Required closure and acceptance records
+
+For a verified fix, record the risk ID, implementation commit, affected paths,
+passing tests, and physical-device evidence when performance depends on the
+platform. Mark a grouped risk only partially addressed if some listed paths
+still run synchronously.
+
+Explicit acceptance must record:
+
+- The risk ID and exact remaining behavior being accepted.
+- David's decision and date, with a reference to the approving instruction.
+- The reason, affected platforms, operating conditions, and known bound.
+- User-visible consequences and any mitigation.
+- Conditions that require reopening the decision.
+
+No acceptance decisions have been made. Do not infer acceptance from a passing
+unit suite, the existence of a worker elsewhere, or a decision to defer work.
+
+## Change record
+
+| Date | Commit or state | Change |
+| --- | --- | --- |
+| December 8, 2026 | Audit baseline `36d2f6525` | Eleven remaining risks recorded; none accepted. |
+| December 8, 2026 | Route feedback revision containing this entry | G01 fixed and verified; G02 through G11 remain open, with no acceptance decisions. |

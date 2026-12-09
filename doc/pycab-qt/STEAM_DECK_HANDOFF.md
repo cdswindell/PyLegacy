@@ -1655,3 +1655,40 @@ original stop key, active while the roster is disabled, with Info kept open
 after halt. All four modified test files have clean PyCharm inspections,
 including warnings/weak warnings; the haptics files used a fresh index. Ruff
 lint/format and patch-whitespace checks pass across the repository.
+
+
+## GUI thread risk register and pending route feedback, December 8
+
+The requested risk register is [GUI_THREAD_RISKS.md](GUI_THREAD_RISKS.md). It
+records eleven audited areas, code references, impact, proposed remedies, and
+verification or explicit acceptance requirements. No risk has been accepted.
+G01 route delivery is addressed in the route-feedback revision; the other ten
+remain open. Admin's RESYNC send already runs on a worker. Its status polling,
+background sync notification volume, GUI-side model rebuilding, and state-lock
+reads require further work; moving that existing send alone would not resolve
+the reported Close freeze.
+
+Route requests now immediately pulse their roster row on every Qt platform.
+The pulse stops when feedback reports Aligned, the record disappears, or ten
+seconds pass. Existing state colors remain beneath the pulse. Repeated
+requests restart that route's deadline; other pending routes keep their own.
+Align, the row gesture, physical/controller selection, and layout route
+activation use the same OpsController route path. Production delivery uses
+the shared background sender, and standalone route controllers create an
+owned background sender rather than calling transport on Qt. Closing does
+not join a blocked sender.
+
+The IR Track work remains queued: compact Deck option spacing, Deck-only
+artwork removal, X/D-left cancel without changing the applied choice,
+A/D-right apply the highlight, Up/Down highlight navigation, and B to the
+roster. The Admin sync watcher/Close fix remains outstanding in G09.
+
+
+Route-feedback verification: all 11,335 unit tests passed (35 skipped, 92 native
+scenarios deselected, the same two preexisting fixture-order warnings). The new
+native route scenario and the existing full roster/filter/gesture/color scenario
+passed. Fresh-index PyCharm inspections of the new test file have zero findings,
+including warnings and weak warnings. The test singleton is isolated so it does
+not affect subsequent Info/roster tests. Repository-wide Ruff lint/format and
+patch-whitespace checks passed. No acceptance decision was inferred for the ten
+remaining risks in the register.

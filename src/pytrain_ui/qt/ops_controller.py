@@ -5,8 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable
 import logging
 from threading import Thread
+from time import monotonic
 
-from PySide6.QtCore import Property, QObject, Qt, Signal, Slot
+from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 
 from pytrain.comm.command_listener import CommandDispatcher
 from pytrain.db.component_state import RouteState, SwitchState
@@ -22,6 +23,7 @@ from pytrain.protocol.constants import CommandScope
 from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1HaltCommandEnum, TMCC1SwitchCommandEnum
 from pytrain.protocol.tmcc2.tmcc2_constants import TMCC2RouteCommandEnum
 
+from .command_sender import QueuedCommandSender
 from .presentation import format_road_number, lcs_board_details
 from .state_info_controller import start_record_clear
 
@@ -32,6 +34,8 @@ class OpsController(QObject):
     """Expose a roster and direct operating commands for one scope."""
 
     changed = Signal()
+    pendingRoutesChanged = Signal()
+    ROUTE_REQUEST_TIMEOUT = 10.0
     commandReceived = Signal(int, str)
     clearFinished = Signal(int, str)
     _clearCompleted = Signal(object, bool, str)
@@ -42,12 +46,25 @@ class OpsController(QObject):
         parent: QObject | None = None,
         *,
         submit: Callable[[Callable[[], None]], None] = start_record_clear,
+        request_sender: Callable | None = None,
     ) -> None:
         if scope not in {CommandScope.SWITCH, CommandScope.ROUTE}:
             raise ValueError(f"Unsupported operations scope: {scope}")
         super().__init__(parent)
         self._scope = scope
         self._closed = False
+        self._owned_route_sender = (
+            QueuedCommandSender(coalesce_throttles=False)
+            if scope == CommandScope.ROUTE and request_sender is None
+            else None
+        )
+        self._request_sender = request_sender or (
+            self._owned_route_sender.submit if self._owned_route_sender is not None else None
+        )
+        self._pending_routes: dict[int, float] = {}
+        self._route_timer = QTimer(self)
+        self._route_timer.setInterval(100)
+        self._route_timer.timeout.connect(self._expire_route_requests)
         self._submit_clear = submit
         self._clear_pending: tuple[SwitchState | RouteState, RouteDraft | None] | None = None
         self._clearCompleted.connect(self._on_clear_completed, Qt.ConnectionType.QueuedConnection)
@@ -67,6 +84,10 @@ class OpsController(QObject):
 
     def close(self) -> None:
         self._closed = True
+        self._route_timer.stop()
+        self._pending_routes.clear()
+        if self._owned_route_sender is not None:
+            self._owned_route_sender.close()
         self._dispatcher.unsubscribe(self._command_received, self._scope)
         if self._scope == CommandScope.ROUTE:
             self._dispatcher.unsubscribe(self._command_received, CommandScope.SWITCH)
@@ -152,6 +173,7 @@ class OpsController(QObject):
             if existing["tmccId"] == tmcc_id:
                 self._rows[index] = row
                 self._rows = list(self._rows)
+                self._settle_route_requests()
                 self.changed.emit()
                 return
         self.reload()
@@ -196,6 +218,7 @@ class OpsController(QObject):
         state_ids = {int(state.tmcc_id) for state in states}
         if self._selected_id and self._selected_id not in state_ids:
             self._selected_id = 0
+        self._settle_route_requests()
         self.changed.emit()
 
     @Slot(int)
@@ -211,7 +234,8 @@ class OpsController(QObject):
         if self._scope == CommandScope.SWITCH:
             command = TMCC1SwitchCommandEnum.THRU if action == "THRU" else TMCC1SwitchCommandEnum.OUT
         else:
-            command = TMCC2RouteCommandEnum.FIRE
+            self.fireRoute(self._selected_id)
+            return
         CommandReq.build(command, self._selected_id).send()
 
     @Slot(int, str)
@@ -682,8 +706,46 @@ class OpsController(QObject):
     def fireRoute(self, tmcc_id: int) -> None:
         if self._scope != CommandScope.ROUTE:
             return
-        if any(row["tmccId"] == tmcc_id for row in self._rows):
-            CommandReq.build(TMCC2RouteCommandEnum.FIRE, tmcc_id).send()
+        if self._closed or not any(row["tmccId"] == tmcc_id for row in self._rows):
+            return
+        self._pending_routes[tmcc_id] = monotonic() + self.ROUTE_REQUEST_TIMEOUT
+        self._route_timer.start()
+        self.pendingRoutesChanged.emit()
+        try:
+            request = CommandReq.build(TMCC2RouteCommandEnum.FIRE, tmcc_id)
+            self._request_sender(request)
+        except Exception:
+            self._pending_routes.pop(tmcc_id, None)
+            self._finish_pending_update()
+            raise
+
+    @Property(list, notify=pendingRoutesChanged)
+    def pendingRouteIds(self) -> list[int]:
+        return list(self._pending_routes)
+
+    def _finish_pending_update(self) -> None:
+        if not self._pending_routes:
+            self._route_timer.stop()
+        self.pendingRoutesChanged.emit()
+
+    def _settle_route_requests(self) -> None:
+        if not self._pending_routes:
+            return
+        waiting = {row["tmccId"] for row in self._rows if row["stateText"] != "Aligned"}
+        settled = self._pending_routes.keys() - waiting
+        if settled:
+            for tmcc_id in settled:
+                del self._pending_routes[tmcc_id]
+            self._finish_pending_update()
+
+    @Slot()
+    def _expire_route_requests(self) -> None:
+        now = monotonic()
+        expired = [tmcc_id for tmcc_id, deadline in self._pending_routes.items() if deadline <= now]
+        if expired:
+            for tmcc_id in expired:
+                del self._pending_routes[tmcc_id]
+            self._finish_pending_update()
 
     @Slot()
     def halt(self) -> None:

@@ -833,6 +833,8 @@ RosterPanel {
                 readonly property bool controllerHighlighted: root.deckLayout && ListView.isCurrentItem
                 required property var rowData
                 readonly property bool isRoute: root.controller.scope === "ROUTE"
+                readonly property bool requestPending: isRoute
+                    && (root.controller.pendingRouteIds || []).indexOf(rowData.tmccId) >= 0
                 readonly property bool aligned: rowData.stateText === "THRU" || rowData.stateText === "Aligned"
                 readonly property bool unaligned: rowData.stateText === "OUT" || rowData.stateText === "Unset"
                 width: roster.width - rosterScrollBar.gutterWidth
@@ -841,6 +843,20 @@ RosterPanel {
                 color: aligned ? "#264c40" : unaligned ? "#51442f" : "#27343f"
                 border.width: controllerHighlighted ? 3 : 1
                 border.color: controllerHighlighted ? "#55c7ff" : aligned ? "#567d69" : unaligned ? "#8b7652" : "#5b6c7d"
+                Rectangle {
+                    objectName: "routePendingGlow-" + row.rowData.tmccId
+                    anchors.fill: parent
+                    radius: parent.radius
+                    visible: row.requestPending
+                    color: "#8fd9ff"
+                    opacity: 0
+                    SequentialAnimation on opacity {
+                        running: row.requestPending
+                        loops: Animation.Infinite
+                        NumberAnimation { from: 0; to: 0.3; duration: 300 }
+                        NumberAnimation { from: 0.3; to: 0; duration: 300 }
+                    }
+                }
                 ControlTapHandler {
                     hapticsEnabled: true
                     enabled: roster.enabled && !roster.moving
