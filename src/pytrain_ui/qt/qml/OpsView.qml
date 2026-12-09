@@ -88,10 +88,11 @@ RosterPanel {
     readonly property var rowPreferences: typeof rowHeightPreferences === "undefined" ? null : rowHeightPreferences
     readonly property string rowSize: rowPreferences ? rowPreferences.preferredSize : "small"
     readonly property int rowSizeIndex: rowSize === "large" ? 2 : rowSize === "medium" ? 1 : 0
-    readonly property int rosterRowHeight: rowPreferences ? rowPreferences.rowHeight : 76
+    readonly property bool largeRouteRows: !!controller && controller.scope === "ROUTE" && rowSize === "large"
+    readonly property int rosterRowHeight: largeRouteRows ? 156 : rowPreferences ? rowPreferences.rowHeight : 76
     readonly property bool narrowRows: width < 600
-    readonly property int rowActionWidth: rowSizeIndex && narrowRows ? 72 : 88 + 4 * rowSizeIndex
-    readonly property int rowActionHeight: rosterRowHeight - 16
+    readonly property int rowActionWidth: largeRouteRows ? 108 : rowSizeIndex && narrowRows ? 72 : 88 + 4 * rowSizeIndex
+    readonly property int rowActionHeight: largeRouteRows ? 64 : rosterRowHeight - 16
     property var lcsController: null
     property bool editorNavigationPending: false
     readonly property string activePanelTitle: lcsConfig.visible ? "LCS Device Manager"
@@ -894,22 +895,47 @@ RosterPanel {
                             root.controller.toggleSwitch(row.rowData.tmccId)
                     }
                 }
-                RowLayout {
+                GridLayout {
                     anchors.fill: parent
-                    anchors.margins: 6
-                    spacing: row.isRoute ? 5 : 8
+                    anchors.margins: root.largeRouteRows ? 10 : 6
+                    anchors.leftMargin: 6
+                    columns: root.largeRouteRows ? 2 : row.isRoute ? 4 : 3
+                    columnSpacing: root.largeRouteRows ? 14 : row.isRoute ? 5 : 8
+                    rowSpacing: root.largeRouteRows ? 10 : 0
 
-                    RosterIdBadge {
-                        objectName: "operationsIdBadge"
-                        color: row.aligned ? "#23694c" : row.unaligned ? "#4b3920" : "#18232e"
-                        border.color: row.aligned ? "#6abb86" : row.unaligned ? "#bd914b" : "#596574"
-                        Layout.preferredWidth: implicitWidth
-                        Layout.preferredHeight: implicitHeight
-                        roadNumber: rowData.roadNumber || ""
-                        abbreviation: row.isRoute ? "RTE" : "SW"
-                        tmccId: rowData.tmccId
+                    ColumnLayout {
+                        Layout.row: 0
+                        Layout.column: 0
+                        Layout.rowSpan: root.largeRouteRows ? 2 : 1
+                        Layout.preferredWidth: 68
+                        Layout.minimumWidth: 68
+                        Layout.maximumWidth: 68
+                        spacing: 5
+                        RosterIdBadge {
+                            objectName: "operationsIdBadge"
+                            color: row.aligned ? "#23694c" : row.unaligned ? "#4b3920" : "#18232e"
+                            border.color: row.aligned ? "#6abb86" : row.unaligned ? "#bd914b" : "#596574"
+                            Layout.preferredWidth: implicitWidth
+                            Layout.preferredHeight: implicitHeight
+                            roadNumber: rowData.roadNumber || ""
+                            abbreviation: row.isRoute ? "RTE" : "SW"
+                            tmccId: rowData.tmccId
+                        }
+                        Label {
+                            objectName: "largeRouteAlignment"
+                            visible: root.largeRouteRows
+                            Layout.fillWidth: true
+                            text: rowData.stateText === "UNKNOWN" ? "" : rowData.stateText
+                            color: row.aligned ? "#73d38a" : "#ffffff"
+                            font.pixelSize: 16
+                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                        }
                     }
                     ColumnLayout {
+                        Layout.row: 0
+                        Layout.column: 1
+                        Layout.fillHeight: root.largeRouteRows
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         spacing: 2
@@ -920,7 +946,7 @@ RosterPanel {
                             Layout.minimumWidth: 0
                             text: rowData.roadName || (row.isRoute ? "Route" : "Switch")
                             color: "#f4f6f8"
-                            font.pixelSize: 22 + (root.narrowRows ? 4 : 6) * root.rowSizeIndex
+                            font.pixelSize: root.largeRouteRows ? 36 : 22 + (root.narrowRows ? 4 : 6) * root.rowSizeIndex
                             font.bold: false
                         }
                         Label {
@@ -944,7 +970,9 @@ RosterPanel {
                     }
                     Label {
                         id: alignmentLabel
-                        visible: row.isRoute
+                        visible: row.isRoute && !root.largeRouteRows
+                        Layout.row: 0
+                        Layout.column: 2
                         Layout.preferredWidth: Math.ceil(Math.max(alignedMetrics.advanceWidth, unsetMetrics.advanceWidth))
                                                + leftPadding + rightPadding
                         leftPadding: 6
@@ -968,7 +996,10 @@ RosterPanel {
                     }
                     RowLayout {
                         id: rowActions
-                        spacing: 6
+                        Layout.row: root.largeRouteRows ? 1 : 0
+                        Layout.column: root.largeRouteRows ? 1 : row.isRoute ? 3 : 2
+                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                        spacing: root.largeRouteRows ? 12 : 6
                         RosterTurnoutButton {
                             visible: !row.isRoute
                             symbol: "thru"

@@ -83,7 +83,8 @@ def app_factory(argv):
                                       if item.isVisible() and item.objectName()==roster_name)
                         expected_height = ((64 if profile=="deck" else 94) if scope in ("ENGINE","TRAIN")
                             else [62,86,112][index] if scope=="ACCESSORY" and profile in ("deck","pi")
-                            else [112,140,168][index] if scope=="ACCESSORY" else [76,104,132][index])
+                            else [112,140,168][index] if scope=="ACCESSORY"
+                            else 156 if scope=="ROUTE" and size=="large" else [76,104,132][index])
                         def matching_rows():
                             return [item for item in descendants(roster)
                                     if item.isVisible() and item.objectName()==row_name]
@@ -136,6 +137,30 @@ def app_factory(argv):
                                     inside(align,row)
                             name = next(item for item in descendants(row) if item.objectName()==title_name)
                             assert name.property("text")==title, "Keep the complete 32-character title"
+                            if scope=="ROUTE" and size=="large":
+                                status = next(item for item in descendants(row)
+                                              if item.objectName()=="largeRouteAlignment")
+                                inside(status,row)
+                                assert status.parentItem() is not badge, "Status belongs outside the badge"
+                                badge_top = badge.mapToItem(row,QPointF(0,0))
+                                status_top = status.mapToItem(row,QPointF(0,0))
+                                name_top = name.mapToItem(row,QPointF(0,0))
+                                align_top = align.mapToItem(row,QPointF(0,0))
+                                edit_top = edit.mapToItem(row,QPointF(0,0))
+                                assert abs(badge_top.x()-6)<=0.5, "Keep the badge flush left"
+                                assert status_top.y()>=badge_top.y()+badge.height()+4
+                                assert abs(status_top.x()+status.width()/2-badge_top.x()-badge.width()/2)<=0.5, (
+                                    profile,status_top.x(),status.width(),badge_top.x(),badge.width())
+                                assert status.property("contentWidth")<=status.width()+1
+                                assert name.property("font").pixelSize()==36
+                                assert name_top.x()>=badge_top.x()+badge.width()+12
+                                assert abs(name_top.x()+name.width()-edit_top.x()-edit.width())<=0.5
+                                assert name_top.y()+name.height()<=align_top.y()-8
+                                assert align.height()==edit.height()==64
+                                assert abs(align.width()-108)<=0.5
+                                assert abs(edit_top.x()-align_top.x()-align.width()-12)<=0.5
+                                assert row.width()-edit_top.x()-edit.width()==10
+                                assert status.property("text") in ("Aligned","Unset","")
                             if profile=="pi" and scope=="ACCESSORY" and not name.property("overflowing"):
                                 assert name.childItems()[0].width()<=name.width(), (
                                     "A fitting title must be fully visible")
@@ -177,7 +202,7 @@ def app_factory(argv):
 
 
 @pytest.mark.qt_gui
-def test_stacked_badges_preserve_row_density_and_marquees_on_all_platforms_and_scopes():
+def test_stacked_badges_and_large_route_layout_preserve_marquees_on_all_platforms_and_scopes():
     result = subprocess.run(
         [sys.executable, "-c", BADGE_CHILD],
         env=dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"),

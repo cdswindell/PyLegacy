@@ -210,7 +210,7 @@ def app_factory(argv):
                 if prefix != "narrow":
                     close_options(prefix)
 
-            def check_row_size(height):
+            def check_row_size(height, action_height=None):
                 rows = [item for item in descendants(window.contentItem())
                         if item.isVisible() and item.objectName() == "operationsRosterRow"]
                 assert rows
@@ -222,7 +222,7 @@ def app_factory(argv):
                             bottom = action.mapToItem(row, QPointF(action.width(), action.height()))
                             assert top.x() >= 0 and top.y() >= 0
                             assert bottom.x() <= row.width() + 1 and bottom.y() <= row.height() + 1
-                            assert action.height() == height - 16
+                            assert action.height() == (height - 16 if action_height is None else action_height)
                             if action.property("symbol") in ("thru", "out"):
                                 caption = next(item for item in descendants(action)
                                                if item.objectName() == "operationsActionLabel")
@@ -364,12 +364,12 @@ def app_factory(argv):
             check_display_controls("operations", False)
             window.resize(720, 1280)
             pump_events(80)
-            check_row_size(132)
+            check_row_size(156, 64)
             resized_source = store.get_state(CommandScope.SWITCH, 2)
             resized_source.update(CommandReq.build(TMCC1SwitchCommandEnum.THRU, 2))
             pump_events(120)
             assert row_colors()[2] == ("#264c40", "#567d69")
-            check_row_size(132)
+            check_row_size(156, 64)
             resized_source.update(CommandReq.build(TMCC1SwitchCommandEnum.OUT, 2))
             choose_row_size("Medium")
             evaluate('window.changeScope("SWITCH", false)')

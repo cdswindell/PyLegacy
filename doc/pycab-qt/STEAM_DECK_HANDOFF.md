@@ -2251,3 +2251,28 @@ retain hold/double-tap/scroll cancellation and state colors, and verify taller
 controls remain inside unchanged row bounds. All three new/modified test files
 have clean PyCharm reports including warnings and weak warnings. Physical-device
 acceptance remains an operator check.
+
+
+## Large Route roster rows, December 9
+
+The approved Large Route row layout applies to Pi, Mac/PyCab, and Deck. Large
+Route rows are 156 pixels tall, with a 36-pixel title to the right of the
+unchanged stacked ID badge. The badge remains six pixels from the left edge;
+Aligned/Unset is centered outside and below it with a five-pixel gap. The title
+uses the width beside the badge and retains marquee scrolling. Equal 108×64
+Align/Edit keys sit below the title, flush right, with a 12-pixel gap.
+
+Only Large Route rows gain height. Other scopes and Small/Medium Route rows
+retain their existing heights. Existing state colors, pending-route animation,
+row-body double-tap actions, nested control ownership, and asynchronous command
+delivery remain in place. Shared row-size preferences still offer Medium for
+other roster presentations pending their separate design review.
+
+Verification: all 11,487 unit tests pass (35 skipped, 112 native deselected).
+The affected native badge/layout/marquee, blocked Route delivery/feedback, and
+roster filtering/gesture scenarios pass. Geometry checks cover all three
+platform previews, status centering below the badge, full title width, equal
+64-pixel action heights, and unchanged row heights in other scopes. All three
+modified test files have clean PyCharm inspections, including warnings and weak
+warnings. Whole-repository Ruff checks pass. Physical-device readability remains
+an operator check.
