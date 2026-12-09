@@ -22,7 +22,7 @@ See [CommBufferProxy.enqueue_command](../../src/pytrain/comm/comm_buffer.py).
 | G02 | Critical | Switch operations and direct All Stop delivery | Fixed and verified in the emergency-delivery revision |
 | G03 | Critical | Accessory quick actions, relay operations, and IR Track selection delivery | Fixed and verified in the accessory-delivery revision |
 | G04 | High | Info, address programming, and record editing delivery | Open |
-| G05 | High | Layout power and launchpad command delivery | Open |
+| G05 | High | Layout power and launchpad command delivery | Fixed and verified in the layout-delivery revision |
 | G06 | High | Catalog rebuilds and refresh bursts during synchronization | Partly fixed; production live catalogs capture in workers; layout and application costs remain open |
 | G07 | High | State-lock acquisition in GUI refresh paths | Partly fixed; production Ops roster locks moved to workers; other paths remain open |
 | G08 | Medium | Artwork file discovery and metadata reads | Open |
@@ -132,16 +132,26 @@ objects those controllers invoke.
 
 ## G05 Layout and launchpad delivery
 
-`LayoutController.activate()` still sends power and generic TMCC accessory
-commands directly. Its switch/route branches delegate to `OpsController` and
-inherit that controller's delivery behavior. `LaunchPadController._send()` is
-called by GUI actions and timers and sends directly, including countdown and
-sound/light changes.
+Fixed and verified. Layout power and generic accessory tiles now submit to the
+shared command sender. Launch Pad quick actions, track power, timer callbacks,
+and command-triggered lighting use that same FIFO, preserving track-power then
+startup ordering and protocol repeat/delay values. The existing launch-sequence
+worker is retained and checks closure before starting its action. Timers stop
+on close, late feedback is ignored, and pending ordinary delivery is discarded
+without joining transport. Standalone controllers own a background sender.
 
-Use background delivery for these paths too. Timer callbacks must schedule work
-and return, and navigation or shutdown must cancel future local repetitions
-without waiting for transport. Verify normal operation, repeat ordering, and
-closing during a blocked command.
+Blocked-transport units cover accessory/train power, generic TMCC, launch
+ordering, abort UI, and close. Two native two-pane cases hold launch or power
+transport while the opposite pane's real All Stop key works, navigation and
+repainting continue, and the window closes. The existing complete layout
+scenarios pass at single-pane and two-pane Pi sizes and fullscreen. Native
+waits explicitly yield to Python snapshot workers while processing Qt events;
+all original geometry and behavior assertions remain.
+
+See [layout delivery checks](../../tests/ui/test_qt_layout_delivery.py),
+[controller checks](../../tests/ui/test_qt_layout_controller.py), and
+[Launch Pad checks](../../tests/ui/test_qt_layout_launch.py).
+State capture/property work remains separately tracked under G06/G07.
 
 Sources: [LayoutController](../../src/pytrain_ui/qt/layout_controller.py) and
 [LaunchPadController](../../src/pytrain_ui/qt/launch_controller.py).
@@ -320,3 +330,5 @@ unit suite, the existence of a worker elsewhere, or a decision to defer work.
 | December 8, 2026 | Emergency-delivery revision | G02 fixed and verified across scopes/platforms; ordinary ordering and normal button processing preserved. G03–G08 remain open or partially addressed; G10/G11 await discussion. |
 
 | December 8, 2026 | Accessory-delivery revision | G03 fixed and verified, including delivery-aware relay confirmation and nonblocking held-output cleanup. G04–G08 remain open or partially addressed; G10/G11 await discussion. |
+
+| December 8, 2026 | Layout-delivery revision | G05 fixed and verified for layout power, generic accessory, and Launch Pad actions/timers. G04 and G06–G08 remain open or partially addressed. |

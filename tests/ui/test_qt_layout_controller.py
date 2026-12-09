@@ -49,7 +49,9 @@ def layout(monkeypatch, application):
     bundle["accessoryCatalogController"].operatingView.return_value = {}
     bundle["switchOpsController"].rows = []
     bundle["routeOpsController"].rows = []
-    controller = LayoutController(bundle, tuple(PANELS))
+    controller = LayoutController(
+        bundle, tuple(PANELS), request_sender=lambda request, **kwargs: request.send(**kwargs)
+    )
     yield controller, bundle, states
     controller.close()
     application.processEvents()
@@ -494,3 +496,43 @@ def test_layout_all_stop_uses_the_cab_background_delivery_path(layout, monkeypat
     controller.halt()
     bundle["cabController"].halt.assert_called_once_with()
     send.assert_not_called()
+
+
+@pytest.mark.parametrize("kind", ["accessory_power", "train_power", "tmcc"])
+def test_layout_delivery_and_close_do_not_wait_for_transport(layout, monkeypatch, kind):
+    from threading import Event, get_ident
+
+    controller, bundle, states = layout
+    controller.close()
+    address = 8
+    scope = CommandScope.TRAIN if kind == "train_power" else CommandScope.ACC
+    states[scope, address] = power_state(scope, address, False)
+    if kind == "tmcc":
+        bundle["accessoryCatalogController"].rows = [
+            dict(key="tmcc:8", kind="TMCC", primaryTmccId=8, roadName="Lights", roadNumber="8", userDefined=True)
+        ]
+    entered, release, finished = Event(), Event(), Event()
+    packets = []
+
+    def send(request, **kwargs):
+        packets.append((request, kwargs, get_ident()))
+        entered.set()
+        assert release.wait(2)
+        finished.set()
+
+    monkeypatch.setattr(module.CommandReq, "send", send)
+    background = LayoutController(bundle, ("accessories",) if kind == "tmcc" else ("power",))
+    try:
+        background.activate(background.property("rows")[0]["key"])
+        assert entered.wait(1)
+        assert not finished.is_set()
+        assert packets[0][0].scope == scope and packets[0][0].address == address
+        assert packets[0][1] == ({} if kind == "tmcc" else {"repeat": 2})
+        assert packets[0][2] != get_ident()
+        background.back()
+        background.close()
+        assert not finished.is_set()
+    finally:
+        release.set()
+        assert finished.wait(1)
+        background.close()

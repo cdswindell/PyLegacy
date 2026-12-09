@@ -15,6 +15,8 @@ from pytrain.protocol.constants import CommandScope
 from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1AuxCommandEnum as Aux
 from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1EngineCommandEnum as Engine
 
+from .command_sender import QueuedCommandSender
+
 log = logging.getLogger(__name__)
 
 
@@ -23,10 +25,12 @@ class LaunchPadController(QObject):
     commandReceived = Signal(object)
     failed = Signal(str)
 
-    def __init__(self, tmcc_id: int = 39, track_id: int | None = None):
+    def __init__(self, tmcc_id: int = 39, track_id: int | None = None, *, request_sender=None):
         super().__init__()
         if not 1 <= tmcc_id <= 99 or (track_id is not None and not 1 <= track_id <= 99):
             raise ValueError("Launch Pad and track addresses must be between 1 and 99")
+        self._owned_sender = QueuedCommandSender(coalesce_throttles=False) if request_sender is None else None
+        self._request_sender = request_sender or self._owned_sender.submit
         self._id = tmcc_id
         self._track = track_id
         self._closed = False
@@ -58,7 +62,8 @@ class LaunchPadController(QObject):
         self._lights_timer.timeout.connect(self._lights_off)
 
     def _send(self, command, data=0, **kwargs):
-        CommandReq.build(command, self._id, data=data).send(**kwargs)
+        if not self._closed:
+            self._request_sender(CommandReq.build(command, self._id, data=data), **kwargs)
 
     @Property(int, constant=True)
     def tmccId(self) -> int:
@@ -106,7 +111,10 @@ class LaunchPadController(QObject):
 
         def send_sequence():
             try:
-                CommandReq.build(Engine.AUX1_OPTION_ONE, self._id).as_action(duration=3.25)()
+                if not self._closed:
+                    action = CommandReq.build(Engine.AUX1_OPTION_ONE, self._id).as_action(duration=3.25)
+                    if not self._closed:
+                        action()
             except Exception as exc:
                 log.exception("Unable to start launch sequence")
                 if not self._closed:
@@ -138,7 +146,7 @@ class LaunchPadController(QObject):
         self._message = ""
         if self._powered:
             if self._track:
-                CommandReq.build(Aux.AUX1_OPT_ONE, self._track).send()
+                self._request_sender(CommandReq.build(Aux.AUX1_OPT_ONE, self._track))
             self._send(Engine.START_UP_IMMEDIATE, delay=0.5)
         else:
             if self.model["lights"]:
@@ -247,10 +255,13 @@ class LaunchPadController(QObject):
 
     def close(self):
         self._closed = True
+        self._running = False
         self._timer.stop()
         self._siren_timer.stop()
         self._klaxon_timer.stop()
         self._lights_timer.stop()
+        if self._owned_sender is not None:
+            self._owned_sender.close()
         if self._subscribed:
             try:
                 self._dispatcher.unsubscribe(self._command, CommandScope.ENGINE, self._id)

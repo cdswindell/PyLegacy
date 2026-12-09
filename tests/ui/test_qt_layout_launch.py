@@ -28,7 +28,7 @@ def launch(monkeypatch):
     monkeypatch.setattr(CommandDispatcher, "get", Mock(return_value=dispatcher))
     sent = []
     monkeypatch.setattr(CommandReq, "send", lambda packet, **kwargs: sent.append((packet, kwargs)))
-    controller = LaunchPadController(39, 4)
+    controller = LaunchPadController(39, 4, request_sender=lambda request, **kwargs: request.send(**kwargs))
     yield controller, sent, dispatcher, app, state
     controller.close()
 
@@ -88,7 +88,7 @@ def test_external_launch_feedback_starts_countdown_and_abort_resets(launch):
 def test_launch_sequence_is_submitted_to_worker_and_failure_returns_to_gui(launch, monkeypatch):
     controller, _, _, app, _ = launch
     worker = Mock()
-    monkeypatch.setattr(module, "Thread", worker)
+    monkeypatch.setitem(vars(module), "Thread", worker)
     monkeypatch.setattr(CommandReq, "as_action", Mock(side_effect=OSError("offline")))
     controller.togglePower()
     controller.launch()
@@ -149,7 +149,7 @@ def test_external_gantry_retract_preserves_startup_lights_and_klaxon(launch):
 
 def test_siren_uses_the_original_eleven_second_window_without_extending_on_repeated_commands(launch, monkeypatch):
     controller, _, _, app, _ = launch
-    monkeypatch.setattr(module, "monotonic", Mock(side_effect=[0, 2, 4]))
+    monkeypatch.setitem(vars(module), "monotonic", Mock(side_effect=[0, 2, 4]))
     packet = CommandReq.build(Engine.BLOW_HORN_ONE, 39)
     controller.commandReceived.emit(packet)
     app.processEvents()
@@ -169,7 +169,7 @@ def test_siren_uses_the_original_eleven_second_window_without_extending_on_repea
 
 def test_klaxon_toggles_on_commands_and_gantry_retraction_expires_after_four_seconds(launch, monkeypatch):
     controller, _, _, app, _ = launch
-    monkeypatch.setattr(module, "monotonic", Mock(side_effect=[0, 2, 4, 6]))
+    monkeypatch.setitem(vars(module), "monotonic", Mock(side_effect=[0, 2, 4, 6]))
     for command in (CommandReq.build(Engine.START_UP_IMMEDIATE, 39), CommandReq.build(Engine.NUMERIC, 39, data=6)):
         controller.commandReceived.emit(command)
         app.processEvents()
@@ -181,3 +181,79 @@ def test_klaxon_toggles_on_commands_and_gantry_retraction_expires_after_four_sec
         controller.commandReceived.emit(CommandReq.build(Engine.RING_BELL, 39))
         app.processEvents()
         assert controller.model["klaxon"] is expected
+
+
+def test_launch_worker_preserves_order_and_close_cancels_queued_timer_work(launch, monkeypatch):
+    from threading import Event, get_ident
+
+    _controller, _, _, app, _ = launch
+    entered, release, delivered = Event(), Event(), Event()
+    packets = []
+
+    def send(request, **kwargs):
+        packets.append((request, kwargs, get_ident()))
+        if len(packets) == 1:
+            entered.set()
+            assert release.wait(2)
+        if len(packets) == 4:
+            delivered.set()
+
+    monkeypatch.setattr(CommandReq, "send", send)
+    background = LaunchPadController(39, 4)
+    try:
+        background.togglePower()
+        assert entered.wait(1)
+        background.operate("left")
+        background.operate("siren")
+        app.processEvents()
+        assert len(packets) == 1
+        release.set()
+        assert delivered.wait(1)
+        assert [packet.command for packet, _, _ in packets] == [
+            module.Aux.AUX1_OPT_ONE,
+            Engine.START_UP_IMMEDIATE,
+            Engine.NUMERIC,
+            Engine.BLOW_HORN_ONE,
+        ]
+        assert packets[1][1] == {"delay": 0.5} and packets[2][1] == {"repeat": 2}
+        assert all(thread != get_ident() for _, _, thread in packets)
+        background.commandReceived.emit(CommandReq.build(Engine.REAR_COUPLER, 39))
+        app.processEvents()
+        assert background.property("model")["running"]
+        background.close()
+        assert not background.property("model")["running"]
+        assert all(not timer.isActive() for timer in background.findChildren(QTimer))
+        background.operate("left")
+        assert len(packets) == 4
+    finally:
+        release.set()
+        background.close()
+
+
+def test_launch_close_and_abort_ui_return_while_first_delivery_is_blocked(launch, monkeypatch):
+    from threading import Event
+
+    _controller, _, _, app, _ = launch
+    entered, release, done = Event(), Event(), Event()
+
+    def send(_request, **_kwargs):
+        entered.set()
+        assert release.wait(2)
+        done.set()
+
+    monkeypatch.setattr(CommandReq, "send", send)
+    background = LaunchPadController(39, 4)
+    try:
+        background.togglePower()
+        assert entered.wait(1)
+        background.commandReceived.emit(CommandReq.build(Engine.REAR_COUPLER, 39))
+        app.processEvents()
+        background.abort()
+        assert not background.property("model")["running"]
+        background.close()
+        app.processEvents()
+        assert not done.is_set()
+    finally:
+        release.set()
+        assert done.wait(1)
+        background.close()

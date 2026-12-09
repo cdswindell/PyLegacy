@@ -14,6 +14,7 @@ from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1AuxCommandEnum
 from pytrain.protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum
 from pytrain.utils.path_utils import find_file
 
+from .command_sender import QueuedCommandSender
 from .launch_controller import LaunchPadController
 
 from .layout_config import PANELS
@@ -39,11 +40,14 @@ class LayoutController(QObject):
         track_id: int | None = None,
         *,
         tile_view: TileViewPreferences | None = None,
+        request_sender=None,
     ):
         super().__init__()
         if not panels or any(panel not in PANELS for panel in panels):
             raise ValueError("Invalid layout panel configuration")
         self._tile_view = tile_view if tile_view is not None else TileViewPreferences(parent=self)
+        self._owned_sender = QueuedCommandSender(coalesce_throttles=False) if request_sender is None else None
+        self._request_sender = request_sender or self._owned_sender.submit
         self._bundle = bundle
         self._panels = panels
         self._panel = panels[0]
@@ -56,7 +60,7 @@ class LayoutController(QObject):
         self._target = {"scope": "", "tmccId": 0}
         self._error = ""
         self._closed = False
-        self._launch = LaunchPadController(launch_id, track_id)
+        self._launch = LaunchPadController(launch_id, track_id, request_sender=self._request_sender)
         bundle["accessoryCatalogController"].changed.connect(self.refresh)
         bundle["accessoryCatalogController"].operatingChanged.connect(self.refresh)
         bundle["accessoryCatalogController"].operated.connect(self._accessory_operated)
@@ -358,7 +362,7 @@ class LayoutController(QObject):
                 if scope == CommandScope.ACC
                 else (enum.AUX2_OPTION_ONE if state.is_aux_on else enum.AUX1_OPTION_ONE)
             )
-            CommandReq.build(command, row["tmccId"], scope=scope).send(repeat=2)
+            self._request_sender(CommandReq.build(command, row["tmccId"], scope=scope), repeat=2)
         elif scope in {CommandScope.SWITCH, CommandScope.ROUTE}:
             controller = self._bundle["switchOpsController" if scope == CommandScope.SWITCH else "routeOpsController"]
             controller.select(row["tmccId"])
@@ -366,7 +370,7 @@ class LayoutController(QObject):
         elif row["kind"] in {"ASC2", "BPC2"} and not row.get("uncoupler"):
             self.accessories.toggleQuickAction(row["tmccId"], row["kind"])
         elif row["kind"] == "TMCC":
-            CommandReq.build(TMCC1AuxCommandEnum.AUX2_OPT_ONE, row["tmccId"]).send()
+            self._request_sender(CommandReq.build(TMCC1AuxCommandEnum.AUX2_OPT_ONE, row["tmccId"]))
         else:
             self.openAccessory(key)
 
@@ -394,7 +398,11 @@ class LayoutController(QObject):
 
     def close(self) -> None:
         self._closed = True
-        for cleanup in (self.back, self._launch.close):
+        for cleanup in (
+            self.back,
+            self._launch.close,
+            self._owned_sender.close if self._owned_sender else lambda: None,
+        ):
             try:
                 cleanup()
             except Exception as exc:

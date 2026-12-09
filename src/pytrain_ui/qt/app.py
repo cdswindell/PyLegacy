@@ -264,7 +264,14 @@ def _run(
         if layout_panels:
             from .layout_controller import LayoutController
 
-            layout = LayoutController(bundle, layout_panels[pane_index], launch_id, track_id, tile_view=tile_view)
+            layout = LayoutController(
+                bundle,
+                layout_panels[pane_index],
+                launch_id,
+                track_id,
+                tile_view=tile_view,
+                request_sender=request_sender.submit,
+            )
             bundle["layoutController"] = layout
             state_bridge.changesReady.connect(layout.applyStateChanges)
         bundles.append(bundle)
