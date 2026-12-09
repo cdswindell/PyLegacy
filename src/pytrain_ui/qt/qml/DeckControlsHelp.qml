@@ -14,9 +14,12 @@ Popup {
     readonly property bool overflowing: helpScroll.contentHeight > helpScroll.height + 1
     property real lastScrollY: 0
     property int scrollDirection: 1
-    readonly property string scrollHint: helpScroll.contentY <= 1 ? "More Below"
-        : helpScroll.contentY >= helpScroll.contentHeight - helpScroll.height - 1 ? "More Above"
-        : scrollDirection > 0 ? "More Below" : "More Above"
+    property var stickScrolls: ({})
+    readonly property real stickScroll: Object.values(stickScrolls).reduce(
+        (current, value) => Math.abs(value) > Math.abs(current) ? value : current, 0)
+    readonly property string scrollHint: helpScroll.contentY <= 1 ? "↓ More Below"
+        : helpScroll.contentY >= helpScroll.contentHeight - helpScroll.height - 1 ? "↑ More Above"
+        : scrollDirection > 0 ? "↓ More Below" : "↑ More Above"
     PanePopupScope { popup: root; owner: root.workspace; paneScoped: false; fillBounds: true; margin: 8 }
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -26,16 +29,24 @@ Popup {
     modal: true
     visible: controller.controlsVisible
     closePolicy: Popup.CloseOnEscape
-    onClosed: if (controller.controlsVisible) controller.closeControls()
+    onClosed: {
+        stickScrolls = ({})
+        if (controller.controlsVisible) controller.closeControls()
+    }
     onOpened: {
-        selectedIndex = 0
+        stickScrolls = ({})
+        Qt.callLater(selectOpeningSection)
+    }
+    function selectOpeningSection() {
+        if (!visible) return
+        let openingIndex = 0
         for (let index = 0; index < sections.length; ++index) {
             if (sections[index].id === controller.controlsCategory) {
-                selectedIndex = index
+                openingIndex = index
                 break
             }
         }
-        resetScroll()
+        selectSection(openingIndex)
     }
 
     function resetScroll() {
@@ -50,7 +61,8 @@ Popup {
         })
     }
     function selectSection(index) {
-        selectedIndex = index
+        selectedIndex = Math.max(0, Math.min(sections.length - 1, index))
+        if (categoryTabs.currentIndex !== selectedIndex) categoryTabs.currentIndex = selectedIndex
         resetScroll()
     }
     function scrollByPixels(delta) {
@@ -83,7 +95,8 @@ Popup {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             Layout.preferredWidth: 1
-            Layout.preferredHeight: 58 + (overflowing ? 12 : 0)
+            contentHeight: 58
+            Layout.preferredHeight: contentHeight + (overflowing ? 12 : 0)
             padding: 0
             spacing: 7
             currentIndex: root.selectedIndex
@@ -129,6 +142,8 @@ Popup {
             }
         }
         Rectangle {
+            objectName: "deckControlsBody"
+            Layout.topMargin: -8
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
@@ -230,8 +245,19 @@ Popup {
             }
         }
     }
+    Timer {
+        interval: 20
+        repeat: true
+        running: root.visible && Math.abs(root.stickScroll) > 0
+        onTriggered: root.scrollByPixels(-root.stickScroll * 360 * interval / 1000)
+    }
     Connections {
         target: root.controller
         function onHelpPageRequested(direction) { root.scrollByPixels(direction * helpScroll.height / 2) }
+        function onHelpTabRequested(direction) { root.selectSection(root.selectedIndex + direction) }
+        function onHelpInputReset() { root.stickScrolls = ({}) }
+        function onHelpScrollRequested(stick, value) {
+            if (root.visible) root.stickScrolls = Object.assign({}, root.stickScrolls, {[stick]: value})
+        }
     }
 }

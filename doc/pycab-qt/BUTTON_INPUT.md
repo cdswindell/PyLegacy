@@ -204,7 +204,7 @@ Buttons used only for navigation need no engine-command binding. Global HALT,
 focus, and help actions retain their global routing rather than being swallowed
 by a modal override. SteamOS-reserved controls remain outside the app's control.
 
-UI contexts are `popup`, `help`, `chooser`, `catalog`, `lcs`, `route_picker`,
+UI contexts are `popup`, `help`, `chooser`, `catalog`, `switch_catalog`, `lcs`, `route_picker`,
 `accessory`, `admin`, and `list`. Each role's array replaces that role's defaults;
 `null` or an empty array removes its UI override, leaving its ordinary binding
 eligible where the current panel permits it. Omitted contexts and roles retain
@@ -235,6 +235,21 @@ scroll horizontally on narrower windows; scrollbar space is reserved only when
 they overflow. Each page has two equal columns separated by a subtle divider,
 a vertical scrollbar, and one directional hint: More Below or More Above.
 Midway through a page, the hint follows the most recent scroll direction.
-Touch dragging and the configured navigation keys scroll the guide. Close uses
+By default, either joystick scrolls vertically and changes tabs horizontally;
+D-pad Up/Down pages vertically and Left/Right changes tabs. Horizontal sticks
+change tabs once per deflection and rearm at center. Help's `scroll`, `tabs`,
+`tab_previous`, and `tab_next` roles in the same JSON can replace these assignments.
+Scroll hints include an arrow. Closing, disconnecting, or resetting input stops
+held Help scrolling. Touch dragging also scrolls the guide. Close uses
 the configured help Close key; opening and reading the guide preserve pane
 focus, and closing it restores the existing page or editor.
+
+
+Switch rosters inherit ordinary roster navigation through `ui.switch_catalog`.
+Their `out` and `thru` roles default to D-pad Left and Right and operate the
+highlighted turnout without leaving the roster. These roles override generic
+roster Back/Select for those controls; A retains the configured generic Select
+behavior. The same profile-derived guide displays the resolved assignments.
+Help opened from a roster selects that scope's category, with its roster
+navigation first; Engine/Train, Accessory, and Switch/Route rosters no longer
+fall back to the wrong Help tab during delegate replacement.

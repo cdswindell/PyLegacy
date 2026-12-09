@@ -38,6 +38,7 @@ ApplicationWindow {
     width: 639; height: 800
     visible: true
     property bool deck: true
+    property bool pi: false
     property string filterKey: "ALL"
     property string calls: ""
     property string opened: ""
@@ -71,6 +72,7 @@ ApplicationWindow {
         anchors.fill: parent
         controller: backend
         deckLayout: win.deck
+        compactRows: win.deck || win.pi
         compactTabs: win.deck
         typeFilter: win.filterKey
         onAccessoryRequested: key => win.opened = key
@@ -80,6 +82,9 @@ ApplicationWindow {
 ''', QUrl.fromLocalFile(str(Path(sys.argv[1]) / "deck-accessory-roster-test.qml")))
 window = component.create()
 assert window is not None, component.errors()
+profile = sys.argv[2]
+window.setProperty("deck", profile == "deck")
+window.setProperty("pi", profile == "pi")
 artwork = Path(directory.name) / "operating.svg"
 artwork.write_text(
     '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80">'
@@ -187,7 +192,7 @@ for size, plain_height in (("small", 62), ("medium", 86), ("large", 112)):
             if kind in ("BPC2", "ASC2"):
                 actions = named(row, "accessoryQuickActions")
                 identity = named(row, "accessoryIdentityRow")
-                assert actions.parentItem() == identity, "Deck actions belong beside the row identity"
+                assert actions.parentItem() == identity, "Compact actions belong beside the row identity"
                 for button in actions.childItems():
                     if button.metaObject().indexOfSignal("clicked()") < 0:
                         continue
@@ -201,21 +206,25 @@ for size, plain_height in (("small", 62), ("medium", 86), ("large", 112)):
                     for label in descendants(caption):
                         if label.property("text") == button.property("text"):
                             assert not label.property("truncated"), "Compact button captions must fit"
+                assert named(row,"accessoryEditButton").width() >= 70, "Give the pencil a full action-key width"
                 assert row.property("color").name() == "#51442f"
                 assert evaluate(row, "border.color").name() == "#8b7652"
 
 preferences.setPreferredSize("small")
-window.resize(639, 800)
+window.resize(720 if profile == "pi" else 639, 1280 if profile == "pi" else 800)
 window.setProperty("filterKey", "ALL")
 QTest.qWait(50)
 visible_rows = [item for item in descendants(viewport) if item.objectName().startswith("accessoryRosterRow-")
                 and item.mapToItem(viewport, QPointF(0,0)).y() >= 0
                 and item.mapToItem(viewport, QPointF(0,item.height())).y() <= viewport.height()]
-assert len(visible_rows) >= 5, "Small Deck rows must fit more entries in the roster"
+assert len(visible_rows) >= 5, "Small compact rows must fit more entries in the roster"
 viewport.setProperty("currentIndex", 0)
-active = next(row for row in visible_rows if row.property("controllerHighlighted"))
-assert evaluate(active, "border.color").name() == "#55c7ff"
-assert evaluate(active, "border.width") == 3
+if profile == "deck":
+    active = next(row for row in visible_rows if row.property("controllerHighlighted"))
+    assert evaluate(active, "border.color").name() == "#55c7ff"
+    assert evaluate(active, "border.width") == 3
+else:
+    assert not any(row.property("controllerHighlighted") for row in visible_rows)
 if os.environ.get("PYTRAIN_ROSTER_SCREENSHOT"):
     assert window.grabWindow().save(os.environ["PYTRAIN_ROSTER_SCREENSHOT"])
 viewport.setProperty("currentIndex", -1)
@@ -293,6 +302,7 @@ assert window.property("opened") == "OPERATING"
 
 # Switching back to an ordinary profile restores its approved sizes and placement.
 window.setProperty("deck", False)
+window.setProperty("pi", False)
 for size, normal_height, relay_height in (("small",112,146),("medium",140,183),("large",168,219)):
     preferences.setPreferredSize(size)
     for kind in ("TMCC","BPC2","ASC2","SENSOR","OPERATING"):
@@ -306,18 +316,23 @@ for size, normal_height, relay_height in (("small",112,146),("medium",140,183),(
         if kind in ("BPC2","ASC2"):
             actions = named(row,"accessoryQuickActions")
             assert actions.parentItem() != named(row,"accessoryIdentityRow")
-            assert named(row,"accessoryEditButton").property("text") == "✎"
+            edit = named(row,"accessoryEditButton")
+            assert edit.property("text") == "✎" and edit.width() >= 70
+            first_action = next(item for item in descendants(actions) if item.property("action") == "ON")
+            assert edit.width() > first_action.width(), "Enlarge Edit in the ordinary Mac layout too"
+            inside_row(edit,row)
 window.close()
 """
 
 
 @pytest.mark.qt_gui
-def test_deck_compact_accessory_rows_preserve_touch_targets_gestures_colors_and_other_profiles():
+@pytest.mark.parametrize("profile", ["deck", "pi"])
+def test_compact_accessory_rows_preserve_touch_targets_gestures_colors_and_mac_layout(profile):
     qml_directory = Path(__file__).resolve().parents[2] / "src" / "pytrain_ui" / "qt" / "qml"
     environment = dict(os.environ)
     environment.setdefault("QT_QPA_PLATFORM", "offscreen")
     result = subprocess.run(
-        [sys.executable, "-c", DECK_ROSTER_CHILD, str(qml_directory)],
+        [sys.executable, "-c", DECK_ROSTER_CHILD, str(qml_directory), profile],
         env=environment,
         capture_output=True,
         text=True,

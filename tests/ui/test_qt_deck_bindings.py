@@ -23,6 +23,7 @@ def factory(argv):
     def checks():
         try:
             from PySide6.QtQml import QQmlEngine
+            from unittest.mock import call
             window = next(w for w in app.allWindows() if w.isVisible())
             deck = QQmlEngine.contextForObject(window).contextProperty("deckController")
             deck._timer.stop()
@@ -86,6 +87,13 @@ def factory(argv):
             assert not tabs.property("overflowing") and tabs.property("count") == 6
             tab_bar = window.findChild(QObject, "deckControlsTabScrollBar")
             assert not tab_bar.isVisible(), "Full-width tabs must not reserve a scrollbar"
+            tab_list = window.findChild(QObject, "deckControlsTabList")
+            body = window.findChild(QObject, "deckControlsBody")
+            for section in deck.controlsGuide:
+                tab = visual_named(guide.property("contentItem"), "deckControlsCategory-" + section["id"])
+                assert tab.y() >= 0 and tab.y() + tab.height() <= tab_list.height(), "Tab tops must not be clipped"
+            bar_bottom = tabs.mapToScene(QPointF(0,tabs.height())).y()
+            assert 0 <= body.mapToScene(QPointF(0,0)).y() - bar_bottom <= 3, "Reclaim the space below the tabs"
             captions = [section["title"] for section in deck.controlsGuide]
             assert "Engines / Trains" in captions and "Switches / Routes" in captions
             assert abs(left_column.width() - right_column.width()) <= 1
@@ -100,17 +108,55 @@ def factory(argv):
                 stop_bottom = stop.mapToScene(QPointF(0, stop.height())).y()
                 assert content_top >= stop_bottom + 8
             assert "R4" in close.property("text") and "Close" in close.property("text")
-            assert hint.property("text") == "More Below"
+            assert hint.property("text") == "↓ More Below"
             maximum = scroll.property("contentHeight") - scroll.height()
             assert maximum > 100
             scroll.setProperty("contentY", maximum / 2)
-            assert hint.property("text") == "More Below"
+            assert hint.property("text") == "↓ More Below"
             scroll.setProperty("contentY", maximum / 3)
-            assert hint.property("text") == "More Above"
+            assert hint.property("text") == "↑ More Above"
             scroll.setProperty("contentY", maximum)
-            assert hint.property("text") == "More Above"
+            assert hint.property("text") == "↑ More Above"
             scroll.setProperty("contentY", 0)
-            assert hint.property("text") == "More Below"
+            assert hint.property("text") == "↓ More Below"
+            # Both sticks scroll while held, stop at center, and change tabs once per horizontal deflection.
+            with (patch.object(deck.left, "on_engine_command") as left_command,
+                  patch.object(deck.right, "on_engine_command") as right_command):
+                for side in ("left", "right"):
+                    QTest.qWait(30)  # Finish the previous tab's deferred layout/reset before positioning its scroll.
+                    scroll.setProperty("contentY", maximum / 2)
+                    before = scroll.property("contentY")
+                    deck._router.handle(DeckAction("throttle", side, -1, "changed"))
+                    QTest.qWait(100)
+                    assert scroll.property("contentY") > before + 10, side
+                    deck._router.handle(DeckAction("throttle", side, 0, "changed"))
+                    before = scroll.property("contentY")
+                    QTest.qWait(80)
+                    assert abs(scroll.property("contentY") - before) <= .5, "Center must stop scrolling"
+                    deck._router.handle(DeckAction("throttle", side, 1, "changed"))
+                    QTest.qWait(100)
+                    assert scroll.property("contentY") < before - 10, side
+                    deck._router.handle(DeckAction("throttle", side, 0, "changed"))
+                    deck._router.handle(DeckAction("direction", side, 1, "changed"))
+                    assert guide.property("sectionId") == "rosters", side
+                    deck._router.handle(DeckAction("direction", side, 1, "changed"))
+                    assert guide.property("sectionId") == "rosters", "Holding a stick must not race through tabs"
+                    deck._router.handle(DeckAction("direction", side, 0, "changed"))
+                    deck._router.handle(DeckAction("direction", side, -1, "changed"))
+                    assert guide.property("sectionId") == "engine", side
+                    deck._router.handle(DeckAction("direction", side, 0, "changed"))
+                deck._router.handle(DeckAction("dpad_right", "focused", 1, "pressed"))
+                assert guide.property("sectionId") == "rosters"
+                deck._router.handle(DeckAction("dpad_left", "focused", 1, "pressed"))
+                assert guide.property("sectionId") == "engine"
+                deck._router.handle(DeckAction("throttle", "left", -1, "changed"))
+                deck.release()
+                before = scroll.property("contentY")
+                QTest.qWait(80)
+                assert abs(scroll.property("contentY") - before) <= .5, "Disconnect/release must stop Help scrolling"
+                left_command.assert_not_called()
+                right_command.assert_not_called()
+            scroll.setProperty("contentY", 0)
             # Real finger dragging scrolls text without changing pane focus or sending commands.
             touch = QTest.createTouchDevice()
             start = scroll.mapToScene(QPointF(scroll.width() * .25, scroll.height() * .8)).toPoint()
@@ -156,6 +202,30 @@ def factory(argv):
             QTest.qWait(60)
             QTest.mouseClick(window, Qt.LeftButton, pos=close.mapToScene(close.boundingRect().center()).toPoint())
             assert not deck.controlsVisible
+            # Opening from either pane must choose that roster's scope rather than a stale tab.
+            for side in ("left", "right"):
+                deck.focusPane(side)
+                current = deck.left if side == "left" else deck.right
+                for scope, category in (("ENGINE", "engine"), ("TRAIN", "engine"), ("SWITCH", "routes"),
+                                        ("ROUTE", "routes"), ("ACCESSORY", "accessories")):
+                    current.evaluate('window.changeScope("' + scope + '", false); window.engineCatalogVisible = true;'
+                                     'window.accessoryOperatingVisible = false')
+                    deck._router.handle(DeckAction("show_controls", "global", 1, "pressed"))
+                    QTest.qWait(45)
+                    assert deck.controlsCategory == category, (side,scope,deck.controlsContext)
+                    assert guide.property("sectionId") == category, (side,scope,guide.property("sectionId"))
+                    deck.closeControls()
+                current.evaluate('window.changeScope("SWITCH",false);window.controllerNavigate(0,-1)')
+                QTest.qWait(30)
+                address = current.input_state["row"]["tmccId"]
+                with patch.object(current.controllers["switchOpsController"], "operateSwitch") as operate:
+                    deck._router.handle(DeckAction("dpad_left", side, 1, "pressed"))
+                    deck._router.handle(DeckAction("dpad_left", side, 0, "released"))
+                    deck._router.handle(DeckAction("dpad_right", side, 1, "pressed"))
+                    deck._router.handle(DeckAction("dpad_right", side, 0, "released"))
+                    assert operate.call_args_list == [call(address,"OUT"), call(address,"THRU")]
+                    assert current.catalog_visible
+            deck.right.evaluate('window.changeScope("ENGINE",false);window.engineCatalogVisible = false')
             # Admin supplies a discoverable touch entry and is retained after closing help.
             deck.right.evaluate('window.manageVisible = true')
             QTest.qWait(60)

@@ -81,13 +81,25 @@ def app_factory(argv):
                         QTest.qWait(60)
                         roster = next(item for item in descendants(workspace)
                                       if item.isVisible() and item.objectName()==roster_name)
-                        rows = [item for item in descendants(roster)
-                                if item.isVisible() and item.objectName()==row_name]
+                        expected_height = ((64 if profile=="deck" else 94) if scope in ("ENGINE","TRAIN")
+                            else [62,86,112][index] if scope=="ACCESSORY" and profile in ("deck","pi")
+                            else [112,140,168][index] if scope=="ACCESSORY" else [76,104,132][index])
+                        def matching_rows():
+                            return [item for item in descendants(roster)
+                                    if item.isVisible() and item.objectName()==row_name]
+                        def row_ready(item):
+                            badge = next((child for child in descendants(item)
+                                          if child.objectName()==badge_name),None)
+                            return (item.height()==expected_height and badge is not None and
+                                    badge.width()>0 and badge.height()>0 and
+                                    badge.mapToItem(item,QPointF(0,0)).x()>=1 and
+                                    badge.mapToItem(item,QPointF(0,0)).y()>=1)
+                        # Background captures may replace delegates before their child layout is polished.
+                        roster.forceLayout()
+                        wait_until(lambda: bool(matching_rows()) and all(row_ready(item) for item in matching_rows()))
+                        rows = matching_rows()
                         assert rows, (profile,scope,size)
                         for row in rows:
-                            expected_height = ((64 if profile=="deck" else 94) if scope in ("ENGINE","TRAIN")
-                                else [62,86,112][index] if scope=="ACCESSORY" and profile=="deck"
-                                else [112,140,168][index] if scope=="ACCESSORY" else [76,104,132][index])
                             assert row.height()==expected_height, (profile,scope,size,row.height())
                             badge = next(item for item in descendants(row) if item.objectName()==badge_name)
                             inside(badge,row)
@@ -114,9 +126,21 @@ def app_factory(argv):
                                             item.metaObject().indexOfSignal("clicked()")>=0)
                                 assert edit.width()>=48 and edit.height()>=48
                                 inside(edit,row)
+                                if scope=="ROUTE":
+                                    align = next(item for item in descendants(row)
+                                                 if item.property("text")=="Align" and
+                                                 item.metaObject().indexOfSignal("clicked()")>=0)
+                                    assert abs(edit.width()-align.width())<=0.5, (
+                                        profile,size,edit.width(),align.width())
+                                    assert align.width()>=48 and align.height()>=48
+                                    inside(align,row)
                             name = next(item for item in descendants(row) if item.objectName()==title_name)
                             assert name.property("text")==title, "Keep the complete 32-character title"
-                            assert name.property("overflowing"), "Use marquee text at every size"
+                            if profile=="pi" and scope=="ACCESSORY" and not name.property("overflowing"):
+                                assert name.childItems()[0].width()<=name.width(), (
+                                    "A fitting title must be fully visible")
+                            else:
+                                assert name.property("overflowing"), (profile,scope,size,"Long titles must scroll")
                         # The existing small switch layout and compact badge must match the approved Pi preview.
                         if profile=="pi" and scope=="SWITCH" and size=="small":
                             badge = next(item for item in descendants(rows[0]) if item.objectName()==badge_name)
@@ -124,11 +148,17 @@ def app_factory(argv):
                             assert labels["rosterBadgeCategory"].property("font").pixelSize()==12
                             assert labels["rosterBadgeId"].property("font").pixelSize()==22
                             assert road.property("font").pixelSize()==13
+                    # Narrow the Pi accessory viewport to exercise scrolling even when 32 characters fit at 720.
+                    if profile=="pi" and scope=="ACCESSORY":
+                        workspace.setProperty("previewWidth",639)
+                        QTest.qWait(60)
                     # Check actual marquee travel after its initial pause, not just the overflow flag.
                     name = next(item for item in descendants(rows[0]) if item.objectName()==title_name)
+                    assert name.property("overflowing"), (profile,scope,"Narrow titles must scroll")
                     start = name.childItems()[0].x()
                     QTest.qWait(1050)
                     assert name.childItems()[0].x() < start, (profile,scope,"Marquee must move")
+                    workspace.setProperty("previewWidth",width)
             assert command_sender.call_count==before_commands, "Presentation changes must not send commands"
         except BaseException:
             traceback.print_exc()

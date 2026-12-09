@@ -2133,3 +2133,62 @@ Admin-scroll and panel-navigation scenarios pass. The full unit suite passes
 Physical Deck readability and customized-profile acceptance remain manual checks.
 The Pi accessory-roster comparison is a separate visualization only; Pi production
 roster layout remains unchanged. Haptics remains deferred until this guide lands.
+
+
+## Compact Pi accessory roster and equal Route actions, December 9
+
+David approved the Deck-style Pi accessory-roster comparison. Pi mode and its
+explicit Mac preview now reuse the Deck's compact row presentation, while keeping
+the Pi header, search, sort, and type-tab layout. Normal Mac/PyCab row heights and overall layout
+remain unchanged. Deck input highlighting stays Deck-specific.
+
+Operating accessories use uniform white artwork cards at badge height and 1.6
+badge widths. Small rows put operating status below the title instead of LCS
+assignments. BPC2/ASC2 actions sit inline beside the identity, with power actions
+at least 70 by 48 pixels. Edit also has a 70-pixel minimum width, matching
+the compact power keys. The ordinary Mac Edit key has a larger preferred width
+(124 instead of 102 pixels), keeping its existing row height. The existing category badge
+accents and on/off/unknown state colors are preserved, as are momentary holds,
+release activation, row-body holds/double taps, and scroll cancellation. Plain
+TMCC rows use the compact size progression; Sensor Track rows show their
+configured option and live activity. Stacked ID/road badges and full 32-character
+titles remain, with marquee scrolling when a title does not fit.
+
+Route roster Edit now uses the same preferred width as Align on Pi, Deck, and
+Mac at every row size. Switch roster Edit retains its existing width.
+
+
+## Deck Help navigation and Switch roster D-pad, December 9
+
+Help now scrolls with either joystick's vertical axis and changes tabs with
+horizontal deflections, rearming when centered. D-pad Left/Right also changes
+tabs. All assignments remain in the shared JSON profile: help roles `scroll`,
+`tabs`, `tab_previous`, and `tab_next`. These inputs are consumed by Help and do
+not reach operating commands. Input reset/disconnect and closing stop held
+scrolling. The direction-aware More Above/Below hint now includes an arrow.
+
+The Help TabBar now reserves its actual 58-pixel tab content height. Its previous
+24-pixel implicit content height placed each tab at y=-17, clipping the tops
+and making the space below look excessive. The help body now starts two pixels
+below the tabs (plus the scrollbar strip only when tabs overflow).
+
+Each opening captures both the focused pane's context and scope. Roster openings
+choose Engines/Trains, Accessories, or Switches/Routes as appropriate and show
+roster navigation there. Selection is applied after tab-model replacement, so a
+new opening does not get reset to the first tab. Both panes have native coverage.
+
+Switch rosters use `ui.switch_catalog`, inheriting generic roster navigation.
+D-pad Left operates the highlighted turnout Out; Right operates it Thru, and
+neither leaves the roster. Those two scoped roles can be customized independently
+of generic Select. The generated Help rows reflect them.
+
+
+Verification for this roster/Help revision: 11,487 full unit tests pass, with
+35 skipped and 111 native scenarios deselected. Affected native scenarios pass
+for compact Pi/Deck rows and enlarged Mac Edit, all-platform badges/Route widths
+and marquee travel, touch gestures/colors, Help axes/tabs/scope selection,
+Switch Out/Thru, emergency popup access, Admin scroll, panel navigation, Route
+feedback, and roster filtering. All five modified test files have clean PyCharm
+reports including warnings and weak warnings. Whole-repository Ruff lint and
+formatting checks pass. Native Pi rendering was visually inspected at 720×1280;
+physical-device acceptance remains an operator check.

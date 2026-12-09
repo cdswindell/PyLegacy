@@ -997,7 +997,7 @@ RosterPanel {
                         }
                         RosterEditButton {
                             objectName: "operationsRosterAction"
-                            Layout.preferredWidth: Math.min(root.rowActionWidth, root.rowActionHeight)
+                            Layout.preferredWidth: row.isRoute ? root.rowActionWidth : Math.min(root.rowActionWidth, root.rowActionHeight)
                             Layout.minimumWidth: 48
                             Layout.minimumHeight: root.rowActionHeight
                             Layout.maximumHeight: root.rowActionHeight

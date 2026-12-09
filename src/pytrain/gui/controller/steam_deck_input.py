@@ -2539,7 +2539,8 @@ class DeckInputRouter:
         gui = self._target_gui(action.target)
         if gui is None or not getattr(gui, "catalog_visible", False):
             return False
-        role = self.profile.ui_action("catalog", action)
+        context = "switch_catalog" if getattr(gui, "switch_active", False) else "catalog"
+        role = self.profile.ui_action(context, action)
         if role is None:
             return False
         self._context_repeats.pop((action.target, action.name), None)
@@ -2562,6 +2563,8 @@ class DeckInputRouter:
             gui.select_catalog_entry()
         elif role == "back":
             gui.hide_scope_catalog()
+        elif role in {"out", "thru"}:
+            gui.on_switch_command(role == "thru")
         return True
 
     def _chooser_only(self, action: DeckAction) -> bool:
@@ -3432,6 +3435,7 @@ class DeckInputRouter:
             ("lcs", getattr(gui, "lcs_config_visible", False)),
             ("route_picker", getattr(gui, "route_picker", None) is not None),
             ("popup", getattr(gui, "popup_visible", False)),
+            ("switch_catalog", getattr(gui, "catalog_visible", False) and getattr(gui, "switch_active", False)),
             ("catalog", getattr(gui, "catalog_visible", False)),
             ("admin", getattr(gui, "admin_visible", False)),
             ("list", getattr(gui, "list_scroll_panel", None) is not None),

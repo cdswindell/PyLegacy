@@ -95,3 +95,19 @@ def test_context_selects_the_relevant_guide_category(context, category):
 def test_sticks_and_face_buttons_are_visible_at_the_top_of_the_engine_guide():
     engine = next(section for section in build_controls_guide(ControlProfile.load()) if section["id"] == "engine")
     assert {column["groups"][0]["title"] for column in engine["columns"]} == {"Sticks / Trackpads", "Face Buttons"}
+
+
+@pytest.mark.parametrize(
+    "scope, category",
+    [
+        ("ENGINE", "engine"),
+        ("TRAIN", "engine"),
+        ("SWITCH", "routes"),
+        ("ROUTE", "routes"),
+        ("ACCESSORY", "accessories"),
+    ],
+)
+def test_roster_guide_category_follows_the_opening_scope(scope, category):
+    assert guide_category("Rosters", scope) == category
+    section = next(item for item in build_controls_guide(ControlProfile.load(), "Rosters") if item["id"] == category)
+    assert section["columns"][0]["groups"][0]["title"] == "Rosters"

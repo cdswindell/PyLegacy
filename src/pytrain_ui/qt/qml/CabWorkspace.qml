@@ -730,6 +730,8 @@ Rectangle {
                 Item {
                     AccessoryCatalog {
                         id: accessoryCatalog
+                        compactRows: window.steamDeckLayout || (window.devicePreviewActive
+                            ? window.previewProfile === "pi" : Qt.platform.os === "linux")
                         informationTitle: window.steamDeckLayout && window.stateInfoVisible
                             && window.stateInfoScope === "ACC" && !window.stateInfoFromTab ? accessoryInfoMenuTitle.title : ""
                         informationIdentity: informationTitle.length && window.stateInfoId ? "ACC " + window.stateInfoId : ""

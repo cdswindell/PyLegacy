@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, call as expected_call
 
 import pytest
 
@@ -31,6 +31,7 @@ def navigation_pane():
         chooser_visible=False,
         lcs_config_visible=False,
         catalog_visible=False,
+        switch_active=False,
         popup_visible=False,
         admin_visible=False,
         route_picker=None,
@@ -53,6 +54,7 @@ def navigation_pane():
         back_lcs_config=Mock(),
         scroll_lcs_config=Mock(),
         on_engine_command=Mock(),
+        on_switch_command=Mock(),
     )
 
 
@@ -262,3 +264,31 @@ def test_help_omits_action_aliases_shadowed_by_physical_or_global_assignments():
     global_profile = profile_with_ui({"catalog": {"select": ["button:9"]}})
     section = next(item for item in binding_context_sections(global_profile) if item.title == "Rosters")
     assert not any(entry.action == "Select highlighted entry" for entry in section.entries)
+
+
+def test_switch_roster_left_throws_out_and_right_throws_thru_without_leaving_roster():
+    pane = navigation_pane()
+    pane.catalog_visible = pane.switch_active = True
+    router = router_for(profile_with_ui({}), pane)
+    press(router, "dpad_left", None)
+    router.handle(DeckAction("dpad_left", "focused", 0, "released"))
+    press(router, "dpad_right", None)
+    router.tick(1)
+    router.tick(1.5)
+    assert pane.on_switch_command.call_args_list == [expected_call(False), expected_call(True)]
+    pane.select_catalog_entry.assert_not_called()
+    pane.hide_scope_catalog.assert_not_called()
+    pane.on_engine_command.assert_not_called()
+
+
+def test_switch_roster_out_binding_is_configurable_and_documented():
+    profile = profile_with_ui({"switch_catalog": {"out": ["button:3"]}})
+    pane = navigation_pane()
+    pane.catalog_visible = pane.switch_active = True
+    router = router_for(profile, pane)
+    assert router.ui_claims(DeckAction("horn", "focused", 1, "pressed", 3))
+    press(router)
+    pane.on_switch_command.assert_called_once_with(False)
+    pane.on_engine_command.assert_not_called()
+    section = next(item for item in binding_context_sections(profile) if item.title == "Switch roster")
+    assert any(entry.input == "Y" and entry.action == "Out (highlighted turnout)" for entry in section.entries)

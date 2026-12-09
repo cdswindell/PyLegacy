@@ -26,6 +26,7 @@ CONTEXT_CATEGORIES = {
     "Rosters": "rosters",
     "Scrolling lists": "rosters",
     "Switch controls": "routes",
+    "Switch roster": "routes",
     "Route controls": "routes",
     "Accessory navigation": "accessories",
     "Accessory defaults": "accessories",
@@ -50,7 +51,15 @@ def guide_heading(value: str) -> str:
     return " ".join(word.capitalize() if word.islower() else word for word in value.replace(" & ", " / ").split())
 
 
-def guide_category(context: str) -> str:
+def guide_category(context: str, scope: str = "") -> str:
+    if context == "Rosters" and scope:
+        return {
+            "ENGINE": "engine",
+            "TRAIN": "engine",
+            "SWITCH": "routes",
+            "ROUTE": "routes",
+            "ACCESSORY": "accessories",
+        }.get(scope, "rosters")
     return CONTEXT_CATEGORIES.get(context, "engine")
 
 
@@ -198,7 +207,8 @@ def build_controls_guide(profile: ControlProfile, context: str = "Engine / Train
         category = CONTEXT_CATEGORIES.get(section.title, "accessories")
         sections[category]["groups"].append(group)
         if section.title == "Rosters":
-            sections["routes"]["groups"].append(group)
+            for scope_category in ("engine", "routes", "accessories"):
+                sections[scope_category]["groups"].append(group)
     sections["accessories"]["groups"].append(
         {
             "title": "Visible sliders & AMC2",
@@ -241,6 +251,9 @@ def guide_shortcuts(profile: ControlProfile) -> tuple[str, str]:
     close = roles.get("Close", "").split(" / ")[0]
     scrolling = " / ".join(roles[action] for action in ("Move up", "Move down") if action in roles)
     hint = f"{scrolling}: scroll" if scrolling else "Drag to scroll"
+    for action, caption in (("Scroll while held", "scroll"), ("Move between tabs", "tabs")):
+        if action in roles:
+            hint += " · " + roles[action] + ": " + caption
     toggles = [chord_label(chord.buttons) for chord in profile.chords if chord.action == "show_controls"]
     if toggles:
         hint += " · " + " / ".join(toggles) + ": toggle guide"

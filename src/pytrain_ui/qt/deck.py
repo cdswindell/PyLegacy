@@ -563,6 +563,35 @@ class QtDeckPane:
 class QtDeckInputRouter(DeckInputRouter):
     """Route Qt accessory navigation and visible sliders before shared bindings."""
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._help_tab_latches = set()
+
+    def clear(self):
+        self._help_tab_latches.clear()
+        super().clear()
+
+    def _controls_only(self, action):
+        pane = self._target_gui(action.target)
+        if pane is not None and pane.controls_visible:
+            role = self.profile.ui_action("help", action)
+            if role == "scroll":
+                pane.host.helpScrollRequested.emit(action.target, float(action.value))
+                return True
+            if role == "tabs":
+                key = (action.target, action.name)
+                if abs(action.value) <= self.profile.direction_threshold - self.profile.hysteresis:
+                    self._help_tab_latches.discard(key)
+                elif abs(action.value) >= self.profile.direction_threshold and key not in self._help_tab_latches:
+                    self._help_tab_latches.add(key)
+                    pane.host.helpTabRequested.emit(1 if action.value > 0 else -1)
+                return True
+            if role in {"tab_previous", "tab_next"}:
+                if action.phase == "pressed":
+                    pane.host.helpTabRequested.emit(1 if role == "tab_next" else -1)
+                return True
+        return super()._controls_only(action)
+
     def ui_claims(self, action):
         if super().ui_claims(action):
             return True
@@ -591,6 +620,9 @@ class QtDeckController(QObject):
     focusChanged = Signal()
     controlsChanged = Signal()
     helpPageRequested = Signal(int)
+    helpTabRequested = Signal(int)
+    helpScrollRequested = Signal(str, float)
+    helpInputReset = Signal()
 
     def __init__(self, left, right, profile_path=None, parent=None, *, provider_factory=SteamDeckInputProvider):
         super().__init__(parent)
@@ -599,6 +631,7 @@ class QtDeckController(QObject):
         self.left.host = self.right.host = self
         self._controls_visible = False
         self._controls_context = "Engine / Train"
+        self._controls_scope = "ENGINE"
         self._focused = "right"
         self._profile = ControlProfile.load(profile_path)
         self._controls_guide = build_controls_guide(self._profile)
@@ -664,6 +697,16 @@ class QtDeckController(QObject):
 
     @Property(str, notify=controlsChanged)
     def controlsContextTitle(self):
+        if self._controls_context == "Rosters":
+            scope = {
+                "ENGINE": "Engine",
+                "TRAIN": "Train",
+                "SWITCH": "Switch",
+                "ROUTE": "Route",
+                "ACCESSORY": "Accessory",
+            }.get(self._controls_scope)
+            if scope:
+                return scope + " Roster"
         return guide_heading(self._controls_context)
 
     @Property("QVariantList", notify=controlsChanged)
@@ -672,7 +715,7 @@ class QtDeckController(QObject):
 
     @Property(str, notify=controlsChanged)
     def controlsCategory(self):
-        return guide_category(self._controls_context)
+        return guide_category(self._controls_context, self._controls_scope)
 
     @Property(str, constant=True)
     def controlsCloseKey(self):
@@ -734,6 +777,7 @@ class QtDeckController(QObject):
         if not self._controls_visible:
             pane = self.left if self._focused == "left" else self.right
             state = pane.input_state
+            self._controls_scope = state.get("scope", "ENGINE")
             kind = state.get("accessory", {}).get("kind")
             self._controls_context = next(
                 (
@@ -744,6 +788,7 @@ class QtDeckController(QObject):
                         (state.get("routePicker"), "Route picker"),
                         (state.get("manage"), "Manage PyTrain"),
                         (state.get("blocked"), "Popups"),
+                        (state.get("scope") == "SWITCH" and state.get("catalog"), "Switch roster"),
                         (state.get("scope") == "SWITCH", "Switch controls"),
                         (state.get("scope") == "ROUTE", "Route controls"),
                         (state.get("catalog"), "Rosters"),
@@ -764,12 +809,14 @@ class QtDeckController(QObject):
 
     @Slot()
     def closeControls(self):
+        self.helpInputReset.emit()
         self._controls_visible = False
         self.controlsChanged.emit()
 
     @Slot()
     def release(self):
         self._router.clear()
+        self.helpInputReset.emit()
         self.left.release()
         self.right.release()
 
