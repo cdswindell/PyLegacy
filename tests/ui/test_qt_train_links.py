@@ -496,6 +496,13 @@ def factory(argv):
             def visible(name):
                 return next(i for i in descendants(window.contentItem()) if i.isVisible() and i.objectName() == name)
 
+            def wait_for_members(expected):
+                deadline = monotonic() + 2
+                while [row["tmccId"] for row in links.rows] != expected and monotonic() < deadline:
+                    pump_events(5)
+                assert [row["tmccId"] for row in links.rows] == expected
+                app.processEvents()
+
             def wait_for_requests(count):
                 # Cab transport runs on a worker; retain the exact routing/count assertions.
                 for _ in range(100):
@@ -658,7 +665,7 @@ def factory(argv):
             assert not visible("trainLinkedCarList").property("overflow")
             train.comp_data.consist_comps.append(ConsistComponent(1, 10))
             links.refresh()
-            pump_events(30)
+            wait_for_members([12, 34, 56, 1])
             assert visible("trainLinkedCarList").property("overflow")
             indicator = visible("trainLinkedCarScrollIndicator")
             assert indicator.parentItem() is bar, "The list must not clip its overflow indicator"
@@ -733,6 +740,7 @@ def factory(argv):
                 workspace.setProperty("activeScope", "TRAIN")
                 workspace.setProperty("engineCatalogVisible", False)
                 links.refresh()
+                wait_for_members([12, 34])
                 assert links.select(12)
                 assert QMetaObject.invokeMethod(controls, "selectControlPage", Q_ARG("QVariant", 0))
                 app.processEvents()
@@ -767,6 +775,7 @@ def factory(argv):
             workspace.setProperty("activeScope", "TRAIN")
             workspace.setProperty("engineCatalogVisible", False)
             links.refresh()
+            wait_for_members([12, 34])
             assert links.select(12)
             assert QMetaObject.invokeMethod(controls, "selectControlPage", Q_ARG("QVariant", 0))
             controls.setProperty("selectedAnalogMode", "Horn")
@@ -789,7 +798,7 @@ def factory(argv):
             # A consist edit invalidates the car's open Info tab and returns to the train.
             train.comp_data.consist_comps = [ConsistComponent(1, 1)]
             links.applyStateChanges(frozenset({StateChange(CommandScope.TRAIN, 41)}))
-            app.processEvents()
+            wait_for_members([])
             assert links.selectedId == 0
             assert not workspace.property("stateInfoVisible")
             assert not workspace.property("engineCatalogVisible")
@@ -800,6 +809,7 @@ def factory(argv):
             for from_info in (False, True):
                 train.comp_data.consist_comps = [ConsistComponent(12, 10)]
                 links.refresh()
+                wait_for_members([12])
                 assert links.select(12)
                 app.processEvents()
                 if from_info:
@@ -817,6 +827,7 @@ def factory(argv):
             # Overlay content must not retain a command target when a different car is selected.
             train.comp_data.consist_comps = [ConsistComponent(12, 10), ConsistComponent(34, 10)]
             links.refresh()
+            wait_for_members([12, 34])
             assert links.select(12)
             assert QMetaObject.invokeMethod(
                 controls, "handleModelHold", Q_ARG("QVariant", {"holdKind": "panel", "holdTarget": "bell_horn"})
@@ -868,6 +879,7 @@ def factory(argv):
             workspace.setProperty("engineCatalogVisible", False)
             train.comp_data.consist_comps = [ConsistComponent(12, 10)]
             links.refresh()
+            wait_for_members([12])
             assert links.select(12)
             assert QMetaObject.invokeMethod(controls, "stateInfoTabRequested")
             app.processEvents()
@@ -875,7 +887,7 @@ def factory(argv):
             # noinspection PyProtectedMember
             train._deleted = True
             links.applyStateChanges(frozenset({StateChange(CommandScope.TRAIN, 41)}))
-            app.processEvents()
+            wait_for_members([])
             assert links.selectedId == 0
             assert workspace.property("engineCatalogVisible")
             assert not workspace.property("stateInfoVisible")

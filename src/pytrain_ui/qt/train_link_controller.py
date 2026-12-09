@@ -11,6 +11,8 @@ from pytrain.db.state_changes import StateChange
 from pytrain.protocol.constants import CommandScope, EngineType
 
 from .presentation import format_road_number
+from .snapshot_loader import SnapshotLoader
+from .state_snapshot import detached_state
 
 
 log = logging.getLogger(__name__)
@@ -23,7 +25,7 @@ class TrainLinkController(QObject):
     selectionInvalidated = Signal(int)
     trainUnavailable = Signal(int)
 
-    def __init__(self, cab, parent: QObject | None = None) -> None:
+    def __init__(self, cab, parent: QObject | None = None, *, background_refresh: bool = False) -> None:
         super().__init__(parent)
         self._cab = cab
         self._rows: list[dict] = []
@@ -33,8 +35,14 @@ class TrainLinkController(QObject):
         self._retired_cabs: list[QObject] = []
         self._unavailable_train_id = 0
         self._train_id = cab.tmccId
+        self._membership_target = (cab.scope, cab.tmccId)
+        self._loader = SnapshotLoader(self._read_membership, self) if background_refresh else None
+        if self._loader is not None:
+            self._loader.ready.connect(self._apply_membership)
         cab.stateChanged.connect(self.refresh)
-        self.refresh()
+        # Initial membership is part of pre-event-loop setup (G11). All live
+        # refreshes capture consistent detached records on the snapshot worker.
+        self._apply_membership(self._read_membership())
 
     @Property(QObject, notify=changed)
     def selectedCab(self):
@@ -86,27 +94,44 @@ class TrainLinkController(QObject):
         if self._cab.scope != CommandScope.TRAIN.name or self._train_id != self._cab.tmccId:
             self.clearSelection()
         self._train_id = self._cab.tmccId
+        target = (self._cab.scope, self._cab.tmccId)
+        if target != self._membership_target:
+            self._membership_target = target
+            self._member_ids.clear()
+            if self._rows:
+                self._rows = []
+                self.changed.emit()
+        if self._loader is not None and target[0] == CommandScope.TRAIN.name:
+            self._loader.refresh()
+        else:
+            self._apply_membership(self._read_membership())
+
+    def _read_component(self, scope, address):
+        state = ComponentStateStore.get_state(scope, address, create=False)
+        return detached_state(state) if self._loader is not None else state
+
+    def _read_membership(self):
+        target = self._membership_target
+        scope, address = target
         rows = []
-        self._member_ids.clear()
-        if self._cab.scope == CommandScope.TRAIN.name:
-            train = ComponentStateStore.get_state(CommandScope.TRAIN, self._cab.tmccId, create=False)
+        member_ids = set()
+        unavailable = False
+        if scope == CommandScope.TRAIN.name:
+            train = self._read_component(CommandScope.TRAIN, address)
             if train is None or train.is_deleted:
-                if self._cab.tmccId and self._unavailable_train_id != self._cab.tmccId:
-                    self._unavailable_train_id = self._cab.tmccId
-                    self.trainUnavailable.emit(self._cab.tmccId)
+                unavailable = bool(address)
             else:
-                self._unavailable_train_id = 0
                 for component in train.consist_components or ():
-                    address = component.tmcc_id
-                    if not component.is_train_link or address in self._member_ids:
+                    car_id = component.tmcc_id
+                    if not component.is_train_link or car_id in member_ids:
                         continue
-                    self._member_ids.add(address)
-                    car = ComponentStateStore.get_state(CommandScope.ENGINE, address, create=False)
+                    member_ids.add(car_id)
+                    car = self._read_component(CommandScope.ENGINE, car_id)
                     if car is None or car.is_deleted:
                         continue
                     rows.append(
                         {
-                            "tmccId": address,
+                            "tmccId": car_id,
                             "roadName": str(car.road_name or car.name or "Train-linked Car").strip(),
                             "roadNumber": format_road_number(car.road_number),
                             "engineType": (
@@ -116,13 +141,45 @@ class TrainLinkController(QObject):
                             ),
                         }
                     )
+        return target, unavailable, member_ids, rows
+
+    @Slot(object)
+    def _apply_membership(self, snapshot):
+        target, unavailable, member_ids, rows = snapshot
+        if self._closed or target != self._membership_target:
+            return
+        address = target[1]
+        self._member_ids = member_ids
+        if unavailable:
+            if self._unavailable_train_id != address:
+                self._unavailable_train_id = address
+                self.trainUnavailable.emit(address)
+        else:
+            self._unavailable_train_id = 0
         if self.selectedId and self.selectedId not in {row["tmccId"] for row in rows}:
             address = self.selectedId
             self.clearSelection()
             self.selectionInvalidated.emit(address)
+        if self._closed or target != self._membership_target:
+            return
         if rows != self._rows:
             self._rows = rows
             self.changed.emit()
+
+    @Slot(str, int)
+    def forgetClearedTarget(self, scope: str, address: int) -> None:
+        """Apply an already validated deletion without another live-state read."""
+        if self._closed:
+            return
+        if scope == CommandScope.ENGINE.name:
+            if self.selectedId == address:
+                self.clearSelection()
+                self.selectionInvalidated.emit(address)
+            rows = [row for row in self._rows if row["tmccId"] != address]
+            if rows != self._rows:
+                self._rows = rows
+                self.changed.emit()
+        self.refresh()
 
     @Slot(object)
     def applyStateChanges(self, changes: frozenset[StateChange]) -> None:
@@ -140,6 +197,8 @@ class TrainLinkController(QObject):
     def close(self) -> None:
         # The existing cab owns its state subscription; this model creates no watchers.
         self._closed = True
+        if self._loader is not None:
+            self._loader.close()
         pending, self._retired_cabs = self._retired_cabs, []
         self.clearSelection()
         for selected in pending:

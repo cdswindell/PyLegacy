@@ -1908,3 +1908,24 @@ and exiting. A thousand feedback notifications coalesce. Existing layout and
 accessory roster/navigation scenarios remain covered. G06/G07 still include
 selected-engine, Train Link, cab capture/setup, remaining property/draft paths,
 and sustained model-application costs; G10/G11 remain deferred for discussion.
+
+
+## Train Link membership snapshots, December 9
+
+Live Train Link refresh captures consist and car records in workers. Target
+identity fences late results; changing scope/train clears the former cars
+immediately. Reentrant missing-train navigation cannot restore old rows.
+Already validated DELETE broadcasts remove a car tile and its selected target
+immediately using only the deletion identity, then schedule a refresh.
+
+Real train/car Condition barriers cover refresh, a thousand invalidations,
+navigation, close, and late-result rejection. Car rename/delete and reentrant
+navigation are covered. The full existing native Train Link scenario retains
+its exact command routing/counts, car/train control separation, held-key
+cancellation, geometry, overflow, Info navigation, and deletion assertions;
+it now waits explicitly for asynchronous membership results.
+
+The full suite passes 11,408 unit tests, with 35 skipped, 106 native scenarios
+deselected and the same two existing fixture-order warnings. Remaining G06/G07
+work includes cab/selected-working-set capture, cab/car target setup, other
+property/draft paths, and sustained application costs. G10/G11 remain deferred.

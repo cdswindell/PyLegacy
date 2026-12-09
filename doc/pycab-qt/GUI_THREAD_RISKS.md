@@ -289,6 +289,21 @@ transactions retain their native checks. See
 [Info snapshot checks](../../tests/ui/test_qt_info_snapshot.py).
 Other live control/property and target-setup reads remain open under G06/G07.
 
+Train Link consist and car identity capture also use a coalescing worker.
+The current scope/train tuple fences late reads; navigation clears the old
+cars immediately. Missing-record signals can navigate reentrantly without an
+older result restoring those cars. Already validated car deletions remove the
+cached tile/control target immediately, then request an authoritative refresh.
+This preserves immediate DELETE navigation without another GUI-side live read.
+Units hold real train and car Conditions during refresh/navigation/close and
+exercise a thousand invalidations, renaming, deletion, and reentrant navigation.
+The existing full native car routing, train slider, held-key cancellation,
+geometry, overflow, and deletion scenario passes with explicit membership
+readiness checks. See
+[Train Link snapshot checks](../../tests/ui/test_qt_train_link_snapshot.py).
+Cab construction when selecting a car remains part of the open target-setup
+work, rather than being implied closed by moving membership reads.
+
 Sources: [OpsController](../../src/pytrain_ui/qt/ops_controller.py),
 [StateInfoController](../../src/pytrain_ui/qt/state_info_controller.py), and
 [state synchronization](../../src/pytrain/db/component_state.py).

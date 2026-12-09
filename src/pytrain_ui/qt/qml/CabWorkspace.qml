@@ -522,7 +522,7 @@ Rectangle {
                 const linkedCarRecord = scope === "ENGINE" && window.activeScope === "TRAIN"
                     && window.trainLinkController && window.trainLinkController.selectedId === tmccId
                 if (window.trainLinkController)
-                    window.trainLinkController.refresh()
+                    window.trainLinkController.forgetClearedTarget(scope, tmccId)
                 if (operatingRecord || (editingRecord && !linkedCarRecord)) {
                     window.engineCatalogVisible = true
                     operatingCabView.cancelTransientPanels()
