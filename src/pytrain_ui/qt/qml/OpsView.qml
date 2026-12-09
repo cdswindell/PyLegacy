@@ -9,6 +9,28 @@ RosterPanel {
     readonly property bool controllerRouteList: (routePicker.visible || routeBuilder.visible)
         && !routeCandidateSearchField.keyboardOpen && !routeNameField.keyboardOpen
         && !routeIdField.keypadOpen && !routeNumberField.keypadOpen
+    readonly property bool controllerRouteBuilder: routeBuilder.visible && !routePicker.visible && controllerRouteList
+    function controllerEditRoute(action, delta = 0) {
+        if (!controllerRouteBuilder) return
+        if (action === "close") { root.routeCloseRequested(); return }
+        if (!controller.routeComponents.length) return
+        let index = controller.routeComponentIndex
+        if (action === "select") {
+            index = Math.max(0, Math.min(controller.routeComponents.length - 1, index + delta))
+            controller.selectRouteComponent(index)
+        } else if (action === "move") {
+            controller.moveRouteComponent(delta)
+        } else if (index >= 0 && controller.routeComponents[index].scope === "SWITCH") {
+            if (action === "out" || action === "thru")
+                controller.setRouteComponentPosition(action.toUpperCase())
+            else if (action === "toggle_out" && controller.routeComponents[index].position === "OUT")
+                controller.toggleRouteComponentDirection(index)
+        }
+        Qt.callLater(function() {
+            if (controllerRouteBuilder && controller.routeComponentIndex >= 0)
+                routeComponentList.positionViewAtIndex(controller.routeComponentIndex, ListView.Contain)
+        })
+    }
     property bool controllerPickerActive: false
     function controllerPickerMove(delta) {
         if (!controllerRoutePicker || !routeCandidateList.count) return false
@@ -1230,6 +1252,7 @@ RosterPanel {
 
             ListView {
                 id: routeComponentList
+                objectName: "routeComponentList"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumHeight: routeBuilder.compact ? 140 : 172

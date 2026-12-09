@@ -263,3 +263,29 @@ activation and haptics exclude the pencil key, preserving the ordinary Controls
 shortcut without sending a second action. Compact roster control keys are 56
 pixels tall with 10-pixel gaps; ordinary control rows use 60/75/90-pixel keys
 for Small/Medium/Large and 12-pixel gaps. Row heights and state colors remain.
+
+## Route Builder controls
+
+The Qt Deck Route Builder uses `ui.route_builder` in the same profile JSON as
+operating controls. Missing roles retain these defaults; `close` inherits the
+profile's `ui.popup.close` binding (X by default):
+
+| Role | Default | Behavior |
+| --- | --- | --- |
+| `element_previous` | `dpad:left` | Select the previous element. |
+| `element_next` | `dpad:right` | Select the next element. |
+| `elements` | `action:direction` | Select an element with horizontal stick movement. |
+| `reorder_modifier` | `action:rear_coupler`, `action:front_coupler` (L1/R1) | Hold either shoulder while moving the element axis to reorder the selected tile. |
+| `out` | `button:3` | Set the selected switch element to Out. |
+| `thru` | `button:0` | Set the selected switch element to Thru. |
+| `toggle_out` | `button:1` | Flip an already-Out switch between its left/right drawings. |
+
+The stick associated with the editor's pane acts once per deflection and rearms
+at center. D-pad movement always selects, including while a reorder modifier is
+held. Movement clamps at either end and keeps the selected element visible.
+Out/Thru and direction changes affect only switch elements, not nested routes.
+X uses the same Cancel/discard guard as the on-screen Cancel key. Other operating
+inputs are claimed by the editor, releases retain their owner if it closes, and
+global halt remains available. Child keypads, the route picker, and Help retain
+their own bindings. Help opens the Switches / Routes tab with Route Builder
+first and describes the loaded bindings, including custom assignments.

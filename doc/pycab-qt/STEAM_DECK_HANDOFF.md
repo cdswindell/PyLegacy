@@ -2276,3 +2276,31 @@ platform previews, status centering below the badge, full title width, equal
 modified test files have clean PyCharm inspections, including warnings and weak
 warnings. Whole-repository Ruff checks pass. Physical-device readability remains
 an operator check.
+
+
+## Configurable Route Builder controls, December 9
+
+After the Large Route-row push, the Qt Deck Route Builder gains the requested
+profile-driven controls: D-pad Left/Right or its pane's horizontal stick selects
+an element; either L1 or R1 plus stick movement reorders it. D-pad remains
+selection-only with a shoulder held. Y sets Out, A sets Thru, B flips only an
+already-Out switch's left/right drawing, and X uses the existing Cancel/discard
+flow. Nested routes are unaffected by switch-state actions. Each stick movement
+acts once until centered, clamps at the list ends, and keeps selection visible.
+
+All assignments live in `ui.route_builder` of the shared profile JSON, including
+an inherited configurable Close key. They are described in BUTTON_INPUT.md.
+Help captures the editor context and opens Switches / Routes with Route Builder
+first, using the resolved custom bindings. The editor consumes operating input
+and retains button-release ownership if it closes; child pickers/keypads and Help
+keep their own controls. The opposite pane and global halt remain operational.
+
+Verification: all 11,490 unit tests pass (35 skipped, 114 native deselected,
+two existing fixture warnings). The affected 540-test selection also passes,
+including default/custom native editor scenarios and emergency-chord/startup
+suppression coverage. Existing native Help, panel-navigation, and All Stop popup
+checks pass. Both editor panes are exercised with real QML drafts, scrolling
+selection, Out/Thru/direction changes, both shoulder modifiers, custom controls,
+Help context, Cancel protection, and no command delivery. The new test file has
+clean PyCharm inspections including warnings and weak warnings. Whole-repository
+Ruff checks pass. Physical Deck acceptance remains an operator check.

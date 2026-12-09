@@ -119,6 +119,7 @@ Rectangle {
         chooser: controllerPanelAvailable && stateInfoVisible && controllerInfo.controllerChoiceVisible,
         lcs: controllerPanelAvailable && controllerLcs.visible,
         routePicker: controllerPanelAvailable && activeScope === "ROUTE" && routeOpsView.controllerRoutePicker,
+        routeBuilder: controllerPanelAvailable && activeScope === "ROUTE" && routeOpsView.controllerRouteBuilder,
         routeList: controllerPanelAvailable && activeScope === "ROUTE" && routeOpsView.controllerRouteList,
         scope: activeScope, catalog: controllerCatalogVisible, manage: manageVisible,
         manageScroll: manageVisible && !cabMenu.visible && !discardChanges.visible && !stateInfoVisible,

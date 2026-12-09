@@ -48,6 +48,15 @@ DEFAULT_UI_BINDINGS: dict[str, dict[str, tuple[str, ...]]] = {
         "cancel": ("dpad:left",),
         "clear": ("button:1",),
     },
+    "route_builder": {
+        "element_previous": ("dpad:left",),
+        "element_next": ("dpad:right",),
+        "elements": ("action:direction",),
+        "out": ("button:3",),
+        "thru": ("button:0",),
+        "toggle_out": ("button:1",),
+        "reorder_modifier": ("action:rear_coupler", "action:front_coupler"),
+    },
     "accessory": {"back": ("button:1",)},
     "admin": {"modifier": ("action:rear_coupler",)},
     "list": {
@@ -56,7 +65,7 @@ DEFAULT_UI_BINDINGS: dict[str, dict[str, tuple[str, ...]]] = {
         "ignore": ("action:direction",),
     },
 }
-UI_PARENTS = {name: "popup" for name in ("help", "chooser", "lcs", "route_picker")}
+UI_PARENTS = {name: "popup" for name in ("help", "chooser", "lcs", "route_picker", "route_builder")}
 UI_PARENTS["switch_catalog"] = "catalog"
 
 

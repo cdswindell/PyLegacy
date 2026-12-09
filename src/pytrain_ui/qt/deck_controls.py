@@ -28,6 +28,7 @@ CONTEXT_CATEGORIES = {
     "Switch controls": "routes",
     "Switch roster": "routes",
     "Route controls": "routes",
+    "Route Builder": "routes",
     "Accessory navigation": "accessories",
     "Accessory defaults": "accessories",
     "TMCC accessories": "accessories",

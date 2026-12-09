@@ -316,6 +316,30 @@
       "thru": [
         "dpad:right"
       ]
+    },
+    "route_builder": {
+      "element_previous": [
+        "dpad:left"
+      ],
+      "element_next": [
+        "dpad:right"
+      ],
+      "elements": [
+        "action:direction"
+      ],
+      "out": [
+        "button:3"
+      ],
+      "thru": [
+        "button:0"
+      ],
+      "toggle_out": [
+        "button:1"
+      ],
+      "reorder_modifier": [
+        "action:rear_coupler",
+        "action:front_coupler"
+      ]
     }
   },
   "contexts": {

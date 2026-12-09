@@ -175,6 +175,9 @@ class QtDeckPane:
     def route_picker(self):
         return self if self.input_state.get("routePicker") else None
 
+    def edit_route(self, action, delta=0):
+        self.evaluate(f"routeOpsView.controllerEditRoute({json.dumps(action)}, {int(delta)})")
+
     @property
     def pad_ready(self):
         return self.input_state.get("routePicker", False)
@@ -566,9 +569,15 @@ class QtDeckInputRouter(DeckInputRouter):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._help_tab_latches = set()
+        self._route_element_latches = set()
+        self._route_edit_buttons = {}
+        self._route_reorder_modifiers = set()
 
     def clear(self):
         self._help_tab_latches.clear()
+        self._route_element_latches.clear()
+        self._route_edit_buttons.clear()
+        self._route_reorder_modifiers.clear()
         super().clear()
 
     def _controls_only(self, action):
@@ -592,7 +601,41 @@ class QtDeckInputRouter(DeckInputRouter):
                 return True
         return super()._controls_only(action)
 
+    def _route_builder_only(self, action):
+        key = (action.name, action.button)
+        if action.phase == "released" and key in self._route_edit_buttons:
+            self._route_edit_buttons.pop(key)
+            self._route_reorder_modifiers.discard(key)
+            return True
+        pane = self._target_gui(action.target)
+        if pane is None or pane.controls_visible or not pane.input_state.get("routeBuilder"):
+            return False
+        self._sync_list_scrolling(action.target)
+        self._list_scrolls.pop(action.target, None)
+        self._list_pads.pop(action.target, None)
+        self._held_commands.pop(action.button, None)
+        role = self.profile.ui_action("route_builder", action)
+        if role == "elements":
+            latch = (action.target, action.name)
+            if abs(action.value) <= self.profile.direction_threshold - self.profile.hysteresis:
+                self._route_element_latches.discard(latch)
+            elif abs(action.value) >= self.profile.direction_threshold and latch not in self._route_element_latches:
+                self._route_element_latches.add(latch)
+                pane.edit_route("move" if self._route_reorder_modifiers else "select", 1 if action.value > 0 else -1)
+        elif action.phase == "pressed":
+            self._route_edit_buttons[key] = role
+            if role == "reorder_modifier":
+                self._route_reorder_modifiers.add(key)
+            elif role in {"element_previous", "element_next"}:
+                pane.edit_route("select", -1 if role == "element_previous" else 1)
+            elif role in {"out", "thru", "toggle_out", "close"}:
+                pane.edit_route(role)
+        return True
+
     def ui_claims(self, action):
+        pane = self._target_gui(action.target)
+        if pane is not None and pane.input_state.get("routeBuilder"):
+            return True
         if super().ui_claims(action):
             return True
         pane = self._target_gui(action.target)
@@ -603,6 +646,8 @@ class QtDeckInputRouter(DeckInputRouter):
         )
 
     def handle(self, action):
+        if self._route_builder_only(action):
+            return
         if self.profile.ui_action("accessory", action) == "back" and action.phase == "pressed":
             pane = self._target_gui(action.target)
             if pane is not None and not pane.controls_visible and pane.evaluate("window.controllerAccessoryBack()"):
@@ -793,6 +838,7 @@ class QtDeckController(QObject):
                         (state.get("chooser"), "Info choices"),
                         (state.get("lcs"), "LCS configurator"),
                         (state.get("routePicker"), "Route picker"),
+                        (state.get("routeBuilder"), "Route Builder"),
                         (state.get("manage"), "Manage PyTrain"),
                         (state.get("blocked"), "Popups"),
                         (state.get("scope") == "SWITCH" and state.get("catalog"), "Switch roster"),
