@@ -342,13 +342,13 @@ def app_factory(argv):
             assert visible("accessoryRowHeightPicker").property("currentText") == "Large"
             accessory_row = next(item for item in descendants(window.contentItem())
                                  if item.isVisible() and item.objectName().startswith("accessoryRosterRow-"))
-            assert accessory_row.height() == 168
+            assert accessory_row.height() == 156
             click(visible("accessoryRowHeightPicker"))
             click(visible("accessoryRowHeightOptionSmall"))
             assert accessory_row.height() == 112
             click(visible("accessoryRowHeightPicker"))
             click(visible("accessoryRowHeightOptionLarge"))
-            assert accessory_row.height() == 168
+            assert accessory_row.height() == 156
             assert command_sender.call_count == sent_before_resize, "Accessory row sizing must not send train commands"
             assert not visible("accessoryRoster").isEnabled()
             close_options("accessory")

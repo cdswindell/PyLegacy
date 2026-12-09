@@ -1061,6 +1061,7 @@ RosterPanel {
                             onClicked: controller.fireRoute(row.rowData.tmccId)
                         }
                         RosterEditButton {
+                            largeRow: root.largeOperationRows
                             objectName: "operationsRosterAction"
                             Layout.preferredWidth: row.isRoute ? root.rowActionWidth : Math.min(root.rowActionWidth, root.rowActionHeight)
                             Layout.minimumWidth: 48

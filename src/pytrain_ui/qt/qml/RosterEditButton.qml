@@ -1,8 +1,9 @@
 import QtQuick
 
 CabButton {
+    property bool largeRow: false
     text: "✎"
     Accessible.name: "Edit"
-    font.pixelSize: 24
+    font.pixelSize: largeRow ? 36 : 24
     activateOnRelease: true
 }

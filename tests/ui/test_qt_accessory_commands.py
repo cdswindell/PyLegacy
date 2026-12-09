@@ -751,6 +751,7 @@ ApplicationWindow {
             categoryAccent: ({BPC2: "#b28aff", ASC2: "#e5ac45", AMC2: "#9fe9e2",
                 SENSOR: "#c1ccd8", OPERATING: "", TMCC: "#e5ac45"})[kind],
             stateSummary: kind === "SENSOR" ? win.sensorSummary : "",
+            sensorOption: "Begin Run R\u279fL/End Run L\u279fR", sensorActivity: "", uncoupler: false,
             userDefined: !win.unnamedKinds.includes(kind), availableViews: [], imageSource: "",
             quickActions: kind === "BPC2" || kind === "ASC2" ? [
                 {key: "ON", label: "On", selected: kind === "BPC2"
@@ -1022,7 +1023,7 @@ picker = window.findChild(QQuickItem, "accessoryRowHeightPicker")
 display_controls = window.findChild(QQuickItem, "accessoryDisplayControls")
 checkbox = window.findChild(QQuickItem, "accessoryShowUnnamed")
 assert picker is not None and display_controls is not None and checkbox is not None
-for label, regular_height, relay_height in (("Small", 112, 146), ("Large", 168, 219)):
+for label, regular_height, relay_height in (("Small", 112, 146), ("Large", 156, 156)):
     window.setProperty("calls", "")
     QTest.mouseClick(window, Qt.LeftButton, pos=picker.mapToScene(picker.boundingRect().center()).toPoint())
     QTest.qWait(40)
@@ -1051,7 +1052,7 @@ for label, regular_height, relay_height in (("Small", 112, 146), ("Large", 168, 
             relay = row.objectName().endswith(("ASC2", "BPC2"))
             assert row.height() == (relay_height if relay else regular_height)
             for action_button in descendants(row):
-                if action_button.metaObject().indexOfSignal("clicked()") < 0:
+                if not action_button.isVisible() or action_button.metaObject().indexOfSignal("clicked()") < 0:
                     continue
                 top = action_button.mapToItem(row, QPointF(0, 0))
                 bottom = action_button.mapToItem(row, QPointF(action_button.width(), action_button.height()))
@@ -1075,7 +1076,11 @@ for size in ("small", "large"):
     preferences.setPreferredSize(size)
     QTest.qWait(60)
     sensor_row = next(item for item in descendants(viewport) if item.objectName() == "accessoryRosterRow-SENSOR")
-    summary = next(item for item in descendants(sensor_row) if item.objectName() == "accessoryStateSummary")
+    summary_name = "accessoryAssociations" if size == "large" else "accessoryStateSummary"
+    summary = next(item for item in descendants(sensor_row)
+                   if item.isVisible() and item.objectName() == summary_name)
+    if size == "large":
+        assert summary.property("text") == "Begin Run R➟L/End Run L➟R"
     assert not summary.property("truncated"), "Both Sensor Track action directions must remain visible"
     bottom = summary.mapToItem(sensor_row, QPointF(summary.width(), summary.height()))
     assert bottom.y() <= sensor_row.height() + 1, "A wrapped Sensor Track summary must fit its tile"

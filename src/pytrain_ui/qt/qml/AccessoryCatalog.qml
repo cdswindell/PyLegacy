@@ -49,6 +49,7 @@ RosterPanel {
     property var controller
     readonly property var rowPreferences: typeof rowHeightPreferences === "undefined" ? null : rowHeightPreferences
     readonly property string rowSize: rowPreferences ? rowPreferences.preferredSize : "small"
+    readonly property bool largeRows: rowSize === "large"
     readonly property int rowSizeIndex: rowSize === "large" ? 2 : 0
     readonly property real rowScale: 1 + 0.25 * rowSizeIndex
     property var lcsConfig: null
@@ -149,6 +150,7 @@ RosterPanel {
     }
 
     function rosterRowHeight(row) {
+        if (root.largeRows) return 156
         if (root.compactRows)
             return (row.kind === "TMCC" ? [62, 86, 112] : [76, 94, 116])[root.rowSizeIndex]
         const baseHeight = !row.uncoupler && (row.kind === "ASC2" || row.kind === "BPC2") ? 146 : 112
@@ -467,7 +469,7 @@ RosterPanel {
                 width: listView.width - rosterScrollBar.gutterWidth
                 readonly property real contentInset: root.compactRows
                     ? (modelData.kind === "TMCC" && root.rowSizeIndex === 0 ? 3 : 7 + 4 * root.rowSizeIndex) : 12
-                height: Math.max(root.rosterRowHeight(modelData),
+                height: root.largeRows ? 156 : Math.max(root.rosterRowHeight(modelData),
                     root.compactRows || modelData.kind === "SENSOR" ? rowContent.implicitHeight + 2 * contentInset : 0)
                 radius: 8
                 readonly property bool statefulAccessory: modelData.kind === "BPC2" || modelData.kind === "ASC2"
@@ -481,8 +483,13 @@ RosterPanel {
                 readonly property bool canHold: modelData.kind === "ASC2" &&
                     modelData.quickActions.some(action => action.key === "HOLD" && action.enabled !== false)
 
+                readonly property bool quickActionsAvailable: !modelData.uncoupler &&
+                    (modelData.kind === "ASC2" || modelData.kind === "BPC2")
+                readonly property Item actionPanel: root.largeRows && largeContent.item
+                    ? largeContent.item.actionPanel : quickActionsAvailable ? quickActions : tmccEdit
+
                 function acceptsBodyTap(position) {
-                    return modelData.kind !== "TMCC" || !tmccEdit.contains(tmccEdit.mapFromItem(row, position))
+                    return !actionPanel.visible || !actionPanel.contains(actionPanel.mapFromItem(row, position))
                 }
 
                 function beginHold() {
@@ -507,8 +514,26 @@ RosterPanel {
                 onVisibleChanged: if (!visible) releaseHold()
                 Component.onDestruction: releaseHold()
 
+                Loader {
+                    id: largeContent
+                    anchors.fill: parent
+                    active: root.largeRows
+                    sourceComponent: AccessoryLargeRosterRow {
+                        entry: row.modelData
+                        controller: root.controller
+                        heldAddress: row.heldAddress
+                        onAccessoryRequested: key => root.accessoryRequested(key)
+                        onInfoRequested: key => root.infoRequested(key)
+                        onEditRequested: (tmccId, kind) => root.editRequested(tmccId, kind)
+                        onAccessoryPressChanged: active => {
+                            if (active) ++root.activeQuickActions
+                            else Qt.callLater(() => --root.activeQuickActions)
+                        }
+                    }
+                }
                 ColumnLayout {
                     id: rowContent
+                    visible: !root.largeRows
                     anchors.fill: parent
                     anchors.margins: row.contentInset
                     spacing: root.compactRows ? 4 : 8
@@ -576,7 +601,7 @@ RosterPanel {
                             Label {
                                 objectName: "accessoryAssociations"
                                 Layout.fillWidth: true
-                                visible: !!text && !(root.compactRows && root.rowSizeIndex === 0 && row.modelData.kind === "OPERATING")
+                                visible: !!text && row.modelData.kind !== "AMC2" && !(root.compactRows && root.rowSizeIndex === 0 && row.modelData.kind === "OPERATING")
                                 text: root.compactRows && row.modelData.kind === "SENSOR"
                                     ? row.modelData.sensorOption || "Not configured" : row.modelData.lcsAssociations
                                 color: "#b8c0ca"
@@ -604,7 +629,7 @@ RosterPanel {
                         parent: root.compactRows ? identityRow : rowContent
                         Layout.fillWidth: !root.compactRows
                         Layout.minimumWidth: root.compactRows ? implicitWidth : 0
-                        visible: !row.modelData.uncoupler && (row.modelData.kind === "ASC2" || row.modelData.kind === "BPC2")
+                        visible: row.quickActionsAvailable
                         spacing: root.compactRows ? 10 : 12
                         Repeater {
                             model: row.modelData.quickActions
@@ -648,7 +673,7 @@ RosterPanel {
                         objectName: "accessoryStateSummary"
                         parent: root.compactRows ? identityText : rowContent
                         Layout.fillWidth: true
-                        visible: !quickActions.visible && !!text
+                        visible: !row.quickActionsAvailable && row.modelData.kind !== "AMC2" && !!text
                         text: root.compactRows && row.modelData.kind === "SENSOR"
                             ? row.modelData.sensorActivity || "" : row.modelData.stateSummary
                         color: "#8fc9ef"
@@ -664,7 +689,7 @@ RosterPanel {
                         target: tapHandler
                         acceptsTap: row.acceptsBodyTap
                     }
-                    enabled: !quickActions.visible
+                    enabled: !row.quickActionsAvailable
                     gesturePolicy: TapHandler.DragThreshold
                     onTapped: point => {
                         if (row.acceptsBodyTap(point.position)) root.accessoryRequested(row.modelData.key)
@@ -673,8 +698,8 @@ RosterPanel {
                 ControlTapHandler {
                     id: quickActionTap
                     hapticsEnabled: true
-                    enabled: quickActions.visible && !listView.moving
-                    acceptsTap: position => !quickActions.contains(quickActions.mapFromItem(row, position))
+                    enabled: row.quickActionsAvailable && !listView.moving
+                    acceptsTap: row.acceptsBodyTap
                     holdEnabled: row.canHold
                     longPressThreshold: 0.55
                     onHeldGesture: row.beginHold()

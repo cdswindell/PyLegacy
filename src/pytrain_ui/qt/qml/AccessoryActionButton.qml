@@ -11,6 +11,7 @@ CabButton {
     required property string action
     property int heldAddress: 0
     property bool trackingPress: false
+    property real iconSize: compact ? 18 : 32
     signal accessoryPressChanged(bool active)
 
     activateOnRelease: action !== "HOLD"
@@ -28,7 +29,7 @@ CabButton {
                 powerOn: root.action === "ON"
                 depressed: root.visualPressed
                 opacity: root.enabled ? 1 : 0.5
-                width: root.compact ? 18 : 32
+                width: root.iconSize
                 height: width
                 anchors.verticalCenter: parent.verticalCenter
             }

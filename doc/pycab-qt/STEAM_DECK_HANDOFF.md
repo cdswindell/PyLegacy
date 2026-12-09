@@ -2356,3 +2356,41 @@ Deck panel navigation, and default/custom Route Builder input. All eight
 modified test files have clean PyCharm inspections including warnings and weak
 warnings. Whole-repository Ruff checks pass. Physical-device readability and
 touch acceptance remain operator checks.
+
+## Large Accessory roster rows and larger Edit icons, December 9
+
+The approved Large Accessory presentation now applies to Pi, Mac/PyCab, and
+Steam Deck: 156-pixel rows, 68×84 stacked badges with 33/15/16-pixel ID/category/
+road-number text, and 36-pixel road names. Names wrap around the right-aligned
+controls; ASC2 retains its full-size marquee because its four action keys need
+the lower row. Small remains the default and retains its existing density.
+
+BPC2/ASC2 module and port details use 13-pixel text immediately beneath the road
+name, following its last wrapped line. On/Off stays centered beneath the badge.
+Operating accessory artwork uses the uniform white 109×84 card beside the badge,
+with operating status under the title. Sensor rows show the configured option.
+AMC2 configuration details stay on Info, including in Small rows. Direct Large
+rows have a pencil opening the accessory's embedded Info tab; BPC2/ASC2 retain
+their existing record editor. Category accents, power-state colors, and pointer
+command semantics are preserved.
+
+Large control keys are 64 pixels tall with 24-pixel gaps. Relay action widths
+adapt between 70 and 92 pixels in narrower panes; pencil keys stay 64 pixels
+square. Large Switch, Route, and Accessory pencils now use 36-pixel icons instead
+of 24, with unchanged button dimensions. Small icons remain unchanged.
+
+The Large layout uses the existing AccessoryActionButton/FunctionButton path,
+shared row-body gestures, and asynchronous controller delivery. The shared
+RosterWrappedTitle supports small detail text after its final name line and
+performs only bounded local text layout on the GUI thread. No roster action
+introduces transport or live-state reads into QML layout.
+
+Verification: all 11,496 working-tree unit tests pass (35 skipped, 114 native
+scenarios deselected; two existing fixture warnings). Eight affected native
+scenarios pass, including all-type Small/Large geometry and gestures, all six
+Pi/Mac/Deck Info edit/save paths, badge/detail wrapping and stationary titles,
+Options/filtering, blocked Route delivery, and accessory Back/Options navigation.
+The Info scenario now destroys its QML scene before its GUI application, fixing
+a test-process shutdown abort after the successful behavior checks. Modified
+test files have clean PyCharm inspections including warnings and weak warnings.
+Physical-device readability remains an operator check.

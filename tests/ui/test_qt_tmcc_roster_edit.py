@@ -14,6 +14,8 @@ from tests.ui.test_qt_state_info import INFO_TABS_CHILD
 TMCC_EDIT_CHILD = (
     INFO_TABS_CHILD[: INFO_TABS_CHILD.index("def app_factory(argv):")]
     + r"""
+from PySide6.QtCore import QCoreApplication, QEvent
+
 def app_factory(argv):
     global info
     app = QGuiApplication(argv)
@@ -45,50 +47,58 @@ def app_factory(argv):
             def click(item):
                 QTest.mouseClick(window,Qt.LeftButton,pos=item.mapToScene(item.boundingRect().center()).toPoint())
                 pump_events(40)
+            preferences = context.engine().rootContext().contextProperty("rowHeightPreferences")
             for profile,width,height in (("pi",720,1280),("pycab",800,1280),("deck",639,800)):
                 window.resize(width,height+44)
                 workspace.setProperty("previewProfile",profile)
                 workspace.setProperty("previewWidth",width)
                 workspace.setProperty("previewHeight",height)
-                evaluate('window.changeScope("ACCESSORY",false); window.accessoryOperatingVisible=false;'
-                         'accessoryCatalog.typeFilter="TMCC"')
-                pump_events(100)
-                row = visible("accessoryRosterRow-acc:60")
-                edit = next(item for item in descendants(row) if item.objectName()=="tmccAccessoryEditButton")
-                assert edit.isVisible() and edit.width()>=70 and edit.height()>=56, profile
-                click(edit)
-                wait_for(lambda: evaluate('window.stateInfoVisible && window.stateInfoFromTab'))
-                wait_info()
-                assert evaluate('window.activeScope')=="ACCESSORY"
-                assert evaluate('window.activeAccessoryKey')=="acc:60"
-                assert evaluate('window.accessoryOperatingVisible && !window.stateInfoFromRoster')
-                assert visible("accessoryDeviceInfoTab").property("checked"), profile
-                assert visible("accessoryDeviceStateInfo").isVisible()
-                assert not any(item.isVisible() and item.objectName()=="closeStateInfoButton"
-                               for item in descendants(workspace)), "Use the embedded Info tab"
-                name = visible("accessoryRoadName")
-                panel = visible("accessoryDeviceStateInfo")
-                wait_for(lambda: panel.property("accessoryDraftId")==60 and bool(name.property("text")))
-                changed = "Edited " + profile
-                name.setProperty("text",changed)
-                save = visible("saveAccessoryIdentity")
-                wait_for(save.isEnabled)
-                click(save)
-                wait_for(lambda: not info.property("model").get("busy") and not save.isEnabled())
-                assert name.property("text")==changed
-                pump_events(150)
-                assert evaluate('window.stateInfoVisible && window.stateInfoFromTab')
-                assert evaluate('window.accessoryOperatingVisible && window.activeScope==="ACCESSORY"')
-                assert visible("accessoryDeviceInfoTab").property("checked"), "Save must retain Info"
-                click(visible("accessoryDeviceControlTab0"))
-                assert not evaluate('window.stateInfoVisible')
-                assert evaluate('window.accessoryOperatingVisible'), "Only explicit navigation leaves Info"
-                evaluate('window.accessoryOperatingVisible=false')
+                for size in ("small","large"):
+                    preferences.setPreferredSize(size)
+                    evaluate('window.changeScope("ACCESSORY",false); window.accessoryOperatingVisible=false;'
+                             'accessoryCatalog.typeFilter="TMCC"')
+                    pump_events(100)
+                    row = visible("accessoryRosterRow-acc:60")
+                    edit = next(item for item in descendants(row) if item.objectName()=="tmccAccessoryEditButton")
+                    assert edit.isVisible() and edit.width()>=(64 if size=="large" else 70), (profile,size)
+                    assert edit.height()>=56, (profile,size)
+                    click(edit)
+                    wait_for(lambda: evaluate('window.stateInfoVisible && window.stateInfoFromTab'))
+                    wait_info()
+                    assert evaluate('window.activeScope')=="ACCESSORY"
+                    assert evaluate('window.activeAccessoryKey')=="acc:60"
+                    assert evaluate('window.accessoryOperatingVisible && !window.stateInfoFromRoster')
+                    assert visible("accessoryDeviceInfoTab").property("checked"), profile
+                    assert visible("accessoryDeviceStateInfo").isVisible()
+                    assert not any(item.isVisible() and item.objectName()=="closeStateInfoButton"
+                                   for item in descendants(workspace)), "Use the embedded Info tab"
+                    name = visible("accessoryRoadName")
+                    panel = visible("accessoryDeviceStateInfo")
+                    wait_for(lambda: panel.property("accessoryDraftId")==60 and bool(name.property("text")))
+                    changed = "Edited " + profile + " " + size
+                    name.setProperty("text",changed)
+                    save = visible("saveAccessoryIdentity")
+                    wait_for(save.isEnabled)
+                    click(save)
+                    wait_for(lambda: not info.property("model").get("busy") and not save.isEnabled())
+                    assert name.property("text")==changed
+                    pump_events(150)
+                    assert evaluate('window.stateInfoVisible && window.stateInfoFromTab')
+                    assert evaluate('window.accessoryOperatingVisible && window.activeScope==="ACCESSORY"')
+                    assert visible("accessoryDeviceInfoTab").property("checked"), "Save must retain Info"
+                    click(visible("accessoryDeviceControlTab0"))
+                    assert not evaluate('window.stateInfoVisible')
+                    assert evaluate('window.accessoryOperatingVisible'), "Only explicit navigation leaves Info"
+                    evaluate('window.accessoryOperatingVisible=false')
         except BaseException:
             traceback.print_exc()
             failures.append(True)
         finally:
-            if window is not None: window.close()
+            if window is not None:
+                # Dispose of text/layout objects while the GUI application still exists.
+                window.close()
+                window.deleteLater()
+                QCoreApplication.sendPostedEvents(None,QEvent.DeferredDelete)
             app.exit(1 if failures else 0)
     QTimer.singleShot(200,checks)
     return app

@@ -83,6 +83,7 @@ def app_factory(argv):
                         roster = next(item for item in descendants(workspace)
                                       if item.isVisible() and item.objectName()==roster_name)
                         expected_height = ((64 if profile=="deck" else 94) if scope in ("ENGINE","TRAIN")
+                            else 156 if scope=="ACCESSORY" and size=="large"
                             else [62,86,112][index] if scope=="ACCESSORY" and profile in ("deck","pi")
                             else [112,140,168][index] if scope=="ACCESSORY"
                             else 156 if scope in ("SWITCH","ROUTE") and size=="large" else [76,104,132][index])
@@ -111,12 +112,13 @@ def app_factory(argv):
                             category = labels["rosterBadgeCategory"]
                             tight = badge.height() < 60
                             large_operations = scope in ("SWITCH","ROUTE") and size=="large"
+                            large_badge = large_operations or (scope=="ACCESSORY" and size=="large")
                             assert category.property("font").pixelSize()==(
-                                15 if large_operations else 11 if tight else 12)
-                            assert road.property("font").pixelSize()==(16 if large_operations else 12 if tight else 13)
+                                15 if large_badge else 11 if tight else 12)
+                            assert road.property("font").pixelSize()==(16 if large_badge else 12 if tight else 13)
                             assert labels["rosterBadgeId"].property("font").pixelSize()==(
-                                33 if large_operations else 20 if tight else 22)
-                            if large_operations:
+                                33 if large_badge else 20 if tight else 22)
+                            if large_badge:
                                 assert badge.width()==68 and badge.height()==84
                             assert category.mapToItem(badge,QPointF(0,0)).y() >= 3, (
                                 profile,scope,size,badge.height(),category.mapToItem(badge,QPointF(0,0)).y())
@@ -133,6 +135,7 @@ def app_factory(argv):
                                             if item.property("text")=="✎" and
                                             item.metaObject().indexOfSignal("clicked()")>=0)
                                 assert edit.width()>=48 and edit.height()>=48
+                                assert edit.property("font").pixelSize()==(36 if large_badge else 24)
                                 inside(edit,row)
                                 if scope=="ROUTE":
                                     align = next(item for item in descendants(row)
@@ -202,8 +205,13 @@ def app_factory(argv):
                                     assert flow.property("contentHeight")<=name.height()+0.5
                                 name.setProperty("text",title)
                                 QTest.qWait(20)
-                            if large_operations:
+                            if large_badge:
                                 assert not name.property("overflowing"), "Large names must wrap without animation"
+                                if scope=="ACCESSORY":
+                                    flow = name.findChild(QObject,"wrappedRosterText")
+                                    assert flow is not None and not flow.property("truncated")
+                                    assert name.property("contentHeight")<=name.height()+0.5
+                                    assert 22<=name.property("renderedPixelSize")<=36
                             elif profile=="pi" and scope=="ACCESSORY" and not name.property("overflowing"):
                                 assert name.childItems()[0].width()<=name.width(), (
                                     "A fitting title must be fully visible")
@@ -216,6 +224,11 @@ def app_factory(argv):
                             assert labels["rosterBadgeCategory"].property("font").pixelSize()==12
                             assert labels["rosterBadgeId"].property("font").pixelSize()==22
                             assert road.property("font").pixelSize()==13
+                    # Small accessory rows retain the existing title marquee.
+                    if scope=="ACCESSORY":
+                        preferences.setPreferredSize("small")
+                        QTest.qWait(60)
+                        rows = matching_rows()
                     # Narrow the Pi accessory viewport to exercise scrolling even when 32 characters fit at 720.
                     if profile=="pi" and scope=="ACCESSORY":
                         workspace.setProperty("previewWidth",639)

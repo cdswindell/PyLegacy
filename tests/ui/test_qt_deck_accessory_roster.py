@@ -55,7 +55,8 @@ ApplicationWindow {
                 SENSOR: "#c1ccd8", OPERATING: "", TMCC: "#e5ac45"})[kind],
             lcsAssociations: kind === "TMCC" ? "" : kind === "SENSOR" ? "Sensor Track 14" : "ASC2 10 Port 1",
             stateSummary: kind === "OPERATING" ? "Power: Off \u00b7 Load/Unload: Off" :
-                kind === "SENSOR" ? "R \u2192 L: Journey Begin \u00b7 L \u2192 R: Journey End" : "",
+                kind === "SENSOR" ? "R \u2192 L: Journey Begin \u00b7 L \u2192 R: Journey End" :
+                kind === "AMC2" ? "Motor 1: 0% \u00b7 Motor 2: 0% \u00b7 Lights 1-4: Off" : "",
             sensorOption: "Begin Run R\u279fL/End Run L\u279fR", sensorActivity: "",
             userDefined: true, availableViews: [],
             quickActions: kind === "BPC2" || kind === "ASC2" ? [
@@ -99,7 +100,8 @@ def descendants(item):
         yield from descendants(child)
 
 def named(parent, name):
-    return next(item for item in descendants(parent) if item.objectName() == name)
+    matches = [item for item in descendants(parent) if item.objectName() == name]
+    return next((item for item in matches if item.isVisible()), matches[0])
 
 viewport = window.findChild(QQuickItem, "accessoryRoster")
 assert viewport is not None
@@ -125,7 +127,7 @@ def inside_row(item, row):
     assert top.x() >= 1 and top.y() >= 1, (item.objectName(), top)
     assert bottom.x() <= row.width() - 1 and bottom.y() <= row.height() - 1, (item.objectName(), bottom)
 
-for size, plain_height in (("small", 62), ("large", 112)):
+for size, plain_height in (("small", 62), ("large", 156)):
     preferences.setPreferredSize(size)
     for width in (480, 639, 720):
         window.resize(width, 800)
@@ -134,7 +136,7 @@ for size, plain_height in (("small", 62), ("large", 112)):
             if kind == "TMCC":
                 assert row.height() == plain_height, (size, width, row.height())
                 edit = named(row,"tmccAccessoryEditButton")
-                assert edit.isVisible() and edit.width() >= 70 and edit.height() >= 56
+                assert edit.isVisible() and edit.width() >= (64 if size == "large" else 70) and edit.height() >= 56
                 inside_row(edit,row)
             elif size == "small":
                 assert row.height() <= 90, (kind, width, row.height())
@@ -163,7 +165,7 @@ for size, plain_height in (("small", 62), ("large", 112)):
                 assert abs(image.width() - tile.width() + 8) <= 0.5
                 assert abs(image.property("paintedWidth") / image.property("paintedHeight") - 1.5) <= 0.02
                 inside_row(image, row)
-                assert associations.isVisible() is (size != "small")
+                assert not associations.isVisible(), "Keep operating state below the title without LCS details"
                 assert summary.property("text") == "Power: Off · Load/Unload: Off"
                 assert summary.isVisible() and not summary.property("truncated")
                 inside_row(summary, row)
@@ -196,12 +198,12 @@ for size, plain_height in (("small", 62), ("large", 112)):
             if kind in ("BPC2", "ASC2"):
                 actions = named(row, "accessoryQuickActions")
                 identity = named(row, "accessoryIdentityRow")
-                assert actions.parentItem() == identity, "Compact actions belong beside the row identity"
-                assert actions.property("spacing") == 10
+                assert (actions.parentItem() == identity) is (size == "small")
+                assert actions.property("spacing") == (24 if size == "large" else 10)
                 for button in actions.childItems():
                     if button.metaObject().indexOfSignal("clicked()") < 0:
                         continue
-                    assert button.width() >= 70 and button.height() >= 56
+                    assert button.width() >= (64 if size == "large" else 70) and button.height() >= 56
                     inside_row(button, row)
                     if button.property("action"):
                         group = named(button, "accessoryActionCaption")
@@ -211,9 +213,52 @@ for size, plain_height in (("small", 62), ("large", 112)):
                     for label in descendants(caption):
                         if label.property("text") == button.property("text"):
                             assert not label.property("truncated"), "Compact button captions must fit"
-                assert named(row,"accessoryEditButton").width() >= 70, "Give the pencil a full action-key width"
+                assert named(row,"accessoryEditButton").width() >= (64 if size == "large" else 70)
+                assert named(row,"accessoryEditButton").property("font").pixelSize() == (36 if size == "large" else 24)
                 assert row.property("color").name() == "#51442f"
                 assert evaluate(row, "border.color").name() == "#8b7652"
+
+            if kind == "AMC2":
+                assert not associations.isVisible() and not summary.isVisible(), "Configuration belongs on Info"
+            if size == "large":
+                # Artwork feedback replaces delegates; reacquire their current children.
+                row = row_for(kind)
+                badge = named(row,"accessoryIdBadge")
+                road = named(badge,"rosterBadgeRoadNumber")
+                associations = named(row,"accessoryAssociations")
+                assert row.height() == 156
+                assert badge.width() == 68 and badge.height() == 84
+                assert named(badge,"rosterBadgeId").property("font").pixelSize() == 33
+                assert named(badge,"rosterBadgeCategory").property("font").pixelSize() == 15
+                assert road.property("font").pixelSize() == 16
+                title = named(row,"accessoryRoadNameLabel")
+                assert title.property("font").pixelSize() == 36
+                inside_row(title,row)
+                if kind in ("BPC2","ASC2"):
+                    assert associations.isVisible() and associations.property("font").pixelSize() == 13
+                    assert associations.mapToItem(row,QPointF(0,0)).x() >= title.mapToItem(row,QPointF(0,0)).x()
+                    assert named(row,"largeAccessoryPowerState").property("text") == "Off"
+                    if kind == "BPC2":
+                        title.setProperty("text","W" * 32)
+                        QTest.qWait(30)
+                        flow = named(title,"wrappedRosterText")
+                        title_top = flow.mapToItem(row,QPointF(0,0)).y()
+                        detail_top = associations.mapToItem(row,QPointF(0,0)).y()
+                        assert detail_top >= title_top + flow.property("contentHeight") + 2.5
+                        assert title.property("contentHeight") <= title.height() + 0.5
+                        assert not flow.property("truncated")
+                        assert flow.property("lineCount") >= 2, "Wrap a long road name before its port details"
+                    else:
+                        title.setProperty("text","W" * 32)
+                        QTest.qWait(30)
+                        assert title.property("overflowing"), "ASC2 keeps its full Large font and scrolls"
+                        assert associations.mapToItem(row,QPointF(0,0)).y() >= (
+                            title.mapToItem(row,QPointF(0,title.height())).y() + 2.5)
+                if kind not in ("BPC2","ASC2","OPERATING"):
+                    edit = named(row,"tmccAccessoryEditButton" if kind == "TMCC" else "accessoryEditButton")
+                    assert edit.isVisible() and edit.width() == edit.height() == 64
+                    assert edit.property("font").pixelSize() == 36
+                    inside_row(edit,row)
 
 preferences.setPreferredSize("small")
 window.resize(720 if profile == "pi" else 639, 1280 if profile == "pi" else 800)
@@ -234,92 +279,105 @@ if os.environ.get("PYTRAIN_ROSTER_SCREENSHOT"):
     assert window.grabWindow().save(os.environ["PYTRAIN_ROSTER_SCREENSHOT"])
 viewport.setProperty("currentIndex", -1)
 
-device = QTest.createTouchDevice()
-for kind, address in (("BPC2",11), ("ASC2",12)):
-    row = row_for(kind)
-    window.setProperty("calls", "")
-    on = next(item for item in descendants(row) if item.property("action") == "ON")
-    point = scene_center(on)
-    QTest.touchEvent(window, device).press(0, point, window).commit()
-    QTest.qWait(20)
-    window.setProperty("powerState", 1)
-    QTest.qWait(25)
-    assert window.property("calls") == "", "Feedback must preserve release activation"
-    QTest.touchEvent(window, device).release(0, point, window).commit()
-    QTest.qWait(35)
-    assert window.property("calls") == f"ON{address}{kind}", "A touch action must run once on the captured row"
-    row = row_for(kind)
-    assert row.property("color").name() == "#264c40"
-    assert evaluate(row, "border.color").name() == "#567d69"
-    window.setProperty("powerState", -1)
-    QTest.qWait(30)
-    row = row_for(kind)
-    assert row.property("color").name() == "#27343f"
-    assert evaluate(row, "border.color").name() == "#5b6c7d"
+for gesture_size in ("small", "large"):
+    preferences.setPreferredSize(gesture_size)
+    device = QTest.createTouchDevice()
+    for kind, address in (("BPC2",11), ("ASC2",12)):
+        row = row_for(kind)
+        window.setProperty("calls", "")
+        on = next(item for item in descendants(row) if item.property("action") == "ON")
+        point = scene_center(on)
+        QTest.touchEvent(window, device).press(0, point, window).commit()
+        QTest.qWait(20)
+        window.setProperty("powerState", 1)
+        QTest.qWait(25)
+        assert window.property("calls") == "", "Feedback must preserve release activation"
+        QTest.touchEvent(window, device).release(0, point, window).commit()
+        QTest.qWait(35)
+        assert window.property("calls") == f"ON{address}{kind}", "A touch action must run once on the captured row"
+        row = row_for(kind)
+        assert row.property("color").name() == "#264c40"
+        assert evaluate(row, "border.color").name() == "#567d69"
+        window.setProperty("powerState", -1)
+        QTest.qWait(30)
+        row = row_for(kind)
+        assert row.property("color").name() == "#27343f"
+        assert evaluate(row, "border.color").name() == "#5b6c7d"
 
-row = row_for("ASC2")
-for action in ("ON", "OFF", "HOLD", "EDIT"):
-    window.setProperty("calls", "")
     row = row_for("ASC2")
-    button = next(item for item in descendants(row) if item.property("action") == action or
-                  (action == "EDIT" and item.objectName() == "accessoryEditButton"))
-    point = scene_center(button)
-    QTest.touchEvent(window, device).press(0, point, window).commit()
+    for action in ("ON", "OFF", "HOLD", "EDIT"):
+        window.setProperty("calls", "")
+        row = row_for("ASC2")
+        button = next(item for item in descendants(row) if item.property("action") == action or
+                      (action == "EDIT" and item.objectName() == "accessoryEditButton"))
+        point = scene_center(button)
+        QTest.touchEvent(window, device).press(0, point, window).commit()
+        QTest.qWait(650)
+        assert window.property("calls") == ("12+" if action == "HOLD" else ""), action
+        QTest.touchEvent(window, device).release(0, point, window).commit()
+        QTest.qWait(40)
+        assert window.property("calls") == ("12+12-" if action == "HOLD" else action + "12ASC2"), action
+
+    row = row_for("ASC2")
+    point = scene_center(named(row,"accessoryIdBadge"))
+    window.setProperty("calls", "")
+    QTest.mousePress(window, Qt.LeftButton, pos=point)
     QTest.qWait(650)
-    assert window.property("calls") == ("12+" if action == "HOLD" else ""), action
-    QTest.touchEvent(window, device).release(0, point, window).commit()
+    assert window.property("calls") == "12+", "ASC2 row-body hold must remain available"
+    QTest.mouseRelease(window, Qt.LeftButton, pos=point)
+    assert window.property("calls") == "12+12-"
     QTest.qWait(40)
-    assert window.property("calls") == ("12+12-" if action == "HOLD" else action + "12ASC2"), action
+    row = row_for("ASC2")
+    point = scene_center(named(row,"accessoryIdBadge"))
+    window.setProperty("calls", "")
+    QTest.mouseClick(window, Qt.LeftButton, pos=point)
+    QTest.qWait(60)
+    QTest.mouseClick(window, Qt.LeftButton, pos=point + QPoint(8,0))
+    QTest.qWait(450)
+    assert window.property("calls") == "TOGGLE12ASC2", "Two taps on the row body must still toggle once"
 
-row = row_for("ASC2")
-point = scene_center(named(row,"accessoryIdBadge"))
-window.setProperty("calls", "")
-QTest.mousePress(window, Qt.LeftButton, pos=point)
-QTest.qWait(650)
-assert window.property("calls") == "12+", "ASC2 row-body hold must remain available"
-QTest.mouseRelease(window, Qt.LeftButton, pos=point)
-assert window.property("calls") == "12+12-"
-QTest.qWait(40)
-row = row_for("ASC2")
-point = scene_center(named(row,"accessoryIdBadge"))
-window.setProperty("calls", "")
-QTest.mouseClick(window, Qt.LeftButton, pos=point)
-QTest.qWait(60)
-QTest.mouseClick(window, Qt.LeftButton, pos=point + QPoint(8,0))
-QTest.qWait(450)
-assert window.property("calls") == "TOGGLE12ASC2", "Two taps on the row body must still toggle once"
+    row = row_for("ASC2")
+    point = scene_center(named(row,"accessoryIdBadge"))
+    window.setProperty("calls", "")
+    QTest.touchEvent(window, device).press(0, point, window).commit()
+    QTest.touchEvent(window, device).move(0, point + QPoint(0,100), window).commit()
+    QTest.touchEvent(window, device).release(0, point + QPoint(0,100), window).commit()
+    QTest.qWait(650)
+    assert window.property("calls") == "", "A scroll must not start an ASC2 hold or toggle"
 
-row = row_for("ASC2")
-point = scene_center(named(row,"accessoryIdBadge"))
-window.setProperty("calls", "")
-QTest.touchEvent(window, device).press(0, point, window).commit()
-QTest.touchEvent(window, device).move(0, point + QPoint(0,100), window).commit()
-QTest.touchEvent(window, device).release(0, point + QPoint(0,100), window).commit()
-QTest.qWait(650)
-assert window.property("calls") == "", "A scroll must not start an ASC2 hold or toggle"
+    row = row_for("TMCC")
+    window.setProperty("calls", "")
+    window.setProperty("opened", "")
+    point = scene_center(named(row,"tmccAccessoryEditButton"))
+    QTest.touchEvent(window, device).press(0,point,window).commit()
+    QTest.touchEvent(window, device).release(0,point,window).commit()
+    QTest.qWait(40)
+    assert window.property("calls") == "INFOTMCC"
+    assert window.property("opened") == "", "Edit must not also open the row's Controls page"
 
-row = row_for("TMCC")
-window.setProperty("calls", "")
-window.setProperty("opened", "")
-point = scene_center(named(row,"tmccAccessoryEditButton"))
-QTest.touchEvent(window, device).press(0,point,window).commit()
-QTest.touchEvent(window, device).release(0,point,window).commit()
-QTest.qWait(40)
-assert window.property("calls") == "INFOTMCC"
-assert window.property("opened") == "", "Edit must not also open the row's Controls page"
+    if gesture_size == "large":
+        for direct_kind in ("AMC2", "SENSOR"):
+            row = row_for(direct_kind)
+            window.setProperty("calls", "")
+            window.setProperty("opened", "")
+            point = scene_center(named(row,"accessoryEditButton"))
+            QTest.mouseClick(window,Qt.LeftButton,pos=point)
+            QTest.qWait(40)
+            assert window.property("calls") == "INFO" + direct_kind
+            assert window.property("opened") == "", "Info owns the pencil gesture"
 
-row = row_for("OPERATING")
-window.setProperty("opened", "")
-QTest.touchEvent(window, device).press(0, scene_center(row), window).commit()
-QTest.touchEvent(window, device).release(0, scene_center(row), window).commit()
-QTest.qWait(40)
-assert window.property("opened") == "OPERATING"
+    row = row_for("OPERATING")
+    window.setProperty("opened", "")
+    QTest.touchEvent(window, device).press(0, scene_center(row), window).commit()
+    QTest.touchEvent(window, device).release(0, scene_center(row), window).commit()
+    QTest.qWait(40)
+    assert window.property("opened") == "OPERATING"
 
 # Switching back to an ordinary profile restores its approved sizes and placement.
 window.setProperty("deck", False)
 window.setProperty("pi", False)
 for size, normal_height, relay_height, action_height in (
-        ("small",112,146,60),("large",168,219,90)):
+        ("small",112,146,60),("large",156,156,64)):
     preferences.setPreferredSize(size)
     for kind in ("TMCC","BPC2","ASC2","SENSOR","OPERATING"):
         row = row_for(kind)
@@ -327,20 +385,25 @@ for size, normal_height, relay_height, action_height in (
             assert row.height() == (relay_height if kind in ("BPC2","ASC2") else normal_height)
         associations = named(row,"accessoryAssociations")
         if kind == "SENSOR":
-            assert associations.property("text") == "Sensor Track 14"
-            assert named(row,"accessoryStateSummary").property("text").startswith("R → L:")
+            expected_option = "Begin Run R➟L/End Run L➟R" if size == "large" else "Sensor Track 14"
+            assert associations.property("text") == expected_option
+            if size == "small":
+                assert named(row,"accessoryStateSummary").property("text").startswith("R → L:")
         if kind in ("BPC2","ASC2"):
             actions = named(row,"accessoryQuickActions")
             assert actions.parentItem() != named(row,"accessoryIdentityRow")
-            assert actions.property("spacing") == 12
+            assert actions.property("spacing") == (24 if size == "large" else 12)
             for button in actions.childItems():
                 if button.metaObject().indexOfSignal("clicked()") >= 0:
                     assert abs(button.height() - action_height) < 1
                     inside_row(button,row)
             edit = named(row,"accessoryEditButton")
-            assert edit.property("text") == "✎" and edit.width() >= 70
+            assert edit.property("text") == "✎" and edit.width() >= (64 if size == "large" else 70)
             first_action = next(item for item in descendants(actions) if item.property("action") == "ON")
-            assert edit.width() > first_action.width(), "Enlarge Edit in the ordinary Mac layout too"
+            if size == "small":
+                assert edit.width() > first_action.width(), "Enlarge Edit in the ordinary Mac layout too"
+            else:
+                assert edit.width() == 64 and first_action.width() >= 70
             inside_row(edit,row)
 window.close()
 """
@@ -357,7 +420,7 @@ def test_compact_accessory_rows_preserve_touch_targets_gestures_colors_and_mac_l
         env=environment,
         capture_output=True,
         text=True,
-        timeout=25,
+        timeout=40,
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
