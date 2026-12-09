@@ -30,7 +30,20 @@ DEFAULT_UI_BINDINGS: dict[str, dict[str, tuple[str, ...]]] = {
         "back": ("dpad:left",),
         "jump_modifier": ("action:front_coupler",),
     },
-    "switch_catalog": {"out": ("dpad:left",), "thru": ("dpad:right",)},
+    "switch_catalog": {
+        "out": ("button:2", "dpad:left"),
+        "thru": ("button:0", "dpad:right"),
+        "edit": ("button:3",),
+    },
+    "route_catalog": {"edit": ("button:3",)},
+    "relay_catalog": {
+        "on": ("button:0", "dpad:right"),
+        "off": ("button:2", "dpad:left"),
+        "hold": ("button:1",),
+        "edit": ("button:3",),
+        "select": (),
+        "back": (),
+    },
     "lcs": {
         "previous": ("dpad:up",),
         "next": ("dpad:down",),
@@ -66,7 +79,7 @@ DEFAULT_UI_BINDINGS: dict[str, dict[str, tuple[str, ...]]] = {
     },
 }
 UI_PARENTS = {name: "popup" for name in ("help", "chooser", "lcs", "route_picker", "route_builder")}
-UI_PARENTS["switch_catalog"] = "catalog"
+UI_PARENTS.update({name: "catalog" for name in ("switch_catalog", "route_catalog", "relay_catalog")})
 
 
 @dataclass(frozen=True)

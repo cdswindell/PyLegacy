@@ -32,6 +32,7 @@ def navigation_pane():
         lcs_config_visible=False,
         catalog_visible=False,
         switch_active=False,
+        route_active=False,
         popup_visible=False,
         admin_visible=False,
         route_picker=None,
@@ -46,6 +47,9 @@ def navigation_pane():
         scroll_catalog=Mock(),
         scroll_catalog_to_end=Mock(),
         select_catalog_entry=Mock(),
+        edit_catalog_entry=Mock(),
+        on_lcs_command=Mock(),
+        on_asc2_momentary=Mock(),
         hide_scope_catalog=Mock(),
         move_lcs_config=Mock(),
         mark_lcs_config=Mock(),
@@ -282,7 +286,7 @@ def test_switch_roster_left_throws_out_and_right_throws_thru_without_leaving_ros
 
 
 def test_switch_roster_out_binding_is_configurable_and_documented():
-    profile = profile_with_ui({"switch_catalog": {"out": ["button:3"]}})
+    profile = profile_with_ui({"switch_catalog": {"out": ["button:3"], "edit": ["button:2"]}})
     pane = navigation_pane()
     pane.catalog_visible = pane.switch_active = True
     router = router_for(profile, pane)
@@ -292,3 +296,71 @@ def test_switch_roster_out_binding_is_configurable_and_documented():
     pane.on_engine_command.assert_not_called()
     section = next(item for item in binding_context_sections(profile) if item.title == "Switch roster")
     assert any(entry.input == "Y" and entry.action == "Out (highlighted turnout)" for entry in section.entries)
+
+
+@pytest.mark.parametrize("context", ["switch_catalog", "route_catalog", "relay_catalog"])
+@pytest.mark.parametrize("custom_button", [None, 12])
+def test_roster_editor_uses_configured_key_without_operating_the_selection(context, custom_button):
+    profile = profile_with_ui({context: {"edit": [f"button:{custom_button}"]}} if custom_button else {})
+    pane = navigation_pane()
+    pane.catalog_visible = True
+    pane.catalog_context = context
+    router = router_for(profile, pane)
+    button = custom_button if custom_button else 3
+    action = DeckAction("horn", "focused", 1, "pressed", button)
+    assert router.ui_claims(action)
+    router.handle(action)
+    router.handle(DeckAction("horn", "focused", 0, "released", button))
+    router.tick(1)
+    pane.edit_catalog_entry.assert_called_once_with()
+    pane.on_engine_command.assert_not_called()
+    pane.on_switch_command.assert_not_called()
+    pane.on_lcs_command.assert_not_called()
+    pane.select_catalog_entry.assert_not_called()
+
+
+@pytest.mark.parametrize("custom", [False, True])
+def test_relay_roster_controls_operate_in_place_and_preserve_momentary_ownership(custom):
+    controls = {"on": ["button:12"], "off": ["button:13"], "hold": ["button:16"]} if custom else {}
+    profile = profile_with_ui({"relay_catalog": controls})
+    pane, other = navigation_pane(), navigation_pane()
+    pane.catalog_visible = True
+    pane.catalog_context = "relay_catalog"
+    focused = [pane]
+    router = DeckInputRouter(
+        profile, left=lambda: pane, right=lambda: other, focused=lambda: focused[0], global_actions={}
+    )
+    for button, expected in ((12 if custom else 0, True), (13 if custom else 2, False)):
+        press(router, "ui_control", button)
+        router.handle(DeckAction("ui_control", "focused", 0, "released", button))
+        assert pane.on_lcs_command.call_args == expected_call(expected)
+    if not custom:
+        press(router, "dpad_right", None)
+        press(router, "dpad_left", None)
+        assert pane.on_lcs_command.call_args_list == [expected_call(True), expected_call(False)] * 2
+    hold_button = 16 if custom else 1
+    press(router, "bell", hold_button)
+    press(router, "bell", hold_button)
+    pane.on_asc2_momentary.assert_called_once_with(True)
+    pane.popup_visible = True
+    pane.catalog_visible = False
+    focused[0] = other
+    router.handle(DeckAction("bell", "focused", 0, "released", hold_button))
+    assert pane.on_asc2_momentary.call_args_list == [expected_call(True), expected_call(False)]
+    other.on_asc2_momentary.assert_not_called()
+    pane.on_engine_command.assert_not_called()
+    pane.hide_scope_catalog.assert_not_called()
+    pane.select_catalog_entry.assert_not_called()
+    router.clear()
+    assert pane.on_asc2_momentary.call_count == 2, "Disconnect must not release an already released output"
+
+
+def test_relay_roster_disconnect_releases_a_held_output_once():
+    pane = navigation_pane()
+    pane.catalog_visible = True
+    pane.catalog_context = "relay_catalog"
+    router = router_for(profile_with_ui({}), pane)
+    press(router, "bell", 1)
+    router.clear()
+    router.clear()
+    assert pane.on_asc2_momentary.call_args_list == [expected_call(True), expected_call(False)]

@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from pytrain.gui.controller.control_labels import binding_context_sections
 from pytrain.gui.controller.steam_deck_input import DEFAULT_PROFILE, ControlProfile
 from pytrain_ui.qt.deck_controls import build_controls_guide, guide_category, guide_shortcuts
 
@@ -111,3 +112,20 @@ def test_roster_guide_category_follows_the_opening_scope(scope, category):
     assert guide_category("Rosters", scope) == category
     section = next(item for item in build_controls_guide(ControlProfile.load(), "Rosters") if item["id"] == category)
     assert section["columns"][0]["groups"][0]["title"] == "Rosters"
+
+
+@pytest.mark.parametrize("custom", [False, True])
+def test_roster_help_matches_the_resolved_operating_and_editing_keys(custom):
+    data = json.loads(DEFAULT_PROFILE.read_text())
+    if custom:
+        for context in ("switch_catalog", "route_catalog", "relay_catalog"):
+            data["ui"][context]["edit"] = ["button:12"]
+        data["ui"]["relay_catalog"]["hold"] = ["button:13"]
+    sections = {section.title: section.entries for section in binding_context_sections(ControlProfile.from_dict(data))}
+    for title in ("Switch roster", "Route roster", "BPC2/ASC2 roster"):
+        entry = next(row for row in sections[title] if row.action == "Edit highlighted entry")
+        assert entry.input == ("Button 12" if custom else "Y")
+    assert any(row.input == "X / D-pad Left" and row.action.startswith("Out") for row in sections["Switch roster"])
+    assert any(row.input == "A / D-pad Right" and row.action.startswith("On") for row in sections["BPC2/ASC2 roster"])
+    hold = next(row for row in sections["BPC2/ASC2 roster"] if row.action.startswith("Hold On"))
+    assert hold.input == ("Button 13" if custom else "B")

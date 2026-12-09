@@ -646,7 +646,12 @@ from pytrain.pdi.constants import PdiCommand, Bpc2Action
 power_config = Bpc2Req(60, PdiCommand.BPC2_SET, Bpc2Action.CONFIG, mode=2)
 pdi_store.register_pdi_device(power_config)
 store.get_state(CommandScope.ACC, 60).update(power_config)
-for address in (20, 25, 50, 60):
+from pytrain.pdi.asc2_req import Asc2Req
+from pytrain.pdi.constants import Asc2Action
+relay_config = Asc2Req(90, PdiCommand.ASC2_RX, Asc2Action.CONFIG, mode=0)
+pdi_store.register_pdi_device(relay_config)
+store.get_state(CommandScope.ACC,90).update(relay_config)
+for address in (20, 25, 50, 60, 90):
     state = store.get_state(CommandScope.ACC, address)
     state.initialize(CommandScope.ACC, address)
     state.comp_data.road_name = "Accessory " + str(address)
@@ -801,8 +806,8 @@ def factory(argv):
                         else:
                             operate.assert_called_once_with(12)
                         operate.reset_mock()
-                        deck._router.handle(DeckAction("horn", target, 1.0, "pressed", 3))
-                        deck._router.handle(DeckAction("horn", target, 0.0, "released", 3))
+                        deck._router.handle(DeckAction("reset", target, 1.0, "pressed", 2))
+                        deck._router.handle(DeckAction("reset", target, 0.0, "released", 2))
                         if scope == "SWITCH":
                             operate.assert_called_once_with(12, "OUT")
                         else:
@@ -857,6 +862,58 @@ def factory(argv):
                     QTest.qWait(30)
                     assert pane.evaluate('window.controllerSensorApplied') == -1
                     assert sensor_list.property("currentIndex") == 5
+                # Roster keys operate the highlighted relay without navigating to its device image.
+                pane.evaluate('window.changeScope("ACCESSORY", false); window.accessoryOperatingVisible = false; '
+                              'accessoryCatalog.showUnnamedAccessories = true; accessoryCatalog.clearSearch()')
+                QTest.qWait(60)  # Complete the previous panel's queued roster-position restoration.
+                relay_controller = pane.controllers["accessoryCatalogController"]
+                for kind in ("BPC2", "ASC2"):
+                    pane.evaluate('accessoryCatalog.typeFilter = "ALL"')
+                    QTest.qWait(30)
+                    pane.evaluate('window.controllerNavigate(0, -1); window.controllerNavigate('
+                                  'window.controllerRows.findIndex(row => row.kind === "' + kind + '" && '
+                                  'row.quickActions.some(action => action.key === "ON")))')
+                    row = pane.input_state["row"]
+                    assert row["kind"] == kind and pane.catalog_context == "relay_catalog", (kind,pane.input_state)
+                    with patch.object(relay_controller,"quickAction") as operate, \
+                         patch.object(relay_controller,"holdQuickAction") as hold:
+                        for name, button, expected in (("sequence_control",0,"ON"),("reset",2,"OFF"),
+                                                       ("dpad_right",None,"ON"),("dpad_left",None,"OFF")):
+                            deck._router.handle(DeckAction(name,"focused",1.,"pressed",button))
+                            deck._router.handle(DeckAction(name,"focused",0.,"released",button))
+                            assert operate.call_args.args == (expected,row["primaryTmccId"],kind)
+                            assert not pane.workspace.property("accessoryOperatingVisible")
+                        deck._router.handle(DeckAction("bell","focused",1.,"pressed",1))
+                        if kind == "ASC2":
+                            hold.assert_called_once_with(row["primaryTmccId"],True)
+                            assert pane.evaluate('accessoryCatalog.powerStateFor(' + repr(row["key"]) + ')') == "on"
+                            other_target = "right" if target == "left" else "left"
+                            deck.focusPane(other_target)
+                        deck._router.handle(DeckAction("bell","focused",0.,"released",1))
+                        if kind == "ASC2":
+                            assert hold.call_args.args == (row["primaryTmccId"],False)
+                            assert hold.call_count == 2
+                        else:
+                            hold.assert_not_called()
+                        deck.focusPane(target)
+                    deck._router.handle(DeckAction("horn","focused",1.,"pressed",3))
+                    deck._router.handle(DeckAction("horn","focused",0.,"released",3))
+                    assert pane.workspace.property("stateInfoVisible"), "Y opens the relay record editor"
+                    deck._router.handle(DeckAction("reset","focused",1.,"pressed",2))
+                    assert not pane.popup_visible
+                pane.evaluate('accessoryCatalog.typeFilter = "ALL"')
+                for scope in ("SWITCH","ROUTE"):
+                    pane.evaluate('window.changeScope("' + scope + '", false); window.controllerNavigate(0, -1)')
+                    with patch.object(pane.controllers["switchOpsController"],"operateSwitch") as throw, \
+                         patch.object(pane.controllers["routeOpsController"],"fireRoute") as align:
+                        deck._router.handle(DeckAction("horn","focused",1.,"pressed",3))
+                        deck._router.handle(DeckAction("horn","focused",0.,"released",3))
+                        assert pane.popup_visible, "Y opens the existing " + scope + " editor"
+                        throw.assert_not_called()
+                        align.assert_not_called()
+                        deck._router.handle(DeckAction("reset","focused",1.,"pressed",2))
+                        assert not pane.popup_visible
+                pane.evaluate('window.changeScope("ACCESSORY", false); window.accessoryOperatingVisible = true')
                 # Trigger timing uses the same real router callback as the physical provider.
                 for kind in ("BPC2", "ASC2"):
                     rows = pane.controllers["accessoryCatalogController"].rows
@@ -882,6 +939,14 @@ def factory(argv):
                             events[:] = [SimpleNamespace(type=1, axis=axis, value=-1.0)]
                             for action in provider.poll(): deck._router.handle(action)
                             assert operate.call_count == count, "Release must not duplicate On/Off"
+                relay_key = next(row["key"] for row in relay_controller.rows if row["kind"] == "ASC2" and
+                                 any(action["key"] == "HOLD" for action in row["quickActions"]))
+                pane.workspace.setProperty("activeAccessoryKey", relay_key)
+                assert pane.accessory["kind"] == "ASC2"
+                with patch.object(relay_controller,"holdQuickAction") as hold:
+                    pane.on_asc2_momentary(True)
+                    pane.on_asc2_momentary(False)
+                    assert hold.call_count == 2, "Operating panels retain their momentary path"
                 pane.evaluate('window.changeScope("ENGINE", false); window.engineCatalogVisible = false')
                 assert not pane.trigger_commands_immediate, "Engine triggers retain short/long behavior"
                 deck._router.clear()

@@ -158,6 +158,21 @@ Rectangle {
             routeOpsController.fireRoute(row.tmccId)
     }
 
+    function controllerEditCatalog() {
+        const row = controllerRow
+        if (controllerInputState.blocked || !controllerCatalogVisible || !row) return
+        if (activeScope === "SWITCH" && row.tmccId)
+            switchOpsView.editSwitch(row.tmccId)
+        else if (activeScope === "ROUTE" && row.tmccId)
+            routeOpsView.editRoute(row.tmccId)
+        else if (activeScope === "ACCESSORY" && row.key) {
+            if (row.kind === "BPC2" || row.kind === "ASC2")
+                accessoryCatalog.editRequested(row.primaryTmccId, row.kind)
+            else
+                accessoryCatalog.infoRequested(row.key)
+        }
+    }
+
     function controllerClosePopup() {
         if (activeScope === "ROUTE" && routeOpsView.controllerRoutePicker) {
             routeOpsView.controllerPickerCancel()

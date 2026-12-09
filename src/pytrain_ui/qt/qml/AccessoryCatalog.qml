@@ -42,7 +42,10 @@ RosterPanel {
         tmccKeypad.close()
         searchField.closeTouchKeyboard()
     }
-    onVisibleChanged: if (!visible) deckSearchSort.close()
+    onVisibleChanged: if (!visible) {
+        deckSearchSort.close()
+        momentaryPreviews = ({})
+    }
 
     readonly property real editorTop: pageLayout.y + pageAllStop.parent.y + pageAllStop.y + pageAllStop.height + 8
 
@@ -83,6 +86,77 @@ RosterPanel {
     property bool showUnnamedAccessories: false
     readonly property bool compact: height < 850
     property int activeQuickActions: 0
+    property int powerFeedbackRevision: 0
+    property var momentaryPreviews: ({})
+    // These are already-captured presentation rows, never live hardware/state reads.
+    readonly property var reportedPowerByKey: {
+        const result = {}
+        for (const entry of root.controller ? root.controller.rows : []) {
+            const actions = entry.quickActions || []
+            result[entry.key] = actions.some(action => action.key === "ON" && action.selected) ? "on"
+                : actions.some(action => action.key === "OFF" && action.selected) ? "off" : "unknown"
+        }
+        return result
+    }
+    onReportedPowerByKeyChanged: {
+        ++powerFeedbackRevision
+        reconcileMomentaryPreviews()
+    }
+
+    function powerStateFor(key) {
+        const preview = momentaryPreviews[key]
+        return preview ? (preview.active ? "on" : "off") : reportedPowerByKey[key] || "unknown"
+    }
+    function previewMomentary(key, owner, active) {
+        const previous = momentaryPreviews[key]
+        if (!visible || !Object.prototype.hasOwnProperty.call(reportedPowerByKey, key)
+            || (!active && (!previous || previous.owner !== owner))) return
+        const next = Object.assign({}, momentaryPreviews)
+        next[key] = {owner: owner, active: active,
+            sawOn: !!previous?.sawOn || reportedPowerByKey[key] === "on",
+            releasedRevision: active ? -1 : powerFeedbackRevision,
+            expiresAt: active ? 0 : Date.now() + 1500}
+        momentaryPreviews = next
+    }
+    function clearPendingMomentary(key) {
+        if (!momentaryPreviews[key] || momentaryPreviews[key].active) return
+        const next = Object.assign({}, momentaryPreviews)
+        delete next[key]
+        momentaryPreviews = next
+    }
+    function reconcileMomentaryPreviews() {
+        const next = {}
+        let changed = false
+        for (const key of Object.keys(momentaryPreviews || {})) {
+            const preview = momentaryPreviews[key]
+            const reported = reportedPowerByKey[key]
+            const sawOn = preview.sawOn || reported === "on"
+            if (reported === undefined || (!preview.active && sawOn && reported === "off"
+                && powerFeedbackRevision > preview.releasedRevision)) {
+                changed = true
+                continue
+            }
+            next[key] = sawOn === preview.sawOn ? preview : Object.assign({}, preview, {sawOn: sawOn})
+            changed = changed || sawOn !== preview.sawOn
+        }
+        if (changed) momentaryPreviews = next
+    }
+    Timer {
+        interval: 100
+        repeat: true
+        running: Object.values(root.momentaryPreviews).some(preview => !preview.active)
+        onTriggered: {
+            const next = Object.assign({}, root.momentaryPreviews)
+            let changed = false
+            for (const key of Object.keys(next)) {
+                if (!next[key].active && Date.now() >= next[key].expiresAt) {
+                    delete next[key]
+                    changed = true
+                }
+            }
+            if (changed) root.momentaryPreviews = next
+        }
+    }
     readonly property var rosterRows: visibleRows()
     readonly property bool optionsOpen: rosterOptions.optionsOpen
     function openOptions() { rosterOptions.openOptions() }
@@ -473,8 +547,8 @@ RosterPanel {
                     root.compactRows || modelData.kind === "SENSOR" ? rowContent.implicitHeight + 2 * contentInset : 0)
                 radius: 8
                 readonly property bool statefulAccessory: modelData.kind === "BPC2" || modelData.kind === "ASC2"
-                readonly property bool stateOn: statefulAccessory && modelData.quickActions.some(action => action.key === "ON" && action.selected)
-                readonly property bool stateOff: statefulAccessory && modelData.quickActions.some(action => action.key === "OFF" && action.selected)
+                readonly property bool stateOn: statefulAccessory && root.powerStateFor(modelData.key) === "on"
+                readonly property bool stateOff: statefulAccessory && root.powerStateFor(modelData.key) === "off"
                 color: statefulAccessory ? (stateOn ? "#264c40" : stateOff ? "#51442f" : "#27343f")
                     : tapHandler.pressed || quickActionTap.pressed ? "#354150" : "#23303d"
                 border.width: controllerHighlighted ? 3 : 1
@@ -497,6 +571,7 @@ RosterPanel {
                         !quickActionTap.acceptsTap(quickActionTap.point.position))
                         return
                     heldAddress = modelData.primaryTmccId
+                    root.previewMomentary(modelData.key, row, true)
                     ++root.activeQuickActions
                     root.controller.holdQuickAction(heldAddress, true)
                 }
@@ -506,6 +581,7 @@ RosterPanel {
                         return
                     const address = heldAddress
                     heldAddress = 0
+                    root.previewMomentary(modelData.key, row, false)
                     root.controller.holdQuickAction(address, false)
                     Qt.callLater(() => --root.activeQuickActions)
                 }
@@ -522,6 +598,10 @@ RosterPanel {
                         entry: row.modelData
                         controller: root.controller
                         heldAddress: row.heldAddress
+                        stateOn: row.stateOn
+                        stateOff: row.stateOff
+                        onMomentaryChanged: (owner, active) => root.previewMomentary(row.modelData.key, owner, active)
+                        onPowerActionTriggered: root.clearPendingMomentary(row.modelData.key)
                         onAccessoryRequested: key => root.accessoryRequested(key)
                         onInfoRequested: key => root.infoRequested(key)
                         onEditRequested: (tmccId, kind) => root.editRequested(tmccId, kind)
@@ -634,7 +714,15 @@ RosterPanel {
                         Repeater {
                             model: row.modelData.quickActions
                             AccessoryActionButton {
+                                id: actionKey
                                 required property var modelData
+                                onHeldAddressChanged: root.previewMomentary(row.modelData.key, actionKey, heldAddress !== 0)
+                                Connections {
+                                    target: actionKey
+                                    function onClicked() {
+                                        if (actionKey.action !== "HOLD") root.clearPendingMomentary(row.modelData.key)
+                                    }
+                                }
                                 controller: root.controller
                                 tmccId: row.modelData.primaryTmccId
                                 deviceKind: row.modelData.kind
@@ -655,7 +743,8 @@ RosterPanel {
                                 Accessible.name: modelData.label
                                 font.pixelSize: root.compactRows ? 16 : 23 + 2 * root.rowSizeIndex
                                 font.bold: true
-                                selected: modelData.selected || heldAddress !== 0
+                                selected: modelData.key === "ON" ? row.stateOn : modelData.key === "OFF" ? row.stateOff
+                                    : modelData.selected || row.heldAddress !== 0
                                 enabled: modelData.enabled === undefined || modelData.enabled
                             }
                         }
@@ -707,6 +796,7 @@ RosterPanel {
                     onCanceled: row.releaseHold()
                     onEnabledChanged: if (!enabled) row.releaseHold()
                     onTappedTwice: {
+                        root.clearPendingMomentary(row.modelData.key)
                         const actions = row.modelData.quickActions
                         const supports = key => actions.some(action => action.key === key && action.enabled !== false)
                         if (supports("ON") && supports("OFF"))

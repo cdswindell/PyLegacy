@@ -70,6 +70,7 @@ ApplicationWindow {
     }
     AccessoryCatalog {
         id: roster
+        objectName: "accessoryCatalogPanel"
         anchors.fill: parent
         controller: backend
         deckLayout: win.deck
@@ -126,6 +127,42 @@ def inside_row(item, row):
     bottom = item.mapToItem(row, QPointF(item.width(), item.height()))
     assert top.x() >= 1 and top.y() >= 1, (item.objectName(), top)
     assert bottom.x() <= row.width() - 1 and bottom.y() <= row.height() - 1, (item.objectName(), bottom)
+
+def relay_button(row, action):
+    return next(item for item in descendants(row) if item.isVisible() and item.property("action") == action)
+
+def assert_power_preview(row, on):
+    assert row.property("color").name() == ("#264c40" if on else "#51442f")
+    assert bool(relay_button(row,"ON").property("selected")) is on
+    assert bool(relay_button(row,"OFF").property("selected")) is not on
+
+def check_hold_feedback(device):
+    window.setProperty("powerState", 0)
+    row = row_for("ASC2")
+    hold = relay_button(row,"HOLD")
+    point = scene_center(hold)
+    window.setProperty("calls", "")
+    QTest.touchEvent(window,device).press(0,point,window).commit()
+    QTest.qWait(220)  # Preserve the shared scroll-versus-press guard.
+    assert window.property("calls") == "12+", window.property("calls")
+    assert_power_preview(row,True)
+    window.setProperty("powerState",1)
+    QTest.qWait(30)
+    assert named(viewport,"accessoryRosterRow-ASC2") is row, "Feedback must preserve the pressed row"
+    assert relay_button(row,"HOLD") is hold and hold.property("heldAddress") == 12
+    assert_power_preview(row,True)
+    QTest.qWait(600)
+    QTest.touchEvent(window,device).release(0,point,window).commit()
+    QTest.qWait(30)
+    assert window.property("calls") == "12+12-", "Release the original momentary owner once"
+    row = named(viewport,"accessoryRosterRow-ASC2")
+    assert_power_preview(row,False)
+    window.setProperty("powerState",0)
+    QTest.qWait(30)
+    row = named(viewport,"accessoryRosterRow-ASC2")
+    assert_power_preview(row,False)
+    catalog = named(window.contentItem(),"accessoryCatalogPanel")
+    assert evaluate(catalog,"Object.keys(momentaryPreviews).length") == 0, "Off feedback confirms the preview"
 
 for size, plain_height in (("small", 62), ("large", 156)):
     preferences.setPreferredSize(size)
@@ -306,6 +343,9 @@ for gesture_size in ("small", "large"):
 
     row = row_for("ASC2")
     for action in ("ON", "OFF", "HOLD", "EDIT"):
+        if action == "HOLD":
+            check_hold_feedback(device)
+            continue
         window.setProperty("calls", "")
         row = row_for("ASC2")
         button = next(item for item in descendants(row) if item.property("action") == action or
@@ -324,6 +364,7 @@ for gesture_size in ("small", "large"):
     QTest.mousePress(window, Qt.LeftButton, pos=point)
     QTest.qWait(650)
     assert window.property("calls") == "12+", "ASC2 row-body hold must remain available"
+    assert_power_preview(row,True)
     QTest.mouseRelease(window, Qt.LeftButton, pos=point)
     assert window.property("calls") == "12+12-"
     QTest.qWait(40)
@@ -405,6 +446,33 @@ for size, normal_height, relay_height, action_height in (
             else:
                 assert edit.width() == 64 and first_action.width() >= 70
             inside_row(edit,row)
+for size in ("small","large"):
+    preferences.setPreferredSize(size)
+    check_hold_feedback(device)
+# Exercise delayed/coalesced feedback and stale release timers without hardware delivery.
+row_for("ASC2")
+window.setProperty("powerState",0)
+QTest.qWait(30)
+catalog = named(window.contentItem(),"accessoryCatalogPanel")
+evaluate(catalog,'previewMomentary("ASC2", "old", true); previewMomentary("ASC2", "old", false)')
+QTest.qWait(400)
+evaluate(catalog,'previewMomentary("ASC2", "new", true)')
+QTest.qWait(1250)
+assert_power_preview(row_for("ASC2"),True)
+evaluate(catalog,'previewMomentary("ASC2", "old", false)')
+assert_power_preview(row_for("ASC2"),True)
+evaluate(catalog,'previewMomentary("ASC2", "new", false)')
+window.setProperty("powerState",1)
+QTest.qWait(30)
+assert_power_preview(row_for("ASC2"),False), "Late On feedback must not flash after release"
+window.setProperty("powerState",0)
+QTest.qWait(30)
+assert evaluate(catalog,"Object.keys(momentaryPreviews).length") == 0
+# A short hold can be coalesced into an unchanged Off report; its preview must expire.
+evaluate(catalog,'previewMomentary("ASC2", "short", true); previewMomentary("ASC2", "short", false)')
+QTest.qWait(1650)
+assert evaluate(catalog,"Object.keys(momentaryPreviews).length") == 0
+assert_power_preview(row_for("ASC2"),False)
 window.close()
 """
 

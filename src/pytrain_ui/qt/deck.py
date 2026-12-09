@@ -200,6 +200,13 @@ class QtDeckPane:
         return state.get("catalog", False) and not state.get("blocked", False)
 
     @property
+    def catalog_context(self):
+        state = self.input_state
+        if state.get("scope") == "ACCESSORY" and state.get("row", {}).get("kind") in {"ASC2", "BPC2"}:
+            return "relay_catalog"
+        return {"SWITCH": "switch_catalog", "ROUTE": "route_catalog"}.get(state.get("scope"), "catalog")
+
+    @property
     def catalog_operates_selection(self):
         return self.catalog_visible and self.input_state.get("scope") in {"SWITCH", "ROUTE"}
 
@@ -432,6 +439,9 @@ class QtDeckPane:
     def select_catalog_entry(self):
         self.evaluate("window.controllerSelect()")
 
+    def edit_catalog_entry(self):
+        self.evaluate("window.controllerEditCatalog()")
+
     def on_switch_command(self, thru):
         state = self.input_state
         address = state.get("row", {}).get("tmccId", 0)
@@ -523,6 +533,7 @@ class QtDeckPane:
         state = self.input_state
         accessory = state.get("accessory", {})
         if not state.get("blocked"):
+            self.evaluate(f"accessoryCatalog.clearPendingMomentary({json.dumps(accessory.get('key', ''))})")
             self.controllers["accessoryCatalogController"].quickAction(
                 "ON" if on else "OFF",
                 accessory.get("tmccId", accessory.get("primaryTmccId", 0)),
@@ -533,12 +544,26 @@ class QtDeckPane:
         controller = self.controllers["accessoryCatalogController"]
         if not pressed:
             if self._held_relay is not None:
-                controller.holdQuickAction(self._held_relay, False)
+                address, key = self._held_relay
                 self._held_relay = None
-        elif not self.input_state.get("blocked"):
-            address = self.accessory.get("tmccId", self.accessory.get("primaryTmccId", 0))
-            if address:
-                self._held_relay = address
+                self.evaluate(f"accessoryCatalog.previewMomentary({json.dumps(key)}, accessoryCatalog, false)")
+                controller.holdQuickAction(address, False)
+        elif self._held_relay is None:
+            state = self.input_state
+            accessory = state.get("accessory", {})
+            address = accessory.get("tmccId", accessory.get("primaryTmccId", 0))
+            if (
+                not state.get("blocked")
+                and address
+                and accessory.get("kind") == "ASC2"
+                and (
+                    not state.get("catalog")
+                    or any(action.get("key") == "HOLD" for action in accessory.get("quickActions", []))
+                )
+            ):
+                key = accessory.get("key", "")
+                self._held_relay = (address, key)
+                self.evaluate(f"accessoryCatalog.previewMomentary({json.dumps(key)}, accessoryCatalog, true)")
                 controller.holdQuickAction(address, True)
 
     def on_sensor_track_step(self, delta):

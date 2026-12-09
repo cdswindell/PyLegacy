@@ -289,3 +289,32 @@ inputs are claimed by the editor, releases retain their owner if it closes, and
 global halt remains available. Child keypads, the route picker, and Help retain
 their own bindings. Help opens the Switches / Routes tab with Route Builder
 first and describes the loaded bindings, including custom assignments.
+
+
+## Relay feedback and Deck roster bindings
+
+ASC2 Hold uses the existing FunctionButton press/release lifecycle and asynchronous
+controller delivery. Structural row replacement still waits for a pointer action to
+finish, while power colors and On/Off selection follow live cached presentation
+rows in place. A local momentary preview shows On when Hold activates and Off when
+it releases. Delayed On feedback cannot flash the tile back On during the 1.5-second
+release grace period; a subsequent On-then-Off report confirms release, and the
+preview expires if feedback is coalesced. This is visual smoothing, not a hardware
+acknowledgment. A new explicit On/Off action clears a pending release preview.
+
+Deck roster UI roles are configurable in `steam_deck_default.json` (and the same
+`ui` section of custom profiles). Help describes the resolved selectors:
+
+| Roster | On / Thru | Off / Out | Momentary Hold | Edit |
+| --- | --- | --- | --- | --- |
+| Switch | A / D-pad Right | X / D-pad Left | — | Y |
+| Route | A / D-pad Right: Align | — | — | Y |
+| BPC2 / ASC2 | A / D-pad Right | X / D-pad Left | B, supported ASC2 ports | Y |
+
+The contexts are `switch_catalog`, `route_catalog`, and `relay_catalog`.
+`edit`, `on`, `off`, and `hold` are semantic roles rather than raw-button tests
+in the Qt adapter. Editors reuse their onscreen entry points. A relay Hold
+captures its receiving pane and address; release/disconnect targets that owner
+even if focus, scope, or the highlighted row changes. Multiple physical controls
+holding one pane activate once and release only when the final control lets go.
+Route Builder retains its separate draft-editing Y=Out/A=Thru bindings.

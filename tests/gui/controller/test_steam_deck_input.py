@@ -5,6 +5,8 @@ import os
 import queue
 import struct
 from types import SimpleNamespace
+from typing import Literal
+from unittest.mock import Mock
 
 import pytest
 
@@ -121,15 +123,15 @@ def _gui(
 
     def nudge_throttle(delta: float) -> int | None:
         # The view's lever: seeded from the engine's announced target (falling back to its
-        # speed), moved by delta, and clamped to 0..speed_max. Nothing is sent.
+        # speed), moved by delta, and clamped between zero and speed_max. Nothing is sent.
         gui.nudge_calls.append(delta)
         base = state.target_speed if state.target_speed is not None else state.speed
         current = gui.lever if gui.lever is not None else float(base or 0)
         gui.lever = max(0.0, min(float(state.speed_max), current + delta))
         return round(gui.lever)
 
-    def commit_throttle(speed: int | None = None) -> None:
-        value = speed if speed is not None else (None if gui.lever is None else round(gui.lever))
+    def commit_throttle(requested_speed: int | None = None) -> None:
+        value = requested_speed if requested_speed is not None else (None if gui.lever is None else round(gui.lever))
         gui.commit_calls.append(value)
         if value is not None:
             gui.speed_calls.append(value)
@@ -169,7 +171,7 @@ def test_profile_rejects_unknown_actions_and_unsafe_axis_targets() -> None:
 
 
 def test_profile_defaults_and_validates_the_throttle_lead() -> None:
-    # A profile saying nothing about the lead is the documented default, so a hand-written
+    # A profile saying nothing about the lead is the documented default, so a handwritten
     # one written before it existed keeps loading and behaves as the bundled one does.
     profile = _profile()
     assert profile.throttle_lead_time == 2.0
@@ -197,7 +199,7 @@ def test_bundled_profile_records_the_throttle_lead_defaults() -> None:
 def test_profile_defaults_and_validates_the_throttle_commit_policy() -> None:
     # A profile saying nothing gets the documented default -- the same one the bundled
     # profile writes out, so "the default" means one thing in both places rather than a
-    # hand-written profile behaving differently from the shipped one.
+    # handwritten profile behaving differently from the shipped one.
     profile = _profile()
     assert profile.throttle_commit is ThrottleCommit.DWELL
     assert profile.throttle_dwell == 0.35
@@ -1716,7 +1718,7 @@ def test_cab1_rate_throttle_emits_bounded_relative_steps() -> None:
 
 
 @pytest.mark.parametrize("target", ["left", "right"])
-def test_direction_uses_hysteresis(target: str) -> None:
+def test_direction_uses_hysteresis(target: Literal["left", "right"]) -> None:
     panel = _gui()
     router, _, _, _, _ = _router(**{target: panel})
 
@@ -2519,14 +2521,15 @@ def test_provider_diagnostics_are_inert_without_debug(
 ) -> None:
     # What the comments on poll() and __init__ promise: with the root logger declining DEBUG
     # -- which is what dual_logging leaves it at when -debug is off -- a whole squeeze and
-    # hold writes no deckpress line and does not even read the clock to gather the cadence.
+    # hold writes no diagnostic line and does not even read the clock to gather the cadence.
     readings: list[float] = []
 
     def _monotonic() -> float:
         readings.append(0.0)
         return 0.0
 
-    monkeypatch.setattr(steam_deck_input_module, "time", SimpleNamespace(monotonic=_monotonic))
+    # Replace only this module's clock to prove disabled diagnostics never read it.
+    monkeypatch.setitem(vars(steam_deck_input_module), "time", SimpleNamespace(monotonic=_monotonic))
     pygame = SimpleNamespace(JOYAXISMOTION=1, JOYBUTTONDOWN=2, JOYBUTTONUP=3, JOYDEVICEADDED=4, JOYDEVICEREMOVED=5)
     events = [SimpleNamespace(type=1, axis=5, value=1.0)]
     pygame.event = SimpleNamespace(get=lambda: list(events))
@@ -3041,7 +3044,10 @@ def test_provider_ignores_duplicate_add_event_for_enumerated_device(caplog: pyte
         device.init = lambda: setattr(device, "init_calls", device.init_calls + 1)
         device.quit = lambda: setattr(device, "quit_calls", device.quit_calls + 1)
         device.get_instance_id = lambda: 7
+        # Exact pygame API names are required by the fake device.
+        # noinspection SpellCheckingInspection
         device.get_numaxes = lambda: 6
+        # noinspection SpellCheckingInspection
         device.get_numbuttons = lambda: 20
         device.get_name = lambda: "Steam Deck"
         device.get_guid = lambda: "deck-guid"
@@ -3291,7 +3297,10 @@ def test_provider_start_allows_touchpad_events_and_opens_controller() -> None:
         device = SimpleNamespace()
         device.init = lambda: None
         device.get_instance_id = lambda: 7
+        # Exact pygame API names are required by the fake device.
+        # noinspection SpellCheckingInspection
         device.get_numaxes = lambda: 6
+        # noinspection SpellCheckingInspection
         device.get_numbuttons = lambda: 20
         device.get_name = lambda: "Steam Deck"
         device.get_guid = lambda: "deck-guid"
@@ -3390,6 +3399,8 @@ def test_decode_deck_pads_reads_touch_bits_and_coordinates() -> None:
     assert decoded == (True, (100, -200), True, (-300, 400))
 
 
+# The fixture seeds the native input provider's private device state deliberately.
+# noinspection PyProtectedMember
 def _native_deck_provider(events):
     provider = SteamDeckInputProvider(ControlProfile.load(), pygame_module=_touchpad_pygame(events))
     provider._joysticks[7] = SimpleNamespace(get_name=lambda: "Steam Virtual Gamepad")
@@ -3401,7 +3412,9 @@ def _native_deck_provider(events):
 def test_native_deck_stick_offsets_and_polarity(raw):
     report = bytearray(_deck_state_report(lpad=(123, -456), rpad=(-789, 321)))
     struct.pack_into("<hhhh", report, 48, raw, raw, raw, raw)
-    axes, hat = _decode_deck_controls(bytes(report))
+    decoded = _decode_deck_controls(bytes(report))
+    assert decoded is not None
+    axes, hat = decoded
     expected = -1.0 if raw < 0 else 1.0 if raw > 0 else 0.0
     assert axes == {0: expected, 1: -expected, 3: expected, 4: -expected}
     assert hat == (0, 0)
@@ -3411,7 +3424,9 @@ def test_native_deck_stick_offsets_and_polarity(raw):
 def test_native_deck_dpad_bits(buttons, hat):
     report = bytearray(_deck_state_report())
     report[9] = buttons
-    assert _decode_deck_controls(bytes(report))[1] == hat
+    decoded = _decode_deck_controls(bytes(report))
+    assert decoded is not None
+    assert decoded[1] == hat
 
 
 @pytest.mark.parametrize("report", [b"", b"\x01\x00\x09" + bytes(60), b"\x01\x00\x05" + bytes(61)])
@@ -3427,6 +3442,7 @@ def test_native_physical_stick_and_horn_work_simultaneously_despite_virtual_axis
     provider = _native_deck_provider([SimpleNamespace(type=1, instance_id=7, axis=4, value=1.0)])
     report = bytearray(_deck_state_report(**{f"{side[0]}pad": (0, -32768)}))
     struct.pack_into("<h", report, offset, 32767)
+    assert provider._hidraw_queue is not None, "Native fixture must create its report queue"
     provider._hidraw_queue.put(("report", "/dev/hidraw3", bytes(report)))
     for action in provider.poll():
         router.handle(action)
@@ -3448,6 +3464,7 @@ def test_native_physical_dpad_press_and_release_ignore_virtual_hat():
     provider = _native_deck_provider([SimpleNamespace(type=6, instance_id=7, value=(0, -1))])
     report = bytearray(_deck_state_report(lpad=(0, -32768)))
     report[9] = 1
+    assert provider._hidraw_queue is not None, "Native fixture must create its report queue"
     provider._hidraw_queue.put(("report", "/dev/hidraw3", bytes(report)))
     assert [(a.name, a.phase) for a in provider.poll() if a.name != QUILLING_HORN] == [(DPAD_UP, "pressed")]
     provider._hidraw_queue.put(("report", "/dev/hidraw3", bytes(report)))
@@ -3466,6 +3483,7 @@ def test_native_deck_filter_preserves_external_gamepads_and_sdl_fallback(native)
     )
     provider._joysticks[8] = SimpleNamespace(get_name=lambda: "External gamepad")
     if native:
+        assert provider._hidraw_queue is not None, "Native fixture must create its report queue"
         provider._hidraw_queue.put(("report", "/dev/hidraw3", _deck_state_report()))
     assert [(a.name, a.value) for a in provider.poll()] == [("throttle", 1.0), (DPAD_UP, 1.0)]
 
@@ -3478,6 +3496,7 @@ def test_native_deck_filter_does_not_take_triggers_or_buttons():
             SimpleNamespace(type=2, instance_id=7, button=1),
         ]
     )
+    assert provider._hidraw_queue is not None, "Native fixture must create its report queue"
     provider._hidraw_queue.put(("report", "/dev/hidraw3", _deck_state_report()))
     assert [a.name for a in provider.poll()] == [STARTUP_IMMEDIATE, "bell"]
 
@@ -3488,6 +3507,7 @@ def test_native_deck_reader_timeout_clears_holds_without_accepting_emulated_inpu
     provider._clock = lambda: now[0]
     report = bytearray(_deck_state_report(rpad=(0, -32768)))
     struct.pack_into("<h", report, 54, 32767)
+    assert provider._hidraw_queue is not None, "Native fixture must create its report queue"
     provider._hidraw_queue.put(("report", "/dev/hidraw3", bytes(report)))
     assert {a.name for a in provider.poll()} == {"throttle", QUILLING_HORN}
     now[0] = 2.0
@@ -3505,6 +3525,7 @@ def test_native_deck_takeover_cancels_an_earlier_virtual_throttle_without_commit
     router.tick(10.0)
     router.tick(10.25)
     assert right.nudge_calls == [9.0]
+    assert provider._hidraw_queue is not None, "Native fixture must create its report queue"
     provider._hidraw_queue.put(("report", "/dev/hidraw3", _deck_state_report()))
     for action in provider.poll():
         router.handle(action)
@@ -3524,6 +3545,7 @@ def test_native_deck_takeover_cancels_an_earlier_virtual_throttle_without_commit
 def test_native_deck_filter_recognizes_physical_and_virtual_device_identity(name, guid):
     provider = _native_deck_provider([SimpleNamespace(type=1, instance_id=7, axis=4, value=-1.0)])
     provider._joysticks[7] = SimpleNamespace(get_name=lambda: name, get_guid=lambda: guid)
+    assert provider._hidraw_queue is not None, "Native fixture must create its report queue"
     provider._hidraw_queue.put(("report", "/dev/hidraw3", _deck_state_report()))
     assert provider.poll() == []
 
@@ -3540,6 +3562,7 @@ def test_native_trackpad_ignores_steam_input_joystick_and_dpad_emulation(side, i
         SimpleNamespace(type=6, instance_id=7, value=(0, 1)),
     ]
     provider = _native_deck_provider(events)
+    assert provider._hidraw_queue is not None, "Native fixture must create its report queue"
     provider._hidraw_queue.put(("report", "/dev/hidraw3", _deck_state_report(**{f"{side[0]}pad": (0, -32768)})))
     for action in provider.poll():
         router.handle(action)
@@ -3567,6 +3590,7 @@ def test_native_trackpad_keeps_contextual_scrolling_without_emulated_stick_repea
     router, _, _, _, _ = _router(ControlProfile.load(), right=gui)
     provider = _native_deck_provider([SimpleNamespace(type=1, instance_id=7, axis=4, value=-1.0)])
     for raw_y in (16000, -16000):
+        assert provider._hidraw_queue is not None, "Native fixture must create its report queue"
         provider._hidraw_queue.put(("report", "/dev/hidraw3", _deck_state_report(rpad=(0, raw_y))))
         for action in provider.poll():
             router.handle(action)
@@ -3593,7 +3617,7 @@ def test_decode_deck_pads_rejects_non_state_and_short_reports() -> None:
 
 
 def test_deck_pad_y_fraction_maps_top_off_and_bottom_full() -> None:
-    # The pad's y runs +32767 (top) .. -32768 (bottom); the fraction runs the
+    # The pad's y runs +32767 at the top through -32768 at the bottom; the fraction runs the
     # other way so a downward drag increases the horn.
     assert _deck_pad_y_fraction(32767) == pytest.approx(0.0)
     assert _deck_pad_y_fraction(-32768) == pytest.approx(1.0)
@@ -3643,6 +3667,7 @@ def test_decode_deck_paddles_rejects_non_state_and_short_reports() -> None:
 def test_hidraw_paddle_press_and_release_emit_one_action_each() -> None:
     provider = _paddle_provider()
 
+    assert provider._hidraw_queue is not None, "Native fixture must create its report queue"
     provider._hidraw_queue.put(("report", "/dev/hidraw3", _paddle_report(16)))
     pressed = provider._drain_hidraw_pads()
     provider._hidraw_queue.put(("report", "/dev/hidraw3", _paddle_report(16)))
@@ -3658,6 +3683,7 @@ def test_hidraw_paddle_press_and_release_emit_one_action_each() -> None:
 def test_hidraw_paddles_are_independent() -> None:
     provider = _paddle_provider()
 
+    assert provider._hidraw_queue is not None, "Native fixture must create its report queue"
     provider._hidraw_queue.put(("report", "/dev/hidraw3", _paddle_report(17, 19)))
     actions = provider._drain_hidraw_pads()
 
@@ -3670,6 +3696,7 @@ def test_paddle_reported_by_both_routes_fires_once() -> None:
     provider = _paddle_provider()
 
     sdl = provider._button_actions(16, True)
+    assert provider._hidraw_queue is not None, "Native fixture must create its report queue"
     provider._hidraw_queue.put(("report", "/dev/hidraw3", _paddle_report(16)))
     hidraw = provider._drain_hidraw_pads()
 
@@ -3694,6 +3721,7 @@ def _hidraw_provider() -> SteamDeckInputProvider:
 def test_hidraw_pad_motion_emits_quilling_horn_for_bound_pads() -> None:
     provider = _hidraw_provider()
     # Right pad touched near the bottom (-32768) -> full horn on the right panel.
+    assert provider._hidraw_queue is not None, "Native fixture must create its report queue"
     provider._hidraw_queue.put(("report", "/dev/hidraw3", _deck_state_report(rpad=(0, -32768))))
 
     actions = provider._drain_hidraw_pads()
@@ -3705,6 +3733,7 @@ def test_hidraw_pad_motion_emits_quilling_horn_for_bound_pads() -> None:
 def test_hidraw_uses_only_latest_report_per_node() -> None:
     provider = _hidraw_provider()
     # Two stale reports followed by the current one; only the last is applied.
+    assert provider._hidraw_queue is not None, "Native fixture must create its report queue"
     provider._hidraw_queue.put(("report", "/dev/hidraw3", _deck_state_report(rpad=(0, 32767))))
     provider._hidraw_queue.put(("report", "/dev/hidraw3", _deck_state_report(rpad=(0, 0))))
 
@@ -3717,6 +3746,7 @@ def test_hidraw_uses_only_latest_report_per_node() -> None:
 
 def test_hidraw_release_emits_single_stop_when_finger_lifts() -> None:
     provider = _hidraw_provider()
+    assert provider._hidraw_queue is not None, "Native fixture must create its report queue"
     provider._hidraw_queue.put(("report", "/dev/hidraw3", _deck_state_report(rpad=(0, -32768))))
     provider._drain_hidraw_pads()  # finger down
 
@@ -3738,6 +3768,7 @@ def test_hidraw_ignores_unbound_pad() -> None:
         pygame_module=_touchpad_pygame([]),
     )
     provider._hidraw_queue = queue.Queue()
+    assert provider._hidraw_queue is not None, "Native fixture must create its report queue"
     provider._hidraw_queue.put(("report", "/dev/hidraw3", _deck_state_report(lpad=(0, -32768))))
 
     assert provider._drain_hidraw_pads() == []
@@ -3745,6 +3776,7 @@ def test_hidraw_ignores_unbound_pad() -> None:
 
 def test_hidraw_reports_open_error_once() -> None:
     provider = _hidraw_provider()
+    assert provider._hidraw_queue is not None, "Native fixture must create its report queue"
     provider._hidraw_queue.put(("error", "/dev/hidraw3", "cannot open (permission denied)"))
     provider._hidraw_queue.put(("error", "/dev/hidraw3", "cannot open (permission denied)"))
 
@@ -3975,7 +4007,7 @@ def test_dpad_drives_an_open_chooser_instead_of_the_engine() -> None:
 
 
 def test_the_a_button_commits_an_open_chooser() -> None:
-    # Same as the catalog panel, where A confirms the highlighted entry.
+    # A selects the highlighted entry, matching catalog navigation.
     focused = _chooser_gui()
     router, _left, _right, _focused, _global = _router(
         _profile(buttons={str(SELECT_BUTTON): {"action": "front_coupler", "target": "focused"}}),
@@ -4211,12 +4243,9 @@ def test_a_choice_list_opened_over_the_lcs_config_panel_still_wins() -> None:
 
 
 def test_the_panes_own_stick_scrolls_the_lcs_config_panel_instead_of_driving() -> None:
-    # A page can be taller than the screen has room for, and the five keys work the controls
-    # on the page rather than the page itself, so the stick is what is left to read the rest of
-    # it with. Held rather than pressed: the position is remembered and tick() moves the page
-    # by it, the way a throttle is held, so how far the page goes is what the thumb says. And
-    # nothing reaches the engine while it does -- an operator reading a configuration page is
-    # at the worst possible moment to be changing a speed.
+    # A configuration page can exceed the viewport. Its five keys operate its controls.
+    # The held stick scrolls the remaining content at a rate set by its deflection.
+    # Scrolling must never send a speed command to the engine.
     left = _lcs_config_gui()
     router, _left, _right, _focused, _global = _router(left=left)
 
@@ -4291,11 +4320,8 @@ def test_each_stick_scrolls_its_own_panes_panel_rather_than_the_focused_ones() -
 
 
 def test_a_stick_already_held_when_the_lcs_config_panel_opens_lets_go_of_the_engine() -> None:
-    # The safety rule. tick() goes on ramping the engine from whatever _throttles holds until
-    # something says to stop, and the word that would have said so -- this stick's return to
-    # center -- now arrives at the panel rather than at the handler that would have cleared it.
-    # Left as it was, an engine would accelerate away behind a page its operator is reading,
-    # with no control left in their hands that can stop it.
+    # Opening the panel must stop any retained engine throttle ramp.
+    # The stick's return to center now reaches the panel rather than its original handler.
     left = _lcs_config_gui()
     left.lcs_config_visible = False
     router, _left, _right, _focused, _global = _router(left=left)
@@ -4316,7 +4342,7 @@ def test_a_stick_already_held_when_the_lcs_config_panel_opens_lets_go_of_the_eng
 def test_a_horn_already_sounding_when_the_trackpad_takes_the_page_over_is_let_go_of() -> None:
     # The same rule for the other control a pane has of its own: a quill is re-sounded every
     # tick until its return to the dead zone says to stop, and while the panel is up that word
-    # is claimed here. Otherwise the horn would sound until the page was closed, which is a
+    # is claimed here. Otherwise, the horn would sound until the page was closed, which is a
     # worse thing to leave behind than a scroll -- everyone in the room can hear it.
     left = _lcs_config_gui(_horn_gui())
     left.lcs_config_visible = False
@@ -4352,10 +4378,8 @@ def test_the_lcs_config_panel_closing_under_a_held_stick_drops_the_scroll() -> N
 
 
 def test_the_trackpad_scrolls_the_page_by_how_far_the_finger_has_traveled() -> None:
-    # A pad says where the finger *is*; what a page follows is where it has *gone*. So the
-    # first report of a stroke is a place and moves nothing, and each one after it is a
-    # distance -- which is what makes the page follow the finger, as it does under a finger on
-    # the glass, rather than jumping to wherever on the pad the hand happened to land.
+    # The first trackpad report establishes the finger's position without scrolling.
+    # Subsequent distances move the page, preventing a jump when the finger lands.
     left = _lcs_config_gui()
     router, _left, _right, _focused, _global = _router(_touchpad_profile(), left=left)
 
@@ -4385,11 +4409,8 @@ def test_a_finger_drawn_up_the_trackpad_scrolls_the_page_up() -> None:
 
 
 def test_a_finger_lifted_from_the_trackpad_forgets_where_the_stroke_was() -> None:
-    # A fraction of zero is the finger gone -- and equally a finger resting in the pad's top
-    # dead zone, which reads the same. Remembered, the next place a finger came down would be
-    # read as a distance from the last, and setting it down at the other end of the pad would
-    # throw the page the whole length of it in one jump. A stroke is short and repeated, so
-    # this happens on every one.
+    # Zero indicates release or the trackpad's top dead zone. Clear the previous position.
+    # The next stroke must establish a new origin instead of jumping from the old one.
     left = _lcs_config_gui()
     router, _left, _right, _focused, _global = _router(_touchpad_profile(), left=left)
 
@@ -4442,10 +4463,8 @@ def test_a_stick_held_through_a_panel_closing_and_opening_is_not_still_scrolling
 
 
 def test_a_pane_with_no_trackpad_bound_to_it_still_sounds_the_horn_over_the_panel() -> None:
-    # What tells a pad from a trigger, the two of them carrying the same action: the control is
-    # claimed only where the profile binds a *touchpad* to it for this very pane. A profile with
-    # no touchpads section has no pad to scroll with, so its trigger must go on sounding the
-    # horn while the page is read -- a horn is a warning, and a page is no reason to silence it.
+    # Trackpads and triggers can carry the same action. Claim it for scrolling only when
+    # this pane has a configured trackpad. A trigger must retain its horn action.
     left = _lcs_config_gui(_horn_gui())
     router, _left, _right, _focused, _global = _router(left=left)  # _profile() binds no pads
 
@@ -4744,27 +4763,26 @@ def test_the_face_buttons_still_work_the_engine_in_an_engine_panel() -> None:
     assert focused.switch_calls == []
 
 
-def test_the_face_buttons_stand_aside_while_the_switch_catalog_is_open() -> None:
-    # A switch is picked from the catalog and A is how an entry in it is confirmed, so a panel
-    # already holding a switch must not take that button back while the list is up: the reader
-    # is re-scoping the panel rather than working the switch behind it.
+def test_switch_roster_face_buttons_operate_the_highlighted_switch_and_open_its_editor() -> None:
     focused = _switch_gui()
     focused.catalog_visible = True
-    focused.select_calls = 0
-    focused.select_catalog_entry = lambda: setattr(focused, "select_calls", focused.select_calls + 1)
+    edits = Mock()
+    focused.edit_catalog_entry = edits
     router, _left, _right, _focused, _global = _router(_face_button_profile(), left=focused)
 
     router.handle(DeckAction(SEQUENCE_CONTROL, "focused", 1.0, "pressed", button=0))
+    router.handle(DeckAction("reset", "focused", 1.0, "pressed", button=2))
     router.handle(DeckAction("horn", "focused", 1.0, "pressed", button=3))
+    router.handle(DeckAction("horn", "focused", 0.0, "released", button=3))
+    router.tick(1.0)
+    router.tick(2.0)
 
-    assert focused.select_calls == 1, "A confirmed the highlighted entry"
-    assert focused.switch_calls == [], "neither face button threw the switch behind the list"
+    assert focused.switch_calls == [True, False], "A throws Thru and X throws Out"
+    edits.assert_called_once_with()
+    assert focused.command_calls == [], "No engine commands or repeats escape roster controls"
 
-    # Only the face buttons stand aside. L2/R2 have no job in the catalog, so holding them
-    # back would cost a throw for nothing.
     router.handle(DeckAction(SHUTDOWN_IMMEDIATE, "focused", 1.0, "pressed"))
-
-    assert focused.switch_calls == [True]
+    assert focused.switch_calls == [True, False, True], "Existing trigger assignments remain configurable"
 
 
 @pytest.mark.parametrize(
@@ -4793,8 +4811,7 @@ def test_a_face_button_held_as_the_panel_became_a_switch_stops_repeating(name, b
 
 
 def test_a_stick_pushed_sideways_throws_the_switch_thru_once_per_deflection() -> None:
-    # Left and right both throw through, and holding the stick over throws once: it stands in
-    # for a press of the on-screen key, not for holding that key down.
+    # Both horizontal directions activate the same onscreen key once per deflection.
     left = _switch_gui()
     router, _left, _right, _focused, _global = _router(left=left)
 
@@ -4806,7 +4823,7 @@ def test_a_stick_pushed_sideways_throws_the_switch_thru_once_per_deflection() ->
     router.handle(DeckAction("direction", "left", 0.0, "changed"))
     router.handle(DeckAction("direction", "left", -0.9, "changed"))
 
-    assert left.switch_calls == [True, True], "re-armed at center, and left throws thru too"
+    assert left.switch_calls == [True, True], "Returning to center rearms either horizontal direction"
     assert left.command_calls == [], "no direction command reached the panel"
 
 
@@ -4936,10 +4953,8 @@ def test_the_a_button_fires_the_route_rather_than_working_an_engine() -> None:
 
 
 def test_the_horn_button_is_swallowed_rather_than_firing_the_route() -> None:
-    # A switch has two things to do, so both face buttons throw it; a route has no un-fire for
-    # the second to mean. Y is claimed all the same rather than passed on -- the swallow the
-    # down and left stick deflections get, and taken for their reason: the panel has no engine
-    # in it, so the horn would sound at whichever engine it held before the route was picked.
+    # The route operating context claims Y without a command.
+    # It must not sound the horn of the engine previously selected in this pane.
     focused = _route_gui()
     router, _left, _right, _focused, _global = _router(_face_button_profile(), left=focused)
 
@@ -5150,7 +5165,7 @@ def test_provider_trigger_keeps_its_hold_behaviour_for_an_engine_panel() -> None
 
 
 def test_a_profile_with_no_dpad_section_keeps_what_the_dpad_always_did() -> None:
-    # The default is the old behavior verbatim, so every hand-written profile predating the
+    # The default is the old behavior verbatim, so every handwritten profile predating the
     # section is unaffected by its arrival.
     profile = _profile()
 
@@ -5289,7 +5304,9 @@ def test_an_unbound_entry_is_still_swallowed_where_the_context_claims_what_it_ha
 def test_a_malformed_contexts_section_is_logged_and_the_defaults_stand() -> None:
     profile = _profile(contexts={"switch": {"bindings": {"horn": {"verb": "teleport"}}}})
 
-    assert profile.contexts["switch"].bindings["horn"].verb == "switch_out"
+    dispatch = profile.contexts["switch"].bindings["horn"]
+    assert dispatch is not None
+    assert dispatch.verb == "switch_out"
 
 
 # --------------------------------------------------------------------------------------- #
@@ -5333,7 +5350,7 @@ def _add_sensor_track_recorders(gui) -> None:
     rather than telling the stub to answer False.
 
     select_calls and revert_calls record the highlight as it stood when each arrived, so a
-    select of the wrong option, or one the router never made, is visible. What either of them
+    selection of the wrong option, or one the router never made, is visible. What either of them
     then *does* -- which pair is written, which undo point is spent -- belongs to EngineGui
     and is tested there; these tests are about which of the two the pad reaches.
     """
@@ -5358,7 +5375,7 @@ def _add_sensor_track_recorders(gui) -> None:
     gui.on_sensor_track_revert = lambda: gui.revert_calls.append(gui.sensor_track_index)
 
 
-def test_the_stick_drives_the_accessorys_speed_rather_than_an_engines() -> None:
+def test_the_stick_drives_accessory_speed_rather_than_engine_speed() -> None:
     # The vertical stick works the panel's speed slider: a relative step, re-sent while the
     # stick is held over, exactly as the on-screen slider repeats while it is held off zero.
     focused = _acc_gui()
@@ -5389,7 +5406,7 @@ def test_a_light_push_of_the_stick_is_still_a_step() -> None:
 
 
 @pytest.mark.parametrize("value", [0.9, -0.9])
-def test_the_horizontal_stick_toggles_the_accessorys_direction_either_way(value) -> None:
+def test_the_horizontal_stick_toggles_accessory_direction_either_way(value) -> None:
     # TOGGLE_DIRECTION has no left-hand or right-hand form, so the sign is ignored: a push
     # either way is one toggle, which is what the on-screen toggle key does.
     focused = _acc_gui()
@@ -5464,7 +5481,7 @@ def test_the_power_district_stick_latches_by_physical_axis_and_rearms_after_cent
         ("front_coupler", 5, "FRONT_COUPLER"),
     ],
 )
-def test_the_shoulder_buttons_open_the_accessorys_couplers(name, button, command) -> None:
+def test_the_shoulder_buttons_open_accessory_couplers(name, button, command) -> None:
     focused = _acc_gui()
     router, _left, _right, _focused, _global = _router(_coupler_profile(), left=focused)
 
@@ -5530,10 +5547,8 @@ def test_an_engine_only_control_is_claimed_and_dropped_on_the_accessory_panel() 
 
 
 def test_an_lcs_port_showing_the_generic_panel_takes_the_whole_set() -> None:
-    # Amendment A-1: the bindings follow the panel, not the device. An STM2 is an LCS component
-    # and matches none of Sensor Track, AMC2, BPC2 or ASC2, so it shows the generic panel and is
-    # bound here like any other accessory -- rather than showing a full set of keys on screen
-    # and answering to nothing on the pad.
+    # Amendment A-1: bindings follow the visible panel. STM2 has no specialized panel.
+    # Its generic accessory panel must retain the corresponding physical controls.
     focused = _acc_gui()
     focused.is_lcs_component = True
     router, _left, _right, _focused, _global = _router(_coupler_profile(), left=focused)
@@ -5555,7 +5570,8 @@ def test_the_generic_panel_leaves_set_address_alone() -> None:
     # SET_ADDRESS and AUX1_OPT_ONE are keys on this panel and are deliberately unbound: nothing
     # a thumb can brush should re-address an accessory.
     spec = DEFAULT_CONTEXTS[ACC_GENERIC_CONTEXT]
-    commands = {dispatch.command for dispatch in spec.bindings.values() if dispatch is not None and dispatch.command}
+    dispatches = [dispatch for dispatch in spec.bindings.values() if dispatch is not None]
+    commands = {dispatch.command for dispatch in dispatches if dispatch.command}
 
     assert "SET_ADDRESS" not in commands
     assert "AUX1_OPT_ONE" not in commands
@@ -5662,7 +5678,7 @@ def test_the_vertical_stick_energises_the_asc2_output_while_it_is_held(value) ->
 
     router.handle(DeckAction("throttle", "focused", 0.0, "changed"))
 
-    assert focused.momentary_calls == [True, False], "recentered, and the output drops"
+    assert focused.momentary_calls == [True, False], "Returned to center; the output drops"
     assert focused.speed_calls == [], "no engine speed reached the panel"
     assert focused.acc_speed_calls == [], "and no accessory speed either"
 
@@ -5710,11 +5726,11 @@ def test_the_asc2_output_stays_on_until_the_last_holder_lets_go() -> None:
     router.handle(DeckAction("throttle", "left", 0.9, "changed"))
     router.handle(DeckAction(SEQUENCE_CONTROL, "focused", 0.0, "released", button=3))
 
-    assert focused.momentary_calls == [True, True], "the stick is still holding it"
+    assert focused.momentary_calls == [True], "the stick is still holding it"
 
     router.handle(DeckAction("throttle", "left", 0.0, "changed"))
 
-    assert focused.momentary_calls == [True, True, False], "and the last holder switched it off"
+    assert focused.momentary_calls == [True, False], "and the last holder switched it off"
 
 
 def test_the_asc2_output_survives_the_stick_letting_go_first() -> None:
@@ -5727,11 +5743,11 @@ def test_the_asc2_output_survives_the_stick_letting_go_first() -> None:
     router.handle(DeckAction(SEQUENCE_CONTROL, "focused", 1.0, "pressed", button=3))
     router.handle(DeckAction("throttle", "left", 0.0, "changed"))
 
-    assert focused.momentary_calls == [True, True], "the button is still holding it"
+    assert focused.momentary_calls == [True], "the button is still holding it"
 
     router.handle(DeckAction(SEQUENCE_CONTROL, "focused", 0.0, "released", button=3))
 
-    assert focused.momentary_calls == [True, True, False]
+    assert focused.momentary_calls == [True, False]
 
 
 def test_a_held_stick_drops_the_asc2_output_even_after_the_pane_changes_scope() -> None:
@@ -5772,7 +5788,7 @@ def test_clear_switches_off_an_output_held_by_two_controls_once() -> None:
     router.handle(DeckAction("throttle", "left", 0.9, "changed"))
     router.clear()
 
-    assert focused.momentary_calls == [True, True, False]
+    assert focused.momentary_calls == [True, False]
 
 
 def test_the_vertical_stick_does_nothing_on_a_bare_power_district() -> None:
@@ -5793,7 +5809,7 @@ def test_the_vertical_stick_does_nothing_on_a_bare_power_district() -> None:
 
 
 def test_a_diagonal_stick_holds_the_asc2_output_and_switches_the_district_at_once() -> None:
-    # Two independent axis actions from one physical stick: neither may consume the other's
+    # Two independent axis actions from one physical stick: each must preserve the other's
     # hold or latch.
     focused = _acc_gui(kind=PANEL_ASC2)
     router, _left, _right, _focused, _global = _router(left=focused)
@@ -5957,9 +5973,8 @@ def test_crossing_the_whole_list_writes_nothing_until_it_is_selected() -> None:
 
 
 def test_tick_never_writes_a_sequence_of_its_own_accord() -> None:
-    # The half-second pause A-7 removed. Nothing in this feature is driven by elapsed time any
-    # more, so a pane left mid-choice stays mid-choice however long it is left: the operator
-    # who walks away from a highlight has not chosen it.
+    # A-7 removed the confirmation delay. Elapsed time must never commit a highlight.
+    # The option remains pending until the operator explicitly selects it.
     focused = _sensor_track_gui()
     focused.sensor_track_index = 2
     router, _left, _right, _focused, _global = _router(left=focused)
@@ -6063,10 +6078,8 @@ def test_an_unset_sequence_is_stepped_onto_the_first_option_either_way() -> None
 
 
 def test_clear_writes_nothing_because_a_stepped_highlight_is_not_a_choice() -> None:
-    # What the removal of the pause takes with it. There was a case for flushing a *pending
-    # write* on a disconnect -- the operator had chosen and only the clock stood in the way --
-    # but a highlight nobody has selected is not a choice, and sending it would be the pad
-    # writing something on its way out that was never asked for.
+    # Disconnect must not flush an unconfirmed highlight as a selection.
+    # No delayed write remains now that confirmation applies the choice immediately.
     focused = _sensor_track_gui()
     focused.sensor_track_index = 6
     router, _left, _right, _focused, _global = _router(left=focused)
@@ -6101,10 +6114,8 @@ def test_two_panes_step_and_select_independently() -> None:
 
 @pytest.mark.parametrize("name", ["throttle", "direction"])
 def test_the_sticks_on_a_sensor_track_panel_are_claimed_and_sent_nowhere(name) -> None:
-    # FR-0: the panel binds the D-pad and nothing else, so the sticks fall to the acc base,
-    # which claims what it has not bound. A Sensor Track has no speed and no direction, and
-    # the pane may still be holding the engine it was driving before the track was picked in
-    # it -- so the alternative to claiming them is ramping that engine from this panel.
+    # FR-0: Sensor Track uses the D-pad. Its accessory base claims unbound stick axes.
+    # Neither axis may drive the engine previously selected in this pane.
     focused = _sensor_track_gui()
     router, _left, _right, _focused, _global = _router(left=focused)
 
@@ -6241,7 +6252,7 @@ def _district_gui():
     EngineGui.on_engine_command's guard (scope in ENGINE/TRAIN with a tmcc_id) therefore
     **passes**. That is what makes this the one accessory panel where an engine command the
     context failed to claim leaves the GUI and goes on the wire, at the district's own
-    address, so the stub applies the same guard rather than recording every call.
+    address. The stub applies that guard instead of recording every call.
     """
     gui = _nav_acc_gui(PANEL_BPC2)
     gui.scope = "TRAIN"

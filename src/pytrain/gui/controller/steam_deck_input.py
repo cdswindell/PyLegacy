@@ -2058,7 +2058,7 @@ class DeckInputRouter:
         # them. Remembered so the release can be delivered even if the pane has changed scope
         # in the meantime: without it a pane re-scoped between press and release would leave
         # an ASC2 output energized with nothing left to turn it off.
-        self._momentary_holds: set[tuple[Target, str]] = set()
+        self._momentary_holds: dict[tuple[Target, str], Any] = {}
         # Maps a target to [delta, next_scroll_time] for a held catalog scroll.
         # next_scroll_time is None until the auto-repeat is armed on the first
         # tick() after the press (arming it tick()-side keeps the timing on the
@@ -2105,7 +2105,7 @@ class DeckInputRouter:
             return
         if action.phase == "released" and (action.target, action.name) in self._momentary_holds:
             # Releases keep ownership when a popup or roster opens over a held output.
-            self._release_momentary(self._target_gui(action.target), (action.target, action.name))
+            self._release_momentary((action.target, action.name))
             return
         list_context = self._sync_list_scrolling(action.target)
         if self._controls_only(action):
@@ -2539,7 +2539,7 @@ class DeckInputRouter:
         gui = self._target_gui(action.target)
         if gui is None or not getattr(gui, "catalog_visible", False):
             return False
-        context = "switch_catalog" if getattr(gui, "switch_active", False) else "catalog"
+        context = self._catalog_context(gui)
         role = self.profile.ui_action(context, action)
         if role is None:
             return False
@@ -2551,7 +2551,10 @@ class DeckInputRouter:
             if role in {"previous", "next"}:
                 self._scrolls.pop(action.target, None)
             return True
-        if role in {"previous", "next"}:
+        if role == "hold":
+            if self._begin_momentary(gui, (action.target, action.name)):
+                gui.on_asc2_momentary(True)
+        elif role in {"previous", "next"}:
             if action.jump_modifier:
                 self._scrolls.pop(action.target, None)
                 gui.scroll_catalog_to_end(to_top=role == "previous")
@@ -2565,7 +2568,24 @@ class DeckInputRouter:
             gui.hide_scope_catalog()
         elif role in {"out", "thru"}:
             gui.on_switch_command(role == "thru")
+        elif role in {"on", "off"}:
+            gui.on_lcs_command(role == "on")
+        elif role == "edit":
+            edit = getattr(gui, "edit_catalog_entry", None)
+            if edit is not None:
+                edit()
         return True
+
+    @staticmethod
+    def _catalog_context(gui) -> str:
+        context = getattr(gui, "catalog_context", None)
+        if isinstance(context, str):
+            return context
+        if getattr(gui, "switch_active", False):
+            return "switch_catalog"
+        if getattr(gui, "route_active", False):
+            return "route_catalog"
+        return "catalog"
 
     def _chooser_only(self, action: DeckAction) -> bool:
         """True when a choice list is open on this pane and the action belongs to it.
@@ -2617,7 +2637,7 @@ class DeckInputRouter:
             self._acc_throttles.pop(target, None)
             self._direction_latches.discard(target)
             for name in ("throttle", "direction"):
-                self._release_momentary(gui, (target, name))
+                self._release_momentary((target, name))
                 self._clear_context_latches(target, name)
             if any(b.action == QUILLING_HORN and b.target == target for b in self.profile.touchpads.values()):
                 self._quills.pop(target, None)
@@ -3135,7 +3155,7 @@ class DeckInputRouter:
             # A momentary output this control turned on is turned off by its release, whatever
             # the pane is showing by then. Resolving the chain again would miss it the moment
             # the pane's scope changed under the thumb, and the output would stay on.
-            self._release_momentary(gui, momentary_key)
+            self._release_momentary(momentary_key)
             return True
         if action.phase == "changed" and momentary_key in self._momentary_holds:
             # The same for a stick, whose letting go is a value rather than an event: back
@@ -3144,7 +3164,7 @@ class DeckInputRouter:
             # the output. The action then carries on to whatever its context says now, so a
             # stick that has become an engine's throttle again is not left half-handled.
             if abs(action.value) <= self.profile.direction_threshold - self.profile.hysteresis:
-                self._release_momentary(gui, momentary_key)
+                self._release_momentary(momentary_key)
         chain = self._context_chain(gui)
         if not chain:
             return False
@@ -3221,13 +3241,14 @@ class DeckInputRouter:
                     self._context_repeats.pop(repeat_key, None)
             if dispatch.verb == VERB_ASC2_MOMENTARY:
                 if action.phase == "pressed":
-                    self._momentary_holds.add(momentary_key)
+                    if not self._begin_momentary(gui, momentary_key):
+                        return True
                 else:
                     # A release with no hold recorded -- the press went to a pane with no gui,
                     # or clear() has been through since. The off goes through the hold
                     # book-keeping either way, so it cannot switch off an output another
                     # control is still holding.
-                    self._release_momentary(gui, momentary_key)
+                    self._release_momentary(momentary_key)
                     return True
             if action.phase == "pressed":
                 self._dispatch(gui, action, dispatch, pressed=True)
@@ -3259,7 +3280,15 @@ class DeckInputRouter:
             spec = resolution.context
         return action_name in spec.yields_to_catalog
 
-    def _release_momentary(self, gui, hold: tuple[Target, str]) -> None:
+    def _begin_momentary(self, gui, hold: tuple[Target, str]) -> bool:
+        """Capture the receiving pane and activate only its first held control."""
+        if hold in self._momentary_holds:
+            return False
+        already_held = any(owner is gui for owner in self._momentary_holds.values())
+        self._momentary_holds[hold] = gui
+        return not already_held
+
+    def _release_momentary(self, hold: tuple[Target, str]) -> None:
         """Let go of one momentary hold, switching the output off if it was the last.
 
         More than one control can hold the same output: the face button and the D-pad both
@@ -3270,16 +3299,16 @@ class DeckInputRouter:
         "The same output" is the pane rather than the target name, because the two are not the
         same thing: the bundled profile aims the sticks at left and right and the buttons at
         focused, so two holds on one accessory routinely wear different target names.
-        Comparing the panes they resolve to is what makes them count as one.
+        The receiving pane is captured on press, so moving focus cannot redirect a release.
         """
         if hold not in self._momentary_holds:
             # Nothing held here: a stick resting inside the dead band reports its position
             # every poll, and none of those is a release of something never pressed.
             return
-        self._momentary_holds.discard(hold)
+        gui = self._momentary_holds.pop(hold)
         if gui is None:
             return
-        if any(self._target_gui(target) is gui for target, _ in self._momentary_holds):
+        if any(owner is gui for owner in self._momentary_holds.values()):
             return
         if hasattr(gui, "on_asc2_momentary"):
             gui.on_asc2_momentary(False)
@@ -3293,7 +3322,7 @@ class DeckInputRouter:
         once.
         """
         for hold in tuple(self._momentary_holds):
-            self._release_momentary(self._target_gui(hold[0]), hold)
+            self._release_momentary(hold)
         self._momentary_holds.clear()
 
     def _clear_context_latches(self, target: Target, action_name: str) -> None:
@@ -3345,14 +3374,14 @@ class DeckInputRouter:
         """
         hold = (action.target, action.name)
         if abs(action.value) <= self.profile.direction_threshold - self.profile.hysteresis:
-            self._release_momentary(gui, hold)
+            self._release_momentary(hold)
             return
         if abs(action.value) < self.profile.direction_threshold or hold in self._momentary_holds:
             # Inside the hysteresis band, or already holding: a stick held over reports its
             # position every poll and none of those is a fresh press.
             return
-        self._momentary_holds.add(hold)
-        self._dispatch(gui, action, dispatch, pressed=True)
+        if self._begin_momentary(gui, hold):
+            self._dispatch(gui, action, dispatch, pressed=True)
 
     def _dispatch_analog(self, gui, action: DeckAction, dispatch: Dispatch) -> None:
         """Track a stick that drives a value rather than firing a command.
@@ -3435,7 +3464,7 @@ class DeckInputRouter:
             ("lcs", getattr(gui, "lcs_config_visible", False)),
             ("route_picker", getattr(gui, "route_picker", None) is not None),
             ("popup", getattr(gui, "popup_visible", False)),
-            ("switch_catalog", getattr(gui, "catalog_visible", False) and getattr(gui, "switch_active", False)),
+            (self._catalog_context(gui), getattr(gui, "catalog_visible", False)),
             ("catalog", getattr(gui, "catalog_visible", False)),
             ("admin", getattr(gui, "admin_visible", False)),
             ("list", getattr(gui, "list_scroll_panel", None) is not None),

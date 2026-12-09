@@ -467,8 +467,10 @@ The defaults below describe the bundled controller profile. Context can change a
 | D-pad on an engine | Up Boost, Down Brake, Left Smoke Down, Right Smoke Up. |
 | L2 / R2 on an engine | Shutdown / Startup, with supported short/held variants. On BPC2/ASC2 they operate Off/On immediately. |
 | B on Operating or TMCC accessories | Back. From Options, returns to the previously open accessory page. |
-| D-pad Up/Down in a roster | Changes the highlighted row; A or Right normally selects it. Switches use Right for Thru and Left for Out. |
+| D-pad Up/Down in a roster | Changes the highlighted row; A or Right normally selects it. Switches use A/Right for Thru and X/Left for Out. Y opens the highlighted Switch or Route editor. |
 | X in an editor or popup | Close/Cancel, preserving unsaved-edit confirmation where applicable. |
+
+On BPC2/ASC2 roster rows, **A or D-pad Right** turns the highlighted output On; **X or D-pad Left** turns it Off. **B** holds a supported ASC2 output On until released; **Y** opens the record editor. These operating keys leave the roster visible. The tile turns green and selects On while Hold is active, then returns to Off on release. Received feedback updates the tile without replacing its pressed key.
 
 On the Sensor Track Action page, Up/Down previews a highlighted option. **A or D-pad Right** applies it and returns to the roster. **X or D-pad Left** cancels and returns without changing the previous option. **B** returns to the roster.
 

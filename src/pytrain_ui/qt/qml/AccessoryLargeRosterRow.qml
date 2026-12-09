@@ -11,8 +11,8 @@ Item {
     readonly property bool relay: !entry.uncoupler && (entry.kind === "BPC2" || entry.kind === "ASC2")
     readonly property bool operating: entry.kind === "OPERATING"
     readonly property bool sensor: entry.kind === "SENSOR"
-    readonly property bool stateOn: relay && entry.quickActions.some(action => action.key === "ON" && action.selected)
-    readonly property bool stateOff: relay && entry.quickActions.some(action => action.key === "OFF" && action.selected)
+    property bool stateOn: false
+    property bool stateOff: false
     readonly property Item actionPanel: relay ? quickActions : directActions
     readonly property real actionWidth: Math.floor(Math.max(70, Math.min(92,
         (details.width - 64 - 24 * entry.quickActions.length) / Math.max(1, entry.quickActions.length))))
@@ -23,6 +23,8 @@ Item {
     signal infoRequested(string key)
     signal editRequested(int tmccId, string kind)
     signal accessoryPressChanged(bool active)
+    signal momentaryChanged(var owner, bool active)
+    signal powerActionTriggered()
 
     RowLayout {
         anchors.fill: parent
@@ -136,7 +138,15 @@ Item {
                 Repeater {
                     model: root.entry.quickActions
                     AccessoryActionButton {
+                        id: actionKey
                         required property var modelData
+                        onHeldAddressChanged: root.momentaryChanged(actionKey, heldAddress !== 0)
+                        Connections {
+                            target: actionKey
+                            function onClicked() {
+                                if (actionKey.action !== "HOLD") root.powerActionTriggered()
+                            }
+                        }
                         controller: root.controller
                         tmccId: root.entry.primaryTmccId
                         deviceKind: root.entry.kind
@@ -153,7 +163,8 @@ Item {
                         Accessible.name: modelData.label
                         font.pixelSize: root.actionWidth >= 88 ? 24 : 21
                         font.bold: true
-                        selected: modelData.selected || root.heldAddress !== 0
+                        selected: modelData.key === "ON" ? root.stateOn : modelData.key === "OFF" ? root.stateOff
+                            : modelData.selected || root.heldAddress !== 0
                         enabled: modelData.enabled === undefined || modelData.enabled
                         onAccessoryPressChanged: active => root.accessoryPressChanged(active)
                     }

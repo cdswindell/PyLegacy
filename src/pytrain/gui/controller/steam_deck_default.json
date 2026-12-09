@@ -311,10 +311,15 @@
     },
     "switch_catalog": {
       "out": [
+        "button:2",
         "dpad:left"
       ],
       "thru": [
+        "button:0",
         "dpad:right"
+      ],
+      "edit": [
+        "button:3"
       ]
     },
     "route_builder": {
@@ -340,6 +345,29 @@
         "action:rear_coupler",
         "action:front_coupler"
       ]
+    },
+    "route_catalog": {
+      "edit": [
+        "button:3"
+      ]
+    },
+    "relay_catalog": {
+      "on": [
+        "button:0",
+        "dpad:right"
+      ],
+      "off": [
+        "button:2",
+        "dpad:left"
+      ],
+      "hold": [
+        "button:1"
+      ],
+      "edit": [
+        "button:3"
+      ],
+      "select": [],
+      "back": []
     }
   },
   "contexts": {

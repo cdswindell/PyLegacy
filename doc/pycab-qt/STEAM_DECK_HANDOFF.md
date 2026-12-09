@@ -2430,3 +2430,36 @@ queued motion across HALT and completing the shared keyboard ASC2 Hold release
 lifecycle. Record-replacement fencing and action-key haptic coverage also need
 follow-up. These are reviewed findings, not fixes in the documentation commit;
 accepted G10/G11 decisions remain unchanged.
+
+## ASC2 Hold feedback and consistent roster editing keys, December 9
+
+Small and Large relay rows now refresh their power colors and On/Off selection
+from cached presentation data while a pointer remains down. The held delegate
+is retained. Hold previews On at activation and Off immediately at release;
+a bounded 1.5-second release preview smooths delayed/coalesced feedback without
+pretending to acknowledge hardware. Ordinary accepted power actions clear that
+pending preview, and old owners/timers cannot overwrite a newer hold.
+
+Deck BPC2/ASC2 roster bindings are A/Right=On, X/Left=Off, B=Hold on supported
+ASC2 ports, and Y=Edit. Switches use A/Right=Thru, X/Left=Out, Y=Edit. Routes
+retain A/Right=Align and add Y=Edit. These use profile UI roles in the shared
+JSON and fallback defaults; in-app Help resolves those same selectors, including
+custom overrides. Route Builder retains its draft-editing Y=Out behavior.
+
+Momentary input now captures its receiving pane as well as its address. Changing
+focus, scope, or the roster highlight cannot redirect release, and disconnect
+releases the original output once. Multiple physical holders share activation
+and the final release. Existing operating-panel holds, Back/Options behavior,
+and asynchronous controller delivery remain in the existing paths.
+
+Verification covers default/custom keys and Help, both Deck panes and existing
+editor entry points, Small/Large Pi/Deck/Mac touch feedback, delayed/coalesced
+updates, replacement owners and timeout, plus Back/Options and release-stop
+regressions. The modified controller tests also receive explicit nullable-fixture
+checks and comment/type cleanup required by PyCharm inspection. Hardware feedback
+timing and physical touch feel remain operator acceptance checks.
+
+Final checks: 11,507 unit tests pass (35 skipped, 114 native scenarios deselected;
+two existing fixture warnings). All five affected native scenarios pass. The five
+modified test files have zero PyCharm findings, including warnings and weak
+warnings. Whole-repository Ruff lint and formatting checks pass.
