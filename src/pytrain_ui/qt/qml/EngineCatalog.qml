@@ -5,6 +5,8 @@ import QtQuick.Layouts
 RosterPanel {
     id: root
     readonly property Item inputRoster: listView
+    readonly property var controllerRow: rosterFocus.targetFor(rosterRows)
+    RosterFocus { id: rosterFocus; view: listView; rows: root.rosterRows; scope: root.scope; category: root.scope + ":" + root.typeFilter }
     property bool deckLayout: false
     property string informationTitle: ""
     property string informationIdentity: ""
@@ -170,6 +172,7 @@ RosterPanel {
     ListModel { id: rosterModel; dynamicRoles: true }
 
     function syncRoster() {
+        const focusedKey = rosterFocus.beginUpdate()
         // Update feedback in place so rows retain their viewport position and active gestures.
         for (let index = 0; index < rosterRows.length; ++index) {
             const nextRow = rosterRows[index]
@@ -187,6 +190,7 @@ RosterPanel {
         }
         if (rosterModel.count > rosterRows.length)
             rosterModel.remove(rosterRows.length, rosterModel.count - rosterRows.length)
+        rosterFocus.finishUpdate(focusedKey, rosterRows)
     }
 
     ColumnLayout {

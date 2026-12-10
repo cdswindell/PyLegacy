@@ -33,6 +33,10 @@ Popup {
     readonly property bool roomyReview: width >= 600 && height >= 900
     readonly property int reviewFooterHeight: metrics.footerActionHeight(24)
     property string configureError: ""
+    property var initialAddress: null
+    property var entryModules: []
+    property string entryContext: ""
+    property bool entryResolved: false
     property var initialModule: null
     property string originalConfiguration: ""
     readonly property string draftConfiguration: controller ? JSON.stringify([
@@ -132,9 +136,7 @@ Popup {
         if (showingModules) {
             const row = moduleRoster.model[moduleRoster.currentIndex]
             if (row) {
-                controller.selectConfiguredModule(row.deviceKey, row.tmccId, row.scope)
-                showDeviceDetails()
-                originalConfiguration = draftConfiguration
+                chooseModule(row)
             }
             return
         }
@@ -164,8 +166,7 @@ Popup {
         Qt.callLater(controllerReveal)
     }
     function controllerAdvance() {
-        if (showingModules || page === 0) controllerMark()
-        else if (nextButton.enabled) { controllerMark(); nextButton.clicked() }
+        if (nextButton.visible && nextButton.enabled) nextButton.clicked()
     }
     function controllerBack() {
         if (showingModules) showingModules = false
@@ -203,6 +204,61 @@ Popup {
         initialModule = {key: key, baseId: baseId, scope: scope}
         open()
     }
+    function cancelAutomaticEntry() {
+        initialAddress = null
+        entryModules = []
+        entryContext = ""
+    }
+    function chooseDevice(key, advance) {
+        cancelAutomaticEntry()
+        controller.selectDevice(key)
+        if (advance) showDeviceDetails()
+    }
+    function chooseModule(row) {
+        cancelAutomaticEntry()
+        controller.selectConfiguredModule(row.deviceKey, row.tmccId, row.scope)
+        showDeviceDetails()
+        originalConfiguration = draftConfiguration
+    }
+    function openForAddress(address, scope, kind = "", addresses = []) {
+        initialAddress = {address: address, scope: scope, kind: kind, addresses: addresses}
+        open()
+    }
+    function resolveEntry() {
+        if (!visible || !initialAddress || entryResolved) return
+        let candidates = []
+        const addresses = initialAddress.addresses && initialAddress.addresses.length
+            ? initialAddress.addresses : [initialAddress.address]
+        for (const address of addresses) {
+            for (const row of controller.modulesForAddress(address, initialAddress.scope)) {
+                if (!candidates.some(entry => entry.deviceKey === row.deviceKey
+                    && entry.tmccId === row.tmccId && entry.scope === row.scope)) candidates.push(row)
+            }
+        }
+        const kind = initialAddress.kind === "SENSOR" ? "sensor_track" : initialAddress.kind.toLowerCase()
+        const matching = candidates.filter(row => row.deviceKey === kind)
+        if (matching.length) candidates = matching
+        if (!candidates.length) return
+        entryResolved = true
+        if (candidates.length === 1) {
+            const row = candidates[0]
+            controller.selectConfiguredModule(row.deviceKey, row.tmccId, row.scope)
+            entryContext = "Opened from " + row.scope + " " + row.selectedId
+                + (row.port ? " · Port " + row.port : "") + ". Configuring the entire "
+                + row.module + " at " + row.scope + " " + row.tmccId + "."
+            showDeviceDetails()
+            if (row.deviceKey === "amc2") page = 2
+        } else {
+            entryModules = candidates
+            entryContext = "Several LCS modules serve this tile. Choose the module to configure."
+            showingModules = true
+        }
+        originalConfiguration = draftConfiguration
+    }
+    Connections {
+        target: root.controller
+        function onChanged() { root.resolveEntry() }
+    }
     property alias baseIdText: baseIdField.text
 
     function showDeviceDetails() {
@@ -225,10 +281,14 @@ Popup {
             if (initialModule.key === "amc2")
                 page = 2
         }
+        resolveEntry()
         controller.refreshModules()
         originalConfiguration = draftConfiguration
     }
-    onClosed: { initialModule = null; controllerActive = false; controllerHighlight = null }
+    onClosed: {
+        initialModule = null; initialAddress = null; entryModules = []; entryContext = ""; entryResolved = false
+        controllerActive = false; controllerHighlight = null
+    }
 
     background: Rectangle {
         color: "#102858"
@@ -277,6 +337,16 @@ Popup {
             }
         }
 
+        Label {
+            objectName: "lcsEntryContext"
+            Layout.fillWidth: true
+            visible: root.entryContext.length > 0
+            text: root.entryContext
+            color: "#bcd9f0"
+            font.pixelSize: 14
+            wrapMode: Text.WordWrap
+        }
+
         Item {
             id: deviceSelection
             objectName: "lcsDeviceSelection"
@@ -310,11 +380,8 @@ Popup {
                         text: modelData.label + (modelData.blurb.length ? "   " + modelData.blurb : "")
                         font.bold: true
                         distinguishDoubleClick: true
-                        onClicked: root.controller.selectDevice(modelData.key)
-                        onDoubleClicked: {
-                            root.controller.selectDevice(modelData.key)
-                            root.showDeviceDetails()
-                        }
+                        onClicked: root.chooseDevice(modelData.key, false)
+                        onDoubleClicked: root.chooseDevice(modelData.key, true)
                     }
                 }
 
@@ -858,7 +925,9 @@ Popup {
             model: {
                 if (!root.controller)
                     return []
-                const rows = root.controller.modules.slice()
+                const rows = root.controller.modules.filter(row => !root.entryModules.length
+                    || root.entryModules.some(entry => entry.deviceKey === row.deviceKey
+                        && entry.tmccId === row.tmccId && entry.scope === row.scope))
                 rows.sort(function(a, b) {
                     if (root.moduleSortKey === "tmccId")
                         return a.tmccId - b.tmccId || a.module.localeCompare(b.module) || a.scope.localeCompare(b.scope)
@@ -932,9 +1001,7 @@ Popup {
 
                 TapHandler {
                     onTapped: {
-                        root.controller.selectConfiguredModule(modelData.deviceKey, modelData.tmccId, modelData.scope)
-                        root.showDeviceDetails()
-                        root.originalConfiguration = root.draftConfiguration
+                        root.chooseModule(modelData)
                     }
                 }
             }
@@ -1002,6 +1069,7 @@ Popup {
                 visible: root.showingModules || root.page === 0
                 text: root.showingModules ? "Back" : "My Modules"
                 onClicked: {
+                    root.cancelAutomaticEntry()
                     if (root.showingModules) {
                         root.showingModules = false
                     } else {

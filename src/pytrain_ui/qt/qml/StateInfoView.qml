@@ -17,6 +17,9 @@ Rectangle {
             engineTypes.positionViewAtIndex(picker.currentIndex, ListView.Contain)
         }
     }
+    function controllerSave() {
+        if (saveAccessoryIdentity.visible && saveAccessoryIdentity.enabled) saveAccessoryIdentity.clicked()
+    }
     function controllerSelectChoice() { if (controllerChoiceVisible) fieldEditor.submit() }
     function controllerCancelChoice() { if (controllerChoiceVisible) fieldEditor.close() }
     signal closeRequested()
@@ -667,6 +670,7 @@ Rectangle {
                 onClicked: root.closeRequested()
             }
             RecordFooterButton {
+                id: saveAccessoryIdentity
                 objectName: "saveAccessoryIdentity"
                 visible: !root.readOnly && root.inlineIdentity && !root.addingAccessory
                 text: "Save"
@@ -794,7 +798,7 @@ Rectangle {
 
     Popup {
         id: fieldEditor
-        PanePopupScope { popup: fieldEditor; owner: root }
+        PanePopupScope { popup: fieldEditor; owner: root; saveButton: fieldSave; cancelButton: fieldCancel }
         objectName: "stateInfoFieldEditor"
         property var field: ({})
         property string errorText: ""
@@ -989,12 +993,14 @@ Rectangle {
                 Layout.topMargin: metrics.footerOffset(implicitHeight, parent.spacing)
                 spacing: 18
                 FooterButton {
+                    id: fieldCancel
                     text: fieldEditor.choice || fieldEditor.roadName ? "Cancel" : "Close"
                     Layout.preferredHeight: Math.round(56 * fieldEditor.editorScale)
                     font.pixelSize: Math.round(18 * fieldEditor.editorScale)
                     onClicked: fieldEditor.close()
                 }
                 FooterButton {
+                    id: fieldSave
                     text: fieldEditor.roadName ? "Save" : "Apply"
                     Layout.preferredHeight: Math.round(56 * fieldEditor.editorScale)
                     font.pixelSize: Math.round(18 * fieldEditor.editorScale)

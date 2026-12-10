@@ -113,20 +113,33 @@ Rectangle {
             controllerRoster ? controllerRoster.rosterRows : []
         return Array.isArray(rows) ? rows : []
     }
-    readonly property var controllerRow: {
-        const list = controllerRoster ? controllerRoster.inputRoster : null
-        const index = list ? list.currentIndex : -1
-        return index >= 0 && index < controllerRows.length ? controllerRows[index] : ({})
-    }
+    readonly property var controllerRow: controllerRoster ? controllerRoster.controllerRow : ({})
     readonly property var controllerInfo: stateInfoScope === "ACC"
         ? (stateInfoFromTab ? accessoryOperatingView.controllerInfo : accessoryInfo)
         : operatingCabView.controllerInfo
     readonly property var controllerLcs: activeScope === "SWITCH" ? switchOpsView.controllerLcs
         : activeScope === "ROUTE" ? routeOpsView.controllerLcs : accessoryLcsConfig
+    property var controllerPopupScopes: []
+    readonly property var controllerTopPopup: {
+        let top = null
+        for (const scope of controllerPopupScopes)
+            if (scope.active && scope.popup && scope.popup.visible && (!top || scope.popupLayer > top.popupLayer))
+                top = scope
+        return top
+    }
+    function controllerSavePopup() {
+        if (controllerTopPopup) controllerTopPopup.activateSave()
+        else if (stateInfoVisible) controllerInfo.controllerSave()
+    }
+    function controllerBackPopup() {
+        if (controllerTopPopup && controllerTopPopup.activateBack()) return
+        controllerClosePopup()
+    }
     readonly property bool controllerPanelAvailable: !cabMenu.visible && !discardChanges.visible && !manageVisible
     readonly property var controllerInputState: ({
         chooser: controllerPanelAvailable && stateInfoVisible && controllerInfo.controllerChoiceVisible,
-        lcs: controllerPanelAvailable && controllerLcs.visible,
+        lcs: controllerPanelAvailable && controllerLcs.visible
+            && (!controllerTopPopup || controllerTopPopup.popup === controllerLcs),
         routePicker: controllerPanelAvailable && activeScope === "ROUTE" && routeOpsView.controllerRoutePicker,
         routeBuilder: controllerPanelAvailable && activeScope === "ROUTE" && routeOpsView.controllerRouteBuilder,
         routeList: controllerPanelAvailable && activeScope === "ROUTE" && routeOpsView.controllerRouteList,
@@ -183,6 +196,7 @@ Rectangle {
     }
 
     function controllerClosePopup() {
+        if (controllerTopPopup) { controllerTopPopup.activateCancel(); return }
         if (activeScope === "ROUTE" && routeOpsView.controllerRoutePicker) {
             routeOpsView.controllerPickerCancel()
             return

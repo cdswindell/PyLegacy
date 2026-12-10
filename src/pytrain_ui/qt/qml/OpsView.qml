@@ -65,6 +65,8 @@ RosterPanel {
         }
     }
     readonly property Item inputRoster: roster
+    readonly property var controllerRow: rosterFocus.targetFor(rosterRows)
+    RosterFocus { id: rosterFocus; view: roster; rows: root.rosterRows; scope: root.controller ? root.controller.scope : ""; category: (root.controller ? root.controller.scope : "") + ":" + (root.controller && root.controller.scope === "SWITCH" ? root.switchStateFilter : root.routeStateFilter) }
     readonly property bool searchSortOpen: deckSearchSort.visible
     readonly property bool rosterToolsEnabled: !!controller && !(lcsConfig.visible || routeBuilder.visible || routePicker.visible)
     readonly property bool controllerPopupOpen: searchSortOpen || tmccKeypad.visible || searchField.keyboardOpen || rosterOptions.optionsOpen
@@ -302,6 +304,7 @@ RosterPanel {
     }
 
     function syncRoster() {
+        const focusedKey = rosterFocus.beginUpdate()
         // Update existing rows in place so feedback preserves delegates, focus, and scrolling.
         for (let index = 0; index < rosterRows.length; ++index) {
             const nextRow = rosterRows[index]
@@ -318,6 +321,7 @@ RosterPanel {
         }
         if (rosterModel.count > rosterRows.length)
             rosterModel.remove(rosterRows.length, rosterModel.count - rosterRows.length)
+        rosterFocus.finishUpdate(focusedKey, rosterRows)
     }
 
     function canSetSwitchAddress(text) {
@@ -741,7 +745,12 @@ RosterPanel {
                     visible: !!controller && controller.scope === "SWITCH" && !!root.lcsController
                     text: "LCS…"
                     enabled: !(lcsConfig.visible || routeBuilder.visible || routePicker.visible)
-                    onClicked: lcsConfig.open()
+                    onClicked: {
+                        const row = root.controllerRow
+                        if (row.tmccId && row.lcsAssociations)
+                            lcsConfig.openForAddress(row.tmccId, "SWITCH")
+                        else lcsConfig.open()
+                    }
                 }
             }
             RosterSearchTitle {
@@ -1135,7 +1144,7 @@ RosterPanel {
 
     Popup {
         id: routeBuilder
-        PanePopupScope { popup: routeBuilder; owner: root }
+        PanePopupScope { popup: routeBuilder; owner: root; saveButton: routeSave; cancelButton: routeCancel }
         objectName: "routeBuilder"
         onClosed: { root.clearingRouteId = 0; root.savingRouteId = 0 }
         readonly property bool compact: height < 920
@@ -1507,6 +1516,7 @@ RosterPanel {
                     Layout.preferredWidth: 0
                     Layout.preferredHeight: routeBuilder.footerHeight
                     Layout.minimumHeight: routeBuilder.minimumButtonHeight
+                    id: routeCancel
                     text: "Cancel"
                     font.pixelSize: metrics.editorButtonFontSize
                     onClicked: root.routeCloseRequested()
@@ -1517,6 +1527,7 @@ RosterPanel {
                     Layout.preferredHeight: routeBuilder.footerHeight
                     Layout.minimumHeight: routeBuilder.minimumButtonHeight
                     activateOnRelease: true
+                    id: routeSave
                     text: "Save"
                     font.pixelSize: metrics.editorButtonFontSize
                     font.bold: true
@@ -1737,7 +1748,7 @@ RosterPanel {
 
     Popup {
         id: addSwitchPopup
-        PanePopupScope { popup: addSwitchPopup; owner: root }
+        PanePopupScope { popup: addSwitchPopup; owner: root; saveButton: root.addingAsc2Switch ? asc2Save : null }
         readonly property bool roomyEditor: Overlay.overlay.height >= 900
         objectName: "addSwitchDialog"
         x: Math.max(0, (Overlay.overlay.width - width) / 2)
@@ -1884,6 +1895,7 @@ RosterPanel {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 0
                     Layout.preferredHeight: metrics.footerActionHeight(22)
+                    id: asc2Save
                     text: root.addingAsc2Switch ? "Save" : "Add Switch"
                     font.pixelSize: 22
                     font.bold: true
@@ -1960,7 +1972,7 @@ RosterPanel {
 
     Popup {
         id: switchEditor
-        PanePopupScope { popup: switchEditor; owner: root }
+        PanePopupScope { popup: switchEditor; owner: root; saveButton: switchSave; cancelButton: switchCancel }
         readonly property bool roomyEditor: Overlay.overlay.height >= 900
         objectName: "switchEditor"
         onClosed: { root.clearingSwitchId = 0; root.savingSwitchId = 0; controller.endSwitchEdit() }
@@ -2085,6 +2097,7 @@ RosterPanel {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 0
                     Layout.preferredHeight: metrics.footerActionHeight(metrics.editorButtonFontSize)
+                    id: switchCancel
                     text: "Cancel"
                     font.pixelSize: metrics.editorButtonFontSize
                     onClicked: switchEditor.close()
@@ -2094,6 +2107,8 @@ RosterPanel {
                     Layout.preferredWidth: 0
                     Layout.preferredHeight: metrics.footerActionHeight(metrics.editorButtonFontSize)
                     activateOnRelease: true
+                    id: switchSave
+                    objectName: "switchEditorSave"
                     text: "Save"
                     font.pixelSize: metrics.editorButtonFontSize
                     font.bold: true

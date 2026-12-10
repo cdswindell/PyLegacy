@@ -747,6 +747,7 @@ def binding_context_sections(profile: ControlProfile) -> tuple[ControlSection, .
         "add": "Add highlighted entry",
         "clear": "Clear",
         "close": "Close",
+        "save": "Save / Apply (when available; panel assignments take priority)",
         "modifier": "Maintenance chord modifier",
         "tabs": "Move between tabs",
         "tab_previous": "Previous tab",

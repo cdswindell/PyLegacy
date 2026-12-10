@@ -5,7 +5,7 @@ import QtQuick.Layouts
 Popup {
     id: root
     property Item popupOwner: null
-    PanePopupScope { popup: root; owner: root.popupOwner }
+    PanePopupScope { popup: root; owner: root.popupOwner; saveButton: keyboardSave; cancelButton: keyboardCancel }
     PanelMetrics { id: panelMetrics }
     objectName: "searchKeyboard"
     property string title: "Search"
@@ -190,6 +190,7 @@ Popup {
                 onClicked: root.clearEntry()
             }
             KeyboardKey {
+                id: keyboardCancel
                 text: "Cancel"
                 Layout.preferredHeight: panelMetrics.footerActionHeight(font.pixelSize)
                 onClicked: {
@@ -201,6 +202,7 @@ Popup {
                 }
             }
             KeyboardKey {
+                id: keyboardSave
                 text: root.saveEntry ? "Save" : "Done"
                 Layout.preferredHeight: panelMetrics.footerActionHeight(font.pixelSize)
                 highlighted: true

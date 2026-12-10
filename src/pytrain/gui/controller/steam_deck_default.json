@@ -189,6 +189,12 @@
     "popup": {
       "close": [
         "button:2"
+      ],
+      "save": [
+        "button:0"
+      ],
+      "back": [
+        "button:1"
       ]
     },
     "help": {
@@ -285,7 +291,7 @@
         "dpad:left"
       ],
       "clear": [
-        "button:1"
+        "button:3"
       ]
     },
     "accessory": {

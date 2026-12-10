@@ -113,6 +113,7 @@ def factory(argv):
                        if item.isVisible() and item.objectName() == "tmccKeypadSetAddressButton"))
 
             if mode != "before_open":
+                wait_for(lambda: workspace.property("stateInfoVisible"))
                 assert workspace.property("stateInfoVisible")
                 assert controller.model["creating"]
                 wait_for(lambda: bool(controller.model.get("identity")))

@@ -17,6 +17,8 @@ QtObject {
     }
 
     function closePopup() { workspace.controllerClosePopup() }
+    function savePopup() { workspace.controllerSavePopup() }
+    function backPopup() { workspace.controllerBackPopup() }
     function moveChooser(delta) { workspace.controllerInfo.controllerMoveChoice(delta) }
     function selectChooser() { workspace.controllerInfo.controllerSelectChoice() }
     function cancelChooser() { workspace.controllerInfo.controllerCancelChoice() }

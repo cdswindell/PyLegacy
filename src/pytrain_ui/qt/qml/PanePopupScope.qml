@@ -8,6 +8,23 @@ Item {
     height: 0
     visible: false
 
+    property Item saveButton: null
+    property Item cancelButton: null
+    property Item backButton: null
+    function activateSave() {
+        if (saveButton && saveButton.visible && saveButton.enabled) saveButton.clicked()
+    }
+    function activateBack() {
+        if (!backButton || !backButton.visible) return false
+        if (backButton.enabled) backButton.clicked()
+        return true
+    }
+    function activateCancel() {
+        if (cancelButton) {
+            if (cancelButton.visible && cancelButton.enabled) cancelButton.clicked()
+        } else if (popup) popup.close()
+    }
+
     property QtObject popup: null
     property Item owner: null
     property Item boundsOwner: null
@@ -139,6 +156,8 @@ Item {
         }
         refreshBounds()
         engaged = true
+        if (workspace.controllerPopupScopes !== undefined)
+            workspace.controllerPopupScopes = workspace.controllerPopupScopes.concat([root])
     }
 
     function captureGeometry() {
@@ -162,6 +181,8 @@ Item {
         // Restore the anchor while its temporary parent is still valid, then
         // restore the parent. No x/y setter ever touches an anchored popup.
         anchorReady = false
+        if (workspace && workspace.controllerPopupScopes !== undefined)
+            workspace.controllerPopupScopes = workspace.controllerPopupScopes.filter(scope => scope !== root)
         engaged = false
         geometryReady = false
         originalParent = null

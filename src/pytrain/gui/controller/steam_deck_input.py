@@ -2536,7 +2536,7 @@ class DeckInputRouter:
             if action.phase == "pressed":
                 gui.page_controls(forward=role == "next")
             return True
-        if role == "close":
+        if role in {"close", "back"}:
             # The controls screen is owned by the host GUI, not by this pane's popup
             # manager, so the popup_visible path below would not see it.
             if action.phase == "pressed" and hasattr(gui, "close_controls"):
@@ -2548,11 +2548,13 @@ class DeckInputRouter:
         gui = self._target_gui(action.target)
         if gui is None or not getattr(gui, "popup_visible", False):
             return False
-        if self.profile.ui_action("popup", action) != "close":
+        role = self.profile.ui_action("popup", action)
+        handler = getattr(gui, {"save": "save_popup", "back": "back_popup", "close": "close_popup"}.get(role, ""), None)
+        if handler is None:
             return False
         self._held_commands.pop(action.button, None)
         if action.phase == "pressed":
-            gui.close_popup()
+            handler()
         return True
 
     def _catalog_only(self, action: DeckAction) -> bool:
@@ -2632,7 +2634,7 @@ class DeckInputRouter:
         if role == "select":
             gui.select_chooser()
             return True
-        if role in {"cancel", "close"}:
+        if role in {"cancel", "close", "back"}:
             gui.cancel_chooser()
             return True
         return True
@@ -2714,7 +2716,7 @@ class DeckInputRouter:
         elif role == "add":
             self._picker_scrolls.pop(action.target, None)
             panel.pad_add()
-        elif role in {"cancel", "close"}:
+        elif role in {"cancel", "close", "back"}:
             self._picker_scrolls.pop(action.target, None)
             panel.cancel()
         return True

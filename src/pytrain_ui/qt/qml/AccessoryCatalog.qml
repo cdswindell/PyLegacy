@@ -5,6 +5,8 @@ import QtQuick.Layouts
 RosterPanel {
     id: root
     readonly property Item inputRoster: listView
+    readonly property var controllerRow: rosterFocus.targetFor(rosterRows)
+    RosterFocus { id: rosterFocus; view: listView; rows: root.rosterRows; scope: "ACC"; category: root.typeFilter }
     readonly property bool searchSortOpen: deckSearchSort.visible
     readonly property bool controllerPopupOpen: searchSortOpen || tmccKeypad.visible || searchField.keyboardOpen || rosterOptions.optionsOpen
 
@@ -182,8 +184,11 @@ RosterPanel {
     }
 
     function openLcsConfiguration() {
-        if (root.lcsConfig)
-            lcsConfig.open()
+        if (!root.lcsConfig) return
+        const row = controllerRow
+        if (row.primaryTmccId && row.lcsAssociations)
+            lcsConfig.openForAddress(row.primaryTmccId, "ACC", row.kind, row.tmccIds)
+        else lcsConfig.open()
     }
 
     function openDirectControl(tmccId) {
@@ -514,9 +519,7 @@ RosterPanel {
                     return
 
                 // Feedback replaces the array model; retain the controller target by identity.
-                const hadRows = model && model.length > 0
-                const selectedKey = currentIndex >= 0 && model && currentIndex < model.length
-                    ? model[currentIndex].key : ""
+                const selectedKey = rosterFocus.beginUpdate()
                 const previousY = contentY
                 // The top of the viewport may fall in the gap between delegates.
                 let index = indexAt(width / 2, contentY)
@@ -527,9 +530,9 @@ RosterPanel {
                 const anchorIndex = item ? rows.findIndex(entry => entry.key === item.modelData.key) : -1
 
                 model = rows
-                if (selectedKey || hadRows)
-                    currentIndex = selectedKey ? rows.findIndex(entry => entry.key === selectedKey) : -1
+                const retainedFocus = rosterFocus.finishUpdate(selectedKey, rows)
                 forceLayout()
+                if (!retainedFocus) return
                 if (anchorIndex >= 0) {
                     positionViewAtIndex(anchorIndex, ListView.Beginning)
                     forceLayout()

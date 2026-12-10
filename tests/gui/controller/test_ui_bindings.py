@@ -237,7 +237,11 @@ def test_null_disables_a_ui_role_without_changing_the_engine_binding():
 def test_profile_help_names_custom_controls_and_dispatches():
     profile = profile_with_ui({"popup": {"close": ["button:16"]}, "catalog": {"select": ["button:3"]}})
     sections = {section.title: section for section in binding_context_sections(profile)}
-    assert [(entry.input, entry.action) for entry in sections["Popups"].entries] == [("R4", "Close")]
+    assert [(entry.input, entry.action) for entry in sections["Popups"].entries] == [
+        ("A", "Save / Apply (when available; panel assignments take priority)"),
+        ("R4", "Close"),
+        ("B", "Back"),
+    ]
     selected = next(entry for entry in sections["Rosters"].entries if entry.action == "Select highlighted entry")
     assert selected.input == "Y"
     assert any(entry.action == "Align route" for entry in sections["Route controls"].entries)
@@ -364,3 +368,49 @@ def test_relay_roster_disconnect_releases_a_held_output_once():
     router.clear()
     router.clear()
     assert pane.on_asc2_momentary.call_args_list == [expected_call(True), expected_call(False)]
+
+
+def test_default_dialog_save_back_and_cancel_take_precedence_over_train_controls():
+    pane = navigation_pane()
+    pane.popup_visible = True
+    pane.save_popup = Mock()
+    pane.back_popup = Mock()
+    router = router_for(profile_with_ui({}), pane)
+    for button, method in ((0, pane.save_popup), (1, pane.back_popup), (2, pane.close_popup)):
+        press(router, button=button)
+        router.handle(DeckAction("horn", "focused", 0, "released", button))
+        method.assert_called_once_with()
+    pane.on_engine_command.assert_not_called()
+
+
+def test_old_popup_close_override_keeps_priority_over_new_dialog_defaults():
+    profile = profile_with_ui({"popup": {"close": ["button:0"]}})
+    pane = navigation_pane()
+    pane.popup_visible = True
+    pane.save_popup = Mock()
+    router = router_for(profile, pane)
+    press(router, button=0)
+    pane.close_popup.assert_called_once_with()
+    pane.save_popup.assert_not_called()
+
+
+def test_explicit_dialog_role_conflicts_are_still_rejected():
+    with pytest.raises(ProfileError, match="Conflicting UI selectors"):
+        profile_with_ui({"popup": {"save": ["button:0"], "close": ["button:0"]}})
+
+
+def test_back_cancels_choice_and_route_picker_without_applying_a_selection():
+    pane = navigation_pane()
+    pane.popup_visible = True
+    pane.chooser_visible = True
+    router = router_for(profile_with_ui({}), pane)
+    press(router, button=1)
+    pane.cancel_chooser.assert_called_once_with()
+    pane.select_chooser.assert_not_called()
+    pane.chooser_visible = False
+    pane.route_picker = SimpleNamespace(pad_step=Mock(), pad_add=Mock(), pad_clear=Mock(), cancel=Mock())
+    press(router, button=1)
+    pane.route_picker.cancel.assert_called_once_with()
+    pane.route_picker.pad_add.assert_not_called()
+    press(router, button=3)
+    pane.route_picker.pad_clear.assert_called_once_with()

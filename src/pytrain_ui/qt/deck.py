@@ -101,6 +101,12 @@ class QtDeckPane:
     def close_popup(self):
         self.input_action("closePopup")
 
+    def save_popup(self):
+        self.input_action("savePopup")
+
+    def back_popup(self):
+        self.input_action("backPopup")
+
     @property
     def admin_visible(self):
         return self.input_state.get("manage", False)

@@ -597,10 +597,12 @@ def test_deck_picker_browses_mixed_choices_without_changing_sort(deck_picker, so
 @pytest.mark.parametrize("context", [(), (deck.SWITCH_CONTEXT,), (deck.ROUTE_CONTEXT,)])
 def test_deck_picker_selects_clears_and_adds_highlighted_not_previous_choice(deck_picker, monkeypatch, context):
     panel, router, _, _ = deck_picker
+    # The headless GUI double supplies this runtime attribute for the scenario.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(panel.gui, "input_contexts", context)
     panel.choose_candidate(0)
     assert panel._candidate == (CommandScope.SWITCH, 1) and panel._save_btn.enabled
-    pad_press(router, "bell", deck.BACK_PAGE_BUTTON)
+    pad_press(router, "horn", 3)  # Y clears the highlighted candidate; B returns to the editor.
     assert panel._candidate is None and not panel._save_btn.enabled
     assert panel._picking
     panel.choose_candidate(0)
@@ -620,6 +622,8 @@ def test_deck_picker_selects_clears_and_adds_highlighted_not_previous_choice(dec
 @pytest.mark.parametrize("scope", [CommandScope.SWITCH, CommandScope.ROUTE])
 def test_deck_picker_right_adds_highlighted_not_previous_choice(deck_picker, monkeypatch, context, scope):
     panel, router, _, _ = deck_picker
+    # The headless GUI double supplies this runtime attribute for the scenario.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(panel.gui, "input_contexts", context)
     if scope == CommandScope.ROUTE:
         known_route(panel, 1)
@@ -650,8 +654,11 @@ def test_deck_picker_right_adds_highlighted_not_previous_choice(deck_picker, mon
     panel.gui.on_engine_command.assert_not_called()
 
 
-@pytest.mark.parametrize("name,button", [("volume_down", deck.CLOSE_POPUP_BUTTON), (deck.DPAD_LEFT, None)])
-def test_deck_picker_x_cancels_only_add_and_reopening_resets_cursor(deck_picker, name, button):
+@pytest.mark.parametrize(
+    "name,button",
+    [("volume_down", deck.CLOSE_POPUP_BUTTON), (deck.DPAD_LEFT, None), ("bell", deck.BACK_PAGE_BUTTON)],
+)
+def test_deck_picker_cancel_returns_without_adding_and_reopening_resets_cursor(deck_picker, name, button):
     panel, router, _, _ = deck_picker
     add_switch(panel, 7)
     panel.open_picker()
@@ -820,7 +827,7 @@ def test_deck_picker_highlight_does_not_check_radio_or_replace_active_green(deck
     rectangles = [options for kind, _, options in panel._picker.drawn if kind == "rectangle"]
     assert rectangles[0]["fill"] == mod.SELECTED_BG
     assert len([kind for kind, _, _ in panel._picker.drawn if kind == "oval"]) == len(panel._candidates) + 1
-    pad_press(router, "bell", deck.BACK_PAGE_BUTTON)
+    pad_press(router, "horn", 3)  # Y clears the highlighted candidate; B returns to the editor.
     rectangles = [options for kind, _, options in panel._picker.drawn if kind == "rectangle"]
     assert all(options["fill"] == mod.CARD_BG for options in rectangles)
     assert len([kind for kind, _, _ in panel._picker.drawn if kind == "oval"]) == len(panel._candidates)
@@ -868,6 +875,8 @@ def test_picker_size_and_page_navigation_follow_available_layout(
     # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod, "platform", system)
     panel.gui.width, panel.gui.height = width, height
+    # The headless GUI double supplies this runtime attribute for the scenario.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(panel.gui, "compact", compact)
     panel.gui.emergency_box_width = width
     # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
@@ -913,6 +922,8 @@ def test_picker_size_and_page_navigation_follow_available_layout(
 
 @pytest.mark.parametrize("compact", [True, False])
 def test_picker_scrollbar_replaces_page_buttons_and_matches_scroll_box(panel, monkeypatch, compact):
+    # The headless GUI double supplies this runtime attribute for the scenario.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(panel.gui, "compact", compact)
     # The fixture replaces this GUI operation with a Mock so its calls can be asserted.
     # noinspection PyUnresolvedReferences
@@ -984,6 +995,8 @@ def test_picker_scrollbar_arrows_move_one_row_without_selecting(panel, desktop, 
     # The headless fixture supplies these GUI/widget attributes or replaces the named API.
     # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod, "platform", "win32" if desktop else "linux")
+    # The headless GUI double supplies this runtime attribute for the scenario.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(panel.gui, "compact", not desktop)
     # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
     # noinspection PyTypeChecker
@@ -1141,6 +1154,8 @@ def desktop_panel(panel, monkeypatch, request):
     # The headless fixture supplies these GUI/widget attributes or replaces the named API.
     # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod, "platform", request.param)
+    # The headless GUI double supplies this runtime attribute for the scenario.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(panel.gui, "compact", False)
     panel.gui.width, panel.gui.height = 600, 960
     panel.gui.emergency_box_width = 600
@@ -1249,6 +1264,8 @@ def test_double_click_is_limited_to_desktop_picker(panel, monkeypatch, platform,
     # The headless fixture supplies these GUI/widget attributes or replaces the named API.
     # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod, "platform", platform)
+    # The headless GUI double supplies this runtime attribute for the scenario.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(panel.gui, "compact", compact)
     # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
     # noinspection PyTypeChecker
@@ -1492,6 +1509,8 @@ def test_component_cards_are_twenty_five_percent_shorter(panel, width):
 def test_metadata_group_and_pi_section_spacing(panel, monkeypatch, compact, height, gap):
     panel.gui.width = panel.gui.emergency_box_width = 800
     panel.gui.height = height
+    # The headless GUI double supplies this runtime attribute for the scenario.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(panel.gui, "compact", compact)
     # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
     # noinspection PyTypeChecker
@@ -1532,6 +1551,8 @@ def test_info_tmcc_id_is_read_only_aligned_and_follows_edited_route(
     monkeypatch.setattr(mod, "platform", system)
     panel.gui.width = panel.gui.emergency_box_width = width
     panel.gui.height = height
+    # The headless GUI double supplies this runtime attribute for the scenario.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(panel.gui, "compact", False)
     # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
     # noinspection PyTypeChecker
@@ -1617,6 +1638,8 @@ def test_desktop_card_browsing_hint(desktop_panel):
 def test_search_field_reclaims_label_space_and_uses_search_commit_label(panel, monkeypatch, width, height, compact):
     panel.gui.width = panel.gui.emergency_box_width = width
     panel.gui.height = height
+    # The headless GUI double supplies this runtime attribute for the scenario.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(panel.gui, "compact", compact)
     # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
     # noinspection PyTypeChecker
@@ -1653,6 +1676,8 @@ def test_route_builder_buttons_have_shading_relief_and_surrounding_space(
 ):
     panel.gui.width = panel.gui.emergency_box_width = width
     panel.gui.height = height
+    # The headless GUI double supplies this runtime attribute for the scenario.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(panel.gui, "compact", compact)
     # The headless fixture supplies these GUI/widget attributes or replaces the named API.
     # noinspection PyUnresolvedReferences
@@ -1719,6 +1744,8 @@ def test_route_builder_buttons_have_shading_relief_and_surrounding_space(
 def pi_panel(panel, monkeypatch):
     panel.gui.width = panel.gui.emergency_box_width = 800
     panel.gui.height = 1280
+    # The headless GUI double supplies this runtime attribute for the scenario.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(panel.gui, "compact", False)
     # Use headless widget/GUI doubles or parametrized actions instead of creating a live Tk app.
     # noinspection PyTypeChecker
@@ -1953,6 +1980,8 @@ def test_clear_deletes_only_the_edited_route_from_base3_and_discards_draft(panel
     panel._name_field.value = "Unsaved name"
     panel._number_field.is_editing = panel._number_field.is_changed = True
     panel.gui.app.yesno = Mock(side_effect=AssertionError("The hold already confirms clearing"))
+    # The headless GUI double supplies this runtime attribute for the scenario.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(panel.gui, "active_state", other, raising=False)
     panel._close = Mock(side_effect=lambda: panel.confirm_close())
     clear = Mock(wraps=state.clear)
@@ -2003,6 +2032,8 @@ def test_successful_clear_hides_panel_through_popup_manager(panel, monkeypatch):
     panel.gui.app.yesno = Mock(side_effect=AssertionError("Clear must not prompt to discard"))
     panel.gui.locked = RLock
     manager = PopupManager(panel.gui)
+    # The headless GUI double supplies this runtime attribute for the scenario.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(panel.gui, "popup_manager", manager, raising=False)
     panel._overlay = overlay = Widget()
     # The headless fixture supplies these GUI/widget attributes or replaces the named API.
@@ -2658,8 +2689,12 @@ def test_cancel_protects_components_metadata_and_pending_keyboard_edits(panel):
 @pytest.mark.parametrize("result", [None, False, True])
 def test_touch_cancel_uses_large_pane_centered_confirmation(panel, monkeypatch, width, height, compact, result):
     panel.gui.width, panel.gui.height = width, height
+    # The headless GUI double supplies this runtime attribute for the scenario.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(panel.gui, "compact", compact)
     panel.gui.emergency_box_width = width
+    # The headless GUI double supplies this runtime attribute for the scenario.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(panel.gui, "root", SimpleNamespace(tk=object()), raising=False)
     panel.gui.app.yesno = Mock(side_effect=AssertionError("touch displays must use the larger dialog"))
     # This test inspects state/widgets already initialized by its fixture or the guarded branch.

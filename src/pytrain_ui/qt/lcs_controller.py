@@ -12,6 +12,7 @@ from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 from pytrain.pdi.lcs_req import LcsReq
 from pytrain.pdi.pdi_req import PdiReq
 from pytrain.protocol.command_req import CommandReq
+from pytrain.protocol.constants import CommandScope
 from pytrain.pdi.pdi_listener import PdiDispatcher
 from pytrain.utils.path_utils import find_file
 
@@ -625,6 +626,31 @@ class LcsConfigController(QObject):
                 }
             )
         return rows
+
+    @Slot(int, str, result="QVariantList")
+    def modulesForAddress(self, address: int, scope: str) -> list[dict]:
+        """Resolve a roster port to its owning module using the captured address map."""
+        namespace = {
+            "ACC": CommandScope.ACC,
+            "ACCESSORY": CommandScope.ACC,
+            "SWITCH": CommandScope.SWITCH,
+            "SW": CommandScope.SWITCH,
+            "IRDA": CommandScope.IRDA,
+            "TRAIN": CommandScope.TRAIN,
+        }.get(scope.upper())
+        if namespace is None:
+            return []
+        return [
+            {
+                "deviceKey": item.device.key,
+                "module": item.device.label,
+                "tmccId": item.base_id,
+                "scope": SCOPE_LABEL.get(item.effective_scope, ""),
+                "port": item.port_index or 0,
+                "selectedId": address,
+            }
+            for item in self._occupants_at(address, scope=namespace)
+        ]
 
     @Slot(str, int, str)
     def selectConfiguredModule(self, key: str, base_id: int, scope: str) -> None:

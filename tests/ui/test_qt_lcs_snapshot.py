@@ -193,3 +193,24 @@ def test_close_continues_remaining_resources_after_ordinary_cleanup_failure(conf
     monkeypatch.setattr(assets, "close", original)
     controller.close()
     assert sender.close.call_count == 2
+
+
+@pytest.mark.parametrize("address, port", [(8, 1), (10, 3)])
+def test_lcs_roster_port_resolves_primary_module_from_snapshot(configurator, monkeypatch, address, port):
+    app, _states, controller, sender, _packets = configurator
+    wait_for(app, lambda: bool(controller.modules))
+    owner = get_ident()
+    original = ComponentStateStore.get
+
+    def checked_store():
+        assert get_ident() != owner, "Roster module lookup must use its captured map on the GUI thread"
+        return original()
+
+    monkeypatch.setattr(ComponentStateStore, "get", checked_store)
+    target = controller.modulesForAddress(address, "ACC")
+    assert target == [
+        {"deviceKey": "bpc2", "module": "BPC2", "tmccId": 8, "scope": "ACC", "port": port, "selectedId": address}
+    ]
+    assert controller.modulesForAddress(address, "SWITCH") == []
+    assert controller.modulesForAddress(address, "invalid") == []
+    sender.assert_not_called()

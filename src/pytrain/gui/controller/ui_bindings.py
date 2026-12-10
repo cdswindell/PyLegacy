@@ -8,7 +8,7 @@ from typing import Mapping
 # Defaults also appear in steam_deck_default.json. Keeping a fallback here lets older
 # custom profiles retain their navigation without acquiring new required sections.
 DEFAULT_UI_BINDINGS: dict[str, dict[str, tuple[str, ...]]] = {
-    "popup": {"close": ("button:2",)},
+    "popup": {"save": ("button:0",), "close": ("button:2",), "back": ("button:1",)},
     "help": {
         "previous": ("dpad:up",),
         "next": ("dpad:down",),
@@ -60,7 +60,7 @@ DEFAULT_UI_BINDINGS: dict[str, dict[str, tuple[str, ...]]] = {
         "next": ("dpad:down",),
         "add": ("button:0", "dpad:right"),
         "cancel": ("dpad:left",),
-        "clear": ("button:1",),
+        "clear": ("button:3",),
     },
     "route_builder": {
         "element_previous": ("dpad:left",),
@@ -126,6 +126,16 @@ class UiBindings:
                     if not valid:
                         raise ValueError(f"Invalid UI selector: {selector!r}")
                 merged[context][role] = tuple(selectors)
+        # Older profiles could assign A or B as their popup Close key before
+        # Save/Back defaults existed. Preserve that explicit assignment; users
+        # can still configure all three roles and explicit collisions are errors.
+        popup_overrides = raw.get("popup", {})
+        explicitly_used = {selector for selectors in popup_overrides.values() if selectors for selector in selectors}
+        for role in ("save", "back"):
+            if role not in popup_overrides:
+                merged["popup"][role] = tuple(
+                    selector for selector in merged["popup"][role] if selector not in explicitly_used
+                )
         result = cls(merged)
         for context in merged:
             seen: set[str] = set()

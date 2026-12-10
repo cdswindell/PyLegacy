@@ -2595,3 +2595,46 @@ Native touch checks exercise all five module choices in both panes, including
 the BPC2 warning, and verify that controller navigation cannot pan this fixed
 page. Existing configuration scrolling and blocked-transport responsiveness
 checks remain in place.
+
+## Category focus, dialog actions, and owning LCS modules, December 9
+
+Roster focus is shared by Engine/Train, Switch/Route, and Accessory views.
+Changing category keeps a valid identity or highlights its first entry; empty
+categories have no target. Physical operations resolve that identity against
+the current eligible rows, including while a pointer gesture defers delegate
+replacement. Feedback, reordering, and viewport retention remain unchanged.
+Removing an entry during ordinary feedback clears selection instead of silently
+arming a neighbor.
+
+The profile now defines generic A/Save, X/Cancel-Close, and B/Back roles. Existing
+specialized A assignments retain priority: Info choice confirmation, route-picker
+Add, Route Builder Thru, and LCS Next/Configure. Topmost pane-scoped dialogs
+register their actual Save and Cancel buttons, honoring enabled state and
+keyboard Cancel restoration. LCS A activates the real right footer, including
+Close on My Modules; B follows Back. Route-picker B cancels, while default Y
+clears its highlight. Older explicit profile overrides retain precedence.
+Route Builder B remains Flip pending the user's separate choice.
+
+The LCS roster key resolves the highlighted tile through the captured address
+map. Primary and non-primary ports open the same owning module at its base ID;
+a context line identifies the entry port and whole-board configuration scope.
+Operating accessories also check secondary addresses. Multiple owning modules
+produce a scoped module list. Explicit device/module choices and My Modules
+navigation cancel pending automatic lookup, so late snapshots cannot overwrite
+the user's chosen configuration or baseline. Transport remains off the GUI thread.
+
+Final unit validation: 11,570 passed, 35 skipped, 142 native cases deselected,
+with the same two preexisting fixture warnings. The full native run passed 141
+of 142 cases. Its one discovery failure asserted a panel transition immediately
+after a click; the test now awaits that actual transition, retaining its state
+assertions, and all four discovery modes pass. Final affected LCS/dialog/focus
+checks also pass, yielding 142 verified native scenarios across the full run
+and affected reruns. All six new/modified test files have zero PyCharm findings,
+including warnings and weak warnings. Repository Ruff lint/format and whitespace
+checks are clean.
+
+The Pi/Deck manual and controller test plan have current software screenshots
+and profile-specific help. SCREENSHOTS.md records capture isolation and limits.
+REPOSITORY_MIGRATION_PLAN.md proposes the separate PyCab-Qt package, core
+backports, and preserved Flatpak update flow. UPDATE_EVALUATION.md records the
+read-only native updater findings; updater implementation was not changed.
