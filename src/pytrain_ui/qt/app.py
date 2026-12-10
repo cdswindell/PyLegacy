@@ -142,7 +142,7 @@ def _run(
     from .network_monitor import NetworkMonitor
     from .ops_controller import OpsController
     from .selection_controller import SelectedEngineController
-    from .session import restore_engine, save_engine
+    from .session import DeckPaneSessionObserver, restore_deck_pane, restore_engine, save_engine
     from .state_change_bridge import QtStateChangeBridge
     from .state_info_controller import StateInfoController
     from .train_link_controller import TrainLinkController
@@ -175,7 +175,7 @@ def _run(
     if not icon.isNull():
         app.setWindowIcon(icon)
 
-    restored_id = None if explicit_target or layout_panels else restore_engine()
+    restored_id = None if explicit_target or layout_panels or deck else restore_engine()
     show_catalog = restored_id is None and not explicit_target
     if restored_id is not None:
         scope = CommandScope.ENGINE
@@ -228,11 +228,18 @@ def _run(
             row_preferences.setPreferredSize(row_height)
         engine.rootContext().setContextProperty("rowHeightPreferences", row_preferences)
     catalog = None
+    pane_sessions = {}
     for pane_index, side in enumerate(sides):
+        session = restore_deck_pane(side) if deck and not explicit_target else None
+        pane_sessions[side] = session
+        pane_scope = session.cab_scope if session and session.cab_scope is not None else scope
+        pane_id = session.tmcc_id if session and session.tmcc_id is not None else tmcc_id
+        pane_catalog = session.show_catalog if session else show_catalog
         cab = CabController(
-            scope,
-            tmcc_id,
-            remember_initial=not show_catalog,
+            pane_scope,
+            pane_id,
+            remember_initial=not pane_catalog,
+            remembered_targets=session.targets if session else None,
             background_refresh=True,
             request_sender=request_sender.submit,
             throttle_canceler=request_sender.cancel_throttle if deck else None,
@@ -281,7 +288,7 @@ def _run(
             "switchOpsController": switches,
             "routeOpsController": routes,
             "lcsConfigController": lcs,
-            "showCatalogAtStartup": show_catalog,
+            "showCatalogAtStartup": pane_catalog,
         }
         if layout_panels:
             from .layout_controller import LayoutController
@@ -323,18 +330,27 @@ def _run(
         engine.rootContext().setContextProperty("layoutWindowHeight", height)
 
     def remember_current_engine() -> None:
-        if not layout_panels and cab.scope == CommandScope.ENGINE.name:
+        if not deck and not layout_panels and cab.scope == CommandScope.ENGINE.name:
             save_engine(cab.tmccId)
 
-    cab.stateChanged.connect(remember_current_engine)
+    if not deck and not layout_panels:
+        cab.stateChanged.connect(remember_current_engine)
 
     qml = files("pytrain_ui.qt.qml").joinpath(
         "LayoutMain.qml" if layout_panels else "SteamDeckMain.qml" if deck else "Main.qml"
     )
     with as_file(qml) as qml_path:
         engine.load(QUrl.fromLocalFile(str(qml_path)))
+    session_observers = []
     if deck and engine.rootObjects():
-        gamepad.attach(engine.rootObjects()[0])
+        window = engine.rootObjects()[0]
+        for side, bundle in zip(sides, bundles):
+            workspace = window.property(side + "Pane")
+            session = pane_sessions[side]
+            if session is not None:
+                workspace.setProperty("activeScope", session.active_scope)
+            session_observers.append(DeckPaneSessionObserver(side, bundle["cabController"], workspace, app))
+        gamepad.attach(window)
     selection_observer = None
     if interface is not None and engine.rootObjects():
         from .startup_observer import StartupSelectionObserver
@@ -385,6 +401,8 @@ def _run(
             # Python frame teardown otherwise leaves their destruction order undefined.
             ("QML view", lambda: delete(engine)),
         ]
+        for observer in session_observers:
+            cleanup.insert(0, ("pane session preferences", observer.close))
         if selection_observer is not None:
             cleanup.insert(0, ("startup selection observer", selection_observer.close))
         for bundle in bundles:

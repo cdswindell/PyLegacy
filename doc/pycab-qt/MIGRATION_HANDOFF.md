@@ -20,12 +20,12 @@ Tk deprecation/removal and the graphical Operating Accessory Configurator remain
 
 ## Checkout, references, and validation baseline
 
-Use `/Users/davids/Documents/dev/PyLegacyEnv/PyLegacy`, not the older `/Users/davids/Documents/ChatGPT/PyTrain` working directory. Interpreter: `../bin/python`. Current branch: `qt-ui-rearchitecture`. The working tree was clean and synchronized with its upstream before this handoff was added. This handoff is a new, uncommitted documentation file; preserve it before branch work.
+Use `/Users/davids/Documents/dev/PyLegacyEnv/PyLegacy`, not the older `/Users/davids/Documents/ChatGPT/PyTrain` working directory. Interpreter: `../bin/python`. Current branch: `qt-ui-rearchitecture`. The handoff was checked in as `037f7524b`. The later momentum/session update described below must also be included in the migration source; verify the working tree and upstream before branch work.
 
 | Reference | Verified value |
 | --- | --- |
-| Qt extraction/source baseline | `e0d57eb8edea86a3e50e947c75c8532ba37291c3` (`e0d57eb8e`) |
-| Pushed Qt branch | `origin/qt-ui-rearchitecture`, matching the source baseline |
+| Qt extraction/source baseline | Latest verified `origin/qt-ui-rearchitecture` tip containing the momentum/session update below; `e0d57eb8e` is the earlier GUI baseline |
+| Qt branch | `origin/qt-ui-rearchitecture`; refresh and record its exact SHA before migration |
 | Local `master` | `ab03787233ff3fc0822ee64b1bef9d3308b10767`, three commits behind origin |
 | Remote `master`, rechecked through GitHub December 10 | `78325d1fea705b90029324aeffab45c0262b3fdd` |
 | Source/destination merge base | `b6c65a066ed7ae086bc1db52f3e86881ed327ac5` |
@@ -38,6 +38,18 @@ The [remote core commit](https://github.com/cdswindell/PyLegacy/commit/78325d1fe
 The Qt package now has **211 tracked files: 61 Python, 104 QML, and 46 PNG** under `src/pytrain_ui`. The earlier plan's 203-file count is stale. Moving only the earlier consolidation snapshot would lose approved later fixes.
 
 At `e0d57eb8e`, **11,610 unit tests passed**, 35 skipped; the two existing staticmethod-fixture warnings remain. Native GUI coverage comprises a 166-scenario complete run plus corrected affected reruns and three added scenarios, bringing the matrix to 169. This was not one clean 169-scenario invocation. All initially failing scenarios passed final affected reruns. All 14 modified/new test files had zero PyCharm findings, including warnings and weak warnings; whole-repository Ruff and whitespace checks passed. Those results belong to the Qt baseline, not to the future integrated core or extracted wheels.
+
+## December 10 momentum and pane-session follow-up
+
+Do not extract only `e0d57eb8e`. Include David's `e2c144f94` converter and the following Qt/core update:
+
+- Base 3 is the authority for the adjustable Medium momentum preset. The GUI no longer reads or writes `cab/medium_momentum/...`; obsolete local entries are ignored.
+- `EngineData.set_momentum` and its `EngineState` caller prepare the GUI editor's writes: Low/High affect only current momentum at `0x18`; unchanged Medium copies the exact raw preset from `0x17`; changing Medium combines preset/current into one two-byte write starting at `0x17`. Request delivery remains on the existing fenced worker path. Engine and Train, including D4 records, share this implementation.
+- Discovery's uninitialized preset correction retains its raw `0x63` default; it must bypass command-level conversion rather than scale that byte again.
+- Deck panes independently retain visible scope plus Engine/Train history under `cab/deck/left/` and `cab/deck/right/` in the same Qt settings file. Preserve these keys and the one-time legacy-engine fallback when extracting the GUI. Pi/Mac single-pane behavior stays unchanged.
+- Native test subprocesses isolate their Qt settings so restart checks do not overwrite personal preferences.
+
+The updated full unit suite passed 11,714 tests, with 35 skips and the two preexisting fixture warnings. All 12 affected native GUI scenarios passed, including three-process pane restart coverage, both startup profiles, scope navigation, discovery, and state-slider dialogs. All six modified/new test files had zero PyCharm findings, including warnings and weak warnings. Whole-repository Ruff and whitespace checks passed. The older validation paragraph above describes its own baseline.
 
 ## Read these references
 
@@ -81,7 +93,7 @@ git diff --name-status <common-ancestor> <master-sha> -- src/pytrain
 git diff --name-status <master-sha> <qt-source-sha> -- src/pytrain
 ```
 
-At this baseline they give 39 source-side core paths, destination-side changes, and 40 direct source/destination differences respectively. The direct 40-path comparison includes the master-only `utils/argument_parser.py`; it is not a list of 40 source backports. The earlier 41-path count compared against stale local master and included two discovery paths already present remotely.
+After the momentum update there are 42 source-side core paths. Recompute destination-side changes and direct source/destination differences after refreshing master; direct comparisons include master-only paths such as `utils/argument_parser.py` and are not a backport ledger. The earlier 41-path count compared against stale local master and included two discovery paths already present remotely.
 
 ## Phase 1: branch for focused core integration, then merge to master
 
@@ -116,16 +128,19 @@ Create separate follow-up structural commits for neutral shared modules, optiona
 
 ### Current source-side core ledger
 
-Paths are relative to `src/pytrain/`, comparing the common ancestor to `e0d57eb8e`. `A` means added, `M` modified. All are pending migration disposition; inclusion here is not authorization for whole-file replacement. Matching tests and top-level packaging/release changes must be inventoried separately.
+Paths are relative to `src/pytrain/`, comparing the common ancestor to the Qt source including the momentum update. `A` means added, `M` modified. All are pending migration disposition; inclusion here is not authorization for whole-file replacement. Matching tests and top-level packaging/release changes must be inventoried separately.
 
 | Change | Path | Migration disposition |
 | --- | --- | --- |
 | M | `__init__.py` | Pending |
 | M | `cli/make_gui.py` | Pending |
 | M | `cli/pytrain.py` | Pending |
+| M | `db/comp_data.py` | Pending; include the momentum-setting converter and combined write |
 | M | `db/component_state.py` | Pending |
 | M | `db/component_state_store.py` | Pending |
 | M | `db/components.py` | Pending |
+| M | `db/engine_discovery_service.py` | Pending; preserve raw initialization bytes with the new converter |
+| M | `db/engine_state.py` | Pending; include the GUI momentum-write caller |
 | A | `db/state_changes.py` | Pending |
 | M | `gui/accessories/accessory_base.py` | Pending |
 | M | `gui/accessories/accessory_registry.py` | Pending |
@@ -268,4 +283,4 @@ Names are already selected: PyCab-Qt / pycab-qt. Recommended defaults are the ex
 
 ## Suggested opening instruction for the new chat
 
-> Read `doc/pycab-qt/MIGRATION_HANDOFF.md` and the linked migration plan in `/Users/davids/Documents/dev/PyLegacyEnv/PyLegacy`. Continue from Qt source `e0d57eb8e`, refreshing remote refs first. Create the reviewed core integration branch, carry the shared PyTrain changes back into master while preserving Tk and newer master fixes, then carry out the PyCab-Qt / pycab-qt extraction and Flatpak package cutover in the documented order. Preserve the original Qt branch, existing Flatpak exit-42/update-marker protocol, settings, and accepted G10/G11 behavior. Validate and report each completed phase and any publication decisions that need me.
+> Read `doc/pycab-qt/MIGRATION_HANDOFF.md` and the linked migration plan in `/Users/davids/Documents/dev/PyLegacyEnv/PyLegacy`. Continue from the latest Qt source containing the momentum/session update, refreshing remote refs and recording its exact SHA first. Create the reviewed core integration branch, carry the shared PyTrain changes back into master while preserving Tk and newer master fixes, then carry out the PyCab-Qt / pycab-qt extraction and Flatpak package cutover in the documented order. Preserve the original Qt branch, existing Flatpak exit-42/update-marker protocol, settings, and accepted G10/G11 behavior. Validate and report each completed phase and any publication decisions that need me.

@@ -150,7 +150,10 @@ class CabSnapshot:
                     else None
                 )
                 fields["ramp_claim"] = deepcopy(getattr(state, "ramp_claim", None))
-                fields["comp_data"] = SimpleNamespace(rpm_tmcc=getattr(state.comp_data, "rpm_tmcc", None))
+                fields["comp_data"] = SimpleNamespace(
+                    rpm_tmcc=getattr(state.comp_data, "rpm_tmcc", None),
+                    momentum_setting_tmcc=getattr(state.comp_data, "momentum_setting_tmcc", None),
+                )
                 fields["head"] = None
                 fields["pseudo_train"] = is_pseudo_train(state)
                 fields["claim_data"] = fields.pop("ramp_claim")

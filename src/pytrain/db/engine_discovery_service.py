@@ -222,8 +222,9 @@ class EngineDiscoveryService:
         if raw[0x18] != 0xFF or raw[0x17] != 0xFF:
             return
         requests = []
+        # The default is a raw database byte, not a 0–7 command level.
         for field, value in (("momentum", 0), ("momentum_setting", 0x63)):
-            request = CompData.generate_update_req(field, value, state=state)
+            request = CompData.generate_update_req(field, value, state=state, transform=lambda raw_value: raw_value)
             if request is None:
                 log.warning("Engine %s momentum correction could not update %s", state.tmcc_id, field)
                 return

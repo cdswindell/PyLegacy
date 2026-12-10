@@ -201,11 +201,13 @@ Choose **Reload** to replace the local draft with the latest values, then review
 
 <img src="screens/deck-edit-conflict.png" width="900" alt="Deck pane-local Edit Switch conflict while an engine remains available in the other pane">
 
+On Steam Deck, each pane remembers its own last Engine, Train, and visible scope across restarts. Selecting a different scope retains that pane's Engine and Train choices. These preferences use `cab/deck/left/` and `cab/deck/right/` in the existing Qt settings file: `~/.config/PyTrain/PyTrain.conf`, or `~/.var/app/io.github.cdswindell.PyCab/config/PyTrain/PyTrain.conf` inside Flatpak. The first launch after this change uses the previous shared engine as a fallback; subsequent choices are independent. A removed target opens its roster. Pi/Mac single-pane startup behavior is unchanged.
+
 Tap an enabled state tile below the controls to edit its value. Dimmed tiles are unavailable for the selected engine. Slider editors use the cab's blue value grip and dark trough, with haptic ticks at distinct steps when supported and enabled. These are absolute draft controls: release retains the chosen level, and **Close** leaves it unapplied. On Deck, move that pane's joystick left/right to adjust; holding continues stepping. **A** activates **Set** when present, and **X** cancels without applying the draft. Momentum has no Set button: choose Low, Medium, or High to apply; A performs no action there.
 
 | Tile | How to use it |
 | --- | --- |
-| Momentum | Choose **Low**, **Medium**, or **High**. For Legacy, the slider selects the value for **Medium**. |
+| Momentum | Choose **Low**, **Medium**, or **High**. For Legacy, the slider selects the value for **Medium**, stored in Base 3 rather than local GUI preferences. Low and High change only current momentum; Medium applies its saved value. Changing the Medium level writes the preset and current momentum together. |
 | Brake | Set the train brake level or tap **Off** to send zero. |
 | Smoke | Pick a level for Legacy or **On** and **Off** for TMCC. The choice applies immediately. |
 | Speed Lim | Enter a number or move the slider, then tap **Set**. The panel shows the available range. **Clear** removes a set limit. |

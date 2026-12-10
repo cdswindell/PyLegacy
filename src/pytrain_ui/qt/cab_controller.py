@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from urllib.parse import urlparse
 from weakref import ref
 
-from PySide6.QtCore import Property, QObject, QSettings, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 
 from pytrain.comm.command_listener import CommandDispatcher
 from pytrain.db.component_state_store import ComponentStateStore
@@ -80,6 +80,7 @@ class CabController(QObject):
         parent: QObject | None = None,
         *,
         remember_initial: bool = True,
+        remembered_targets: dict[CommandScope, int] | None = None,
         request_sender=None,
         throttle_canceler=None,
         throttle_pending=None,
@@ -150,7 +151,7 @@ class CabController(QObject):
         self._targets: list[tuple[CommandScope, int, str]] = []
         self._target_labels: list[str] = []
         self._target_index = -1
-        self._last_targets: dict[CommandScope, int] = {}
+        self._last_targets: dict[CommandScope, int] = dict(remembered_targets or {})
         if self._owns_cab_cache:
             # Preserve existing target creation during pre-event-loop startup (G11).
             ComponentStateStore.get_state(scope, tmcc_id, create=True)
@@ -1141,23 +1142,14 @@ class CabController(QObject):
         if self._command_port is not None and not (self.isStandalonePassenger or self.isStandaloneFreight):
             self._command_port.change_speed(delta)
 
-    def _medium_momentum_key(self) -> str:
-        return f"cab/medium_momentum/{self.scope}/{self.tmccId}"
-
     @Slot(result=int)
     def mediumMomentum(self) -> int:
-        if not self.isLegacy:
-            return 3
-        current = self.stateEditValues["Mom"]
-        default = current if current is not None and 1 <= current <= 6 else 3
-        value = QSettings().value(self._medium_momentum_key(), default, type=int)
-        return value if 1 <= value <= 6 else default
+        value = self._snapshot.momentum_setting if self.isLegacy else None
+        return value if value is not None and 1 <= value <= 6 else 3
 
     @Slot(int)
     def setMomentumPreset(self, value: int) -> None:
-        self.setMomentum(value)
-        if self.isLegacy and 1 <= value <= 6:
-            QSettings().setValue(self._medium_momentum_key(), value)
+        self._command_port.set_momentum_preset(value)
 
     @Slot(int)
     def setMomentum(self, value: int) -> None:

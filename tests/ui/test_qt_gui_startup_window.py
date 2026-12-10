@@ -1,10 +1,8 @@
 """Real-window coverage of buttons-file startup and committed GUI selections."""
 
-import os
-import subprocess
-import sys
-
 import pytest
+
+from tests.ui.native_deck_support import run_native_program
 
 
 # The embedded child program uses valid Qt API class names.
@@ -405,14 +403,7 @@ print("STARTUP_GUI_OK")
 @pytest.mark.parametrize("mode", ["cab", "deck"])
 def test_startup_window_preserves_runtime_selection_and_cab_key_geometry(mode):
     pytest.importorskip("PySide6")
-    result = subprocess.run(
-        [sys.executable, "-c", WINDOW_CHECK, mode],
-        env=dict(os.environ, QT_QPA_PLATFORM="offscreen"),
-        capture_output=True,
-        text=True,
-        timeout=20,
-        check=False,
-    )
+    result = run_native_program(WINDOW_CHECK, arguments=(mode,), timeout=20)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "STARTUP_GUI_OK" in result.stdout
     assert "Error:" not in result.stderr, result.stderr

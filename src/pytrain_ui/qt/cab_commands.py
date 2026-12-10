@@ -105,6 +105,7 @@ _MUTATIONS = frozenset(
         "step_speed",
         "change_speed",
         "set_momentum",
+        "set_momentum_preset",
         "set_train_brake",
         "set_labor",
         "set_rpm",

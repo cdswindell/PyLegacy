@@ -20,6 +20,7 @@ class EngineViewState:
     speed_limit: int = 0
     direction: str = ""
     momentum: int = 0
+    momentum_setting: int | None = None
     train_brake: int = 0
     smoke: int = 0
     labor: int = 0
@@ -66,6 +67,8 @@ class CabCommandPort(Protocol):
     def change_speed(self, delta: int) -> None: ...
 
     def set_momentum(self, value: int) -> None: ...
+
+    def set_momentum_preset(self, value: int) -> None: ...
 
     def set_train_brake(self, value: int) -> None: ...
 

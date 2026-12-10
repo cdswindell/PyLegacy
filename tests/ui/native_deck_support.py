@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 from time import monotonic, sleep
+from tempfile import TemporaryDirectory
 import traceback
 from unittest.mock import Mock, patch
 
@@ -66,7 +67,7 @@ def run_deck_checks(checks, *, controller_profile=None):
 
     Call only inside an isolated native subprocess. Checks receive the original
     application, its window, and the production Deck controller explicitly.
-    Hardware delivery and remembered session writes are disabled here.
+    Hardware delivery is disabled; the subprocess uses isolated session settings.
     """
     from PySide6.QtCore import QTimer
     from PySide6.QtGui import QGuiApplication
@@ -119,16 +120,25 @@ def run_deck_checks(checks, *, controller_profile=None):
 
 def run_native_program(source, *, arguments=(), environment=None, timeout=60):
     """Run a native program with deterministic rendering and captured diagnostics."""
-    child_environment = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software")
-    child_environment.update(environment or {})
-    return subprocess.run(
-        [sys.executable, "-c", source, *arguments],
-        env=child_environment,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-    )
+    with TemporaryDirectory(prefix="pycab-native-settings-") as settings_directory:
+        child_environment = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software")
+        child_environment.update(environment or {})
+        # Isolate native scenarios from personal settings while preserving each scenario's overrides.
+        bootstrap = (
+            "from PySide6.QtCore import QSettings\n"
+            "QSettings.setDefaultFormat(QSettings.IniFormat)\n"
+            f"QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, {settings_directory!r})\n"
+            f"_native_scenario = {source!r}\n"
+            "exec(compile(_native_scenario, '<native Qt scenario>', 'exec'))"
+        )
+        return subprocess.run(
+            [sys.executable, "-c", bootstrap, *arguments],
+            env=child_environment,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
 
 
 # Named source sections keep existing large scenario bodies independent of other

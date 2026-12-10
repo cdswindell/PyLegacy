@@ -865,18 +865,20 @@ class CompData(ABC, Generic[R]):
         scope: CommandScope | None = None,
         address: int | None = None,
         is_legacy: bool = False,
+        transform: Callable | None = None,
     ) -> PdiReq | None:
+        """Build a field write; an explicit transform overrides its command-level conversion."""
         from .engine_state import EngineState, TrainState
 
         pkg = None
         record_no = 0
         if isinstance(state, EngineState) or isinstance(state, TrainState):
-            pkg = cls._create_update_pkg(field, state.is_legacy, state.scope, state.address, data)
+            pkg = cls._create_update_pkg(field, state.is_legacy, state.scope, state.address, data, transform)
             address = state.address
             scope = state.scope
             record_no = state.record_no
         elif isinstance(scope, CommandScope) and isinstance(address, int):
-            pkg = cls._create_update_pkg(field, is_legacy, scope, address, data)
+            pkg = cls._create_update_pkg(field, is_legacy, scope, address, data, transform)
         return pkg.as_request(address, scope, record_no) if pkg else None
 
     @classmethod
@@ -1249,6 +1251,35 @@ class EngineData(CompData):
         self._unk_6c: int | None = None
         self._unk_6: int | None = None
         super().__init__(data, scope, tmcc_id=tmcc_id)
+
+    def set_momentum(self, value: int | None = None, *, record_no: int | None = None) -> PdiReq:
+        """Build a momentum write without changing unconfirmed local values.
+
+        None applies the exact saved Medium byte. Low and High change only
+        current momentum; an adjustable Medium level updates both bytes.
+        """
+        if value is not None and (not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 7):
+            raise ValueError("Momentum must be an integer from 0 to 7.")
+        if value is None:
+            raw = self.momentum_setting
+            if not isinstance(raw, int) or not 0 <= raw <= 127:
+                raise ValueError("The saved Medium momentum has not been reported.")
+            current = self._create_update_pkg(
+                "momentum", self.is_legacy, self.scope, self.tmcc_id, raw, transform=lambda encoded: encoded
+            )
+        else:
+            current = self._create_update_pkg("momentum", self.is_legacy, self.scope, self.tmcc_id, value)
+        if current is None:
+            raise ValueError("The momentum field is missing from the database record.")
+        if value is None or value in {0, 7}:
+            return current.as_request(self.tmcc_id, self.scope, record_no=record_no)
+        setting = self._create_update_pkg("momentum_setting", self.is_legacy, self.scope, self.tmcc_id, value)
+        if setting is None or setting.offset + setting.length != current.offset:
+            raise ValueError("Momentum fields must be adjacent in the database record.")
+        payload = setting.data_bytes + current.data_bytes
+        return UpdatePkg("momentum_setting", setting.offset, len(payload), payload).as_request(
+            self.tmcc_id, self.scope, record_no=record_no
+        )
 
     @property
     def is_legacy(self) -> bool:

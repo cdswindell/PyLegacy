@@ -214,6 +214,20 @@ class PyTrainCabCommandAdapter:
         name = "MOMENTUM_LOW" if value == 0 else "MOMENTUM_HIGH" if value == 7 else "MOMENTUM_MEDIUM"
         self.send_named(name)
 
+    def set_momentum_preset(self, value: int) -> None:
+        """Apply the Momentum editor with one Base 3 field write and readback."""
+        value = max(0, min(7, int(value)))
+        state = self.state
+        if state.is_legacy:
+            saved = state.comp_data.momentum_setting_tmcc
+            # Applying unchanged Medium copies its exact raw byte, including values
+            # between the GUI's eight steps. Low/High never replace that preset.
+            selected = None if 1 <= value <= 6 and value == saved else value
+            self._send(state.set_momentum(selected))
+            self._send(BaseReq.create_base_query_request(state))
+        else:
+            self.set_momentum(value)
+
     def set_train_brake(self, value: int) -> None:
         if not self.supports_named("TRAIN_BRAKE"):
             return

@@ -75,6 +75,7 @@ def snapshot_from_state(state: EngineOrTrainState) -> EngineViewState:
         speed_limit=speed_limit,
         direction=_enum_name(getattr(state, "direction", None)),
         momentum=momentum,
+        momentum_setting=getattr(getattr(state, "comp_data", None), "momentum_setting_tmcc", None),
         train_brake=train_brake,
         smoke=smoke,
         labor=_int_value(labor_value),

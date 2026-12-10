@@ -19,6 +19,7 @@ from .comp_data import (
     BASE_TO_TMCC2_SMOKE_MAP,
     CompData,
     CompDataMixin,
+    EngineData,
     decode_tmcc_speed,
     encode_tmcc_speed,
 )
@@ -61,6 +62,7 @@ from ..protocol.multibyte.multibyte_constants import (
 )
 
 if TYPE_CHECKING:
+    from ..pdi.pdi_req import PdiReq
     from ..protocol.sequence.ramp_peer import RampClaim
 
 # noinspection PyPep8Naming
@@ -1304,6 +1306,13 @@ class EngineState(ComponentState):
         if self.comp_data:
             return self.comp_data.momentum_tmcc
         return None
+
+    def set_momentum(self, value: int | None = None) -> PdiReq:
+        """Prepare the GUI editor's momentum write for this engine or train."""
+        with self.synchronizer:
+            if not isinstance(self.comp_data, EngineData):
+                raise ValueError("Momentum requires an initialized engine or train record.")
+            return self.comp_data.set_momentum(value, record_no=self.record_no)
 
     @property
     def momentum_label(self) -> str:
