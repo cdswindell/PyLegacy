@@ -162,6 +162,10 @@ class _InfoReader:
         accessory_identity = {}
         if inline_identity:
             name, number = self._accessory_identity(state) if state is not None else ("", "")
+            # Match the badge's effective number without putting its address fallback
+            # into raw edit baselines, missing-metadata reads, or identity writes.
+            if not number and state is not None:
+                number = format_road_number(state.road_number)
             accessory_identity = {"name": name, "number": number} | self._accessory_saved_values
         for key, label, attribute, options, _ in _FIELDS:
             if self._scope == CommandScope.ACC and key not in {"name", "number"}:

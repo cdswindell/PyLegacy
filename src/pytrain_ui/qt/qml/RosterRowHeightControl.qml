@@ -21,7 +21,7 @@ RowLayout {
         color: "white"
         font.pixelSize: root.labelPixelSize
     }
-    ComboBox {
+    FeedbackComboBox {
         id: picker
         objectName: root.objectPrefix + "RowHeightPicker"
         Layout.preferredWidth: root.pickerWidth
@@ -36,6 +36,7 @@ RowLayout {
         enabled: !!root.preferences
         Accessible.name: "Roster row height"
         delegate: ItemDelegate {
+            ButtonHaptics {}
             required property string modelData
             objectName: root.objectPrefix + "RowHeightOption" + modelData
             width: picker.popup.width

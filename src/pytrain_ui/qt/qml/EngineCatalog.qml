@@ -332,7 +332,7 @@ RosterPanel {
             flickDeceleration: 1800
             model: rosterModel
 
-            ScrollBar.vertical: ListScrollBar { id: rosterScrollBar; gutterGap: root.deckLayout ? 2 : 6 }
+            ScrollBar.vertical: ListScrollBar { id: rosterScrollBar; hideWhenNotNeeded: root.deckLayout; gutterGap: root.deckLayout ? 2 : 6 }
 
             delegate: Rectangle {
                 id: row

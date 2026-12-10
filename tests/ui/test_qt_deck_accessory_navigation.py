@@ -18,6 +18,15 @@ from PySide6.QtTest import QSignalSpy
 from pytrain.gui.accessories.accessory_gui_catalog import AccessoryGuiCatalog
 from pytrain.gui.accessories.accessory_registry import AccessoryRegistry
 from pytrain.gui.accessories.configured_accessory import ConfiguredAccessory
+from pytrain.pdi.pdi_req import PdiReq
+from pytrain.pdi.pdi_state_store import PdiStateStore
+
+packet = PdiReq.from_bytes(bytes.fromhex("d1461a031a0000000202020303010100000000000000000075df"))
+PdiStateStore().register_pdi_device(packet)
+state = store.get_state(CommandScope.ACC, 26)
+state.update(packet)
+state.initialize(CommandScope.ACC, 26)
+state.comp_data.road_name = "AMC2 Back navigation"
 
 registry = AccessoryRegistry.get()
 registry.bootstrap()
@@ -51,6 +60,7 @@ def factory(argv):
                 controller = pane.controllers["accessoryCatalogController"]
                 rows = controller.rows
                 generic = next(row["key"] for row in rows if row["kind"] == "TMCC")
+                motors = next(row["key"] for row in rows if row["kind"] == "AMC2")
                 view = pane.evaluate("accessoryOperatingView")
                 back = QSignalSpy(view.closeRequested)
                 other_before = (other.workspace.property("activeScope"),
@@ -63,11 +73,20 @@ def factory(argv):
                     QTest.qWait(40)
 
                 with patch.object(controller,"tmccCommand") as accessory_command:
-                    for key, tabs in (("configured:back-test",(0,1,2)),(generic,(0,))):
+                    for key, tabs in (("configured:back-test",(0,1,2)),(generic,(0,)),(motors,(0,))):
                         for tab in tabs:
                             for close_name, close_button in (("scope_catalog",7),("bell",1),("reset",2)):
                                 open_accessory(key)
                                 view.setProperty("controllerTabIndex",tab)
+                                if key == motors:
+                                    for device_tab in (0, 1, 2):
+                                        view.setProperty("deviceControlTabIndex", device_tab)
+                                        before_motor_back = back.count()
+                                        press("bell", 1)
+                                        assert back.count() == before_motor_back + 1, "B must leave every AMC2 tab"
+                                        assert not pane.workspace.property("accessoryOperatingVisible")
+                                        open_accessory(key)
+                                    view.setProperty("deviceControlTabIndex", 0)
                                 before_back = back.count()
                                 press("scope_catalog",7)
                                 assert pane.evaluate("accessoryCatalog.optionsOpen"), "Menu must open Options"

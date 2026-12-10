@@ -60,7 +60,7 @@ GridLayout {
         color: "#f4f6f8"
         font: titleMetrics.font
     }
-    ComboBox {
+    FeedbackComboBox {
         id: choiceBox
         objectName: "layoutPanelChooser"
         Layout.row: 1; Layout.column: 1
@@ -91,6 +91,7 @@ GridLayout {
         }
         background: Rectangle { color: "#1c3c51"; radius: 7; border.color: "#7c9daa" }
         delegate: ItemDelegate {
+            ButtonHaptics {}
             required property var modelData
             required property int index
             objectName: "layoutPanelOption" + modelData.key

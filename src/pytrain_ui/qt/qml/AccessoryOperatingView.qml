@@ -109,9 +109,8 @@ Rectangle {
         }
     }
 
-    component AnalogStepButton: CabButton {
+    component AnalogStepButton: RelativeStepButton {
         required property var slider
-        required property int delta
         objectName: "accessoryAnalogStep" + delta + "-" + slider.operationIdentity
         Layout.preferredWidth: root.shortControls ? 44 : 52
         Layout.preferredHeight: root.shortControls ? 48 : 64
@@ -119,13 +118,7 @@ Rectangle {
         text: delta < 0 ? "←" : "→"
         Accessible.name: delta < 0 ? "Move left one step" : "Move right one step"
         font.pixelSize: 26
-        onClicked: {
-            if (!slider.controllerHeld) slider.controllerMove(0)
-            slider.controllerMove(delta)
-            if (!isPointerPressed()) slider.controllerMove(0)
-        }
-        onReleased: slider.controllerMove(0)
-        onPressCanceled: slider.controllerMove(0)
+        relativeInput: slider.stepInput
     }
 
     function releaseHolds() {
@@ -661,6 +654,15 @@ Rectangle {
                                                 EmergencyStopGuard { control: analogSlider }
                                                 objectName: "accessoryAnalogSlider-" + (operationRow.modelData.key || "")
                                                 Accessible.name: operationRow.modelData.label || ""
+                                                SliderHaptics {
+                                                    control: analogSlider
+                                                    dragging: analogSlider.pressed && !!analogSlider.input?.springReturn
+                                                    value: Math.round(analogSlider.value)
+                                                    relative: true
+                                                    neutral: analogSlider.neutral
+                                                    maximumLevel: Math.max(Math.abs(analogSlider.from - neutral),
+                                                        Math.abs(analogSlider.to - neutral))
+                                                }
                                                 readonly property var input: operationRow.analog
                                                 readonly property int neutral: input ? input.neutral : 0
                                                 readonly property string operationIdentity: (root.accessory.key || "") + "/" +
@@ -757,8 +759,15 @@ Rectangle {
                                                     }
                                                 }
 
+                                                property QtObject stepInput: RelativeStepInput {
+                                                    control: analogSlider
+                                                    targetIdentity: analogSlider.operationIdentity
+                                                    onStarted: analogInteraction.begin("step", analogSlider.neutral)
+                                                    onMoved: moved => analogInteraction.move(moved, true)
+                                                    onFinished: analogInteraction.finish()
+                                                }
                                                 property alias haltCanceled: analogInteraction.interactionCanceled
-                                                function cancelInteraction() { analogInteraction.cancel() }
+                                                function cancelInteraction() { stepInput.cancel(); analogInteraction.cancel() }
                                                 SliderInteraction {
                                                     id: analogInteraction
                                                     control: analogSlider

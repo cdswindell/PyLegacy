@@ -37,7 +37,7 @@ Rectangle {
     signal stateInfoClosed()
     property bool effectsVisible: false
     readonly property string effectsPageTitle: keyCab.isCrane ? "Sound" : keyCab.isTransformer ? "Speed"
-        : keyCab.isElectric ? "Speed & Effects" : "Speed/Volume"
+        : keyCab.isElectric ? "Speed & Effects" : "Speed/Vol"
     property string selectedAnalogMode: "Horn"
     readonly property bool dialogPanelOpen: dialogPanel.visible
     readonly property bool editorOpen: speedLimitDialog.visible || stateValueDialog.visible || bellHornPanel.visible || dialogPanelOpen
@@ -59,6 +59,7 @@ Rectangle {
             }
         }
         cancelChildren(root)
+        relativeSteps.cancel()
         if (cab) cab.cancelRelativeThrottle()
         if (controlCab && controlCab !== cab) controlCab.cancelRelativeThrottle()
     }
@@ -98,10 +99,19 @@ Rectangle {
             dialogPanel.close()
     }
 
-    component SpeedStepButton: CabButton {
+    RelativeStepInput {
+        id: relativeSteps
+        control: root
+        targetIdentity: cab ? cab.scope + ":" + cab.tmccId : ""
+        onStarted: cab.beginRelativeThrottle(relativeSteps)
+        onMoved: moved => cab.moveRelativeThrottle(relativeSteps, moved)
+        onFinished: cab.endRelativeThrottle(relativeSteps)
+    }
+
+    component SpeedStepButton: RelativeStepButton {
         beveled: root.deckLayout
         id: step
-        required property int delta
+        relativeInput: cab.isCab1 ? relativeSteps : null
 
         Layout.fillWidth: true
         Layout.minimumHeight: root.sliderButtonHeight
@@ -113,15 +123,8 @@ Rectangle {
                  ((delta > 0 ? cab.speed < cab.speedMax : cab.speed > 0) && !cab.isCrane && !cab.rampActive))
         repeatWhileHeld: !cab.isCab1
         onClicked: {
-            if (cab.isCab1)
-                cab.pressRelativeStep(step, delta, step.isPointerPressed())
-            else
-                cab.stepSpeed(delta)
+            if (!cab.isCab1) cab.stepSpeed(delta)
         }
-        onReleased: cab.releaseRelativeStep(step)
-        onPressCanceled: if (cab.isCab1) cab.cancelRelativeThrottle()
-        onEnabledChanged: if (!enabled) cab.endRelativeThrottle(step)
-        onVisibleChanged: if (!visible) cab.endRelativeThrottle(step)
     }
 
     function analogModeLabel(mode) {
@@ -1070,7 +1073,7 @@ Rectangle {
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
-                            ComboBox {
+                            FeedbackComboBox {
                                 id: analogMode
                                 objectName: "variableControlSelector"
                                 visible: cab.analogModes.length > 1
@@ -1103,6 +1106,7 @@ Rectangle {
                                 popup.background: Rectangle { color: "#102858"; radius: 8; border.color: "#6385af" }
                                 ToolTip.visible: hovered
                                 delegate: ItemDelegate {
+                                    ButtonHaptics {}
                                     id: modeChoice
                                     required property int index
                                     required property string modelData
@@ -1217,7 +1221,7 @@ Rectangle {
                                 value: cab.isCab1 ? cab.relativeThrottleSpeed : root.deckLayout ? cab.controllerThrottleSpeed : cab.targetSpeed
                                 currentSpeed: cab.speed
                                 springReturn: cab.isCab1
-                                controllerActive: cab.isCab1 && cab.relativeControllerThrottleActive
+                                controllerActive: cab.isCab1 && cab.relativeThrottleActive
                                 onGestureStarted: cab.beginRelativeThrottle(throttle)
                                 onValueMoved: function(v) { if (springReturn) cab.moveRelativeThrottle(throttle, v) }
                                 onGestureFinished: cab.endRelativeThrottle(throttle)
@@ -1258,7 +1262,7 @@ Rectangle {
                 : pageTabs.height - 8 + artwork.height
             Layout.minimumHeight: Layout.preferredHeight
             Layout.maximumHeight: Layout.preferredHeight
-            Layout.topMargin: root.stateInfoFromRoster ? 0 : 16
+            Layout.topMargin: root.stateInfoFromRoster ? 0 : drivingArea.Layout.topMargin
 
             ColumnLayout {
                 anchors.right: parent.right
@@ -1293,6 +1297,7 @@ Rectangle {
 
         StateInfoView {
             id: stateInfo
+            deckLayout: root.deckLayout
             editorHeightBudget: addingRecord ? cabLayout.height - 2 * cabLayout.spacing : height
             visible: root.stateInfoVisible
             showCloseButton: true

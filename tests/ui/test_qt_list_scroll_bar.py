@@ -16,12 +16,15 @@ from PySide6.QtCore import QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem
+from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtTest import QTest
 
+if sys.argv[2] == "true":
+    QQuickStyle.setStyle("Basic")
 app = QGuiApplication([])
 engine = QQmlEngine()
 component = QQmlComponent(engine)
-component.setData(b"""
+source = """
 import QtQuick
 import QtQuick.Controls
 ApplicationWindow {
@@ -34,7 +37,7 @@ ApplicationWindow {
         objectName: "roster"
         anchors.fill: parent
         model: rowCount
-        ScrollBar.vertical: ListScrollBar { id: bar; objectName: "bar" }
+        ScrollBar.vertical: ListScrollBar { id: bar; objectName: "bar"; hideWhenNotNeeded: HIDE_UNNEEDED }
         delegate: Rectangle {
             objectName: "row"
             width: roster.width - bar.gutterWidth
@@ -42,7 +45,9 @@ ApplicationWindow {
         }
     }
 }
-""", QUrl.fromLocalFile(sys.argv[1] + "/ScrollBarRegression.qml"))
+"""
+component.setData(source.replace("HIDE_UNNEEDED", sys.argv[2]).encode(),
+                  QUrl.fromLocalFile(sys.argv[1] + "/ScrollBarRegression.qml"))
 window = component.create()
 assert window is not None, [error.toString() for error in component.errors()]
 roster = window.findChild(QQuickItem, "roster")
@@ -68,11 +73,12 @@ print("SCROLL_BAR_OK")
 
 
 @pytest.mark.qt_gui
-def test_scrollbar_gutter_tracks_overflow_without_visibility_feedback():
+@pytest.mark.parametrize("hide_unneeded", [False, True])
+def test_scrollbar_gutter_tracks_overflow_without_visibility_feedback(hide_unneeded):
     pytest.importorskip("PySide6")
     qml = Path(__file__).resolve().parents[2] / "src" / "pytrain_ui" / "qt" / "qml"
     result = subprocess.run(
-        [sys.executable, "-c", SCROLL_BAR_CHILD, str(qml)],
+        [sys.executable, "-c", SCROLL_BAR_CHILD, str(qml), str(hide_unneeded).lower()],
         env=dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"),
         capture_output=True,
         text=True,

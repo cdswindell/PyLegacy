@@ -548,7 +548,7 @@ RosterPanel {
             }
             Component.onCompleted: refreshRows()
 
-            ScrollBar.vertical: ListScrollBar { id: rosterScrollBar; gutterGap: root.compactRows ? 2 : 6 }
+            ScrollBar.vertical: ListScrollBar { id: rosterScrollBar; hideWhenNotNeeded: root.deckLayout; gutterGap: root.compactRows ? 2 : 6 }
 
             delegate: Rectangle {
                 id: row

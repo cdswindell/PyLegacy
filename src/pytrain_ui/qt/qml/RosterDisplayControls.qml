@@ -14,7 +14,7 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: 8
 
-    CheckBox {
+    FeedbackCheckBox {
         objectName: root.objectPrefix + "ShowUnnamed"
         visible: root.showUnnamedVisible
         Layout.alignment: Qt.AlignLeft

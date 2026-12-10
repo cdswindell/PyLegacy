@@ -633,6 +633,8 @@ class DeckAction:
     # physical fact that the modifier was held, so the router keeps sole ownership of
     # what is on screen -- the flag is ignored when the catalog is closed.
     jump_modifier: bool = False
+    # Physical provenance is feedback metadata, not part of the command identity.
+    touchpad: int | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -1731,7 +1733,7 @@ class SteamDeckInputProvider:
         # horn intensity.
         self._touch_fingers.setdefault(touch_id, {})[finger] = y
         fraction = self._normalize_touch_y(y)
-        return [DeckAction(binding.action, binding.target, fraction, "changed")]
+        return [DeckAction(binding.action, binding.target, fraction, "changed", touchpad=touch_id)]
 
     def _touch_up(self, touch_id: int, finger: int) -> list[DeckAction]:
         binding = self.profile.touchpads.get(touch_id)
@@ -1745,10 +1747,14 @@ class SteamDeckInputProvider:
             # Other fingers remain on the pad, so keep the horn sounding, now
             # tracking a remaining finger's position (last one inserted wins).
             remaining_y = next(reversed(list(fingers.values())))
-            return [DeckAction(binding.action, binding.target, self._normalize_touch_y(remaining_y), "changed")]
+            return [
+                DeckAction(
+                    binding.action, binding.target, self._normalize_touch_y(remaining_y), "changed", touchpad=touch_id
+                )
+            ]
         # The last finger lifted: stop the horn.
         self._touch_fingers.pop(touch_id, None)
-        return [DeckAction(binding.action, binding.target, 0.0, "changed")]
+        return [DeckAction(binding.action, binding.target, 0.0, "changed", touchpad=touch_id)]
 
     def _button_actions(self, button: int, pressed: bool) -> list[DeckAction]:
         actions: list[DeckAction] = []

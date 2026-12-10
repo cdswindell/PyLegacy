@@ -4,7 +4,7 @@ import QtQuick.Layouts
 
 Control {
     id: root
-    ButtonHaptics { parent: root.pointerTarget }
+    ButtonHaptics { id: buttonFeedback; parent: root.pointerTarget; manual: true }
     EmergencyStopGuard { control: root; enabled: root.cancelOnEmergency }
 
     property bool beveled: false
@@ -51,6 +51,7 @@ Control {
     property bool compact: false
     property bool stacked: false
     property bool wrapLabel: false
+    property int labelElide: Text.ElideRight
     property bool breakLongWords: false
     property bool fitLabelWidth: false
     property bool fitLabelHeight: false
@@ -74,6 +75,8 @@ Control {
     // CabButton only supplies the plain caption and face used by its existing callers.
     property bool acceptReturnKey: true
     property int pointerGesturePolicy: TapHandler.DragThreshold
+    property int pointerDragThreshold: -1
+    property bool boundedPointer: false
     property Item pointerTarget: root
     property bool activateOnRelease: false
     property bool activateOnHold: false
@@ -92,7 +95,7 @@ Control {
     property bool feedbackPressed: false
     property int keyboardKey: 0
     readonly property bool pressed: (isPointerPressed() || keyboardPressed) && !interactionCanceled
-    readonly property bool pointerInside: pointerGesturePolicy !== TapHandler.ReleaseWithinBounds ||
+    readonly property bool pointerInside: !(boundedPointer || pointerGesturePolicy === TapHandler.ReleaseWithinBounds) ||
         pointerTarget.contains(touchHandler.pressed ? touchHandler.point.position : tapHandler.point.position)
     readonly property bool visualPressed: feedbackPressed || (!interactionCanceled &&
         (keyboardPressed || (isPointerPressed() && pointerInside)))
@@ -101,6 +104,7 @@ Control {
         return tapHandler.pressed || touchHandler.pressed
     }
     function beginPress(fromKeyboard = false) {
+        buttonFeedback.begin(!fromKeyboard)
         interactionCanceled = false
         holdTriggered = false
         repeatTriggered = false
@@ -118,6 +122,7 @@ Control {
     }
     function activateCommand() {
         commandPressed = true
+        buttonFeedback.commit()
         clicked()
         // Activation can synchronously replace the control or end a short tap.
         // Read the handler directly; the pressed binding can lag its press signal.
@@ -134,13 +139,16 @@ Control {
         }
     }
     function cancelInteraction() {
+        // Child QML methods may already be disposed during parent destruction.
+        // Helper teardown owns no command state; retain command cleanup below.
+        if (!destroying) buttonFeedback.cancel()
         repeatTriggered = false
         interactionCanceled = true
         holdTimer.stop()
         doubleTapTimer.stop()
         keyboardPressed = false
         keyboardKey = 0
-        pressGuard.cancel()
+        if (!destroying) pressGuard.cancel()
         if (commandPressed) {
             commandPressed = false
             pressCanceled()
@@ -500,7 +508,7 @@ Control {
             font: root.largeLabel ? Qt.font({family: root.font.family, pixelSize: root.largeLabelSize, bold: root.font.bold}) : root.font
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
+            elide: root.labelElide
         }
 
         Column {
@@ -594,7 +602,7 @@ Control {
             maximumLineCount: 2
             fontSizeMode: Text.Fit
             minimumPointSize: Math.floor(root.minimumLabelPixelSize * root.pointsPerPixel)
-            elide: Text.ElideRight
+            elide: root.labelElide
         }
     }
 
@@ -613,10 +621,10 @@ Control {
             model: root.deferForHold && !root.additionalHoldAction ? 2 : 0
             Rectangle {
                 required property int index
-                x: index * 4
-                y: (1 - index) * 4
-                width: 12
-                height: 10
+                x: parent.width - 13 + index * 3
+                y: (1 - index) * 3
+                width: 10
+                height: 8
                 radius: 1
                 color: "transparent"
                 border.color: "#ffffff"
@@ -629,7 +637,7 @@ Control {
             anchors.centerIn: parent
             text: root.additionalHoldAction ? "+" : "↻"
             color: "#ffffff"
-            font.pixelSize: 18
+            font.pixelSize: 16
         }
     }
 
@@ -640,6 +648,7 @@ Control {
         onTriggered: {
             if (!root.interactionCanceled && root.enabled && root.visible && root.pressed && root.deferForHold) {
                 root.holdTriggered = true
+                buttonFeedback.commit()
                 root.held()
             }
         }
@@ -669,11 +678,13 @@ Control {
         enabled: root.enabled
         acceptedButtons: Qt.LeftButton
         gesturePolicy: root.pointerGesturePolicy
+        dragThreshold: root.pointerDragThreshold >= 0 ? root.pointerDragThreshold : undefined
         longPressThreshold: root.gestureHoldThreshold >= 0 ? root.gestureHoldThreshold
             : root.holdWithinBounds ? 0.55 : undefined
         onTapped: {
             if (root.interactionCanceled || root.holdTriggered)
                 return
+            buttonFeedback.commit()
             if (root.deferForHold || root.activateOnRelease && !root.distinguishDoubleClick)
                 root.clicked()
             else if (root.distinguishDoubleClick)
@@ -688,6 +699,7 @@ Control {
                 (root.mouseHoldEnabled || point.device.type === PointerDevice.TouchScreen))) {
                 root.holdTriggered = true
                 doubleTapTimer.stop()
+                buttonFeedback.commit()
                 root.gestureHeld()
             }
         }
@@ -699,6 +711,7 @@ Control {
                 holdTimer.stop()
                 pressGuard.finish()
                 root.finishPress()
+                buttonFeedback.finish()
             }
         }
     }

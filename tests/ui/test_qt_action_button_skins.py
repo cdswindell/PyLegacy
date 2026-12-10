@@ -178,7 +178,7 @@ for name, font_size in zip(names, expected_fonts):
         press(position, touch)
         assert control.property("down"), (name, touch)
         assert window.property("actions") == before_actions, (name, "activated before release")
-        assert feedback.calls == before_feedback + 1, (name, touch, feedback.calls)
+        assert feedback.calls == before_feedback, (name, "Feedback must await accepted release", touch)
         release(position, touch)
         assert not control.property("down")
         assert window.property("actions") == before_actions + 1, (name, touch)
@@ -207,7 +207,7 @@ for touch in (False, True):
             assert control.property("down")
         release(position if reenter else destination, touch)
         assert window.property("actions") == before_actions + expected, (destination, reenter, touch)
-        assert feedback.calls == before_feedback + 1
+        assert feedback.calls == before_feedback + expected
 control.forceActiveFocus()
 before_feedback = feedback.calls
 before_actions = window.property("actions")

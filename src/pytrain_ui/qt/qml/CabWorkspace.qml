@@ -292,7 +292,7 @@ Rectangle {
             accessoryCatalog.closeOptions()
             return true
         }
-        if (!accessoryOperatingVisible || !["OPERATING", "TMCC", "SENSOR"].includes(activeAccessory.kind) ||
+        if (!accessoryOperatingVisible ||
                 (controllerInputState.blocked && !(stateInfoVisible && stateInfoFromTab)))
             return false
         accessoryOperatingView.closeRequested()
@@ -307,8 +307,7 @@ Rectangle {
             roster.closeOptions()
             return
         }
-        const fromAccessory = steamDeckLayout && activeScope === "ACCESSORY" && accessoryOperatingVisible &&
-            ["OPERATING", "TMCC", "SENSOR"].includes(activeAccessory.kind)
+        const fromAccessory = steamDeckLayout && activeScope === "ACCESSORY" && accessoryOperatingVisible
         const fromInfo = fromAccessory && stateInfoVisible && stateInfoFromTab && controllerPanelAvailable &&
             !controllerInputState.chooser && !accessoryLcsConfig.visible
         if (controllerInputState.blocked && !fromInfo)

@@ -19,8 +19,8 @@ Rectangle {
     readonly property bool shortThrottle: height < 360
     readonly property string accessoryKey: accessory.key || ""
 
-    function releaseHolds() { endThrottle() }
-    function cancelInteraction() { interaction.cancel() }
+    function releaseHolds() { relativeSteps.cancel(); endThrottle() }
+    function cancelInteraction() { relativeSteps.cancel(); interaction.cancel() }
 
     SliderInteraction {
         id: interaction
@@ -34,10 +34,6 @@ Rectangle {
         targetData: ({key: root.accessory.key || "", address: root.accessory.tmccId || 0})
         onMoved: (moved, target) => root.sendThrottle(target, moved)
         onRepeated: (repeated, target) => root.sendThrottle(target, repeated)
-        onFinished: (target, source) => root.sendNeutral(target, source)
-        onCanceled: (target, source, wasActive) => {
-            if (wasActive) root.sendNeutral(target, source)
-        }
     }
 
     border.color: "#496b9d"
@@ -58,12 +54,8 @@ Rectangle {
     }
 
     function sendThrottle(target, value) {
-        if (target && target.address)
+        if (target && target.address && value !== 0)
             root.controller.tmccCommand(target.key, target.address, "RELATIVE_SPEED", value)
-    }
-    function sendNeutral(target, source) {
-        if (!(root.deckLayout && source === "controller"))
-            sendThrottle(target, 0)
     }
     function beginThrottle() { interaction.begin("pointer") }
     function moveThrottle(value) {
@@ -76,6 +68,15 @@ Rectangle {
             return
         }
         if (interaction.begin("controller")) interaction.move(value)
+    }
+
+    RelativeStepInput {
+        id: relativeSteps
+        control: root
+        targetIdentity: root.accessoryKey
+        onStarted: interaction.begin("step")
+        onMoved: moved => root.moveThrottle(moved)
+        onFinished: root.endThrottle()
     }
 
     ColumnLayout {
@@ -103,7 +104,7 @@ Rectangle {
             onClicked: root.command("TOGGLE_DIRECTION", 0)
         }
 
-        RelativeStepButton { delta: 1 }
+        AccessoryStepButton { delta: 1 }
 
         VerticalThrottle {
             objectName: "tmccAccessoryThrottleSlider"
@@ -114,19 +115,18 @@ Rectangle {
             maximumValue: 5
             scaleStep: height < 170 ? 5 : 1
             springReturn: true
-            controllerActive: root.controllerHeld
+            controllerActive: interaction.active
             value: root.step
             onGestureStarted: root.beginThrottle()
             onValueMoved: moved => root.moveThrottle(moved)
             onGestureFinished: root.endThrottle()
         }
 
-        RelativeStepButton { delta: -1 }
+        AccessoryStepButton { delta: -1 }
     }
 
-    component RelativeStepButton: CabButton {
+    component AccessoryStepButton: RelativeStepButton {
         id: stepButton
-        required property int delta
         objectName: delta > 0 ? "accessoryRelativePlusButton" : "accessoryRelativeMinusButton"
         Layout.fillWidth: !root.deckLayout
         Layout.preferredWidth: root.deckLayout ? parent.width * 0.85 : -1
@@ -134,13 +134,6 @@ Rectangle {
         Layout.preferredHeight: root.actionButtonHeight * (root.deckLayout ? 0.68 : 1)
         text: delta > 0 ? "+" : "−"
         font.pixelSize: root.deckLayout ? 26 : 32
-        onClicked: {
-            root.beginThrottle()
-            root.moveThrottle(delta)
-            if (!isPointerPressed())
-                root.endThrottle()
-        }
-        onReleased: if (root.step === delta) root.endThrottle()
-        onPressCanceled: if (root.step === delta) root.endThrottle()
+        relativeInput: relativeSteps
     }
 }

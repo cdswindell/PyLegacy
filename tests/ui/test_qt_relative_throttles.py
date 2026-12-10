@@ -216,8 +216,7 @@ def factory(argv):
                             wait_until(bell.is_set)
                             if key:
                                 wait_until(drained.is_set)
-                            if key and not is_operation:
-                                wait_until(neutral.is_set)
+                            assert not neutral.is_set(), "Relative gestures must never enqueue a neutral release packet"
                             count = len(deliveries)
                             QTest.qWait(220)
                             assert len(deliveries) == count, "Release must stop all repeat timers"
@@ -314,9 +313,10 @@ def factory(argv):
                             point = arrow.mapToScene(arrow.boundingRect().center()).toPoint()
                             before = len(requests)
                             QTest.mousePress(window, Qt.LeftButton, pos=point)
-                            QTest.qWait(240)
+                            QTest.qWait(360)
+                            assert len(requests) >= before + 3 and slider.property("value") > 0
                             QTest.mouseRelease(window, Qt.LeftButton, pos=point)
-                            assert len(requests) >= before + 3 and slider.property("value") == 0
+                            assert slider.property("value") == 0
                         # Leaving the tab while held retires the old control without redirecting it.
                         deck._router.handle(DeckAction(movement, side, -0.8, "changed"))
                         QTest.qWait(30)

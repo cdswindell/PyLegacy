@@ -5,6 +5,8 @@ import QtQuick.Layouts
 Item {
     id: root
     EmergencyStopGuard { control: root }
+    property bool destroying: false
+    Component.onDestruction: destroying = true
 
     property int minimumValue: 0
     property int maximumValue: 199
@@ -31,6 +33,14 @@ Item {
     signal gestureStarted()
     signal valueMoved(int value)
     signal gestureFinished()
+
+    SliderHaptics {
+        control: root
+        dragging: root.springReturn && root.dragging
+        value: root.pendingValue
+        relative: true
+        maximumLevel: Math.max(Math.abs(root.minimumValue), Math.abs(root.maximumValue))
+    }
 
     onSpringReturnChanged: gestureFinished()
 
@@ -59,10 +69,12 @@ Item {
     implicitHeight: 520
 
     function clamp(v) { return interaction.clamp(v) }
-    function displayValue() { return interaction.displayValue() }
+    function displayValue() { return destroying ? (springReturn ? 0 : value) : interaction.displayValue() }
     function commit(v) { interaction.commit(v) }
 
     function valueToY(v) {
+        // Geometry can invalidate while the child's JavaScript context is disposed.
+        if (destroying) return 0
         const frac = interaction.valueToFraction(v)
         return rail.y + frac * (rail.height - handle.height)
     }

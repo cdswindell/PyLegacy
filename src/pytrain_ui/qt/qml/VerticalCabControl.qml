@@ -25,6 +25,8 @@ Item {
     signal valueCommitted(int value)
     signal released()
 
+    SliderHaptics { control: root; dragging: root.dragging; value: root.pendingValue }
+
     property alias interactionCanceled: interaction.interactionCanceled
     function cancelInteraction() { interaction.cancel() }
 

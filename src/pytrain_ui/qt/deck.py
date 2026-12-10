@@ -26,6 +26,8 @@ from pytrain.gui.controller.control_labels import (
 from pytrain.gui.controller.steam_deck_input import (
     ControlProfile,
     DeckInputRouter,
+    HORN_MAX_INTENSITY,
+    QUILLING_HORN,
     SteamDeckInputProvider,
 )
 from pytrain.protocol.command_req import CommandReq
@@ -406,6 +408,15 @@ class QtDeckPane:
             if adapter.send_panel_command(name):
                 return
 
+    def on_haptic_level(self, level, maximum, selector):
+        """Acknowledge physical pad travel through the same optional local service."""
+        if self.workspace is None:
+            return
+        context = QQmlEngine.contextForObject(self.workspace)
+        feedback = context.contextProperty("hapticFeedback") if context is not None else None
+        if feedback is not None:
+            feedback.pressLevel(level, maximum, selector)
+
     def show_scope_catalog(self):
         if self.input_state.get("scope") in {"SWITCH", "ROUTE", "ACCESSORY"}:
             self.input_action("toggleRosterOptions")
@@ -507,6 +518,8 @@ class QtDeckPane:
             and state.get("scope") in {"ENGINE", "TRAIN"}
             and self.cab.isCab1
         ):
+            if self.cab.relativePointerThrottleActive:
+                return True
             self.cab.previewRelativeControllerThrottle(step)
         if (
             action.name == "direction"
@@ -614,6 +627,7 @@ class QtDeckInputRouter(DeckInputRouter):
         self._route_element_latches = set()
         self._route_edit_buttons = {}
         self._route_reorder_modifiers = set()
+        self._quill_feedback = {}
 
     @contextmanager
     def input_operation(self):
@@ -633,7 +647,16 @@ class QtDeckInputRouter(DeckInputRouter):
             self._route_element_latches.clear()
             self._route_edit_buttons.clear()
             self._route_reorder_modifiers.clear()
+            self._quill_feedback.clear()
             super().clear()
+
+    def claim_pointer_throttle(self, pane):
+        if not pane.cab.relativePointerThrottleActive:
+            return
+        for target in ("left", "right", "focused"):
+            if self._target_gui(target) is pane and target in self._levers:
+                self._blocked_throttles.add(target)
+                self._clear_lever(target)
 
     def tick(self, now):
         with self.input_operation():
@@ -717,6 +740,8 @@ class QtDeckInputRouter(DeckInputRouter):
             self._handle(action)
 
     def _handle(self, action):
+        if action.name == QUILLING_HORN and action.touchpad in (0, 1) and action.value <= 0:
+            self._quill_feedback.pop((action.touchpad, action.target), None)
         if self._route_builder_only(action):
             return
         if self.profile.ui_action("accessory", action) == "back" and action.phase == "pressed":
@@ -725,9 +750,41 @@ class QtDeckInputRouter(DeckInputRouter):
                 return
         if action.name in {"throttle", "direction"}:
             pane = self._target_gui(action.target)
-            if pane is not None and pane.on_slider_axis(action, self.profile):
-                return
+            if pane is not None:
+                if action.name == "throttle" and pane.cab.relativePointerThrottleActive:
+                    self.claim_pointer_throttle(pane)
+                    if action.value:
+                        self._blocked_throttles.add(action.target)
+                    else:
+                        self._blocked_throttles.discard(action.target)
+                    return
+                if pane.on_slider_axis(action, self.profile):
+                    return
         super().handle(action)
+        self._feedback_quilling(action)
+
+    def _feedback_quilling(self, action):
+        if action.name != QUILLING_HORN or action.touchpad not in (0, 1):
+            return
+        key = (action.touchpad, action.target)
+        pane = self._target_gui(action.target)
+        if (
+            action.value <= 0
+            or action.target not in self._quills
+            or pane is None
+            or pane.input_contexts
+            or pane.catalog_visible
+        ):
+            self._quill_feedback.pop(key, None)
+            return
+        level = max(0, min(HORN_MAX_INTENSITY, round(action.value * HORN_MAX_INTENSITY)))
+        token = (pane.input_token, level)
+        if self._quill_feedback.get(key) == token:
+            return
+        self._quill_feedback[key] = token
+        feedback = getattr(pane, "on_haptic_level", None)
+        if feedback is not None:
+            feedback(level, HORN_MAX_INTENSITY, action.touchpad)
 
 
 class QtDeckController(QObject):
@@ -765,6 +822,8 @@ class QtDeckController(QObject):
                 "show_controls": self.showControls,
             },
         )
+        for pane in (self.left, self.right):
+            pane.cab.relativeThrottleChanged.connect(lambda pane=pane: self._router.claim_pointer_throttle(pane))
         self._provider = provider_factory(self._profile, fires_on_press=self._router.fires_on_press)
         if hasattr(self._provider, "set_ui_resolver"):
             self._provider.set_ui_resolver(self._router.ui_claims)

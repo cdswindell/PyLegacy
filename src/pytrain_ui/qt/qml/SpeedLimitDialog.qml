@@ -125,81 +125,107 @@ Popup {
                 onClicked: root.close()
             }
         }
-        Label {
+        ScrollView {
+            id: speedLimitBodyScroll
+            objectName: "speedLimitBodyScroll"
             Layout.fillWidth: true
-            text: root.targetText
-            color: "#b5bfcb"
-            font.pixelSize: 18
-            elide: Text.ElideRight
-        }
-        Label {
-            objectName: "speedLimitRange"
-            Layout.fillWidth: true
-            text: root.protocol + " speed limit: 1–" + root.maximumSpeed
-            color: "#b5bfcb"
-            font.pixelSize: 18
-        }
-        TextField {
-            id: speedEntry
-            objectName: "speedLimitEntry"
-            Layout.fillWidth: true
-            Layout.preferredHeight: 60
-            placeholderText: !root.hasExistingLimit ? "No limit" : "1–" + root.maximumSpeed
-            horizontalAlignment: Text.AlignHCenter
-            font.pixelSize: 30
-            maximumLength: Math.max(String(root.maximumSpeed).length, 3)
-            inputMethodHints: Qt.ImhDigitsOnly
-            validator: IntValidator { bottom: 1; top: root.maximumSpeed }
-            selectByMouse: true
-            onTextEdited: root.syncEntry()
-            onAccepted: root.commit()
-        }
-        Slider {
-            id: limitSlider
-            objectName: "speedLimitSlider"
-            Layout.fillWidth: true
-            Layout.preferredHeight: 44
-            from: 1
-            to: root.maximumSpeed
-            stepSize: 1
-            snapMode: Slider.SnapAlways
-            onMoved: {
-                speedEntry.text = String(Math.round(value))
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            Layout.preferredHeight: speedLimitBody.implicitHeight
+            Layout.maximumHeight: speedLimitBody.implicitHeight
+            clip: true
+            contentWidth: availableWidth
+            contentHeight: speedLimitBody.implicitHeight
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ScrollBar.vertical.policy: ScrollBar.AsNeeded
+
+            Binding {
+                target: speedLimitBodyScroll.contentItem
+                property: "interactive"
+                value: speedLimitBodyScroll.contentHeight > speedLimitBodyScroll.availableHeight
             }
-        }
-        GridLayout {
-            Layout.fillWidth: true
-            columns: 3
-            rowSpacing: 8
-            columnSpacing: 8
-            Repeater {
-                model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "Set"]
-                EditorButton {
-                    required property string modelData
+
+            ColumnLayout {
+                id: speedLimitBody
+                width: speedLimitBodyScroll.availableWidth
+                spacing: 10
+                Label {
                     Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.preferredWidth: 0
-                    Layout.preferredHeight: 58
-                    text: modelData
-                    font.pixelSize: 26
-                    highlighted: modelData === "Set"
-                    enabled: modelData !== "Set" || root.acceptableInput
-                    Accessible.name: modelData === "⌫" ? "Backspace" : modelData === "Set" ? "Set speed limit" : modelData
-                    onClicked: {
-                        if (modelData === "⌫") root.deleteDigit()
-                        else if (modelData === "Set") root.commit()
-                        else root.enterDigit(modelData)
+                    text: root.targetText
+                    color: "#b5bfcb"
+                    font.pixelSize: 18
+                    elide: Text.ElideRight
+                }
+                Label {
+                    objectName: "speedLimitRange"
+                    Layout.fillWidth: true
+                    text: root.protocol + " speed limit: 1–" + root.maximumSpeed
+                    color: "#b5bfcb"
+                    font.pixelSize: 18
+                }
+                TextField {
+                    id: speedEntry
+                    objectName: "speedLimitEntry"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 60
+                    placeholderText: !root.hasExistingLimit ? "No limit" : "1–" + root.maximumSpeed
+                    horizontalAlignment: Text.AlignHCenter
+                    font.pixelSize: 30
+                    maximumLength: Math.max(String(root.maximumSpeed).length, 3)
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    validator: IntValidator { bottom: 1; top: root.maximumSpeed }
+                    selectByMouse: true
+                    onTextEdited: root.syncEntry()
+                    onAccepted: root.commit()
+                }
+                Slider {
+                    id: limitSlider
+                    objectName: "speedLimitSlider"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 44
+                    from: 1
+                    to: root.maximumSpeed
+                    stepSize: 1
+                    snapMode: Slider.SnapAlways
+                    onMoved: {
+                        speedEntry.text = String(Math.round(value))
                     }
                 }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 3
+                    rowSpacing: 8
+                    columnSpacing: 8
+                    Repeater {
+                        model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "Set"]
+                        EditorButton {
+                            required property string modelData
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredWidth: 0
+                            Layout.preferredHeight: 58
+                            text: modelData
+                            font.pixelSize: 26
+                            highlighted: modelData === "Set"
+                            enabled: modelData !== "Set" || root.acceptableInput
+                            Accessible.name: modelData === "⌫" ? "Backspace" : modelData === "Set" ? "Set speed limit" : modelData
+                            onClicked: {
+                                if (modelData === "⌫") root.deleteDigit()
+                                else if (modelData === "Set") root.commit()
+                                else root.enterDigit(modelData)
+                            }
+                        }
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: speedEntry.text.length && !speedEntry.acceptableInput ?
+                          "Enter a speed from 1 to " + root.maximumSpeed : ""
+                    color: "#f0a35a"
+                    font.pixelSize: 16
+                    Layout.preferredHeight: 20
+                }
             }
-        }
-        Label {
-            Layout.fillWidth: true
-            text: speedEntry.text.length && !speedEntry.acceptableInput ?
-                  "Enter a speed from 1 to " + root.maximumSpeed : ""
-            color: "#f0a35a"
-            font.pixelSize: 16
-            Layout.preferredHeight: 20
         }
         RowLayout {
             Layout.fillWidth: true

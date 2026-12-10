@@ -6,6 +6,9 @@ Rectangle {
     id: root
 
     PanelMetrics { id: metrics }
+    // Cache the two fixed field-editor layouts before child contexts are disposed.
+    readonly property real fieldFooterGap: metrics.footerOffset(56, 10)
+    readonly property real choiceFooterGap: metrics.footerOffset(70, 13)
     required property var controller
     readonly property bool controllerChoiceVisible: fieldEditor.visible && fieldEditor.choice
         && !roadNameKeyboard.visible
@@ -26,6 +29,7 @@ Rectangle {
     property bool showCloseButton: true
     property bool deckLayout: false
     property bool readOnly: false
+    readonly property bool fullWidthDeckDetails: deckLayout && !inlineIdentity
     readonly property bool scrollable: false
     readonly property bool fixedCompact: !scrollable && !addingRecord && height < 620
     readonly property bool useTouchKeyboard: Qt.platform.os === "linux"
@@ -329,6 +333,16 @@ Rectangle {
                 transformOrigin: Item.TopLeft
                 x: (detailsSlot.width - width * scale) / 2
                 spacing: root.addingRecord ? 12 : root.scrollable ? 8 : 4
+                // Keep the vertical fit, but let Engine/Train fields span the Deck pane.
+                // Defer the width adjustment until the current layout pass completes.
+                Binding {
+                    target: detailsContent
+                    property: "width"
+                    when: root.fullWidthDeckDetails
+                    value: detailsSlot.width / Math.max(0.01, detailsContent.scale)
+                    delayed: true
+                    restoreMode: Binding.RestoreBindingOrValue
+                }
 
                 GridLayout {
                     id: accessoryFields
@@ -886,7 +900,7 @@ Rectangle {
                 font.pixelSize: Math.round(24 * fieldEditor.editorScale)
                 font.bold: true
             }
-            ComboBox {
+            FeedbackComboBox {
                 id: picker
                 visible: fieldEditor.choice && !fieldEditor.shortList && !fieldEditor.scrollChoices
                 Layout.fillWidth: true
@@ -990,7 +1004,7 @@ Rectangle {
             }
             RowLayout {
                 Layout.fillWidth: true
-                Layout.topMargin: metrics.footerOffset(implicitHeight, parent.spacing)
+                Layout.topMargin: fieldEditor.choice ? root.choiceFooterGap : root.fieldFooterGap
                 spacing: 18
                 FooterButton {
                     id: fieldCancel

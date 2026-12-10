@@ -5,13 +5,14 @@ from __future__ import annotations
 from contextlib import contextmanager
 import logging
 import queue
-import struct
 import subprocess
 import sys
 import threading
 import time
 
 from PySide6.QtCore import QObject, Property, QSettings, Signal, Slot
+
+from .haptic_protocol import BOTH_PADS, BUTTON_GAIN, REQUEST, gain_for_level
 
 log = logging.getLogger(__name__)
 MAX_PRESS_AGE = 0.15
@@ -21,7 +22,7 @@ class HapticOutput:
     """Keep native rumble calls, including their interpreter locks, outside Qt."""
 
     def __init__(self):
-        self._pending = queue.Queue(maxsize=1)
+        self._pending = queue.Queue(maxsize=3)
         self._closed = threading.Event()
         self._process = None
         self._available = None
@@ -71,9 +72,12 @@ class HapticOutput:
             self._set_available(False)
 
     def press(self) -> None:
+        self.press_gain(BUTTON_GAIN)
+
+    def press_gain(self, gain_db: int, selector: int = BOTH_PADS) -> None:
         if not self._closed.is_set():
             try:
-                self._pending.put_nowait(time.monotonic())
+                self._pending.put_nowait((time.monotonic(), gain_db, selector))
             except queue.Full:
                 pass  # Feedback never accumulates behind a busy device.
 
@@ -107,11 +111,11 @@ class HapticOutput:
             reported = False
             while not self._closed.is_set():
                 try:
-                    pressed_at = self._pending.get(timeout=0.1)
+                    pressed_at, gain_db, selector = self._pending.get(timeout=0.1)
                 except queue.Empty:
                     continue
                 if time.monotonic() - pressed_at <= MAX_PRESS_AGE and not self._closed.is_set():
-                    self._process.stdin.write(struct.pack("!d", pressed_at))
+                    self._process.stdin.write(REQUEST.pack(pressed_at, gain_db, selector))
                     if not reported:
                         log.debug("First button haptic request forwarded to output helper")
                         reported = True
@@ -153,6 +157,7 @@ class HapticFeedback(QObject):
     _availabilityReported = Signal()
     SETTINGS_KEY = "cab/button_haptics"
     MIN_PRESS_INTERVAL = 0.03
+    MIN_LEVEL_INTERVAL = 0.05
 
     def __init__(self, settings=None, parent=None, *, headless=False, output_factory=None, clock=None):
         super().__init__(parent)
@@ -161,6 +166,7 @@ class HapticFeedback(QObject):
         self._available = False
         self._clock = clock or time.monotonic
         self._last_press = float("-inf")
+        self._last_level_press = {}
         self._closed = False
         self._suppressed = 0
         self._headless = headless
@@ -225,18 +231,44 @@ class HapticFeedback(QObject):
     @Slot()
     def press(self) -> None:
         now = self._clock()
-        if (
-            self._closed
-            or self._suppressed
-            or not self._enabled
-            or not self._available
-            or self._output is None
-            or now - self._last_press < self.MIN_PRESS_INTERVAL
-        ):
+        if not self._ready() or now - self._last_press < self.MIN_PRESS_INTERVAL:
             return
         self._last_press = now
+        self._submit()
+
+    @Slot(result=bool)
+    def pointerFeedbackAllowed(self) -> bool:
+        """Capture pointer provenance before an accepted hold can run later."""
+        return not self._closed and not self._suppressed
+
+    @Slot(int, int)
+    @Slot(int, int, int)
+    def pressLevel(self, level: int, maximum: int, selector: int = BOTH_PADS) -> None:
+        """Request one finite, rate-limited level click; buttons retain their fixed gain."""
+        if not self._ready() or selector not in (0, 1, BOTH_PADS):
+            return
         try:
-            self._output.press()
+            gain = gain_for_level(level, maximum)
+        except ValueError:
+            return
+        now = self._clock()
+        if now - self._last_level_press.get(selector, float("-inf")) < self.MIN_LEVEL_INTERVAL:
+            return
+        self._last_level_press[selector] = now
+        self._submit(gain, selector)
+
+    def _ready(self) -> bool:
+        return (
+            not self._closed and not self._suppressed and self._enabled and self._available and self._output is not None
+        )
+
+    def _submit(self, gain=None, selector=BOTH_PADS) -> None:
+        try:
+            pressure = getattr(self._output, "press_gain", None)
+            if gain is not None and callable(pressure):
+                pressure(gain, selector)
+            else:
+                self._output.press()
         except Exception as exc:
             log.debug("Button feedback unavailable; controls remain active: %s", exc)
 

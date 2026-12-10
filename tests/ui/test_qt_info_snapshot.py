@@ -14,6 +14,9 @@ pytest.importorskip("PySide6")
 from pytrain.db.component_state import ComponentStateDict
 from pytrain.db.component_state_store import ComponentStateStore
 from pytrain.db.components import ConsistComponent
+from pytrain.gui.controller.lcs_device_registry import AMC2
+from pytrain.gui.controller.lcs_id_map import LcsOccupant
+from pytrain.pdi.base_req import BaseReq
 from pytrain.pdi.pdi_req import PdiReq
 from pytrain.protocol.constants import CommandScope
 from pytrain_ui.qt import state_info_controller as module
@@ -311,3 +314,35 @@ def test_real_info_open_close_and_other_pane_work_while_engine_state_is_locked()
     assert result.returncode == 0, result.stdout + result.stderr
     for error in ("TypeError:", "ReferenceError:", "Binding loop detected"):
         assert error not in result.stderr, result.stderr
+
+
+@pytest.mark.parametrize("kind", ["TMCC", "ASC2", "BPC2", "AMC2", "SENSOR"])
+@pytest.mark.parametrize("stored_number,expected", [("", "0008"), ("0123", "0123"), ("0", "0000")])
+def test_accessory_info_prefills_effective_number_without_saving_it(
+    records, monkeypatch, kind, stored_number, expected
+):
+    app, states = records
+    state = states[CommandScope.ACC][8]
+    state.comp_data.road_number = stored_number
+    if kind == "AMC2":
+        occupant = LcsOccupant(8, AMC2, AMC2.modes[0], 1)
+        monkeypatch.setitem(vars(module), "occupants_of", lambda *_args, **_kwargs: [occupant])
+    elif kind == "SENSOR":
+        states[CommandScope.IRDA] = ComponentStateDict(CommandScope.IRDA)
+        assert states[CommandScope.IRDA][8] is not None
+    written = Mock()
+    monkeypatch.setattr(PdiReq, "send", Mock())
+    monkeypatch.setattr(BaseReq, "process_sync_reqs", written)
+    controller = StateInfoController()
+    try:
+        controller.openFor("ACC", 8, False, kind)
+        wait_for(app, lambda: not controller.property("model")["busy"])
+        identity = {field["key"]: field["value"] for field in controller.property("model")["identity"]}
+        assert identity["number"] == expected
+        assert controller.saveAccessoryIdentity({"name": "Updated title"})
+        wait_for(app, lambda: not controller.property("model")["busy"])
+        requests = written.call_args.args[0]
+        assert len(requests) == 2, "A name-only save must contain one name write and its state"
+        assert state.comp_data.road_number == stored_number, "A display fallback must not become stored metadata"
+    finally:
+        controller.shutdown()

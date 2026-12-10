@@ -297,7 +297,10 @@ def test_amc2_state_info_reads_module_configuration_and_protects_clear(monkeypat
         query.assert_called_once()
         request = query.call_args.args[0]
         assert (request.tmcc_id, request.scope, request.pdi_command) == (config.tmcc_id, scope, PdiCommand.BASE_MEMORY)
-        assert {row["key"]: row["value"] for row in controller.model["identity"]} == {"name": "", "number": ""}
+        assert {row["key"]: row["value"] for row in controller.model["identity"]} == {
+            "name": "",
+            "number": str(config.tmcc_id).zfill(4),
+        }
         # Simulate identity arriving after the module configuration.
         # noinspection PyProtectedMember
         state._road_name = "Wind Turbine #3"
@@ -977,7 +980,7 @@ def app_factory(argv):
                 click(visible("speedTab"))
                 assert not evaluate("window.stateInfoVisible")
                 assert visible("speedTab").property("checked")
-                expected_title = "PyTrain — " + ("Train" if scope == "TRAIN" else "Engine") + " Speed/Volume"
+                expected_title = "PyTrain — " + ("Train" if scope == "TRAIN" else "Engine") + " Speed/Vol"
                 assert window.property("title") == expected_title
                 click(visible("cabInfoTab"))
                 assert visible("cabInfoTab").property("checked")

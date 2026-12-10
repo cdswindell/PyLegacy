@@ -4,18 +4,55 @@ Button Haptics is enabled by default. Turn it off under **Manage PyTrain →
 Local Feedback → Button Haptics**. The choice is saved on this device and shared
 by its cab panes; it never changes a server or another client's preferences.
 
-A left mouse, trackpad, stylus, or touchscreen press on an enabled on-screen
-button requests one brief pulse. Release, held repeats, keyboard activation,
-programmatic activation, and ordinary physical Deck/controller input add no
-pulse. Each completed press of a double tap has its own feedback. A press that
-becomes a scroll can have its initial pulse, but scrolling produces no further
-feedback and retains command cancellation. Disabled buttons and blank areas
-remain silent. Engine/Train/Accessory roster entries and Switch/Route rows also
+A left mouse, trackpad, stylus, or touchscreen action on an enabled on-screen
+button requests one brief pulse when its gesture is accepted. Press-activated
+actions acknowledge before navigation can remove the key; release-activated
+keys and native buttons acknowledge accepted release, and hold actions
+acknowledge when the hold fires. Held repeats, keyboard activation, and
+programmatic activation add no pulse. Each completed press of a double tap has
+its own feedback. Drags canceled before activation stay silent. Disabled buttons
+and blank areas remain silent. Engine/Train/Accessory roster entries and Switch/Route rows also
 pulse on each accepted tap; they remain silent when a drag cancels the gesture.
 Row double-tap/hold rules and nested action-key exclusions are preserved. Active
 target cards and train-linked car selections use the same accepted-tap feedback.
 Haptics acknowledge an interaction, not command delivery or a train's physical
 response.
+
+Restart the application after pulling this update so the GUI and output helper
+use the same message protocol; toggling the preference does not upgrade an
+already running Qt process.
+
+## Discrete movement and level gain
+
+Horn, Momentum, and the other discrete cab sliders tick only when a pointer
+drag reaches another integer value. The native State Value slider follows the
+same rule. Programmatic values, received state, keyboard changes, controller
+echoes, release, and cancellation do not generate these ticks.
+
+Spring-return relative sliders acknowledge nonzero dragged steps with gain
+increasing by distance from neutral. For the −5…+5 controls, magnitudes 1…5
+request −11, −7, −3, +1, and +5 dB respectively; both directions use the same
+mapping, and zero is silent. Physical Deck trackpads acknowledge distinct
+quilling positions using 16 requested gains across levels 0…15, from −15 to
++5 dB. Trackpad provenance is carried separately from command identity, so
+joystick/trigger actions mapped to the same command do not impersonate pad
+movement. The source pad is selected for native output; idle horn-repeat ticks
+produce no additional feedback.
+
+Level requests are capped at 20 per second per pad/output channel. Faster
+changes can be dropped; no timer keeps pulsing after movement ends. These
+requests retain the finite native Click waveform, intensity 3, with signed gain
+as the amplitude control. Ordinary button clicks retain their existing +5 dB
+request. The current [SDL/Valve packet definition](https://github.com/libsdl-org/SDL/blob/SDL2/src/joystick/hidapi/steam/controller_structs.h)
+declares a signed gain and warns that positive gain can clip or be limited.
+This establishes a control field, not linear perceived strength or a guarantee
+that all 16 requests will feel different on a particular Deck.
+
+The SDL fallback scales finite rumble amplitude, without treating its low/high
+frequency channels as left/right pad selectors. macOS AppKit exposes only the
+generic pattern used here, so it cannot reproduce the Deck's fine gain steps.
+Physical confirmation of pad selection and perceived level spacing remains
+necessary; no persistent controller settings are changed.
 
 ## Hardware
 
@@ -58,20 +95,23 @@ haptic actuator cannot vibrate; their buttons continue to work normally.
 
 ## Implementation and responsiveness
 
-`ButtonHaptics.qml` is one shared passive PointHandler attached to FunctionButton
-(and thus CabButton) and the remaining native Qt button/tab components. It does
-not grab input exclusively, dispatch commands, or implement gestures. The shared
-FunctionButton command path remains unchanged. `TapHaptics.qml` observes the
+`ButtonHaptics.qml` shares one-shot acceptance state. FunctionButton (and thus
+CabButton, dialog skins, keyboards, and keypads) calls it from the existing
+pointer lifecycle before accepted command callbacks. Native Qt buttons and tabs
+use passive pointer ownership plus accepted release/click/hold signals; native
+checkboxes and combo choices retain their own input and appearance. The helper
+does not grab input exclusively or dispatch commands. `TapHaptics.qml` observes the
 existing roster TapHandler signals and honors their nested-control exclusions.
 Controller-generated Admin pointer events suppress feedback so physical-button
 operation does not accidentally produce screen-press pulses.
 
 The QObject preference/press service in `haptics.py` merges duplicate notifications
 within 30 ms and submits feedback without waiting for device I/O. A daemon output
-thread forwards timestamps to an output-only helper process. Native rumble calls
+thread forwards timestamps, optional signed gain, and pad selection to an output-only helper process. Native rumble calls
 can hold Python's interpreter lock, so a GUI-process worker thread alone would
 not isolate that cost. The helper never opens a train connection or routes input.
-Bounded queues and a 150 ms freshness limit discard accumulated/stale feedback.
+Queues are bounded to three pending messages for the two pads and shared output;
+a 150 ms freshness limit discards stale feedback, and EOF discards all pending messages.
 Turning haptics off cancels pending output and restarts a quiet capability
 monitor so supported hardware can still expose the setting. Headless Qt runs
 never start it. Cleanup is best effort, with no GUI-thread join or process wait.
@@ -158,10 +198,15 @@ Current sources distinguish effect type, explicit intensity, and gain:
   hardware observation, not Valve's guarantee or proof of the keyboard waveform.
 
 SDL's side comment conflicts with actual Deck implementations. The
-[current InputPlumber Deck report](https://github.com/ShadowBlip/InputPlumber/blob/400d42c39fef529f5608fc16525f17314f74429d/src/drivers/steam_deck/hid_report.rs#L615)
+[current InputPlumber Deck report](https://github.com/ShadowBlip/InputPlumber/blob/dbcd6c06918037f3ad406fb6e9aded4c194f7e58/src/drivers/steam_deck/hid_report.rs)
 and the captured Deck implementation agree: raw `0xEA` sides are 0 left, 1 right,
-2 both. The former selector-3 comparison samples were unsupported and have been
-removed. Public Steam Input enums are not the raw Deck report layout.
+2 both. Rechecked December 9 against InputPlumber's October 21, 2026 revision,
+`PackedTriggerHapticPulse` uses `PadSide` with those exact values. Its separate
+`TriggerSide` explicitly documents that `0x8F` reverses left/right. Physical
+input pad 0 therefore maps to `0xEA` side 0, and pad 1 to side 1; the legacy
+pulse numbering is not reused. The former selector-3 comparison samples were
+unsupported and have been removed. Public Steam Input enums are not the raw
+Deck report layout.
 
 Run this output-only comparison after pulling:
 

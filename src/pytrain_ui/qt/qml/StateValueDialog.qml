@@ -115,59 +115,86 @@ Popup {
                 onClicked: root.close()
             }
         }
-        Label {
+        ScrollView {
+            id: stateValueBodyScroll
+            objectName: "stateValueBodyScroll"
             Layout.fillWidth: true
-            text: root.targetText
-            color: "#b5c9e5"
-            font.pixelSize: 20
-        }
-        Label {
-            objectName: "currentStateValue"
-            text: "Current: " + root.currentText
-            color: "white"
-            font.pixelSize: 24
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            visible: root.choices.length > 0
-            spacing: 10
-            Repeater {
-                model: root.choices
-                EditorButton {
-                    required property string modelData
-                    required property int index
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            Layout.preferredHeight: stateValueBody.implicitHeight
+            Layout.maximumHeight: stateValueBody.implicitHeight
+            clip: true
+            contentWidth: availableWidth
+            contentHeight: stateValueBody.implicitHeight
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ScrollBar.vertical.policy: ScrollBar.AsNeeded
+
+            Binding {
+                target: stateValueBodyScroll.contentItem
+                property: "interactive"
+                value: stateValueBodyScroll.contentHeight > stateValueBodyScroll.availableHeight
+            }
+
+            ColumnLayout {
+                id: stateValueBody
+                width: stateValueBodyScroll.availableWidth
+                spacing: 20
+                Label {
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 0
-                    text: modelData
-                    highlighted: root.selected(index)
-                    onClicked: {
-                        root.draftValue = root.choiceValue(index)
-                        root.commit()
+                    text: root.targetText
+                    color: "#b5c9e5"
+                    font.pixelSize: 20
+                }
+                Label {
+                    objectName: "currentStateValue"
+                    text: "Current: " + root.currentText
+                    color: "white"
+                    font.pixelSize: 24
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: root.choices.length > 0
+                    spacing: 10
+                    Repeater {
+                        model: root.choices
+                        EditorButton {
+                            required property string modelData
+                            required property int index
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 0
+                            text: modelData
+                            highlighted: root.selected(index)
+                            onClicked: {
+                                root.draftValue = root.choiceValue(index)
+                                root.commit()
+                            }
+                        }
                     }
                 }
-            }
-        }
-        ColumnLayout {
-            Layout.fillWidth: true
-            visible: root.sliderAvailable
-            Label {
-                Layout.alignment: Qt.AlignHCenter
-                text: root.kind === "Mom" ? "Medium level: " + valueSlider.value + "  (1–6)" :
-                      (root.draftValue < 0 ? "Choose a value" : String(root.draftValue)) + "  (0–" + valueSlider.to + ")"
-                color: "white"
-                font.pixelSize: 26
-            }
-            Slider {
-                id: valueSlider
-                objectName: "stateValueSlider"
-                Layout.fillWidth: true
-                Layout.preferredHeight: 72
-                from: root.kind === "Mom" ? 1 : 0
-                to: root.kind === "Effort" ? 31 : root.kind === "Mom" ? 6 : 7
-                stepSize: 1
-                snapMode: Slider.SnapAlways
-                onMoved: if (root.hasSetButton) root.draftValue = Math.round(value)
-                onPressedChanged: if (pressed && root.hasSetButton) root.draftValue = Math.round(value)
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: root.sliderAvailable
+                    Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: root.kind === "Mom" ? "Medium level: " + valueSlider.value + "  (1–6)" :
+                              (root.draftValue < 0 ? "Choose a value" : String(root.draftValue)) + "  (0–" + valueSlider.to + ")"
+                        color: "white"
+                        font.pixelSize: 26
+                    }
+                    Slider {
+                        id: valueSlider
+                        SliderHaptics { control: valueSlider; dragging: valueSlider.pressed; value: Math.round(valueSlider.value) }
+                        objectName: "stateValueSlider"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 72
+                        from: root.kind === "Mom" ? 1 : 0
+                        to: root.kind === "Effort" ? 31 : root.kind === "Mom" ? 6 : 7
+                        stepSize: 1
+                        snapMode: Slider.SnapAlways
+                        onMoved: if (root.hasSetButton) root.draftValue = Math.round(value)
+                        onPressedChanged: if (pressed && root.hasSetButton) root.draftValue = Math.round(value)
+                    }
+                }
             }
         }
         RowLayout {

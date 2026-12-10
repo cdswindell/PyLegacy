@@ -54,6 +54,7 @@ ApplicationWindow {
 assert component.status() == QQmlComponent.Ready, [error.toString() for error in component.errors()]
 created = component.create()
 assert isinstance(created, QQuickWindow)
+created.setWidth(int(sys.argv[2]))
 QTest.qWait(80)
 
 
@@ -98,9 +99,12 @@ def click(item):
 click("field")
 assert value("window.keyboardPopup().visible"), "Tapping the field must open the keyboard"
 assert value("window.keyboardPopup().height") < window().height()
-for key in ("Clear", "Cancel", "#", "&", "Space", "-", "+", "Done"):
+for key in ("Clear", "Cancel", "#", "&", "/", "Space", ",", "-", "+", "Done"):
     assert value(button(key) + ".width") >= 44, "Keyboard footer keys must remain tappable"
     assert value(button(key) + ".height") >= 44
+slash, space, comma = (point(button(key)) for key in ("/", "Space", ","))
+assert slash.x() < space.x() < comma.x()
+assert slash.y() == space.y() == comma.y()
 for key in ["c", "s", "x", "1", "2"]:
     click(button(key))
 assert value("field.text") == "csx12"
@@ -109,9 +113,11 @@ click(button("⌫"))
 assert value("field.text") == "csx1"
 click(button("⇧"))
 click(button("A"))
+click(button("/"))
 click(button("Space"))
+click(button(","))
 click(button("-"))
-assert value("field.text") == "csx1A -"
+assert value("field.text") == "csx1A/ ,-"
 click(button("Done"))
 assert not value("window.keyboardPopup().visible")
 assert window().property("selections") == 0
@@ -142,10 +148,11 @@ print("SEARCH_KEYBOARD_OK")
 
 @pytest.mark.skipif(importlib.util.find_spec("PySide6") is None, reason="Install the qt-gui extra to test the keyboard")
 @pytest.mark.qt_gui
-def test_touch_search_keyboard_filters_without_selecting() -> None:
+@pytest.mark.parametrize("screen_width", [639, 720], ids=["deck", "pi"])
+def test_touch_search_keyboard_filters_without_selecting(screen_width: int) -> None:
     qml_directory = Path(__file__).resolve().parents[2] / "src" / "pytrain_ui" / "qt" / "qml"
     result = subprocess.run(
-        [sys.executable, "-c", KEYBOARD_CHILD, str(qml_directory)],
+        [sys.executable, "-c", KEYBOARD_CHILD, str(qml_directory), str(screen_width)],
         env=dict(os.environ, QT_QPA_PLATFORM="offscreen"),
         capture_output=True,
         text=True,

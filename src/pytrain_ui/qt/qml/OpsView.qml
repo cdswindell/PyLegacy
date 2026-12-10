@@ -889,7 +889,7 @@ RosterPanel {
             clip: true
             spacing: 6
             model: rosterModel
-            ScrollBar.vertical: ListScrollBar { id: rosterScrollBar; gutterGap: root.deckLayout ? 2 : 6 }
+            ScrollBar.vertical: ListScrollBar { id: rosterScrollBar; hideWhenNotNeeded: root.deckLayout; gutterGap: root.deckLayout ? 2 : 6 }
 
             delegate: Rectangle {
                 id: row
@@ -1780,7 +1780,7 @@ RosterPanel {
                 Layout.fillWidth: true
                 spacing: 10
 
-                CheckBox {
+                FeedbackCheckBox {
                     id: commandControlSwitch
                     enabled: !root.addingAsc2Switch
                     checked: enabled && root.addCommandControl
@@ -1796,6 +1796,8 @@ RosterPanel {
 
                     opacity: commandControlSwitch.enabled ? 1 : 0.5
                     TapHandler {
+                        id: commandControlCaptionTap
+                        property TapHaptics feedback: TapHaptics { target: commandControlCaptionTap }
                         enabled: commandControlSwitch.enabled
                         onTapped: root.addCommandControl = !root.addCommandControl
                     }

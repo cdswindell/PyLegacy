@@ -53,7 +53,8 @@ def effect_report(kind="click", intensity=CLICK_INTENSITY, selector=2, *, gain_d
     ):
         raise ValueError("Unsupported native effect, intensity, selector, or gain")
     report = bytearray(REPORT_SIZE)
-    # Deck captures use a 13-byte payload and sides 0=left, 1=right, 2=both.
+    # Deck captures and InputPlumber's 0xEA PadSide use a 13-byte payload and
+    # sides 0=left, 1=right, 2=both. The legacy 0x8F side order is reversed.
     # Intensity selects a waveform; signed gain controls its amplitude. All tone,
     # duration, modulation, and script fields stay zero: only a finite built-in
     # tick/click can be requested. +5 matches Steam's keyboard custom gain limit.
@@ -156,13 +157,11 @@ class DeckHaptics:
             return False
         return True
 
-    def press(self) -> bool:
-        if not self._send(effect_report(gain_db=CLICK_GAIN_DB)):
+    def press(self, gain_db=CLICK_GAIN_DB, selector=2) -> bool:
+        if not self._send(effect_report(gain_db=gain_db, selector=selector)):
             return False
         if not self._reported:
-            log.debug(
-                "Native Deck click sent: path=%s intensity=%s gain_db=%s", self._path, CLICK_INTENSITY, CLICK_GAIN_DB
-            )
+            log.debug("Native Deck click sent: path=%s intensity=%s gain_db=%s", self._path, CLICK_INTENSITY, gain_db)
             self._reported = True
         return True
 

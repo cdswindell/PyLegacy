@@ -9,6 +9,8 @@ GridLayout {
     required property bool compact
     property int activeMask: 0
     PanelMetrics { id: metrics }
+    readonly property int regularKeyHeight: metrics.cabActionTileHeight(false)
+    readonly property int compactKeyHeight: metrics.cabActionTileHeight(true)
     columns: 3
     rowSpacing: 8
     columnSpacing: 8
@@ -45,7 +47,7 @@ GridLayout {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             Layout.preferredWidth: 1
-            Layout.preferredHeight: metrics.cabActionTileHeight(root.compact)
+            Layout.preferredHeight: root.compact ? root.compactKeyHeight : root.regularKeyHeight
             font.pixelSize: 32
             activateOnRelease: true
             onClicked: root.controller.pulseUncoupler(root.accessoryKey, index + 1)

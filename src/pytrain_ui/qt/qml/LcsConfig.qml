@@ -48,7 +48,6 @@ Popup {
     property int controllerIndex: 0
     property Item controllerHighlight: null
     property var controllerUndo: null
-    property int controllerGeometryRevision: 0
 
     component ConfigurationScrollView: ScrollView {
         id: scroll
@@ -115,7 +114,6 @@ Popup {
             view.contentY = Math.max(0, Math.min(Math.max(0, view.contentHeight - view.height),
                 view.contentY + point.y - view.height / 2))
         }
-        controllerGeometryRevision++
     }
     function controllerMove(delta) {
         controllerActive = true
@@ -177,21 +175,13 @@ Popup {
         const view = showingModules ? moduleRoster : page === 1 ? detailsScroll.contentItem
             : page === 2 ? optionsScroll.contentItem : page === 3 ? reviewScroll.contentItem : null
         if (view) view.contentY = Math.max(0, Math.min(Math.max(0, view.contentHeight - view.height), view.contentY + delta))
-        controllerGeometryRevision++
     }
     onPageChanged: { controllerIndex = 0; Qt.callLater(controllerReveal) }
     Rectangle {
-        parent: root.contentItem.parent
+        // Follow the control through touch flicking and clip with its viewport.
+        parent: root.controllerHighlight || root.contentItem.parent
         objectName: "lcsControllerHighlight"
-        readonly property point location: {
-            root.controllerGeometryRevision
-            root.width; root.height
-            return root.controllerHighlight ? root.controllerHighlight.mapToItem(parent, 0, 0) : Qt.point(0, 0)
-        }
-        x: location.x
-        y: location.y
-        width: root.controllerHighlight ? root.controllerHighlight.width : 0
-        height: root.controllerHighlight ? root.controllerHighlight.height : 0
+        anchors.fill: parent
         visible: root.controllerActive && !!root.controllerHighlight && !root.showingModules
         color: "transparent"
         border.color: "#55c7ff"
@@ -257,14 +247,28 @@ Popup {
     }
     Connections {
         target: root.controller
-        function onChanged() { root.resolveEntry() }
+        function onChanged() { root.syncBaseId(false); root.resolveEntry() }
+        function onInitialConfigurationLoaded() {
+            if (baseIdField.text === root.populatedBaseId)
+                root.originalConfiguration = root.draftConfiguration
+        }
     }
     property alias baseIdText: baseIdField.text
+    property string populatedBaseId: "1"
+    property bool syncingBaseId: false
+
+    function syncBaseId(force) {
+        if (!controller || (!force && baseIdField.activeFocus && baseIdField.text !== populatedBaseId)) return
+        syncingBaseId = true
+        populatedBaseId = String(controller.baseId)
+        baseIdText = populatedBaseId
+        syncingBaseId = false
+    }
 
     function showDeviceDetails() {
         showingModules = false
         page = 1
-        baseIdText = String(controller.baseId)
+        syncBaseId(true)
         detailsScroll.contentItem.contentY = 0
     }
 
@@ -447,17 +451,18 @@ Popup {
                 objectName: "lcsBaseTmccId"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 54
-                text: root.controller ? String(root.controller.baseId) : "1"
+                text: "1"
                 font.pixelSize: 20
                 inputMethodHints: Qt.ImhDigitsOnly
                 validator: IntValidator { bottom: 1; top: 98 }
                 onTextChanged: {
-                    if (root.controller && acceptableInput)
+                    if (!root.syncingBaseId && root.controller && acceptableInput)
                         root.controller.setBaseId(Number(text))
                 }
                 onEditingFinished: {
                     if (root.controller)
                         root.controller.setBaseId(Number(text))
+                    root.syncBaseId(true)
                 }
             }
 
@@ -570,7 +575,7 @@ Popup {
                             visible: modelData.kind === "CHECKBOX"
                             spacing: 10
 
-                            CheckBox {
+                            FeedbackCheckBox {
                                 property bool controllerChoice: true
                                 property bool controllerToggle: true
                                 id: inlineOptionCheck
@@ -586,6 +591,8 @@ Popup {
                                 wrapMode: Text.WordWrap
 
                                 TapHandler {
+                                    id: optionCaptionTap
+                                    property TapHaptics feedback: TapHaptics { target: optionCaptionTap }
                                     onTapped: inlineOptionCheck.toggle()
                                 }
                             }
@@ -704,7 +711,7 @@ Popup {
                             }
                         }
 
-                        CheckBox {
+                        FeedbackCheckBox {
                             property bool controllerChoice: true
                             property bool controllerToggle: true
                             Layout.fillWidth: true
@@ -1000,6 +1007,8 @@ Popup {
                 }
 
                 TapHandler {
+                    id: moduleTap
+                    property TapHaptics feedback: TapHaptics { target: moduleTap }
                     onTapped: {
                         root.chooseModule(modelData)
                     }

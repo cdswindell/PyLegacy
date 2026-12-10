@@ -17,7 +17,7 @@ ColumnLayout {
     spacing: metrics.accessoryTabContentGap
     readonly property var selectedBoard: controller.rows[Math.max(0,
         Math.min(boardPicker.currentIndex, controller.rows.length - 1))] || ({})
-    ComboBox {
+    FeedbackComboBox {
         id: boardPicker
         objectName: "layoutMotorBoardPicker"
         visible: root.controller.rows.length > 1

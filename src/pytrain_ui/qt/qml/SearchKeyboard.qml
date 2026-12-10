@@ -7,6 +7,9 @@ Popup {
     property Item popupOwner: null
     PanePopupScope { popup: root; owner: root.popupOwner; saveButton: keyboardSave; cancelButton: keyboardCancel }
     PanelMetrics { id: panelMetrics }
+    // Keep fixed metrics independent of child font/layout changes during disposal.
+    readonly property int footerKeyHeight: panelMetrics.footerActionHeight(22)
+    readonly property real footerGap: panelMetrics.footerOffset(footerKeyHeight, 8)
     objectName: "searchKeyboard"
     property string title: "Search"
     property var saveEntry: null
@@ -145,54 +148,80 @@ Popup {
             color: "#ffd4d8"
             wrapMode: Text.WordWrap
         }
-        Repeater {
-            model: ["1234567890", "qwertyuiop", "asdfghjkl", "⇧zxcvbnm⌫"]
-            RowLayout {
-                required property string modelData
-                Layout.fillWidth: true
-                spacing: 5
+        ScrollView {
+            id: keyboardBodyScroll
+            objectName: "keyboardBodyScroll"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            Layout.preferredHeight: keyboardBody.implicitHeight
+            Layout.maximumHeight: keyboardBody.implicitHeight
+            clip: true
+            contentWidth: availableWidth
+            contentHeight: keyboardBody.implicitHeight
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ScrollBar.vertical.policy: ScrollBar.AsNeeded
+
+            Binding {
+                target: keyboardBodyScroll.contentItem
+                property: "interactive"
+                value: keyboardBodyScroll.contentHeight > keyboardBodyScroll.availableHeight
+            }
+
+            ColumnLayout {
+                id: keyboardBody
+                width: keyboardBodyScroll.availableWidth
+                spacing: 8
                 Repeater {
-                    model: modelData.split("")
-                    KeyboardKey {
+                    model: ["1234567890", "qwertyuiop", "asdfghjkl", "⇧zxcvbnm⌫"]
+                    RowLayout {
                         required property string modelData
-                        text: root.upperCase ? modelData.toUpperCase() : modelData
-                        Accessible.name: modelData === "⌫" ? "Backspace" : modelData === "⇧" ? "Shift" : text
-                        activateOnHold: true
-                        gestureHoldThreshold: Qt.styleHints.mousePressAndHoldInterval / 1000
-                        onGestureHeld: if (modelData === "⌫") root.clearEntry()
-                        onClicked: root.typeKey(modelData)
+                        Layout.fillWidth: true
+                        spacing: 5
+                        Repeater {
+                            model: modelData.split("")
+                            KeyboardKey {
+                                required property string modelData
+                                text: root.upperCase ? modelData.toUpperCase() : modelData
+                                Accessible.name: modelData === "⌫" ? "Backspace" : modelData === "⇧" ? "Shift" : text
+                                activateOnHold: true
+                                gestureHoldThreshold: Qt.styleHints.mousePressAndHoldInterval / 1000
+                                onGestureHeld: if (modelData === "⌫") root.clearEntry()
+                                onClicked: root.typeKey(modelData)
+                            }
+                        }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 5
+
+                    Repeater {
+                        model: ["#", "&", "/", "Space", ",", "-", "+"]
+                        KeyboardKey {
+                            required property string modelData
+                            Layout.preferredWidth: modelData === "Space" ? 280 : 56
+                            text: modelData
+                            Accessible.name: modelData === "-" ? "Hyphen" : modelData === "/" ? "Slash" : modelData === "," ? "Comma" : modelData
+                            onClicked: root.typeKey(modelData === "Space" ? " " : modelData)
+                        }
                     }
                 }
             }
         }
         RowLayout {
             Layout.fillWidth: true
-            spacing: 5
-
-            Repeater {
-                model: ["#", "&", "Space", "-", "+"]
-                KeyboardKey {
-                    required property string modelData
-                    Layout.preferredWidth: modelData === "Space" ? 280 : 56
-                    text: modelData
-                    Accessible.name: modelData === "-" ? "Hyphen" : modelData
-                    onClicked: root.typeKey(modelData === "Space" ? " " : modelData)
-                }
-            }
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.topMargin: panelMetrics.footerOffset(implicitHeight, parent.spacing)
+            Layout.topMargin: root.footerGap
             spacing: 8
             KeyboardKey {
                 text: "Clear"
-                Layout.preferredHeight: panelMetrics.footerActionHeight(font.pixelSize)
+                Layout.preferredHeight: root.footerKeyHeight
                 onClicked: root.clearEntry()
             }
             KeyboardKey {
                 id: keyboardCancel
                 text: "Cancel"
-                Layout.preferredHeight: panelMetrics.footerActionHeight(font.pixelSize)
+                Layout.preferredHeight: root.footerKeyHeight
                 onClicked: {
                     if (root.targetField) {
                         entry.text = root.originalText
@@ -204,7 +233,7 @@ Popup {
             KeyboardKey {
                 id: keyboardSave
                 text: root.saveEntry ? "Save" : "Done"
-                Layout.preferredHeight: panelMetrics.footerActionHeight(font.pixelSize)
+                Layout.preferredHeight: root.footerKeyHeight
                 highlighted: true
                 onClicked: root.finish()
             }

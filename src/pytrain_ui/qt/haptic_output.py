@@ -8,7 +8,6 @@ import os
 from pathlib import Path
 import plistlib
 import queue
-import struct
 import subprocess
 import sys
 import threading
@@ -17,6 +16,7 @@ import time
 from pytrain.utils.host_info import is_steam_deck
 
 from . import deck_haptics
+from .haptic_protocol import BUTTON_GAIN, MAX_LEVEL_GAIN, REQUEST, valid_request_gain
 
 log = logging.getLogger(__name__)
 PULSE_MS = 20
@@ -184,18 +184,21 @@ class ControllerHaptics:
                 if device is not None:
                     device.quit()
 
-    def press(self) -> bool:
+    def press(self, gain_db=None) -> bool:
+        strength = self._pulse_strength
+        if gain_db is not None:
+            strength *= 10 ** ((gain_db - MAX_LEVEL_GAIN) / 20)
         for instance_id, device in self._devices.items():
             if instance_id not in self._capable or instance_id in self._unsupported:
                 continue
             try:
                 self._pygame.set_error("")
-                if device.rumble(self._pulse_strength, self._pulse_strength, self._pulse_ms):
+                if device.rumble(strength, strength, self._pulse_ms):
                     if instance_id not in self._reported:
                         log.debug(
                             "SDL accepted button haptics: instance=%s strength=%s duration_ms=%s",
                             instance_id,
-                            self._pulse_strength,
+                            strength,
                             self._pulse_ms,
                         )
                         self._reported.add(instance_id)
@@ -208,21 +211,30 @@ class ControllerHaptics:
 
 
 def read_presses(stream, pending) -> None:
-    """Keep only the newest complete timestamp; EOF takes priority over feedback."""
+    """Bound pending feedback for both pads; EOF takes priority over every effect."""
     while True:
-        payload = stream.read(8)
-        pressed_at = struct.unpack("!d", payload)[0] if len(payload) == 8 else None
-        try:
-            pending.get_nowait()
-        except queue.Empty:
-            pass
-        pending.put(pressed_at)
-        if pressed_at is None:
+        payload = stream.read(REQUEST.size)
+        request = REQUEST.unpack(payload) if len(payload) == REQUEST.size else None
+        if request is None:
+            while True:
+                try:
+                    pending.get_nowait()
+                except queue.Empty:
+                    break
+            pending.put(None)
             return
+        try:
+            pending.put_nowait(request)
+        except queue.Full:
+            try:
+                pending.get_nowait()
+            except queue.Empty:
+                pass
+            pending.put_nowait(request)
 
 
 def run(stream, status_stream=None) -> None:
-    pending = queue.Queue(maxsize=1)
+    pending = queue.Queue(maxsize=3)
     threading.Thread(target=read_presses, args=(stream, pending), daemon=True).start()
     mac = controller = native = None
     native_enabled = False
@@ -272,11 +284,14 @@ def run(stream, status_stream=None) -> None:
                 status_stream.flush()
                 last_available = available
             try:
-                pressed_at = pending.get(timeout=0.01)
+                request = pending.get(timeout=0.01)
             except queue.Empty:
                 continue
-            if pressed_at is None:
+            if request is None:
                 return
+            pressed_at, gain_db, selector = request
+            if not valid_request_gain(gain_db, selector):
+                continue
             if not 0 <= time.monotonic() - pressed_at <= MAX_PRESS_AGE:
                 continue
             if not reported:
@@ -284,14 +299,18 @@ def run(stream, status_stream=None) -> None:
                 reported = True
             if native_enabled:
                 try:
-                    if native.press():
+                    accepted = native.press() if gain_db == BUTTON_GAIN else native.press(gain_db, selector)
+                    if accepted:
                         continue
                 except Exception as exc:
                     log.debug("Native Deck haptics stopped; using SDL fallback: %s", exc)
                     native_enabled = False
                     native_available = False
             try:
-                if controller is not None and controller.press():
+                accepted = controller is not None and (
+                    controller.press() if gain_db == BUTTON_GAIN else controller.press(gain_db)
+                )
+                if accepted:
                     continue
                 if mac is not None:
                     mac.press()

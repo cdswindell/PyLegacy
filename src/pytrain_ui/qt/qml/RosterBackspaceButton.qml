@@ -4,7 +4,7 @@ import QtQuick.Layouts
 
 Button {
     id: root
-    ButtonHaptics {}
+    ButtonHaptics { holdEnabled: true }
     required property var field
     Timer { id: holdFlash; interval: 250 }
     objectName: "rosterBackspaceButton"

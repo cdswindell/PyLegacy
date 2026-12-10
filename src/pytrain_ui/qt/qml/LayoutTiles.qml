@@ -118,7 +118,7 @@ ColumnLayout {
         columns: root.width < 480 * root.sizeScale ? 2 : 4
         columnSpacing: 12 * root.sizeScale
         rowSpacing: 8 * root.sizeScale
-        CheckBox {
+        FeedbackCheckBox {
             objectName: "layoutShowUnnamed"
             text: "Show Unnamed"
             visible: root.supportsUnnamed
@@ -135,7 +135,7 @@ ColumnLayout {
             color: "white"
             font.pixelSize: 20 * root.sizeScale
         }
-        ComboBox {
+        FeedbackComboBox {
             id: columnPicker
             objectName: "layoutColumnPicker"
             visible: root.maximumColumns > 1 || root.panel === "operating"
@@ -146,6 +146,7 @@ ColumnLayout {
             currentIndex: root.columnCount - 1
             Accessible.name: "Tile columns"
             delegate: ItemDelegate {
+                ButtonHaptics {}
                 required property var modelData
                 objectName: "layoutColumnOption" + modelData
                 width: columnPicker.popup.width

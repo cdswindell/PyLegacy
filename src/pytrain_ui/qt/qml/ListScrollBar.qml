@@ -8,15 +8,22 @@ ScrollBar {
     // width binding can re-enter ListView layout during scope/model replacement.
     property int gutterWidth: 0
     property int gutterGap: 6
-    function refreshGutter() {
-        gutterWidth = policy === ScrollBar.AlwaysOn ||
-            (policy === ScrollBar.AsNeeded && size < 1) ? width + gutterGap : 0
+    property bool hideWhenNotNeeded: false
+    readonly property bool needed: policy === ScrollBar.AlwaysOn ||
+        (policy === ScrollBar.AsNeeded && size < 1)
+    Binding {
+        target: root
+        property: "visible"
+        when: root.hideWhenNotNeeded
+        value: root.needed
+        restoreMode: Binding.RestoreBindingOrValue
     }
-    onGutterGapChanged: Qt.callLater(refreshGutter)
-    onSizeChanged: Qt.callLater(refreshGutter)
-    onPolicyChanged: Qt.callLater(refreshGutter)
-    onWidthChanged: Qt.callLater(refreshGutter)
-    Component.onCompleted: Qt.callLater(refreshGutter)
+    Binding {
+        target: root
+        property: "gutterWidth"
+        value: root.needed ? root.width + root.gutterGap : 0
+        delayed: true
+    }
     policy: ScrollBar.AsNeeded
     width: 10
     padding: 1

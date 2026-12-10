@@ -9,6 +9,8 @@ Popup {
     PanePopupScope { id: paneScope; popup: root; owner: root.popupOwner; boundsOwner: root.boundsItem }
 
     PanelMetrics { id: metrics }
+    // Fixed footer metrics outlive child font/layout invalidations during disposal.
+    readonly property int footerKeyHeight: metrics.footerActionHeight(28)
 
     property string title: "TMCC ID"
     property int minimumId: 1
@@ -56,7 +58,7 @@ Popup {
     readonly property real keypadHeightBudget: paneScope.active
         ? paneScope.availableHeight : availableBounds.height - 72
     readonly property real keyHeight: Math.min(93, Math.max(36, Math.floor((keypadHeightBudget - 2 * padding
-        - 64 - 76 - metrics.footerActionHeight(28) - 16 - 30 - (keyRows - 1) * 8
+        - 64 - 76 - footerKeyHeight - 16 - 30 - (keyRows - 1) * 8
         - (errorText.length ? tmccKeypadError.implicitHeight + 10 : 0)) / keyRows)))
     readonly property real footerButtonWidth: Math.max(145, metrics.footerActionWidth, Math.ceil(closeLabelMetrics.advanceWidth) + 56)
     signal powerCompleted(int tmccId, bool startup)
@@ -288,7 +290,7 @@ Popup {
                 id: closeButton
                 Layout.preferredWidth: root.footerButtonWidth
                 objectName: "tmccKeypadCloseButton"
-                Layout.preferredHeight: metrics.footerActionHeight(font.pixelSize)
+                Layout.preferredHeight: root.footerKeyHeight
                 text: "Close"
                 font.pixelSize: 28
                 onClicked: root.close()
@@ -297,7 +299,7 @@ Popup {
                 visible: root.showSetAddress
                 Layout.preferredWidth: root.footerButtonWidth
                 objectName: "tmccKeypadSetAddressButton"
-                Layout.preferredHeight: metrics.footerActionHeight(font.pixelSize)
+                Layout.preferredHeight: root.footerKeyHeight
                 text: "Set"
                 font.pixelSize: 28
                 highlighted: true

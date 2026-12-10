@@ -82,7 +82,7 @@ On Deck, editors and popups stay within the pane that opened them and below its 
 - Hold or quickly double-tap a scope button to open its TMCC ID keypad. A double-tap consists of two taps within 400 ms anywhere on that same button. Dragging is not a double-tap.
 - **Cab** returns from the Engine or Train roster to its current selection; it is disabled when no selection exists.
 - Tap the title chevron for **Roster**, **Manage PyTrain**, **Route Builder**, and **LCS Device Manager**. Choosing a menu destination closes the current panel and its child dialogs. If a draft has unsaved changes, **Keep Editing** or Escape cancels navigation; **Discard** continues to the destination.
-- **ALL STOP** sends the layout-wide halt command and cancels pending application commands and active held inputs in both panes. Release a held button or return a stick to center before starting a new action. All Stop remains available above popups and disabled editors. The **Emergency** stop on the Speed/Volume tab targets the selected engine.
+- **ALL STOP** sends the layout-wide halt command and cancels pending application commands and active held inputs in both panes. Release a held button or return a stick to center before starting a new action. All Stop remains available above popups and disabled editors. The **Emergency** stop on the Speed/Vol tab targets the selected engine.
 - **Reset** sends the selected engine's normal reset on press. Holding repeats the reset-only command every 100 ms, without repeating its dependent commands. The clockwise-arrow decorator marks the repeat action. Leave a dialog with **Close**, **Cancel**, or **Back**, as shown on that screen.
 - On a Mac, the device preview controls stay visible on every scope page and apply the selected size across rosters, operating panels, and management. A displayed percentage below 100% means the preview is scaled to fit.
 - Every roster uses a stacked identity badge: category, prominent TMCC ID, and the available road number below with **#** and its leading zeros. Road numbers have up to four digits. Roster titles use regular weight and can contain up to 32 characters. Roster widths and headers align with operating panels so All Stop stays in place when switching scopes. Operating-page titles omit numeric leading zeros and keep the road number with the last name word whenever the pair fits.
@@ -101,7 +101,7 @@ Tap a sort button to change order. Double-tap or hold a sort button to apply tha
 
 Tap a row to open its cab. Enter a numeric TMCC ID in the roster search field and use its **Set** key to select that target, or enter it on the numeric keypad and tap **↵**. If the engine is missing, PyCab opens Engine Information for that ID. The engine keypad accepts up to four digits. The numeric keypad's **Set** key and the cab's **Set Address** key are programming actions, separate from selecting a roster entry.
 
-On the Pi, tap the search field to open the on-screen keyboard. Use the backspace key to delete a character and hold it to clear the field. **Close** on a keypad leaves without submitting. The equal-width **Close** and **Set** buttons are centered at the bottom with space between them. The touchscreen keyboard has a wide **Space** bar with **#**, **&**, **-**, and **+** on the same row. **Done** dismisses a roster or route field keyboard. **Save** confirms Road Name in Engine or Train Information.
+On the Pi, tap the search field to open the on-screen keyboard. Use the backspace key to delete a character and hold it to clear the field. **Close** on a keypad leaves without submitting. The equal-width **Close** and **Set** buttons are centered at the bottom with space between them. The Pi/Deck touchscreen keyboard has a wide **Space** bar with **/** immediately to its left and **,** immediately to its right. **#**, **&**, **-**, and **+** share that row. **Done** dismisses a roster or route field keyboard. **Save** confirms Road Name in Engine or Train Information.
 
 Engine and Train address keypads also offer **Start Up** and **Shut Down** below the numeric keys, using the same power icons, bevel captions, and hold behavior as the cab. Enter an address first. Start Up opens Controls for that target; Shut Down operates that target and returns Controls to the engine or train selected when the keypad opened. Holding uses the supported alternate startup/shutdown action.
 
@@ -129,7 +129,7 @@ Swipe the locomotive image to cycle through active engine tiles. Tap a tile to s
 | Passenger and FreightSounds | Car-specific sound and lighting controls. A standalone car has no active throttle. |
 | Track Crane | Boom/Cab, Main/Roll, Aux Hook, outriggers, and work lights. Cab-1 uses a centered relative throttle and a direction toggle. The throttle returns to center on release. |
 | Transformer | **Full On**, **Shut Down**, direction toggle, and track power controlled through speed steps. Its second tab is **Speed**. |
-| Accessory engine type | A four-column Lionel-style numeric/function keypad and a narrow Cab-1 relative throttle. The **Speed/Volume** tab is omitted. Numeric keys and Horn repeat every 100 ms while held. Startup/shutdown are single actions; Aux 1 repeats while held. |
+| Accessory engine type | A four-column Lionel-style numeric/function keypad and a narrow Cab-1 relative throttle. The **Speed/Vol** tab is omitted. Numeric keys and Horn repeat every 100 ms while held. Startup/shutdown are single actions; Aux 1 repeats while held. |
 
 <img src="screens/steam.png" width="280" alt="Steam Controls tab"> <img src="screens/electric.png" width="280" alt="Electric Controls tab">
 
@@ -201,7 +201,7 @@ Tap an enabled state tile below the controls to edit its value. Dimmed tiles are
 
 <img src="screens/speed-limit.png" width="225" alt="Speed Limit"> <img src="screens/effort.png" width="225" alt="Effort"> <img src="screens/rpm.png" width="225" alt="RPM">
 
-**Info** is an Engine/Train cab tab and shows roster fields, live status, and consist details. The other tabs remain available; the cab image keeps the same size, shape, and position across Controls, Speed/Volume, and Info. **Close**, beside Clear, returns to Controls, including when Info was opened from Speed/Volume. Double-tapping the image also opens information. Leaving a tab or choosing a title-menu destination with a pending draft prompts before discarding it.
+**Info** is an Engine/Train cab tab and shows roster fields, live status, and consist details. The other tabs remain available; the cab image keeps the same size, shape, and position across Controls, Speed/Vol, and Info. **Close**, beside Clear, returns to Controls, including when Info was opened from Speed/Vol. Double-tapping the image also opens information. Leaving a tab or choosing a title-menu destination with a pending draft prompts before discarding it.
 
 **Engine Information** shows roster fields, live status, and consist details. Tap a field to edit it. On the Pi, **Road Name** opens a touchscreen keyboard with **Save**. **Road Number** opens a numeric editor. **Engine Type**, **Control Type**, and **Sound Type** show selectable choices. Scroll the engine type list as needed. For an existing engine, confirm the field editor to write the change. For a new engine, field edits are staged until you tap **Add Engine**. Its compact panel keeps **Set Address** in the upper-right corner and places equal-size Cancel and Add Engine buttons below the fields. Hold **Clear** for three seconds to clear an existing record. Leaving with pending changes can prompt you to keep editing or discard them.
 
@@ -244,7 +244,7 @@ In a regular Mac/PyCab window, **Road Name** opens a text editor for the physica
 
 ## Train Operations
 
-Tap **Train** to browse the roster or return to the last train you operated. Select a train from the list or use its TMCC ID keypad. The cab includes **Controls**, **Speed/Volume**, and **Info**, with the fields and controls available for the selected train. Train rosters use the same searchable list, sort order, and horizontally scrollable type tabs as Engine rosters.
+Tap **Train** to browse the roster or return to the last train you operated. Select a train from the list or use its TMCC ID keypad. The cab includes **Controls**, **Speed/Vol**, and **Info**, with the fields and controls available for the selected train. Train rosters use the same searchable list, sort order, and horizontally scrollable type tabs as Engine rosters.
 
 <img src="screens/train-roster.png" width="225" alt="Train Roster"> <img src="screens/train-keypad.png" width="225" alt="Train Keypad"> <img src="screens/train-controls.png" width="225" alt="Train Controls">
 
@@ -335,9 +335,9 @@ Unassigned TMCC accessories open a four-column numeric/function keypad with coup
 
 A configured TMCC operating accessory has **Controls / ACC / Info** tabs. **ACC** exposes that same full accessory keypad without replacing the surrounding accessory page. **Info** shows its overall TMCC ID once, the registry type, and the panel keys that operate each function.
 
-The ACC throttle keeps its function label above larger **Direction**, **+**, and **−** buttons. Its relative command value remains visible in the slider handle.
+The ACC throttle keeps its function label above larger **Direction**, **+**, and **−** buttons. Its relative command value remains visible in the slider handle. Relative step keys on engines and accessories share tap/hold behavior: quick same-direction taps increase the next held rate, up to magnitude five. Holding repeats that rate until release. Finger movement inside the key preserves the hold; leaving the key cancels it. Release centers the slider and stops repetition without sending a zero relative-speed command.
 
-For the Smoke Fluid Loader, Lights use numeric 9 On and 8 Off. Because reliable light state is unavailable, separate On/Off buttons do not pretend to indicate feedback. The Fluid Boom control is spring-centered **−5…+5**, with its current relative command value in the handle. Tap the trough to send the relative command at that position, or drag and hold to repeat it. Release returns the thumb to zero immediately. Dispense sends Brake.
+For the Smoke Fluid Loader, Lights use numeric 9 On and 8 Off. Because reliable light state is unavailable, separate On/Off buttons do not pretend to indicate feedback. The Fluid Boom control is spring-centered **−5…+5**, with its current relative command value in the handle. Tap the trough to send the relative command at that position, or drag and hold to repeat it. Release returns the thumb to zero immediately and stops repetition without sending a zero relative-speed command. Dispense sends Brake.
 
 On Deck, **Controls** and **Info** keep the full-width accessory image. Selecting **ACC** uses a smaller image beside a full-height vertical boom throttle. Direction, +, and − keep their font size while giving more height to the trough. The pane's joystick follows the visible slider: left/right for a horizontal slider, up/down for a vertical slider. The other axis controls direction when a Direction key is available. Returning the Deck joystick to center stops repetition without sending an unnecessary RELATIVE_SPEED 0 command.
 

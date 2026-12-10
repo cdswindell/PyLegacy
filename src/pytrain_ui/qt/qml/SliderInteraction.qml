@@ -70,7 +70,7 @@ QtObject {
     }
     function begin(source, initialValue = springReturn ? neutral : value) {
         if (!control.enabled || !control.visible ||
-                (source === "controller" && (pointerPressed || activeSource === "pointer")))
+                (source === "controller" && (pointerPressed || (active && !controllerHeld))))
             return false
         if (source === "controller" && controllerHeld)
             return true

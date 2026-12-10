@@ -3,7 +3,6 @@
 import io
 import queue
 import plistlib
-import struct
 import subprocess
 import sys
 import threading
@@ -16,7 +15,7 @@ import pytest
 pytest.importorskip("PySide6")
 from PySide6.QtCore import QCoreApplication, QSettings
 
-from pytrain_ui.qt import deck_haptics, haptic_output, haptics
+from pytrain_ui.qt import deck_haptics, haptic_output, haptic_protocol, haptics
 
 
 @pytest.fixture
@@ -84,7 +83,7 @@ def test_busy_output_cannot_block_presses_or_shutdown_and_drops_queued_feedback(
     calls = []
 
     def write(payload):
-        calls.append(struct.unpack("!d", payload)[0])
+        calls.append(haptic_protocol.REQUEST.unpack(payload)[0])
         writing.set()
         assert release.wait(2), "The test must release its simulated blocked device"
 
@@ -130,7 +129,8 @@ def test_missing_helper_is_a_noop_for_subsequent_presses(monkeypatch):
 
 def test_helper_eof_discards_pending_feedback():
     pending = queue.Queue(maxsize=1)
-    haptic_output.read_presses(io.BytesIO(struct.pack("!d", time.monotonic()) * 10), pending)
+    message = haptic_protocol.REQUEST.pack(time.monotonic(), haptic_protocol.BUTTON_GAIN, haptic_protocol.BOTH_PADS)
+    haptic_output.read_presses(io.BytesIO(message * 10), pending)
     assert pending.get_nowait() is None
     assert pending.empty()
 
@@ -171,6 +171,20 @@ def test_controller_feedback_selects_one_capable_device_and_uses_a_finite_light_
     other.rumble.assert_not_called()
 
 
+def test_controller_level_feedback_scales_amplitude_without_changing_finite_duration(controller_devices):
+    devices, _events = controller_devices
+    capable = Mock(get_instance_id=lambda: 2, rumble=Mock(return_value=True))
+    devices.append(capable)
+    controller = haptic_output.ControllerHaptics()
+    for gain in (-15, -3, 5):
+        assert controller.press(gain)
+    amplitudes = [call.args[0] for call in capable.rumble.call_args_list]
+    assert amplitudes == sorted(amplitudes)
+    assert amplitudes[0] == pytest.approx(0.025)
+    assert amplitudes[-1] == 0.25
+    assert all(call.args[0] == call.args[1] and call.args[2] == 20 for call in capable.rumble.call_args_list)
+
+
 def test_controller_disconnect_and_reconnect_restore_output(controller_devices):
     devices, events = controller_devices
     first = Mock(get_instance_id=lambda: 7, rumble=Mock(side_effect=RuntimeError("Disconnected")))
@@ -200,7 +214,7 @@ def test_helper_routes_fresh_presses_to_controller_or_mac_and_ignores_stale_feed
     monkeypatch.setattr(haptic_output, "ControllerHaptics", Mock(return_value=controller))
 
     def read(_stream, pending):
-        pending.put(time.monotonic() - age)
+        pending.put((time.monotonic() - age, haptic_protocol.BUTTON_GAIN, haptic_protocol.BOTH_PADS))
         pending.put(None)
 
     monkeypatch.setattr(haptic_output, "read_presses", read)
@@ -455,7 +469,7 @@ def test_deck_helper_prefers_native_output_falls_back_and_closes_on_eof(monkeypa
     monkeypatch.setattr(haptic_output, "ControllerHaptics", Mock(return_value=controller))
 
     def read(_stream, pending):
-        pending.put(time.monotonic())
+        pending.put((time.monotonic(), haptic_protocol.BUTTON_GAIN, haptic_protocol.BOTH_PADS))
         pending.put(None)
 
     monkeypatch.setattr(haptic_output, "read_presses", read)

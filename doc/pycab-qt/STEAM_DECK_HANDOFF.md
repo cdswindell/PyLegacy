@@ -2638,3 +2638,76 @@ and profile-specific help. SCREENSHOTS.md records capture isolation and limits.
 REPOSITORY_MIGRATION_PLAN.md proposes the separate PyCab-Qt package, core
 backports, and preserved Flatpak update flow. UPDATE_EVALUATION.md records the
 read-only native updater findings; updater implementation was not changed.
+
+
+## Relative controls, Info geometry, and panel follow-ups, December 9
+
+Relative step keys now share one tap/hold implementation across CAB-1 engines,
+TMCC accessory throttles, and operating-accessory analog controls, including the
+Smoke Fluid Loader. Short same-direction taps within 750 ms increase the next
+held rate; holding for 150 ms chooses that rate, clamped to magnitude five.
+Inside-key finger drift preserves the hold; leaving the key cancels it. The
+visible thumb follows the held rate. Release and cancellation stop repetition
+and center the thumb without sending RELATIVE_SPEED 0 on any Qt platform.
+Transport remains queued outside Qt's GUI thread.
+
+A CAB-1 touch gesture owns its relative intent over idle joystick polls.
+Taking over from a deflected joystick retires its pending lever and preview;
+neutral/rearm tracking continues without replacing the finger's value. Tests
+cover joystick-first takeover, trough presses, long holds, repeated taps, both
+signs, both panes, and mouse/touch input.
+
+Deck Engine and Train Info fields use the available panel width while keeping
+fixed, vertically fitted content. Their tab strip and image share the Controls
+page's top margin, eliminating the former ten-pixel shift. Other Info layouts
+retain their approved geometry. The combined tab is now Speed/Vol on every Qt
+platform; single-purpose Speed and Volume labels and equipment-specific tab names
+retain their existing wording.
+
+Deck fitting rosters explicitly hide their scrollbars and release the gutter.
+Engine/Train, Switch/Route, and Accessories use the shared deferred gutter
+binding, with full-app filter-transition coverage. AMC2 Back and Menu use the
+same accessory navigation path as the other operating screens. LCS selection
+highlights move and clip with their selected control during finger scrolling.
+
+Accessory Info displays the same effective road number as its roster badge.
+The address fallback remains presentation-only: raw conflict baselines,
+missing-identity reads, blank/zero handling, and metadata writes retain their
+stored-value semantics. LCS base-ID fields follow mode clamps while preserving
+unfinished typed input; late module discovery populates untouched settings and
+becomes the initial draft, without overwriting user edits.
+
+Speed Limit, State Value, and Search Keyboard popups pin their headers and
+footer actions outside flexible scrolling bodies when height is constrained.
+Bell/Horn geometry was checked and already fits. Native checks retain normal
+touch sizes and verify footer actions and the original Deck All Stop keys.
+HAPTICS.md describes expanded onscreen feedback and bounded level gains.
+
+
+Accessory-engine keypad captions now use Front, Rear, and Shutdown. Full coupler
+names remain available to accessibility tools, and TMCC accessory label overrides
+retain their existing wording. Shutdown explicitly disables ellipsis and uses the
+available caption width. Repeat arrows and hold-stack decorators are smaller,
+with their upper-right anchors retained. A narrow-key native render check verifies
+complete captions and unchanged decorator placement.
+
+The shared Pi/Deck onscreen keyboard now places Slash immediately left of Space
+and Comma immediately right. Existing symbols remain available; narrow Deck
+and Pi checks cover their placement, typing, and minimum touch targets.
+
+Validation for this revision: 11,604 unit tests passed, 35 skipped. The full
+native run exercised 160 scenarios; its three obsolete release-zero assertions
+were corrected to verify silent release. Panel disposal warnings were fixed by
+retaining actual command cleanup while avoiding calls into disposed child
+helpers, and caching fixed footer metrics independently of child layout. All
+affected cases passed their focused reruns. New caption coverage and a second
+keyboard profile bring the verified native matrix to 162 scenarios across the
+full run and affected reruns.
+
+One live-load timing sample exceeded its 250 ms event-loop budget while other
+validation processes were running. The unchanged focused test passed, and two
+additional populated-Deck runs measured maximum gaps of 94.4 and 97.0 ms. The
+timing assertion remains unchanged. All twenty new/modified test files have
+zero PyCharm inspection findings, including warnings and weak warnings. Whole
+repository Ruff lint, formatting, and whitespace checks pass. Physical haptic
+strength and the distinction between levels still require Deck evaluation.

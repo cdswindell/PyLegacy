@@ -23,18 +23,20 @@ GridLayout {
         // Recreate pressed keys when changing targets so a hold cannot continue on another ID.
         model: root.visible && root.tmccId > 0 ? (root.accScope ? [] : [
             {label: "Start Up", command: "START_UP_IMMEDIATE", icon: "power-on"},
-            {label: "Shut Down", command: "SHUTDOWN_IMMEDIATE", icon: "power-off"},
+            {label: "Shutdown", command: "SHUTDOWN_IMMEDIATE", icon: "power-off"},
             null,
             {label: "Set", command: "SET_ADDRESS"}
         ]).concat([
             {digit: 1, icon: "volume", description: "Volume up"},
             {digit: 2, icon: "crew", description: "Crew"},
             {digit: 3, icon: "numeric-up", description: "Up arrow", small: true},
-            {label: "Front Coupler", command: "FRONT_COUPLER", icon: "coupler-front"},
+            {label: root.accScope ? "Front Coupler" : "Front", description: "Front Coupler",
+                command: "FRONT_COUPLER", icon: "coupler-front"},
             {digit: 4, icon: "volume-down", description: "Volume down"},
             {digit: 5, glyph: "●", description: "Filled circle"},
             {digit: 6, icon: "numeric-down", description: "Down arrow", small: true},
-            {label: "Rear Coupler", command: "REAR_COUPLER", icon: "coupler-rear"},
+            {label: root.accScope ? "Rear Coupler" : "Rear", description: "Rear Coupler",
+                command: "REAR_COUPLER", icon: "coupler-rear"},
             {digit: 7, icon: "tower", description: "Tower"},
             {digit: 8, glyph: "−", description: "Minus"},
             {digit: 9, glyph: "+", description: "Plus"},
@@ -71,7 +73,7 @@ GridLayout {
                 enabled: root.tmccId >= 1 && root.tmccId <= 98 && !(root.accScope && key.command === "AUX3_OPT_ONE")
                 readonly property string commandKey: numeric ? "NUMERIC:" + key.digit : key.command
                 text: root.keyLabels[commandKey] || (numeric ? String(key.digit) : key.label)
-                Accessible.name: numeric ? key.description + ", " + text : text
+                Accessible.name: numeric ? key.description + ", " + text : key.description || text
                 trialIcon: key.icon || ""
                 iconGlyph: key.glyph || ""
                 stopSign: numeric && key.digit === 0
@@ -80,10 +82,12 @@ GridLayout {
                 captionBandHeight: root.keyHeight * 0.4
                 padding: root.contentScale > 1 ? 8 : 3
                 fitLabelWidth: true
-                minimumLabelPixelSize: root.contentScale > 1 ? Math.max(10, Math.floor(font.pixelSize * 0.8)) : 10
-                wrapLabel: true
+                minimumLabelPixelSize: key.command === "SHUTDOWN_IMMEDIATE" ? 8
+                    : root.contentScale > 1 ? Math.max(10, Math.floor(font.pixelSize * 0.8)) : 10
+                wrapLabel: key.command !== "SHUTDOWN_IMMEDIATE"
+                labelElide: key.command === "SHUTDOWN_IMMEDIATE" ? Text.ElideNone : Text.ElideRight
                 breakLongWords: false
-                labelSideInset: metrics.cabActionLabelInset
+                labelSideInset: root.accScope ? metrics.cabActionLabelInset : 0
                 iconSize: Math.max(10, Math.min(availableWidth,
                     availableHeight,
                     metrics.cabActionIconSize(height, root.compact) * root.contentScale * (key.small ? 0.65 : 1)))

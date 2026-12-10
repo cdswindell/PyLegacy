@@ -1918,8 +1918,7 @@ assert window.property("calls") == "", "Resizing the ACC controls must not send 
 for name in ("accessoryDirectionButton", "accessoryRelativePlusButton", "accessoryRelativeMinusButton"):
     click(find_visible(window.contentItem(), name))
 assert window.property("calls") == (
-    "29:TOGGLE_DIRECTION:0;29:RELATIVE_SPEED:1;29:RELATIVE_SPEED:0;"
-    "29:RELATIVE_SPEED:-1;29:RELATIVE_SPEED:0;")
+    "29:TOGGLE_DIRECTION:0;29:RELATIVE_SPEED:1;29:RELATIVE_SPEED:-1;")
 window.setProperty("calls", "")
 for key, label in [("8", "Lights Off"), ("9", "Lights On"), ("BRAKE", "Dispense"),
                    ("FRONT_COUPLER", "Front Coupler"), ("1", "1"), ("AUX1_OPT_ONE", "Aux 1")]:
@@ -2218,7 +2217,7 @@ for width, height in ((720, 1280), (639, 800)):
         QTest.mouseClick(window, Qt.LeftButton, pos=point(plus))
         QTest.qWait(30)
         assert window.property("calls") == (
-            key + ":" + str(address) + ":RELATIVE_SPEED:1;" + key + ":" + str(address) + ":RELATIVE_SPEED:0;")
+            key + ":" + str(address) + ":RELATIVE_SPEED:1;")
         tab = visible("operatingInfoTab" if key == "op" else "accessoryDeviceInfoTab")
         QTest.mouseClick(window, Qt.LeftButton, pos=point(tab))
         QTest.qWait(60)
@@ -2389,7 +2388,7 @@ for distance in (30, 65, 100):
 QTest.touchEvent(window, touch).release(0, point - QPoint(0, 100), window).commit()
 QTest.qWait(80)
 calls = window.property("calls")
-assert "29:RELATIVE_SPEED:" in calls and calls.endswith("29:RELATIVE_SPEED:0;"), calls
+assert "29:RELATIVE_SPEED:" in calls and "29:RELATIVE_SPEED:0;" not in calls, calls
 assert slider.property("value") == 0
 
 window.setProperty("calls", "")
@@ -2405,7 +2404,7 @@ QTest.mouseRelease(window, Qt.LeftButton, pos=point)
 QTest.qWait(80)
 assert info_tab.property("checked")
 assert find_visible(window.contentItem(), "deckAccessoryThrottle") is None
-assert window.property("calls").endswith("29:RELATIVE_SPEED:0;")
+assert "29:RELATIVE_SPEED:0;" not in window.property("calls"), "Release must not send neutral"
 stopped = window.property("calls")
 QTest.qWait(240)
 assert window.property("calls") == stopped, "Changing tabs must retire a held throttle intent"
@@ -2429,8 +2428,11 @@ QTest.qWait(40)
 window.setProperty("configured", False)
 QTest.qWait(40)
 QTest.mouseRelease(window, Qt.LeftButton, pos=point)
-assert window.property("calls").endswith("29:RELATIVE_SPEED:0;")
-assert "60:" not in window.property("calls"), "Release must use the target captured at press"
+assert "29:RELATIVE_SPEED:0;" not in window.property("calls"), "Release must not send neutral"
+assert "60:" not in window.property("calls"), "Release must not redirect to a replacement target"
+stopped = window.property("calls")
+QTest.qWait(240)
+assert window.property("calls") == stopped, "Replacing the target must retire the old relative hold"
 
 window.setProperty("calls", "")
 window.setProperty("configured", True)

@@ -63,6 +63,7 @@ class LcsConfigController(QObject):
     """Expose the toolkit-neutral LCS registry to Qt Quick."""
 
     changed = Signal()
+    initialConfigurationLoaded = Signal()
     readbackReceived = Signal(int, object)
     configurationDelivered = Signal(int, str)
 
@@ -131,15 +132,19 @@ class LcsConfigController(QObject):
         self._address_snapshot = snapshot
         before = dict(self._options)
         pending = self._pending_reported
+        hydrated = False
         if pending is not None and pending[3] == self._edit_revision:
-            self._pending_reported = None
-            self._select_reported_module(*pending[:3], refresh=False)
-            self._reported_seed = None
+            hydrated = self._select_reported_module(*pending[:3], refresh=False)
+            if hydrated:
+                self._pending_reported = None
+                self._reported_seed = None
         elif self._reported_seed == (self._device_key, self._mode_key, self._base_id, self._edit_revision):
-            self._load_reported_options(refresh=False)
-            self._reported_seed = None
+            if self._load_reported_options(refresh=False):
+                self._reported_seed = None
         if changed or before != self._options:
             self.changed.emit()
+        if hydrated:
+            self.initialConfigurationLoaded.emit()
 
     @Slot(object)
     def applyStateChanges(self, changes):
@@ -267,7 +272,7 @@ class LcsConfigController(QObject):
             None,
         )
 
-    def _load_reported_options(self, *, refresh=True) -> None:
+    def _load_reported_options(self, *, refresh=True) -> bool:
         device = self._device()
         mode = self._mode()
         occupant = self._reported_occupant()
@@ -275,12 +280,13 @@ class LcsConfigController(QObject):
         self._reported_seed = (self._device_key, self._mode_key, self._base_id, self._edit_revision)
         if refresh and self._address_loader is not None:
             self._address_loader.refresh()
-        if device is None or mode is None or occupant is None:
-            return
+        if device is None or mode is None or occupant is None or occupant.config is None:
+            return False
         for option in programmed_options(device, mode):
             value = option.reported_by(occupant.config)
             if value is not None:
                 self._options[option.key] = value
+        return True
 
     @Property("QVariantList", notify=changed)
     def currentConfiguration(self) -> list[str]:
@@ -665,7 +671,7 @@ class LcsConfigController(QObject):
         previous = (self._device_key, self._mode_key, self._base_id, dict(self._options))
         device = next((item for item in configurable_devices() if item.key == key), None)
         if device is None:
-            return
+            return False
         modes = enabled_modes(device)
         mode = next(
             (item for item in modes if SCOPE_LABEL.get(item.scope, item.scope.name) == scope),
@@ -686,9 +692,10 @@ class LcsConfigController(QObject):
         self._mode_key = mode.key if mode is not None else ""
         maximum = mode.max_base if mode is not None else MAX_TMCC_ID
         self._base_id = min(max(int(base_id), 1), maximum)
-        self._load_reported_options(refresh=refresh)
+        loaded = self._load_reported_options(refresh=refresh)
         if previous != (self._device_key, self._mode_key, self._base_id, self._options):
             self.changed.emit()
+        return loaded
 
     @Slot(str)
     def selectDevice(self, key: str) -> None:

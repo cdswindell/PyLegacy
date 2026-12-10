@@ -6,12 +6,11 @@ from dataclasses import replace
 import json
 import logging
 from pathlib import Path, PurePosixPath
-from time import monotonic
 from types import SimpleNamespace
 from urllib.parse import urlparse
 from weakref import ref
 
-from PySide6.QtCore import Property, QObject, QSettings, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QObject, QSettings, QTimer, QUrl, Signal, Slot
 
 from pytrain.comm.command_listener import CommandDispatcher
 from pytrain.db.component_state_store import ComponentStateStore
@@ -23,8 +22,6 @@ from pytrain.utils.path_utils import find_file
 
 from ..actions import (
     CAB1_FEEDBACK_TIMEOUT_MS,
-    CAB1_STEP_HOLD_MS,
-    CAB1_STEP_TAP_GAP_MS,
     CAB1_THROTTLE_REPEAT_MS,
     CRANE_BOOST_BRAKE_REPEAT_MS,
     cab_action,
@@ -135,14 +132,6 @@ class CabController(QObject):
         self._relative_feedback_timer.timeout.connect(self._clear_relative_feedback)
         self.relativeSpeedReceived.connect(self._on_relative_speed)
         self._unsubscribe_relative_speed = None
-        self._relative_step_count = 0
-        self._relative_step_direction = 0
-        self._relative_step_deadline = 0.0
-        self._relative_step_hold = QTimer(self)
-        self._relative_step_hold.setSingleShot(True)
-        self._relative_step_hold.setTimerType(Qt.TimerType.PreciseTimer)
-        self._relative_step_hold.setInterval(CAB1_STEP_HOLD_MS)
-        self._relative_step_hold.timeout.connect(self._hold_relative_step)
         self._unsubscribe = None
         self._snapshot = EngineViewState(scope=scope.name, tmcc_id=tmcc_id)
         metadata = self.metaObject()
@@ -1032,8 +1021,18 @@ class CabController(QObject):
     def relativeControllerThrottleActive(self) -> bool:
         return self._relative_controller_active
 
+    @Property(bool, notify=relativeThrottleChanged)
+    def relativeThrottleActive(self) -> bool:
+        return self._relative_throttle_owner is not None or self._relative_controller_active
+
+    @Property(bool, notify=relativeThrottleChanged)
+    def relativePointerThrottleActive(self) -> bool:
+        return self._relative_throttle_owner is not None
+
     def previewRelativeControllerThrottle(self, speed: int) -> None:
         """Display held joystick intent without waiting for command feedback."""
+        if self._relative_throttle_owner is not None:
+            return
         self._relative_feedback_timer.stop()
         active = bool(speed)
         changed = self._relative_controller_active != active
@@ -1045,50 +1044,21 @@ class CabController(QObject):
     def _claim_relative_throttle(self, owner: QObject) -> bool:
         if not self.isCab1 or self._relative_throttle_owner is not None:
             return False
+        self.cancelControllerThrottle()
+        self.previewRelativeControllerThrottle(0)
         self._clear_relative_feedback()
         self._relative_throttle_owner = owner
+        self.relativeThrottleChanged.emit()
         return True
 
     @Slot(QObject)
     def beginRelativeThrottle(self, owner: QObject) -> None:
-        if self._claim_relative_throttle(owner):
-            self._relative_step_count = 0
-
-    @Slot(QObject, int, bool)
-    def pressRelativeStep(self, owner: QObject, delta: int, pointer_pressed: bool) -> None:
-        if not self._claim_relative_throttle(owner):
-            return
-        if delta != self._relative_step_direction or monotonic() > self._relative_step_deadline:
-            self._relative_step_count = 0
-        self._relative_step_direction = delta
-        self._set_relative_speed(delta)
-        self._send_relative_speed()
-        if pointer_pressed:
-            self._relative_step_hold.start()
-        else:
-            self.cancelRelativeThrottle()
-
-    def _hold_relative_step(self) -> None:
-        speed = self._relative_step_direction * min(5, self._relative_step_count + 1)
-        self._relative_step_count = 0
-        self._set_relative_speed(speed)
-        self._send_relative_speed()
-        self._relative_throttle_timer.start()
-
-    @Slot(QObject)
-    def releaseRelativeStep(self, owner: QObject) -> None:
-        if self._relative_throttle_owner is not owner:
-            return
-        if self._relative_step_hold.isActive():
-            self._relative_step_count = min(5, self._relative_step_count + 1)
-            self._relative_step_deadline = monotonic() + CAB1_STEP_TAP_GAP_MS / 1000
-        self._end_relative_throttle()
+        self._claim_relative_throttle(owner)
 
     @Slot()
     def cancelRelativeThrottle(self) -> None:
-        self.previewRelativeControllerThrottle(0)
-        self._relative_step_count = 0
         self._end_relative_throttle()
+        self.previewRelativeControllerThrottle(0)
         self._clear_relative_feedback()
 
     def _set_relative_speed(self, speed: int) -> None:
@@ -1103,13 +1073,13 @@ class CabController(QObject):
         self._set_relative_speed(speed)
         if not speed:
             self._relative_throttle_timer.stop()
-            self._send_relative_speed()
         elif not self._relative_throttle_timer.isActive():
             self._send_relative_speed()
             self._relative_throttle_timer.start()
 
     def _send_relative_speed(self) -> None:
-        self._command_port.set_relative_speed(self._relative_speed)
+        if self._relative_speed:
+            self._command_port.set_relative_speed(self._relative_speed)
 
     @Slot(QObject)
     def endRelativeThrottle(self, owner: QObject) -> None:
@@ -1119,9 +1089,9 @@ class CabController(QObject):
     def _end_relative_throttle(self) -> None:
         if self._relative_throttle_owner is not None:
             self._relative_throttle_owner = None
-            self._relative_step_hold.stop()
             self._relative_throttle_timer.stop()
             self._set_relative_speed(0)
+            self.relativeThrottleChanged.emit()
 
     @Slot()
     def toggleDirection(self) -> None:

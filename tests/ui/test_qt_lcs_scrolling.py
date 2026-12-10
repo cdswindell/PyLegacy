@@ -19,6 +19,8 @@ from time import monotonic, sleep
 from PySide6.QtCore import QMetaObject, QPoint
 from PySide6.QtQml import QQmlEngine, QQmlExpression
 from pytrain.pdi.pdi_req import PdiReq
+from pytrain.pdi.bpc2_req import Bpc2Req
+from pytrain.pdi.constants import Bpc2Action, PdiCommand
 from pytrain.pdi.pdi_state_store import PdiStateStore
 from pytrain.protocol.command_req import CommandReq
 
@@ -114,8 +116,22 @@ def factory(argv):
                 assert bar.isVisible() and bar.property("contentItem").opacity() >= .7, (
                     "The scrollbar must remain visible while idle")
                 assert evaluate(scroll, "ScrollBar.vertical.policy === ScrollBar.AlwaysOn")
+                evaluate(panel, "controllerMove(1)")
+                highlight = panel.findChild(QObject, "lcsControllerHighlight")
+                selected = panel.property("controllerHighlight")
+                assert highlight.isVisible() and selected is not None
+
+                def check_highlight():
+                    actual = highlight.mapToScene(QPointF(0, 0))
+                    expected = selected.mapToScene(QPointF(0, 0))
+                    assert abs(actual.x() - expected.x()) < .5 and abs(actual.y() - expected.y()) < .5, (
+                        "The controller highlight must follow its selected field during pointer scrolling")
+                    assert abs(highlight.width() - selected.width()) < .5
+                    assert abs(highlight.height() - selected.height()) < .5
+
                 for use_touch, start_on_button in ((False, False), (False, True), (True, False), (True, True)):
                     top(flick)
+                    check_highlight()
                     if start_on_button:
                         buttons = [item for item in descendants(flick)
                                    if item.property("controllerChoice") and item.isVisible()
@@ -146,6 +162,7 @@ def factory(argv):
                     QTest.qWait(200)
                     assert flick.property("contentY") > 20, (target, use_touch, start_on_button)
                     assert controller.options == before, "Dragging across an option must not change it"
+                    check_highlight()
                 assert QMetaObject.invokeMethod(flick, "cancelFlick", Qt.DirectConnection)
                 maximum_scroll = flick.property("contentHeight") - flick.height()
                 flick.setProperty("contentY", maximum_scroll / 2)
@@ -215,6 +232,36 @@ def factory(argv):
                         bottom = choice.mapToItem(selection, QPointF(0, choice.height())).y()
                         assert choice.height() >= 44 and bottom <= selection.height() + 1, (
                             "Module warnings must leave all five touch targets visible")
+                # Mode changes must update the shown ID; incomplete typed edits stay intact.
+                controller.selectDevice("asc2")
+                controller.selectMode("acc_1")
+                controller.setBaseId(98)
+                evaluate(panel, "showDeviceDetails()")
+                field = panel.findChild(QObject, "lcsBaseTmccId")
+                assert field.property("text") == "98"
+                controller.selectMode("acc_8")
+                QTest.qWait(40)
+                assert controller.baseId == 91 and field.property("text") == "91"
+                field.forceActiveFocus()
+                QTest.keyClick(window, Qt.Key_A, Qt.ControlModifier)
+                QTest.keyClick(window, Qt.Key_Backspace)
+                assert field.property("text") == ""
+                controller.refreshModules()
+                QTest.qWait(80)
+                assert field.property("text") == "", "Late metadata must preserve an unfinished typed ID"
+                pane.evaluate("accessoryLcsConfig.close()")
+                # Untouched controls discovered after opening become the initial draft.
+                address = 60 if target == "left" else 70
+                pane.evaluate('accessoryLcsConfig.openForModule("bpc2", ' + str(address) + ', "ACC")')
+                QTest.qWait(80)
+                assert not panel.property("hasUnsavedChanges")
+                packet = Bpc2Req(address, PdiCommand.BPC2_RX, Bpc2Action.CONFIG, mode=2, restore=True)
+                PdiStateStore().register_pdi_device(Bpc2Req(packet.as_bytes))
+                controller.refreshModules()
+                wait_until(lambda: next(option for option in controller.options
+                                        if option["key"] == "restore")["checked"])
+                assert not panel.property("hasUnsavedChanges"), "Initial discovery must not count as a user edit"
+                assert field.property("text") == str(address)
                 pane.evaluate("accessoryLcsConfig.close()")
             CommandReq.send.assert_not_called()
             PdiReq.send.assert_not_called()

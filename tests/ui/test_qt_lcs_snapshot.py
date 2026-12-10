@@ -214,3 +214,26 @@ def test_lcs_roster_port_resolves_primary_module_from_snapshot(configurator, mon
     assert controller.modulesForAddress(address, "SWITCH") == []
     assert controller.modulesForAddress(address, "invalid") == []
     sender.assert_not_called()
+
+
+@pytest.mark.parametrize("edit_before_discovery", [False, True])
+def test_late_initial_configuration_populates_only_untouched_options(configurator, edit_before_discovery):
+    app, _states, controller, _sender, packets = configurator
+    packets.clear()
+    controller.selectConfiguredModule("bpc2", 60, "ACC")
+    wait_for(app, lambda: not controller.modules)
+    loaded = Mock()
+    controller.initialConfigurationLoaded.connect(loaded)
+    if edit_before_discovery:
+        controller.setOptionChecked("restore", False)
+    packet = Bpc2Req(60, PdiCommand.BPC2_RX, Bpc2Action.CONFIG, mode=2, restore=True)
+    packets.append(Bpc2Req(packet.as_bytes))
+    controller.refreshModules()
+    wait_for(app, lambda: "Restore last relay settings on power-up: On" in controller.currentConfiguration)
+    assert controller.modeKey == "acc_8"
+    restore = next(option for option in controller.options if option["key"] == "restore")
+    assert restore["checked"] is not edit_before_discovery
+    assert loaded.call_count == (0 if edit_before_discovery else 1)
+    controller.refreshModules()
+    app.processEvents()
+    assert loaded.call_count == (0 if edit_before_discovery else 1), "Initial values must be accepted only once"

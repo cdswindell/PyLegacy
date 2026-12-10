@@ -69,7 +69,7 @@ QTest.qWait(100)
 def point(name):
     control = window.findChild(QObject, name)
     return control, control.mapToScene(control.boundingRect().center()).toPoint()
-def press(name, touch=False):
+def press(name, touch=False, immediate=True):
     control, center = point(name)
     before = output.calls
     if touch:
@@ -77,22 +77,23 @@ def press(name, touch=False):
     else:
         QTest.mousePress(window, Qt.LeftButton, Qt.NoModifier, center)
     QTest.qWait(40)
-    assert output.calls == before + 1, (name, touch, before, output.calls)
+    assert output.calls == before + int(immediate), (name, touch, before, output.calls)
     return control, center
-def release(center, touch=False):
+def release(center, touch=False, pulse=False):
     before = output.calls
     if touch:
         QTest.touchEvent(window, device).release(0, center, window).commit()
     else:
         QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, center)
     QTest.qWait(40)
-    assert output.calls == before, "Release must not add a pulse"
+    assert output.calls == before + int(pulse), "Feedback must follow the accepted activation policy"
 device = QTest.createTouchDevice(QInputDevice.DeviceType.TouchScreen)
 for touch in (False, True):
     for name in ('function','cab','tab','set'):
         commands = window.property('commands')
-        _, center = press(name, touch)
-        release(center, touch)
+        immediate = name in ('function','cab')
+        _, center = press(name, touch, immediate=immediate)
+        release(center, touch, pulse=not immediate)
         assert window.property('commands') == commands + 1, (name, touch)
     commands = window.property('commands')
     _, center = press('repeat', touch)
@@ -102,16 +103,26 @@ for touch in (False, True):
     assert output.calls == pulses, "Held repeats must not buzz continuously"
     release(center, touch)
     commands = window.property('commands')
-    _, center = press('hold', touch)
+    _, center = press('hold', touch, immediate=False)
+    pulses = output.calls
     QTest.qWait(220)
+    assert output.calls == pulses + 1, "An accepted hold must acknowledge once"
     release(center, touch)
     assert window.property('commands') == commands + 100
     commands = window.property('commands')
     for _ in range(2):
-        _, center = press('double', touch)
-        release(center, touch)
+        _, center = press('double', touch, immediate=False)
+        release(center, touch, pulse=True)
     QTest.qWait(410)
     assert window.property('commands') == commands + 10
+before = output.calls
+commands = window.property('commands')
+with feedback.suppressed():
+    _, center = press('hold', immediate=False)
+QTest.qWait(220)
+release(center)
+assert window.property('commands') == commands + 100
+assert output.calls == before, "A controller-generated hold must remain silent after its press event returns"
 before = output.calls
 _, disabled = point('disabled')
 QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, disabled)
@@ -125,7 +136,7 @@ control.clicked.emit()
 QTest.qWait(50)
 assert output.calls == before, "Controller/programmatic activation must be silent"
 commands = window.property('commands')
-_, center = press('scroll')
+_, center = press('scroll', immediate=False)
 pulses = output.calls
 for distance in (20,40,70,100):
     QTest.mouseMove(window, center - QPoint(0,distance), 20)

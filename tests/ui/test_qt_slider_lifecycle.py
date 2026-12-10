@@ -315,7 +315,36 @@ value("accessory.controllerMove(-2)")
 assert backend.deliveries[-1] == ("acc:12", 12, "RELATIVE_SPEED", -2)
 value("accessory.controllerMove(0)")
 assert accessory.property("step") == 0 and accessory.property("heldAddress") == 0
-assert backend.deliveries[-1][-1] == (-2 if profile == "deck" else 0)
+assert backend.deliveries[-1][-1] == -2, "Release must not send a neutral relative command"
+for touch, delta in ((False, 1), (True, -1)):
+    value("accessory.accessory=({key:'acc:12',tmccId:12})")
+    key = named("accessoryRelativePlusButton" if delta > 0 else "accessoryRelativeMinusButton", accessory)
+    point = key.mapToScene(key.boundingRect().center()).toPoint()
+    center = thumb.y()
+    for taps in (0, 1, 2):
+        # A canceled gesture clears the previous streak before this independent sequence.
+        key.cancelInteraction()
+        for _ in range(taps):
+            pointer("press", point, touch)
+            pointer("release", point, touch)
+        backend.deliveries.clear()
+        pointer("press", point, touch)
+        QTest.qWait(220)
+        shifted = point + QPoint(18, 0)
+        pointer("move", shifted, touch)
+        QTest.qWait(1400)
+        expected = delta * (taps + 1)
+        assert accessory.property("step") == expected, (
+            touch, delta, taps, accessory.property("step"), key.property("pressed"), backend.deliveries)
+        assert abs(thumb.y() - center) > 5, "Step keys must move the visible slider away from center"
+        assert len(backend.deliveries) >= 7 and backend.deliveries[-1][-1] == expected
+        assert all(delivery[-1] != 0 for delivery in backend.deliveries), "A held key must not send neutral"
+        count = len(backend.deliveries)
+        pointer("release", shifted, touch)
+        assert accessory.property("step") == 0 and abs(thumb.y() - center) < 1
+        QTest.qWait(230)
+        assert len(backend.deliveries) == count, "Release must stop repeats without adding a packet"
+
 for touch in (False, True):
     value("accessory.accessory=({key:'acc:12',tmccId:12})")
     backend.deliveries.clear()
@@ -328,8 +357,9 @@ for touch in (False, True):
     before = len(backend.deliveries)
     value("accessory.controllerMove(-5)")
     assert len(backend.deliveries) == before, "A joystick must not replace the finger's hold"
+    before = len(backend.deliveries)
     value("accessory.accessory=({key:'acc:29',tmccId:29})")
-    assert backend.deliveries[-1] == ("acc:12", 12, "RELATIVE_SPEED", 0)
+    assert len(backend.deliveries) == before, "Retiring a relative throttle must stop repeats without a neutral packet"
     pointer("move", end - QPoint(0, 20), touch)
     pointer("release", end, touch)
     assert not any(delivery[0] == "acc:29" for delivery in backend.deliveries)
@@ -380,9 +410,15 @@ for orientation in ("horizontal", "vertical"):
         assert slider.property("value") == 0
         before = len(backend.deliveries)
         pointer("press", position, False)
-        QTest.qWait(210)
-        pointer("release", position, False)
-        assert len(backend.deliveries) >= before + 3, "Held arrows own the same 100 ms repeat timer"
+        QTest.qWait(250)
+        pointer("move", position + QPoint(15, 0), False)
+        QTest.qWait(1100)
+        assert slider.property("value") == 2, "A tap followed by a hold must repeat the second fluid-loader rate"
+        assert backend.deliveries[-1][-1] == 2
+        count = len(backend.deliveries)
+        pointer("release", position + QPoint(15, 0), False)
+        assert len(backend.deliveries) == count, "Fluid-loader release must not send a neutral command"
+        assert len(backend.deliveries) >= before + 10, "Held arrows must continue repeating until released"
         assert slider.property("value") == 0
     for touch in (False, True):
         backend.deliveries.clear()
@@ -435,6 +471,6 @@ def test_slider_gestures_preserve_ranges_confirmation_targets_and_repeat_ownersh
     environment = {"SLIDER_PROFILE": profile}
     if artifacts := os.environ.get("SLIDER_ARTIFACTS"):
         environment["SLIDER_ARTIFACTS"] = artifacts
-    result = run_native_program(SLIDER_LIFECYCLE_CHILD, environment=environment, timeout=30)
+    result = run_native_program(SLIDER_LIFECYCLE_CHILD, environment=environment, timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "SLIDER_LIFECYCLE_OK " + profile in result.stdout
