@@ -1,10 +1,8 @@
 # Steam Deck controller verification and manual test plan
 
-Updated December 8, 2026 with ordinary Reset/All Stop delivery, shared popup access,
-immediate scope taps, and stable roster scrollbar gutters. Application:
-**PyCab Qt**, branch `qt-ui-rearchitecture` (controller fixes following
-`07c320e02`). This is the source/Conda installation, not the legacy Tk GUI or
-Flatpak launcher. Record the actual pulled commit when running the plan.
+Updated December 9, 2026 for the consolidated input/delivery behavior, profile-driven Help, editor conflict protection, current roster actions, and fixed LCS module chooser. Application: **PyCab Qt**, branch `qt-ui-rearchitecture`. This plan covers the source/Conda installation. Record the actual pulled commit and controller profile when running it.
+
+The current acceptance instructions appear above **Historical verification notes**. The dated notes below that heading preserve earlier device reports and superseded implementations; use the current instructions and loaded Controls & Bindings guide for today's assignments.
 
 ## Start here: a short check
 
@@ -29,20 +27,14 @@ The detailed tables below are reference material for later testing.
    TARGET must keep the final selection visible while delivery is delayed and
    restart from that selection. TARGET stays inside the thumb above the number.
 3. **Reset and All Stop:** compare their press/release behavior with Bell and
-   Smoke in each pane. They use ordinary command delivery. All Stop must remain
-   pressable with a popup displayed on Pi, Mac, and Deck and sends system HALT;
-   also check L1 + R1. The removed
-   Deck interception, priority delivery, and extra gesture cancellation are no
-   longer acceptance requirements. Record actual engine and joystick behavior.
+   Smoke in each pane. Reset uses the shared key lifecycle and ordinary background command delivery. All Stop must remain pressable with a popup displayed on Pi, Mac, and Deck and sends system HALT; also check L1 + R1. It cancels queued ordinary requests and active held inputs across panes. Keep a stick held through HALT: release it to neutral before a new deliberate gesture can issue another command. Confirm the current selected target and record actual engine behavior.
 4. **Info choices:** open an Engine/Train choice field. Up/Down highlights,
-   A/Right saves, and Left cancels. Check the same controls in each pane.
+   A/Right confirms; B, X, or Left cancels without applying the highlighted choice. A in an ordinary Save editor must activate Save when A has no specialized action. Route Builder retains A=Thru. Check the same controls in each pane.
 5. **LCS configuration:** Up/Down highlights a row, Right marks, Left restores
-   the previous choice, A selects and advances (Configure on Review), and B goes
-   back. Stick/trackpad scrolls the current page. Configure should use the
-   existing programming/readback flow; use a module you intend to configure.
+   the previous choice, A invokes the displayed Next/Configure action, and B goes back. A must preserve the selected setting when the controller highlight is on a different unmarked option. The first page shows all five types, the selected module warning, and Cancel/My Modules/Next without scrolling. Confirm BPC2's warning is readable. Stick/trackpad must not pan that first page; My Modules, details, Options, and Review still scroll if needed, with the footer visible. Configure uses the existing programming/readback flow; use a module you intend to configure.
 6. **Route Builder:** in Add to Route, Up/Down highlights candidates, A/Right
-   adds the highlighted one, B clears the selection highlight, and Left/X
-   cancels back to the builder. Stick/trackpad scrolls candidates and the builder
+   adds the highlighted one, Y clears the selection highlight, and B/X/Left
+   cancels back to the builder without adding it. Stick/trackpad scrolls candidates and the builder
    component list. Search and its keyboard must retain input priority.
 7. **Other controls:** confirm Admin swipe/stick scrolling, Menu roster/cab
    toggling, and finger throttle behavior remain intact. Smoke Left lowers/off
@@ -54,7 +46,7 @@ The detailed tables below are reference material for later testing.
    when your finger lifts, even if the engine response takes longer. Compare
    its response with Bell and the coupler keys. All Stop must visibly depress
    while pressed and release immediately, including with a popup displayed.
-   Verify command ordering matches Bell and Smoke and popup drafts stay open.
+   Popup drafts stay open. Reset/Bell/Smoke retain normal ordering. All Stop must invalidate commands queued before it; after releasing held inputs, a new deliberate command must work.
 9. **Scope and car state:** on Pi, Mac, and Deck, a scope key changes scope on
    the first completed release. Double-tap still opens its keypad and hold
    retains the shortcut. Select a
@@ -69,10 +61,10 @@ The detailed tables below are reference material for later testing.
     selected command. Check cancellation on disconnect, switching panes, and
     leaving Admin. No engine action may leak through either chord edge.
 
-11. **Roster scrollbars:** check a roster that fits and one that overflows.
-    Space for the scrollbar must appear only for overflow. Switch scopes,
-    reopen the roster, and resize previews; rows must retain their expected
-    width without flickering or a gutterWidth binding-loop message.
+11. **Roster filters and scrollbars:** check a roster that fits and one that overflows. Space for the scrollbar appears only for overflow. Highlight a middle row, then change category. If that entry is absent, the first visible row becomes highlighted. A/Right, X/Left, B Hold, and Y Edit must act only on the visible highlighted entry; an empty category must have no stale target. Repeat under live feedback and after returning from Options.
+12. **Panel defaults:** in each pane, edit a State Info field, Switch identity, and a numeric value. A uses the enabled Save/Apply action; X uses Cancel; B uses Back. Confirm B cancels an Info choice or Route picker without applying its highlight. Y clears the Route picker highlight. A nested keyboard/keypad takes priority over its parent. Route Builder A stays Thru, Info choices A stays Select, Route picker A stays Add, and LCS A stays Next/Configure.
+13. **LCS from a port:** highlight an LCS-backed Accessory or Switch entry and press LCS…. Verify the selected port resolves to the whole owning module at its base ID. If more than one module owns the address, choose from the matching modules. No unrelated module is silently selected.
+14. **Draft conflicts:** keep an unsaved Info/Switch/Route draft open and change that record from another client. The draft stays, and only externally changed editable fields turn red. Save/Clear must not overwrite it. Keep Editing retains the draft; Reload uses the latest values. Deletion/replacement uses Reopen. Ordinary speed/direction updates must not conflict. Repeat in both panes; the other pane remains usable.
 
 Report the step number, Engine/Train ID and control type, and what differed.
 You do not need to finish every detailed case before reporting a problem.
@@ -97,9 +89,9 @@ components and mocked hardware command sends; physical acceptance remains open.
 | --- | --- | --- |
 | G1 | Search/Sort and other recognized overlays block underlying navigation, confirmation, and operations. | Both panes and all five roster scopes reject D-pad, A/Y, triggers, and direct navigation/confirmation while Search/Sort is open. |
 | G2 | Address keypads and search touch keyboards report modal state. X closes the top overlay first. | Nested keypad/keyboard closes without dismissing Search/Sort; a second X closes Search/Sort. Standalone keypads also close with X. |
-| G3 | A or D-pad Right operates the highlighted switch (Thru) or route (Fire); Y sets a highlighted switch Out and does nothing on Route. | Actual Switch/Route operation-controller calls are checked on each pane. Sticks and D-pad Up/Down remain roster navigation controls. |
+| G3 | A/Right sets the highlighted switch Thru or aligns the highlighted route. X/Left sets a switch Out. Y opens the highlighted Switch/Route editor. | Real operation-controller and editor calls are checked in both panes; sticks and D-pad Up/Down navigate. |
 | G4 | Sensor Track stepping visibly previews the pending Sequence without sending a command, and brings it into view. | Real Sensor Track metadata, visible selected key, list position, and absence of writes are checked. |
-| G5 | Sensor Track revert writes the sequence preceding the most recent select, once. Leaving a Sensor Track clears its pending selection and undo history. | Multiple selects followed by X restore the previous applied value; repeating X does not write again. Leaving/reopening clears pending state. Touch selection also resets controller history. |
+| G5 | Sensor Track previews remain separate from applied state; cancel returns to the roster without committing the preview. | Applying uses the explicit selection path; cancel/back and leaving the track clear its pending preview and history. |
 | G6 | Controller help names physical buttons, triggers, trackpads, rear paddles, all chords, and context-dependent behavior. | Every bundled physical button/chord and the roster/accessory help sections are checked. Loaded-profile assignment labels are generated from the shared label helpers. |
 | G7 | BPC2/ASC2 trigger commands act immediately on squeeze; release adds no command. Engine/Train short/long-trigger behavior stays intact. | Real LCS metadata and the input provider's actual trigger callback verify On/Off timing in both panes. |
 
@@ -121,10 +113,8 @@ for a change of operating target.
    PYTRAIN_PLATFORM=steamdeck pycab-qt -client -deck
    ```
 
-2. Start with Admin scrolling cases **M07–M09** before the longer operating
-   checks. Record the commit, SteamOS version, Desktop or Gaming Mode, Steam Input
-   setting, launch method, PyTrain server, and any custom controller profile.
-   This plan assumes the bundled profile, with no `--controller-profile` override.
+2. Run the short checks above before the longer operating tables. Record the commit, SteamOS version, Desktop or Gaming Mode, Steam Input setting, launch method, PyTrain server, and any custom controller profile.
+   This plan assumes the bundled profile, with no `-controller-profile` override.
 3. Select two different stationary locomotives, one per pane. Note their TMCC
    IDs and control types. Use a roster with enough entries to scroll.
 4. First complete navigation and button identification. Test movement on a clear
@@ -201,8 +191,8 @@ Pi/normal Mac interaction are unchanged. Finger dragging remains unchanged.
 | Case | Physical control | Expected result |
 | --- | --- | --- |
 | N01 | View (two rectangles) | Toggle focus left/right; do not change the selected locomotive. |
-| N02 | L3 / R3, individual stick clicks | Focus left / right respectively. |
-| N03 | Menu (three lines) | Open the focused scope's roster. Press again in an unobstructed Engine/Train roster to return to its retained cab; Accessory returns to its retained operating accessory when available. An open panel closes through the unsaved-edit flow first. Switch/Route remains in its roster because it has no separate operating page. |
+| N02 | L3 / R3, individual stick clicks | Focus left / right respectively; another click of the already-focused pane opens contextual Help. |
+| N03 | Menu (three lines) | Toggle the Engine/Train roster and its retained cab. On Switch, Route, or Accessory rosters, toggle Options and the previous filter (All if none is retained). From an operating accessory, open its roster. Guard unsaved drafts before leaving an editor. |
 | N04 | L1 + R1 | Global HALT regardless of focused scope, help, roster, or popup. Release/repress to rearm. Verify both targets stop, not just the focused one. |
 | N05 | L3 + R3 | Toggle controller help. D-pad Up/Down scrolls help; X closes it. Engine/accessory controls must not operate hardware while help is open. HALT remains available. |
 | N06 | Steam | No PyCab assignment; Steam/system behavior depends on launch mode. |
@@ -227,13 +217,15 @@ Use two different selected rows so misrouting is obvious.
 | R03 | Hold R1, press D-pad Up / Down | Jump to first / last entry without confirming it. R1 does not uncouple anything in a roster. |
 | R04 | Left/right vertical stick | Navigate that stick's own roster, independent of focus; larger deflection scrolls faster. Horizontal/diagonal motion must not change locomotive direction. |
 | R05 | Left/right trackpad vertical stroke | Navigate that pad's own roster; no horn. Lift and repeat strokes, including reversal. |
-| R06 | A or D-pad Right | Engine/Train opens the highlighted target's cab; Accessory opens its controls. Switch sets the highlighted row Thru; Route fires it. Switch/Route stays in its roster. |
-| R07 | D-pad Left or Menu again | Engine/Train returns to its retained cab when available. Accessory returns to its retained operating accessory when available. Switch/Route has no separate operating page to return to. |
+| R06 | A or D-pad Right | Engine/Train opens the highlighted cab. Ordinary Accessory opens its controls; BPC2/ASC2 sends On. Switch sends Thru; Route aligns. Operating roster actions leave the roster visible. |
+| R07 | Back/Options controls | Engine/Train Back returns to its retained cab when available. Menu toggles Options on Switch/Route/Accessory rosters and restores the previous filter. Switch X/Left means Out; BPC2/ASC2 X/Left means Off. |
 | R08 | Open Search/Sort, operate sticks and D-pad | No underlying roster movement, confirmation, or operation. Repeat with A, Right, Y, triggers, and sticks. Search/Sort stays open; X closes it. |
 | R09 | Open address keypad; press X | Close the keypad without resetting, selecting, or operating a target. If Search/Sort is underneath, leave it open. A second X closes Search/Sort. Repeat with the touch keyboard. |
 | R10 | Open Options or title menu; try A, D-pad, sticks, triggers | No operation or navigation behind the overlay. X should dismiss through the panel-exit flow. Test unsaved edits with Keep Editing and Discard separately. |
 | R11 | Change scope or focus while holding a scrolling control | No stale movement in the newly shown pane/scope. Return to neutral before starting another gesture. |
-| R12 | Empty roster / one row / filtered roster / live rename or refresh | Clamp selection, retain a visible valid highlight, and confirm the highlighted displayed target rather than a stale row. |
+| R12 | Empty roster / one row / filtered roster / live rename or refresh | Keep a valid visible highlight. If category selection hides the old entry, highlight the first visible entry. Empty categories have no target. Confirm/operate/edit must never use an entry hidden by the filter. |
+| R13 | Highlight an ASC2 port; send On/Off/Hold repeatedly while feedback arrives | Keep the same address, highlight, and viewport position. Reordering retains identity; removing the entry clears selection. |
+| R14 | Y on Switch, Route, ordinary TMCC Accessory, and relay rows | Open the corresponding existing editor. Ordinary TMCC Save stays on its Info tab. No duplicate row-body operation. |
 
 Joystick Left/Right is intentionally ignored while navigating a roster.
 **A or D-pad Right confirms the highlighted entry**; joystick Right does not.
@@ -244,9 +236,7 @@ entering text, or changing the sort order. Use the visible controls for those.
 
 ### Switch and Route operations
 
-On the Qt roster, A or D-pad Right sets a switch Thru or fires a route. Y sets
-a switch Out and does nothing on Route. L2/R2 set Switch Thru/Out, and either
-trigger fires a Route. These are one-shot operations. Sticks and D-pad Up/Down
+On the Qt roster, A or D-pad Right sets a switch Thru or aligns a route. X or D-pad Left sets a switch Out. Y opens the highlighted Switch or Route editor. L2/R2 set Switch Thru/Out, and either trigger aligns a Route. These are one-shot operations. Sticks and D-pad Up/Down
 remain navigation controls; they never throw or fire hardware just by moving
 the highlight.
 
@@ -255,7 +245,7 @@ the highlight.
 | O01 | Highlight a switch; squeeze L2 | Thru on that highlighted switch, once per squeeze. |
 | O02 | Highlight a switch; squeeze R2 | Out on that highlighted switch, once per squeeze. |
 | O03 | Highlight a route; squeeze L2, then R2 | Each squeeze fires that route once. No repeated firing during a hold. |
-| O04 | Press A / Y, then navigate with sticks | Switch: A = Thru, Y = Out. Route: A = Fire, Y = no operation. Sticks navigate; holding an operation key does not repeat the hardware operation. |
+| O04 | Press A / X / Y, then navigate with sticks | Switch: A = Thru, X = Out, Y = Edit. Route: A = Align, Y = Edit. Sticks navigate; holding an operation key does not repeat it. |
 | O05 | Repeat with Search/Sort, Options, and route/switch editors open | No hardware operation behind a panel. Verify server/device state, not just tile color. |
 
 ### Accessory operating panels
@@ -271,10 +261,10 @@ not assigned in a device context must not affect a previously selected engine.
 | A04 | Generic TMCC accessory: D-pad Up/Down | Boost/brake with repeats while held. Unassigned face keys must not operate the retained engine. |
 | A05 | BPC2 track power: R2 or D-pad Right; L2 or Left | On; Off. Both triggers act immediately on squeeze. Hold past 0.75 seconds, then release: neither hold nor release adds a duplicate command. D-pad actions are immediate. |
 | A06 | BPC2 horizontal stick Right/Left | On/Off once per deflection. Vertical stick has no operating assignment. |
-| A07 | ASC2: BPC2 controls plus A, D-pad Up, vertical stick | On/Off as above; the extra controls hold the momentary output while held/deflected. Release, focus/scope change, or input loss releases the held output. |
+| A07 | ASC2 operating controls versus roster controls | The operating page retains its device bindings. In the roster, A/Right = On, X/Left = Off, B = supported Hold, and Y = Edit. The Hold key is visibly selected/depressed and the tile previews On; release raises the key and previews Off. A held release retains its original pane/address if focus or highlight changes; disconnect releases the original output once. |
 | A08 | Sensor Track: D-pad Up/Down | Visibly step a pending Sequence choice without writing it; scroll the chosen option into view. Clamp at both ends. |
-| A09 | Sensor Track: A or D-pad Right | Write the pending choice once. Verify the actual Sensor Track state refreshes. |
-| A10 | Sensor Track: X or D-pad Left | Restore the sequence preceding the most recent select, once. Repeat X/Left: no additional write. Before any select, cancel the pending preview without writing. |
+| A09 | Sensor Track: A or D-pad Right | Apply the pending choice once and return to the roster. Verify the actual Sensor Track state refreshes. |
+| A10 | Sensor Track: X or D-pad Left; B | Cancel and return to the roster without changing the previously applied option. B uses Back. No engine command may leak through. |
 | A11 | Sensor Track: change devices after stepping | Pending choice and undo history clear. No selection from one Sensor Track may leak into another, including after leaving and reopening the same track. A touch selection clears the hardware preview too. |
 | A12 | AMC2 or another unsupported device type | No dedicated motor/light gamepad bindings; use its touch controls. Hard controls must not drive the old engine. |
 | A13 | Any accessory: Menu, then D-pad and A | Open its roster; navigation and confirmation belong to the roster, not the device underneath. |
@@ -347,6 +337,12 @@ physical device, repeats stop correctly, pane isolation holds, and HALT works in
 every tested context. Accept accessory types independently. Run the repaired G1–G7
 cases on the physical device before marking overall controller behavior complete. A passing software suite
 alone does not establish physical acceptance.
+
+The current source verification is recorded in the [handoff](STEAM_DECK_HANDOFF.md) and [consolidation review](QT_CONSOLIDATION_REVIEW.md). Software captures use sample data and intercepted command delivery; they do not establish physical-device acceptance. The [user manual](README.md) shows the current Pi and Deck interface. [Local button haptics](HAPTICS.md) describes the enabled local feedback setting and remaining hardware feel checks.
+
+## Historical verification notes
+
+The notes below document earlier fixes, test runs, and user reports. Their assignments and implementation descriptions may be superseded by the current instructions above.
 
 December 6 software verification passed:
 

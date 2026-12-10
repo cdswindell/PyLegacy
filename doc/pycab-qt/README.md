@@ -2,7 +2,7 @@
 
 PyCab is the touchscreen cab for operating a Lionel layout through PyTrain. This guide covers the Engine, Train, Switch, Accessory, and Route views and their shared tools on Raspberry Pi and Steam Deck. Updated December 9, 2026.
 
-The screenshots render the current Qt interface with sample records and no train-command delivery. Pi images use the **720 × 1280** portrait layout. Deck images show the complete **1280 × 800** landscape window with two independent panes. These are software captures, so fonts and touch behavior can differ from the physical displays.
+The screenshots render the current Qt interface with sample records and no train-command delivery. Pi images use the **720 × 1280** portrait layout. Deck images show the complete **1280 × 800** landscape window with two independent panes. These are software captures, so fonts and touch behavior can differ from the physical displays. See the [screenshot reference](SCREENSHOTS.md) for capture scope and validation limits.
 
 <img src="screens/engine-controls-pi.png" width="300" alt="Diesel Engine Controls and throttle in the Raspberry Pi portrait layout">
 
@@ -82,7 +82,7 @@ On Deck, editors and popups stay within the pane that opened them and below its 
 - Hold or quickly double-tap a scope button to open its TMCC ID keypad. A double-tap consists of two taps within 400 ms anywhere on that same button. Dragging is not a double-tap.
 - **Cab** returns from the Engine or Train roster to its current selection; it is disabled when no selection exists.
 - Tap the title chevron for **Roster**, **Manage PyTrain**, **Route Builder**, and **LCS Device Manager**. Choosing a menu destination closes the current panel and its child dialogs. If a draft has unsaved changes, **Keep Editing** or Escape cancels navigation; **Discard** continues to the destination.
-- **ALL STOP** sends the layout-wide halt command. The **Emergency** stop on the Speed/Volume tab targets the selected engine.
+- **ALL STOP** sends the layout-wide halt command and cancels pending application commands and active held inputs in both panes. Release a held button or return a stick to center before starting a new action. All Stop remains available above popups and disabled editors. The **Emergency** stop on the Speed/Volume tab targets the selected engine.
 - **Reset** sends the selected engine's normal reset on press. Holding repeats the reset-only command every 100 ms, without repeating its dependent commands. The clockwise-arrow decorator marks the repeat action. Leave a dialog with **Close**, **Cancel**, or **Back**, as shown on that screen.
 - On a Mac, the device preview controls stay visible on every scope page and apply the selected size across rosters, operating panels, and management. A displayed percentage below 100% means the preview is scaled to fit.
 - Every roster uses a stacked identity badge: category, prominent TMCC ID, and the available road number below with **#** and its leading zeros. Road numbers have up to four digits. Roster titles use regular weight and can contain up to 32 characters. Roster widths and headers align with operating panels so All Stop stays in place when switching scopes. Operating-page titles omit numeric leading zeros and keep the road number with the last name word whenever the pair fits.
@@ -153,7 +153,7 @@ Swipe the locomotive image to cycle through active engine tiles. Tap a tile to s
 | Plus sign | Runs an alternate hold action, such as extended startup/shutdown, railroad speed dialog, or resource refill, where supported. |
 | Clockwise circular arrow | Marks a held/repeating action, as on Boost, Brake, repeating numeric keys, and Aux 1. Aux 1 repeats at 100 ms on Engine, Train, and TMCC Accessory panels. ASC2 **Hold** stays on while pressed and sends Off on release. |
 
-The progress bar shows hold progress on buttons that wait for a hold threshold. A hold-only control does not automatically gain a double-tap action.
+The progress bar appears along the top of a key while it waits for a hold threshold; the key and its caption keep their size. A hold-only control does not automatically gain a double-tap action. Shared action keys respond to mouse, touch, and the keyboard activation keys accepted by that panel. A momentary Hold ends when its activating input is released or canceled.
 
 ## Throttle and Secondary Slider
 
@@ -179,11 +179,13 @@ Hold an enabled fuel, coal, or water gauge to refill. **Set Address** programs t
 
 ## State Tiles and Engine Information
 
-An open existing-record editor keeps its draft if the record changes elsewhere.
-Externally changed editable fields turn red; Save and Clear stay disabled until
-you reload or reopen the current values. **Keep Editing** retains your draft.
-Speed, direction, smoke, and other operating updates do not trigger this warning.
-Route protection includes the saved element list and order, including Out orientation.
+An open Engine/Train Info, Accessory Info, Switch editor, or Route Builder keeps your draft if another operator changes the record. Only editable fields changed externally turn red; the other fields keep their normal background. **Save** and editor **Clear** are unavailable while that record conflicts with the draft.
+
+Choose **Reload** to replace the local draft with the latest values, then review and edit again. **Keep Editing** dismisses the notice and preserves your text; it does not overwrite the other operator's changes or enable a stale save. If the record was deleted or replaced, the action becomes **Reopen** so you can start from the current record before saving. Ordinary speed, direction, smoke, and other operating feedback do not trigger a conflict. Route protection also compares the saved element list, its order, and each turnout's Out orientation.
+
+<img src="screens/edit-conflict-pi.png" width="300" alt="Pi Edit Switch retaining a local draft, with only the externally changed Road Name field red and Save disabled">
+
+<img src="screens/deck-edit-conflict.png" width="900" alt="Deck pane-local Edit Switch conflict while an engine remains available in the other pane">
 
 Tap an enabled state tile below the controls to edit its value. Dimmed tiles are unavailable for the selected engine.
 
@@ -280,7 +282,11 @@ Sensor Track rows distinguish the configured action from live track activity. Di
 
 <img src="screens/deck-relays-large.png" width="900" alt="Deck Large BPC2 and ASC2 rows with port information beneath each name and power state below each badge">
 
-Operate relay-backed accessories directly from their row. **On** and **Off** use the standard power icons, and their filled backgrounds show the reported state. ASC2 mixed-mode ports also have **Hold** with the clockwise-arrow decorator: pressing sends On, releasing sends Off. Holding the row body for the standard hold threshold performs the same momentary operation until release or cancellation; ordinary taps and scrolling do not energize it. On, Off, Hold, and Edit keep their own actions when pressed. BPC2 rows offer On/Off. Unknown state highlights neither action. Operation feedback keeps your place in the roster.
+<img src="screens/deck-relay-hold.png" width="900" alt="Deck ASC2 Hold preview with a green On tile and visibly depressed, selected Hold key">
+
+Operate relay-backed accessories directly from their row. **On** and **Off** use the standard power icons, and their filled backgrounds show the reported state. ASC2 mixed-mode ports also have **Hold** with the clockwise-arrow decorator: pressing sends On, releasing sends Off. Holding the row body for the standard hold threshold performs the same momentary operation until release or cancellation; ordinary taps and scrolling do not energize it. On, Off, Hold, and Edit keep their own actions when pressed. BPC2 rows offer On/Off. Unknown state highlights neither action. Operation feedback keeps your place and the same highlighted accessory in the roster, so the next physical command still addresses that entry. Reordering retains that selection; if the entry disappears, selection clears instead of moving silently to a different address.
+
+While Hold is active, the tile previews On with a green background and its Hold key stays visibly selected and depressed. On release, the key rises immediately and the tile previews Off while feedback catches up. This local indication does not acknowledge a physical relay response. A physical Hold keeps its original pane and address through focus or highlight changes; release goes to that original output.
 
 The pencil **Edit** key opens State Info with direct Road Name and Road Number fields, configuration details, board information, and firmware. **Aa** title-cases the name. On a Mac, type with the system keyboard; on Pi/Deck, tap for the touch keyboard or numeric keypad. LCS-backed records show **Clear** disabled. Changes are written only with **Save**.
 
@@ -433,17 +439,29 @@ You can close Manage PyTrain while a sync or refresh is in progress; its watcher
 
 ## LCS Device Manager
 
-Open **LCS Device Manager** from the title menu or **LCS…** in Switches or Accessories. **My Modules** shows modules that have reported themselves. **Row Height**, beside the **My LCS Modules** title on the right, changes the row height and text size using the same saved Small or Large preference as the Acc, Switch, and Route rosters. The startup `-row-height` option applies here too. Sort with **TMCC ID**, **Module Type**, or **Scope**.
+Open **LCS Device Manager** from the title menu or **LCS…** in Switches or Accessories. When a selected roster entry belongs to an LCS module, **LCS…** opens the owning module's reported configuration. A message identifies the selected port and the module's base address: configuration applies to the whole module. If several modules serve that entry, choose the intended module from the presented list. Without a known association, the module-type chooser opens.
 
-To configure a module, select its type and tap **Next**. Choose its base TMCC ID and mode, then review the assigned addresses, any overlaps, and the options for that device. Changing the address recalculates the current assignment and overlap information. Follow the programming instructions on **Review and Configure** before tapping **Configure**. Use **Back** to revise a choice or **Cancel** to leave.
+**My Modules** shows modules that have reported themselves. **Row Height**, beside the **My LCS Modules** title on the right, changes the row height and text size using the same saved Small or Large preference as the Acc, Switch, and Route rosters. The startup `-row-height` option applies here too. Sort with **TMCC ID**, **Module Type**, or **Scope**.
 
-Review and Configure uses larger manual-step text, status feedback, and action buttons, with additional spacing on tall screens. If there are more modules or options than fit, the body scrolls while Cancel, Back/My Modules, and Next/Configure remain visible. On Deck, drag with a finger, use the pane's joystick or trackpad, or follow the single More Above/Below hint and scrollbar. Sending Configure and waiting for its response do not block scrolling or the other pane.
+To configure a module, select its type and tap **Next**. The first page shows **AMC2**, **ASC2**, **BPC2**, **IR Sensor Track**, and **STM2** together. On Deck, this is a fixed page: all five touch targets, the selected module's warning, and **Cancel / My Modules / Next** remain visible without scrolling. Pi retains its portrait arrangement. Selecting BPC2 displays the warning that configuration switches every track-block relay off; turn the intended blocks back on afterward.
 
-<img src="screens/lcs.png" width="280" alt="LCS module type selection"> <img src="screens/lcs-modules.png" width="280" alt="My LCS Modules inventory">
+Choose the base TMCC ID and mode, then review the assigned addresses, any overlaps, and the options for that device. Changing the address recalculates the current assignment and overlap information. Follow the programming instructions on **Review and Configure** before tapping **Configure**. Use **Back** to revise a choice or **Cancel** to leave.
+
+The device details, Options, Review and Configure, and My Modules pages still scroll when their contents exceed the available height. Their footer stays visible. On Deck, drag with a finger, use the pane's joystick or trackpad, or follow the single **↑ More Above / ↓ More Below** hint and scrollbar. The fixed module-type page does not pan in response to those scrolling controls. Review and Configure uses larger manual-step text, status feedback, and action buttons, with additional spacing on tall screens. Sending Configure and waiting for its response do not block scrolling or the other pane.
+
+<img src="screens/lcs.png" width="280" alt="Pi LCS chooser with all five module types and the BPC2 warning"> <img src="screens/lcs-modules.png" width="280" alt="My LCS Modules inventory">
+
+<img src="screens/deck-lcs-chooser.png" width="900" alt="Deck fixed LCS chooser showing all five module types, the selected BPC2 warning, and Cancel, My Modules, and Next">
 
 <img src="screens/lcs-device.png" width="225" alt="LCS device address and mode"> <img src="screens/lcs-options.png" width="225" alt="LCS configuration options"> <img src="screens/lcs-review.png" width="225" alt="LCS Review and Configure">
 
-<img src="screens/deck-lcs.png" width="900" alt="Deck pane-local LCS configuration with a scrolling body, More Below hint, and fixed Cancel/Back/Next footer">
+<img src="screens/deck-lcs.png" width="900" alt="Deck LCS device details with a scrolling body and fixed Cancel, Back, and Next footer">
+
+<img src="screens/deck-lcs-modules.png" width="900" alt="Deck My LCS Modules with the shared Row Height preference beside the title and module sorting below">
+
+<img src="screens/deck-lcs-from-port.png" width="900" alt="Deck LCS configuration opened from an ASC2 port, identifying the entire module and its base address">
+
+<img src="screens/deck-lcs-review.png" width="900" alt="Deck LCS Review and Configure with programming instructions above the fixed footer">
 
 ## Steam Deck
 
@@ -459,7 +477,7 @@ Every Deck roster has a beveled **Search/Sort** key. Its lower caption shows the
 
 ### Steam Deck controls
 
-The defaults below describe the bundled controller profile. Context can change a key's action; the in-app **Controls & Bindings** guide is the authoritative display of your loaded bindings.
+The defaults below describe the bundled controller profile. Context can change a key's action; the in-app **Controls & Bindings** guide shows the resolved assignments for your loaded profile. It opens to the current roster, operating page, or editor context. For example, **A** operates an engine's Sequence Control on Controls, but confirms an Info choice in its editor.
 
 | Control | Default behavior |
 | --- | --- |
@@ -474,11 +492,21 @@ The defaults below describe the bundled controller profile. Context can change a
 | L2 / R2 on an engine | Shutdown / Startup, with supported short/held variants. On BPC2/ASC2 they operate Off/On immediately. |
 | B on Operating or TMCC accessories | Back. From Options, returns to the previously open accessory page. |
 | D-pad Up/Down in a roster | Changes the highlighted row; A or Right normally selects it. Switches use A/Right for Thru and X/Left for Out. Y opens the highlighted Switch or Route editor. |
+| A in an editor with an available Save/Apply action | Saves or applies when A has no existing panel action. Info choice confirmation, Add to Route, LCS Next/Configure, and Route Builder Thru keep their specialized A assignments. |
 | X in an editor or popup | Close/Cancel, preserving unsaved-edit confirmation where applicable. |
+| B in an editor or popup | Back; when no Back action is present, follows the current popup's Cancel/Close action. Info choices and Add to Route cancel without applying the highlighted item. Route Builder retains its context-specific B action below. |
+
+Changing a roster's category tab keeps the highlight only if that entry remains visible. Otherwise the first visible entry becomes the selection; an empty category has no actionable target. A hard-button action applies to the displayed highlighted row.
 
 On BPC2/ASC2 roster rows, **A or D-pad Right** turns the highlighted output On; **X or D-pad Left** turns it Off. **B** holds a supported ASC2 output On until released; **Y** opens the record editor. These operating keys leave the roster visible. The tile turns green and selects On while Hold is active, then returns to Off on release. Received feedback updates the tile without replacing its pressed key.
 
+In Info choice fields, D-pad Up/Down highlights an option. **A or Right** applies it; **B**, **X**, or **Left** cancels the choice without applying it.
+
+In LCS configuration, D-pad Up/Down moves the highlight, **Right** marks a choice, and **Left** undoes the last mark. **A** invokes the displayed **Next** or **Configure** action using the chosen settings, or **Close** on My Modules. **B** invokes **Back** where that action is available. On My Modules, **Right** opens the highlighted module's configuration.
+
 On the Sensor Track Action page, Up/Down previews a highlighted option. **A or D-pad Right** applies it and returns to the roster. **X or D-pad Left** cancels and returns without changing the previous option. **B** returns to the roster.
+
+In **Add to Route**, D-pad Up/Down highlights a candidate, **A or Right** adds it, **Y** clears the highlight, and **B**, **X**, or **Left** cancels back to Route Builder without adding the highlighted item. A nested search keyboard or keypad owns its input before the parent picker.
 
 In Route Builder, D-pad Left/Right and the pane's joystick Left/Right select an element. Hold **L1 or R1** while moving the joystick horizontally to reorder it. **Y** sets the selected switch element Out; **A** sets it Thru; **B** flips an already-Out element between its left/right drawings. **X** uses Cancel and its unsaved-edit guard. These edit the draft rather than sending turnout commands.
 
@@ -491,6 +519,10 @@ Open the guide from **Manage PyTrain**, the configured help chord, or another pr
 Swipe vertically or use either joystick up/down to scroll. Either joystick left/right or D-pad Left/Right changes tabs; a stick must return to center between tab changes. D-pad Up/Down pages through the content. X closes with the default profile and restores the existing page and pane focus.
 
 <img src="screens/deck-help.png" width="900" alt="Two-column Deck Controls and Bindings guide opened to the Accessories context below both emergency headers">
+
+<img src="screens/deck-help-editor.png" width="900" alt="Profile-driven Dialogs and Admin Help with generic A Save/Apply, X Cancel/Close, and B Back assignments">
+
+<img src="screens/deck-help-route-picker.png" width="900" alt="Help opened from Add to Route, showing A/Right Add, Y Clear, and B Back to cancel without applying">
 
 Both Qt and the legacy Deck frontend use the same JSON profile format. Copy [steam_deck_default.json](../../src/pytrain/gui/controller/steam_deck_default.json), customize the copy, and launch with `-controller-profile /path/to/my-deck.json`. Restart to load it. Operating commands, axes, touchpads, chords, context-specific actions, and `ui` navigation roles are configurable; there is no graphical binding editor. The guide is generated from the resolved profile, including custom assignments. [BUTTON_INPUT.md](BUTTON_INPUT.md) describes the format and input behavior in more detail.
 

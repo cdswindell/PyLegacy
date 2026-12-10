@@ -7,7 +7,18 @@ pointer handlers, keyboard handlers, gesture timers, or release bookkeeping.
 
 This lets existing CabButton callers use FunctionButton input without changing
 approved Pi/Mac/Deck geometry or rewriting each derived component. All Stop
-keeps its shared overlay placement and ordinary command delivery.
+keeps its shared overlay placement above popups. Its emergency delivery invalidates
+pending ordinary requests across the application's cab, accessory, and LCS senders.
+Active held controls cancel and require release/neutral before they rearm.
+
+`DialogActionButton.qml` supplies the shared input skin for State Value, Speed Limit,
+State Info, dialog choices, Bell/Horn options, touch-keyboard keys, and TMCC keypad
+keys. Their existing geometry, fonts, native-style backgrounds, focus policy, and
+release-within-bounds contract remain. These controls preserve their explicit
+Return/Enter behavior rather than applying one keyboard policy to every editor.
+The shared input lifecycle now completes momentary Hold on keyboard release as
+well as pointer release; cancellation, hiding, disabling, and focus loss finish
+the captured interaction too.
 
 The shared implementation supports mouse/touch and Space/Return/Enter,
 immediate press feedback and physical release, press- or release-activated
@@ -54,7 +65,7 @@ These are deliberate exceptions to the common action-button implementation:
 | CabPageTab/RosterFilterTabs | Native Qt TabButton preserves TabBar membership, exclusive checked state, keyboard navigation, and tab accessibility. ControlTapHandler adds the roster scroll-to-top gesture. |
 | Native checkboxes, switches, and their labels | Qt owns checked-state changes, focus, and accessibility; the label tap toggles its associated native control. |
 | Device preview choices | Native exclusive checked buttons select a preview profile. |
-| Native editor buttons (Set, Backspace, roster menu/search, Info/footer, and popup Close) | These retain Qt AbstractButton's activation/accessibility API and native editor focus behavior. Backspace also preserves text selection, cursor position, and its hold-to-clear behavior. They add no independent custom button-input implementation. Replacing them requires preserving those native APIs in FunctionButton. |
+| Remaining native field, menu, and search controls | These retain Qt AbstractButton activation, accessibility, and native text-field focus behavior. Backspace preserves text selection, cursor position, and hold-to-clear. The seven editor/keypad skins listed above already use DialogActionButton and share FunctionButton input. |
 | Clear Record | Native DelayButton supplies a three-second destructive confirmation, progress, and latched checked state. That confirmation contract remains separate from ordinary action/repeat keys. |
 | Steam Deck workspace containers | Their passive press observation selects the focused pane while allowing the actual child control to handle its own input. |
 
@@ -73,20 +84,20 @@ The seven original FunctionButton declarations are CabView's ActionTile
 AccessoryOperatingView, CommandPanelPopup, ManagePanel's PanelButton,
 RosterSearchSortKey, and the SteamDeckMain help action.
 
-CabButton adds one FunctionButton declaration as its appearance wrapper.
-ScopeBar, CabMenuTitle, the cab state-tile delegate, and the layout action-tile
-delegate add four more direct FunctionButton declarations. Reset now also uses
-FunctionButton directly. The keypad power-key component also uses FunctionButton.
-The current inventory is **78 CabButton declarations
-and 14 direct FunctionButton declarations**, with delegates generating their
-runtime controls. The table below lists the remaining CabButton declarations.
+The current source has **83 CabButton declarations across 33 QML files**,
+**15 direct FunctionButton declarations across 13 files**, and **7 DialogActionButton
+declarations across 7 files**. Derived components and repeaters generate their
+runtime controls. CabButton and DialogActionButton each supply one FunctionButton
+appearance wrapper. The table counts the remaining CabButton source declarations.
 
 | QML file | Declarations | Uses |
 | --- | ---: | --- |
 | [AccessoryActionButton.qml](../../src/pytrain_ui/qt/qml/AccessoryActionButton.qml) | 1 | Accessory On/Off and momentary Hold keys. |
-| [AccessoryCatalog.qml](../../src/pytrain_ui/qt/qml/AccessoryCatalog.qml) | 2 | Accessory choices and roster actions. |
-| [AccessoryDeviceControls.qml](../../src/pytrain_ui/qt/qml/AccessoryDeviceControls.qml) | 3 | Sensor sequence choices and relative throttle steps. |
-| [AccessoryOperatingView.qml](../../src/pytrain_ui/qt/qml/AccessoryOperatingView.qml) | 3 | Back/navigation and accessory operation keys. |
+| [AccessoryCatalog.qml](../../src/pytrain_ui/qt/qml/AccessoryCatalog.qml) | 1 | Roster header actions. |
+| [AccessoryDeviceControls.qml](../../src/pytrain_ui/qt/qml/AccessoryDeviceControls.qml) | 2 | Sensor sequence choices and operation keys. |
+| [AccessoryLargeRosterRow.qml](../../src/pytrain_ui/qt/qml/AccessoryLargeRosterRow.qml) | 1 | Large accessory Open controls. |
+| [AccessoryOperatingView.qml](../../src/pytrain_ui/qt/qml/AccessoryOperatingView.qml) | 4 | Back/navigation and accessory operation keys. |
+| [AccessoryThrottle.qml](../../src/pytrain_ui/qt/qml/AccessoryThrottle.qml) | 2 | Relative throttle step keys. |
 | [AllStopButton.qml](../../src/pytrain_ui/qt/qml/AllStopButton.qml) | 1 | The shared All Stop key above popups. |
 | [Amc2Controls.qml](../../src/pytrain_ui/qt/qml/Amc2Controls.qml) | 1 | AMC2 motor/light On and Off keys, including double-tap choices. |
 | [Amc2SynchronizeButton.qml](../../src/pytrain_ui/qt/qml/Amc2SynchronizeButton.qml) | 1 | AMC2 Synchronize. |
@@ -95,6 +106,7 @@ runtime controls. The table below lists the remaining CabButton declarations.
 | [CabWorkspace.qml](../../src/pytrain_ui/qt/qml/CabWorkspace.qml) | 4 | Title-menu choices, Close, Keep Editing, and Discard. |
 | [CommandPanelPopup.qml](../../src/pytrain_ui/qt/qml/CommandPanelPopup.qml) | 1 | The command panel footer action. |
 | [DeckTargetSidebar.qml](../../src/pytrain_ui/qt/qml/DeckTargetSidebar.qml) | 1 | Target dismiss keys. |
+| [EditConflictNotice.qml](../../src/pytrain_ui/qt/qml/EditConflictNotice.qml) | 2 | Reload/Reopen and Keep Editing actions. |
 | [EngineCatalog.qml](../../src/pytrain_ui/qt/qml/EngineCatalog.qml) | 1 | The roster Cab header key. |
 | [KeypadButton.qml](../../src/pytrain_ui/qt/qml/KeypadButton.qml) | 1 | The TMCC address keypad opener. |
 | [LayoutAccessory.qml](../../src/pytrain_ui/qt/qml/LayoutAccessory.qml) | 1 | Accessory Configure. |
@@ -105,6 +117,7 @@ runtime controls. The table below lists the remaining CabButton declarations.
 | [LayoutTiles.qml](../../src/pytrain_ui/qt/qml/LayoutTiles.qml) | 1 | Layout tile navigation keys. |
 | [LcsConfig.qml](../../src/pytrain_ui/qt/qml/LcsConfig.qml) | 11 | Device/configuration choices, Back, Next, Configure, Cancel, and Close. |
 | [OpsView.qml](../../src/pytrain_ui/qt/qml/OpsView.qml) | 18 | Switch/Route action templates and Route Builder/editor actions. |
+| [RosterEditButton.qml](../../src/pytrain_ui/qt/qml/RosterEditButton.qml) | 1 | Shared pencil Edit appearance. |
 | [RosterOptionsTab.qml](../../src/pytrain_ui/qt/qml/RosterOptionsTab.qml) | 1 | Roster Options panel footer. |
 | [RosterSearchSortPanel.qml](../../src/pytrain_ui/qt/qml/RosterSearchSortPanel.qml) | 2 | Search/Sort Done and search Reset. |
 | [RosterSearchTitle.qml](../../src/pytrain_ui/qt/qml/RosterSearchTitle.qml) | 1 | Clear-search action. |
@@ -204,7 +217,7 @@ Buttons used only for navigation need no engine-command binding. Global HALT,
 focus, and help actions retain their global routing rather than being swallowed
 by a modal override. SteamOS-reserved controls remain outside the app's control.
 
-UI contexts are `popup`, `help`, `chooser`, `catalog`, `switch_catalog`, `lcs`, `route_picker`,
+UI contexts include `popup`, `help`, `chooser`, `catalog`, `switch_catalog`, `lcs`, `route_picker`,
 `accessory`, `admin`, and `list`. Each role's array replaces that role's defaults;
 `null` or an empty array removes its UI override, leaving its ordinary binding
 eligible where the current panel permits it. Omitted contexts and roles retain
@@ -214,9 +227,11 @@ win over inherited roles; physical selectors win over action selectors. Assign
 a selector to one role within a context. Invalid UI configuration is rejected;
 an invalid custom profile logs a warning and falls back to the bundled profile.
 
-The available role names are listed in the bundled JSON. They include selection,
+The `popup` defaults are A for `save`, X for `close`, and B for `back`. Save/Apply runs only when the active panel exposes that enabled action and A has no more specific assignment. Chooser Select, Route picker Add, LCS Next/Configure, and Route Builder Thru retain A. Back invokes an available Back action or the guarded close path. In Info choices and the Route picker, B cancels the current choice without applying it.
+
+The available role names are listed in the bundled JSON. They include Save/Apply, selection,
 Back/Cancel/Close, previous/next movement, roster jump modifier, LCS mark/revert/
-advance, route-picker Add/Clear, Admin modifier, and stick/trackpad scrolling.
+advance, route-picker Add/Cancel/Clear, Admin modifier, and stick/trackpad scrolling.
 The router processes navigation before command repetition and preserves releases
 owned by an already-held accessory output. A startup/shutdown button used for
 navigation acts on press rather than waiting for its engine-command hold timer.
@@ -247,10 +262,10 @@ focus, and closing it restores the existing page or editor.
 
 
 Switch rosters inherit ordinary roster navigation through `ui.switch_catalog`.
-Their `out` and `thru` roles default to D-pad Left and Right and operate the
-highlighted turnout without leaving the roster. These roles override generic
-roster Back/Select for those controls; A retains the configured generic Select
-behavior. The same profile-derived guide displays the resolved assignments.
+Their `out` role defaults to X/D-pad Left, `thru` to A/D-pad Right, and `edit` to Y.
+Operations use the visible highlighted turnout without leaving the roster;
+Edit opens its existing editor. These specific roles override generic roster
+Back/Select for those controls. The same profile-derived guide displays the resolved assignments.
 Help opened from a roster selects that scope's category, with its roster
 navigation first; Engine/Train, Accessory, and Switch/Route rosters no longer
 fall back to the wrong Help tab during delegate replacement.
@@ -291,6 +306,12 @@ their own bindings. Help opens the Switches / Routes tab with Route Builder
 first and describes the loaded bindings, including custom assignments.
 
 
+The Add to Route picker uses `ui.route_picker`: A/D-pad Right adds the highlighted
+candidate, Y clears its highlight, and B, X, or D-pad Left cancels back to the
+builder without adding it. Y is the default `clear` selector (`button:3`). An older
+custom profile that explicitly binds `clear` to B retains that override; the
+resolved Controls & Bindings guide shows the loaded assignments.
+
 ## Relay feedback and Deck roster bindings
 
 ASC2 Hold uses the existing FunctionButton press/release lifecycle and asynchronous
@@ -319,3 +340,9 @@ captures its receiving pane and address; release/disconnect targets that owner
 even if focus, scope, or the highlighted row changes. Multiple physical controls
 holding one pane activate once and release only when the final control lets go.
 Route Builder retains its separate draft-editing Y=Out/A=Thru bindings.
+
+Roster selection is retained by stable entry identity during feedback, sorting,
+and reordering. Changing category keeps the old selection only if it is still
+visible; otherwise it highlights the first visible entry. An empty category has
+no actionable selection. The same visible-target rule guards selection,
+operation, and editing; a hard-button action cannot use a hidden prior entry.
