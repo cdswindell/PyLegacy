@@ -196,7 +196,8 @@ def test_current_before_initialization(bare_pytrain):
     assert PyTrain.current() is PyTrain.current(False) is bare_pytrain
 
 
-def test_parser_defaults(bare_pytrain):
+@pytest.mark.usefixtures("bare_pytrain")
+def test_parser_defaults():
     args = PyTrain.command_line_parser().parse_args([])
     assert args.client and args.base is None and args.server is None
     assert args.baudrate == module.DEFAULT_BAUDRATE
@@ -231,7 +232,8 @@ def test_parser_defaults(bare_pytrain):
         ["-unknown"],
     ],
 )
-def test_parser_rejects_invalid_options(bare_pytrain, args):
+@pytest.mark.usefixtures("bare_pytrain")
+def test_parser_rejects_invalid_options(args):
     with pytest.raises(SystemExit) as exc:
         PyTrain.command_line_parser().parse_args(args)
     assert exc.value.code == 2

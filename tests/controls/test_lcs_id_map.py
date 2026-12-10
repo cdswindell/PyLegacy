@@ -11,8 +11,8 @@ from __future__ import annotations
 from typing import Any
 
 from src.pytrain.gui.controller import lcs_device_registry, lcs_id_map
-from src.pytrain.gui.controller.lcs_device_registry import AMC2, ASC2, BPC2, SENSOR_TRACK, STM2, LcsDevice
-from src.pytrain.gui.controller.lcs_id_map import (
+from src.pytrain.controls.lcs_device_registry import AMC2, ASC2, BPC2, SENSOR_TRACK, STM2, LcsDevice
+from src.pytrain.controls.lcs_id_map import (
     occupant_of,
     occupants,
     occupants_of,

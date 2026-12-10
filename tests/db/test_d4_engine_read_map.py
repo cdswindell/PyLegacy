@@ -133,7 +133,7 @@ def test_partial_d4_response_formats_fields_with_its_specific_map(command, offse
 
 
 @pytest.mark.parametrize("address", [1, 99])
-def test_d4_defaults_and_serialization_preserve_channel_after_decoding_a_two_digit_id(address):
+def test_d4_defaults_and_serialization_preserve_channel_after_decoding_a_two_digit_id(address: int):
     data = EngineData(None)
     assert data.train_record_no == 0xFFFF
     assert data.train_unit_4d == 0xFF

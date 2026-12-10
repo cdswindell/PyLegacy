@@ -7,7 +7,7 @@
 #  SPDX-FileCopyrightText: 2024-2026 Dave Swindell <pytraininfo.gmail.com>
 #  SPDX-License-Identifier: LGPL-3.0-only
 #
-"""Build the Steam Deck variant (pytrain-ogr-deck) of PyTrain.
+"""Build the Steam Deck variant (pytrain-ogr-nogpio) of PyTrain.
 
 The Steam Deck cannot install the GPIO-only requirements (rpi-lgpio, spidev) that
 pytrain-ogr pulls in on Linux. Rather than maintain a second project file, the deck

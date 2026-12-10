@@ -510,6 +510,8 @@ class SteamDeckGui(GuiZeroBase):
             self._controller_profile,
             fires_on_press=self._input_router.fires_on_press,
         )
+        if hasattr(provider, "set_ui_resolver"):
+            provider.set_ui_resolver(self._input_router.ui_claims)
         try:
             provider.start()
         except ControllerUnavailable as exc:

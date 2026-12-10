@@ -24,8 +24,8 @@ from typing import Any
 
 import pytest
 
-import src.pytrain.gui.controller.lcs_device_registry as reg
-from src.pytrain.gui.controller.engine_gui_conf import SENSOR_TRACK_OPTS
+import src.pytrain.controls.lcs_device_registry as reg
+from src.pytrain.controls.lcs_constants import SENSOR_TRACK_OPTS
 from src.pytrain.pdi.amc2_req import AccessType, Amc2Motor, Amc2Req, Direction, OutputType
 from src.pytrain.pdi.constants import Amc2Action, PdiCommand
 from src.pytrain.pdi.irda_req import IrdaAction, IrdaSequence

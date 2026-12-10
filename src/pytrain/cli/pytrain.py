@@ -24,7 +24,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 from queue import Empty, Queue
-from threading import Event, Lock, Thread, current_thread, get_native_id
+from threading import Event, Lock, Thread, current_thread, get_native_id, main_thread
 from time import sleep
 from timeit import default_timer as timer
 from typing import Any, Dict, List, Tuple, cast
@@ -45,7 +45,6 @@ from ..db.engine_state import EngineState
 from ..db.prod_info import ProdInfo
 from ..db.startup_state import StartupState
 from ..db.sync_state import SyncState
-from ..gpio.gpio_handler import GpioHandler
 from ..pdi.amc2_req import Amc2Req, Direction
 from ..pdi.asc2_req import Asc2Req
 from ..pdi.base_req import BaseReq
@@ -128,7 +127,13 @@ class PyTrain:
             raise RuntimeError(f"{pn}.current() called before {pn} was created")
         return cls._current
 
-    def __init__(self, cmd_line: List[str] | None = None, *, gui_admin_close: Callable[[], None] | None = None) -> None:
+    def __init__(
+        self,
+        cmd_line: List[str] | None = None,
+        *,
+        gui_admin_close: Callable[[], None] | None = None,
+        gui_owns_admin_lifecycle: bool = False,
+    ) -> None:
         from .. import get_version
         from ..utils.logging_manager import LoggingManager
 
@@ -165,6 +170,7 @@ class PyTrain:
         self._api = False
         self._api_thread = None
         self._gui_admin_close = gui_admin_close
+        self._gui_owns_admin_lifecycle = gui_owns_admin_lifecycle
         self._zeroconf = None
         self._pytrain_servers: List[ServiceInfo] = []
         self._server_discovered = Event()
@@ -178,6 +184,7 @@ class PyTrain:
         self._api_exit_notified = False
         self._lifecycle_phase = "running"
         self._buttons_loader: ButtonsFileLoader | None = None
+        self._startup_gui: Callable[[], int] | None = None
         self._client_ip = None
         self._server_ips = None
         self._admin_action: CommandDefEnum | None = None
@@ -354,7 +361,31 @@ class PyTrain:
         else:
             log.info(f"Loading layout state {PROGRAM_NAME} from server{server}...")
 
+    def set_gui_restart_command(self, command: List[str]) -> None:
+        """Preserve the GUI host's interpreter/module/script launch form on restart."""
+        if not command or any(not isinstance(arg, str) or not arg for arg in command):
+            raise ValueError("A GUI restart command must contain nonempty string arguments")
+        self._gui_restart_command = list(command)
+
+    def register_startup_gui(self, run: Callable[[], int], close: Callable[[], None]) -> None:
+        """Register one main-thread GUI from a startup script without importing a UI package.
+
+        API hosts own their main thread and must launch their presentation explicitly.
+        The normal buttons loader only registers callbacks; run() invokes the GUI after
+        the complete script has loaded, using the already initialized runtime.
+        """
+        if not callable(run) or not callable(close):
+            raise TypeError("GUI run and close callbacks must be callable")
+        if self._api:
+            raise RuntimeError("A buttons-file GUI requires normal PyTrain startup, not API mode")
+        if getattr(self, "_startup_gui", None) is not None or self._gui_admin_close is not None:
+            raise RuntimeError("A GUI is already registered for this PyTrain runtime")
+        self._startup_gui = run
+        self._gui_admin_close = close
+        self._gui_owns_admin_lifecycle = True
+
     def run(self) -> None:
+        startup_gui_ran = False
         processed_replay = False
         try:
             self._start_cache_sync()
@@ -382,6 +413,8 @@ class PyTrain:
                 assert isinstance(self._tmcc_listener, ClientStateListener)
                 if self._tmcc_listener.update_client_if_needed() and not self_update_disabled():
                     self(CommandReq(TMCC1SyncCommandEnum.UPDATE))
+                    if getattr(self, "_gui_owns_admin_lifecycle", False) and self.admin_exit_requested:
+                        return
                     if getattr(self, "_gui_admin_close", None) is not None and self._shutdown_started:
                         return
                 else:
@@ -392,6 +425,21 @@ class PyTrain:
                 self._buttons_loader = ButtonsFileLoader(self._buttons_file, self)
                 assert self._buttons_loader is not None
                 self._buttons_loader.join()
+
+            startup_gui = getattr(self, "_startup_gui", None)
+            if callable(startup_gui):
+                if current_thread() is not main_thread():
+                    raise RuntimeError("The startup GUI must run on the Python main thread")
+                startup_gui_ran = True
+                try:
+                    if not self.admin_exit_requested:
+                        startup_gui()
+                finally:
+                    try:
+                        self.shutdown()
+                    except Exception as exc:
+                        log.warning("Error stopping GUI runtime, continuing shutdown: %s", exc)
+                return
 
             # print opening line
             log.info(f"{PROGRAM_NAME} {'Server' if self.is_server else 'Client'} {self._version}")
@@ -459,7 +507,20 @@ class PyTrain:
 
             # print closing line
             log.info(f"{PROGRAM_NAME} exiting...")
+            if startup_gui_ran and self.admin_exit_requested:
+                self.perform_gui_admin_action()
 
+        if not getattr(self, "_gui_owns_admin_lifecycle", False):
+            self.perform_deferred_admin_action()
+
+    @property
+    def admin_exit_requested(self) -> bool:
+        with self._admin_state_lock:
+            return self._exit_requested
+
+    def perform_gui_admin_action(self) -> None:
+        """Run the recorded action on the standalone GUI thread after teardown."""
+        self._api = False
         self.perform_deferred_admin_action()
 
     def perform_deferred_admin_action(self) -> None:
@@ -758,9 +819,10 @@ class PyTrain:
             log.info("Client exiting...")
         gui_close = getattr(self, "_gui_admin_close", None)
         if gui_close is not None:
-            # A GUI-hosted PyTrain uses the API worker for its command queue,
-            # but Tk owns the process: do not signal an external API host.
-            self.shutdown()
+            # Qt owns teardown on its event-loop thread. The legacy GUI
+            # callback still expects the runtime to have stopped.
+            if not getattr(self, "_gui_owns_admin_lifecycle", False):
+                self.shutdown()
             gui_close()
             return
         if self._api_thread:
@@ -844,6 +906,10 @@ class PyTrain:
                         self._received_admin_cmds.discard(command)
             raise
 
+    def request_local_quit(self) -> None:
+        """Exit this runtime through normal teardown without notifying other nodes."""
+        self._request_admin_exit(TMCC1SyncCommandEnum.QUIT, source="local")
+
     def request_local_restart(self) -> None:
         """Request a local restart through the normal shutdown lifecycle.
 
@@ -880,6 +946,11 @@ class PyTrain:
     @property
     def is_client(self) -> bool:
         return not self.is_server
+
+    @property
+    def server_version(self) -> tuple[int, int, int] | None:
+        """Return the version announced by the connected server."""
+        return self._tmcc_buffer.server_version if self.is_client else None
 
     @property
     def is_api(self) -> bool:
@@ -951,7 +1022,9 @@ class PyTrain:
         except Exception as e:
             log.warning(f"Error closing state store, continuing shutdown: {e}")
         try:
-            GpioHandler.reset_all()
+            gpio_module = sys.modules.get(f"{__package__.rsplit('.', 1)[0]}.gpio.gpio_handler")
+            if gpio_module is not None:
+                gpio_module.GpioHandler.reset_all()
         except Exception as e:
             log.warning(f"Error closing GPIO, continuing shutdown: {e}")
         if self._cache_sync_manager is None:
@@ -1168,7 +1241,7 @@ class PyTrain:
 
         if is_package():
             # update from Pypi; the Steam Deck runs a distribution of its own
-            # (pytrain-ogr-deck), so update whichever one is actually installed
+            # (pytrain-ogr-nogpio), so update whichever one is actually installed
             package = installed_package() or PROGRAM_PACKAGE
             subprocess.run(
                 [sys.executable, "-m", "pip", "install", "-U", "--no-cache-dir", package], cwd=os.getcwd(), check=False
@@ -1241,7 +1314,8 @@ class PyTrain:
             self._exit_status = exit_status
             raise PyTrainExitException(exit_status)
         # are we a service or run from the commandline?
-        if self.is_service:
+        gui_relaunch = getattr(self, "_gui_owns_admin_lifecycle", False)
+        if not gui_relaunch and self.is_service:
             # restart service
             service = f"pytrain_{'server' if self.is_server else 'client'}.service"
             subprocess.run(["sudo", "systemctl", "restart", service], check=False)
@@ -1256,7 +1330,11 @@ class PyTrain:
                 sys.argv.append("-debug")
             elif self._debug is False and "-debug" in sys.argv:
                 sys.argv.remove("-debug")
-            os.execv(sys.argv[0], sys.argv)
+            if gui_relaunch:
+                command = getattr(self, "_gui_restart_command", None) or [sys.executable, *sys.argv]
+                os.execv(command[0], command)
+            else:
+                os.execv(sys.argv[0], sys.argv)
 
     @property
     def is_service(self) -> bool:
@@ -2264,3 +2342,11 @@ class PyTrainExitException(Exception):
 
 
 log = logging.getLogger(__name__)
+
+
+def __getattr__(name: str):
+    if name == "GpioHandler":
+        from ..gpio.gpio_handler import GpioHandler
+
+        return GpioHandler
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

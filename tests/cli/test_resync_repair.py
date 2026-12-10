@@ -58,7 +58,7 @@ def test_resync_roundtrip_uses_reserved_admin_id_and_existing_decoder(repair, pa
         definition = command.value
         assert isinstance(definition, VariableCommandDef)
         # PyCharm treats this enum-backed integer descriptor as a property object.
-        bits = cast(object, definition.bits)
+        bits: object = definition.bits
         assert isinstance(bits, int)
         assert 0xF100 <= bits <= 0xF1FF
 
@@ -226,7 +226,7 @@ def test_envelope_accepts_new_command_definitions_without_command_specific_chang
     definition = FutureAdminCommands.PAYLOAD if multiple_bytes else FutureAdminCommands.LEVEL
     payload = b"\x01\x80\xff" if multiple_bytes else b"\x07"
     # The runtime enum has deliberately been replaced with the future declarations above.
-    command = cast(PyTrainCommandEnum, cast(object, definition))
+    command = cast(PyTrainCommandEnum, definition)
     request = PyTrainCommandReq.create(command, payload)
     decoded = CommandReq.from_bytes(request.as_bytes)
     assert isinstance(decoded, PyTrainCommandReq)

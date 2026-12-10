@@ -1,8 +1,10 @@
-#
-#  PyTrain: a library for controlling Lionel Legacy engines, trains, switches, and accessories.
-#
-#  Copyright (c) 2024-2026 Dave Swindell <pytraininfo.gmail.com>
-#
-#  SPDX-FileCopyrightText: 2024-2026 Dave Swindell <pytraininfo.gmail.com>
-#  SPDX-License-Identifier: LGPL-3.0-only
-#
+"""Compatibility import for the GUI-independent core module."""
+
+import importlib
+import sys
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ....accessories.defs.__init__ import *
+
+sys.modules[__name__] = importlib.import_module("....accessories.defs.__init__", __package__)

@@ -1,4 +1,10 @@
 -r tests/requirements.txt
 -r requirements-nogpio.txt
+RPLCD>=1.4.0
+colorzero>=2.0
+gpiozero>=2.0.1
+guizero>=1.6.0
+luma.oled>=3.16.0
+smbus2>=0.6.1
 rpi-lgpio>=0.6; sys_platform == 'linux'
 spidev>=3.8.0; sys_platform == 'linux'

@@ -12,6 +12,8 @@ from __future__ import annotations
 from functools import cache
 from typing import Iterator, Mapping
 
+from ...controls.lcs_constants import SENSOR_TRACK_OPTS as SENSOR_TRACK_OPTS
+
 from ..components.analog_gauge import AnalogGaugeWidget
 from ...db.accessory_state import AccessoryState
 from ...db.engine_state import TrainState
@@ -506,18 +508,7 @@ FONT_SIZE_EXCEPTIONS = {
     PLAY_PAUSE_KEY,
     PAUSE_KEY,
 }
-SENSOR_TRACK_OPTS = [
-    ["No Action", 0],
-    ["Sound Horn R➟L/None L➟R", 1],
-    ["None R➟L/Sound Horn L➟R", 2],
-    ["10 sec Bell R➟L/None L➟R", 3],
-    ["None R➟L/10 sec Bell L➟R", 4],
-    ["Begin Run R➟L/End Run L➟R", 5],
-    ["End Run R➟L/Begin Run L➟R", 6],
-    ["Go Slow R➟L/Go Normal L➟R", 7],
-    ["Go Normal R➟L/Go Slow L➟R", 8],
-    ["Recorded Sequence", 9],
-]
+
 COMMAND_FALLBACKS = {
     "WATER_INJECTOR": "NUMBER_5",
     "LET_OFF_LONG": "NUMBER_6",

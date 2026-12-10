@@ -182,7 +182,7 @@ def test_the_build_is_pinned_to_the_version_of_the_clean_tree(build_deck, monkey
 
     seen = _build(build_deck, monkeypatch)
 
-    assert seen["env"]["SETUPTOOLS_SCM_PRETEND_VERSION_FOR_PYTRAIN_OGR_DECK"] == "2.9.9"
+    assert seen["env"]["SETUPTOOLS_SCM_PRETEND_VERSION_FOR_PYTRAIN_OGR_NOGPIO"] == "2.9.9"
     assert seen["env"]["SETUPTOOLS_SCM_PRETEND_VERSION"] == "2.9.9"
     # The build runs in this environment, so the rest of it has to survive.
     assert set(os.environ).issubset(seen["env"])

@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-import src.pytrain.gui.controller.lcs_device_registry as reg
-from src.pytrain.gui.controller.lcs_sequence_builder import build_program, included_presses
+import src.pytrain.controls.lcs_device_registry as reg
+from src.pytrain.controls.lcs_sequence_builder import build_program, included_presses
 from src.pytrain.pdi.amc2_req import OutputType
 from src.pytrain.pdi.irda_req import IrdaSequence
 from src.pytrain.protocol.constants import CommandScope

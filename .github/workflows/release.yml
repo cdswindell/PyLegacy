@@ -26,7 +26,7 @@ jobs:
           path: dist/
 
   build-deck:
-    name: Build pytrain-ogr-deck distribution
+    name: Build pytrain-ogr-nogpio distribution
     runs-on: ubuntu-latest
 
     steps:
@@ -68,13 +68,13 @@ jobs:
         uses: pypa/gh-action-pypi-publish@release/v1
 
   pypi-publish-deck:
-    name: Upload pytrain-ogr-deck release to PyPI
+    name: Upload pytrain-ogr-nogpio release to PyPI
     needs:
       - build-deck
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/pytrain-ogr-deck
+      url: https://pypi.org/p/pytrain-ogr-nogpio
     permissions:
       id-token: write
     steps:
@@ -86,31 +86,4 @@ jobs:
       - name: Publish package distributions to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
 
-  notify-pycab:
-    name: Trigger PyCab Flatpak release
-    needs:
-      - pypi-publish
-      - pypi-publish-deck
-    runs-on: ubuntu-latest
-    steps:
-      - name: Dispatch PyCab release after both PyPI publications
-        env:
-          PYCAB_DISPATCH_TOKEN: ${{ secrets.PYCAB_DISPATCH_TOKEN }}
-          PYTRAIN_TAG: ${{ github.ref_name }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -z "$PYCAB_DISPATCH_TOKEN" ]]; then
-            echo "::notice::PYCAB_DISPATCH_TOKEN not configured; scheduled PyCab polling remains available."
-            exit 0
-          fi
-          [[ "$PYTRAIN_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
-            echo "::notice::Skipping PyCab dispatch for non-numeric tag: $PYTRAIN_TAG"
-            exit 0
-          }
-          GH_TOKEN="$PYCAB_DISPATCH_TOKEN" gh api \
-            --method POST \
-            repos/cdswindell/PyCab-Flatpak/dispatches \
-            -f event_type=pytrain-release \
-            -f "client_payload[version]=$PYTRAIN_TAG"
-          echo "Dispatched PyCab release for PyTrain $PYTRAIN_TAG"
+  # Flatpak releases are triggered by PyCab-Qt publications, not core tags.

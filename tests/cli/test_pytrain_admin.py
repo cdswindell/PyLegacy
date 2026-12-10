@@ -5,7 +5,6 @@ from threading import Barrier, Lock
 from queue import Queue
 from types import SimpleNamespace
 from unittest.mock import Mock, call
-from typing import cast
 
 import pytest
 
@@ -51,7 +50,7 @@ def admin(request, bare_pytrain, monkeypatch):
 def test_callback_admin_deduplication(admin, command, api):
     admin._api = api
     admin._api_thread = Mock() if api else None
-    candidate = cast(object, command)
+    candidate: object = command
     synthetic = isinstance(candidate, mod.PyTrainCommandEnum)
     if isinstance(candidate, mod.PyTrainCommandEnum):
         message = mod.PyTrainCommandReq.create(candidate)

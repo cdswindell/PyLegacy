@@ -17,6 +17,8 @@ from src.pytrain.protocol.command_req import CommandReq
 from src.pytrain.protocol.tmcc1.tmcc1_constants import TMCC1SwitchCommandEnum
 
 
+# Pytest test classes intentionally have no constructor.
+# noinspection PyClassHasNoInit
 class TestConsistComponent:
     def test_as_bytes_and_properties_single_forward(self):
         # flags: unit SINGLE (00), forward (bit 2 = 0), train_linked off, horn/dialog off, tmcc2 off, accessory off
@@ -78,7 +80,7 @@ class TestConsistComponent:
         raw += b"\xff" * (32 - len(raw))
 
         parsed = ConsistComponent.from_bytes(raw)
-        # from_bytes inserts at 0, meaning reverse of encounter; given iteration i=0..,
+        # from_bytes inserts at 0, meaning reverse of encounter; given iteration starting at zero,
         # it ends up reversing to original logical order comps
         assert len(parsed) == 3
         for a, b in zip(parsed, comps):
@@ -167,10 +169,12 @@ class TestConsistComponent:
         lookup.assert_called_once_with(0x1234)
 
 
+# Pytest test classes intentionally have no constructor.
+# noinspection PyClassHasNoInit
 class TestRouteComponent:
     def test_from_bytes_parses_sorts_by_tmcc_id(self):
         # Create 3 routes with out-of-order tmcc_ids
-        r1 = RouteComponent(5, 0x00)  # switch thru
+        r1 = RouteComponent(5, 0x00)  # switch through
         r2 = RouteComponent(2, 0x01)  # switch out
         r3 = RouteComponent(8, 0x03)  # route
         raw = r1.as_bytes + r2.as_bytes + r3.as_bytes
@@ -184,7 +188,7 @@ class TestRouteComponent:
         assert parsed[2].is_route is True
 
     @pytest.mark.parametrize("count", [0, 1, 4, 16])
-    def test_ordered_route_roundtrip_with_duplicate_ids_and_flags(self, count):
+    def test_ordered_route_round_trip_with_duplicate_ids_and_flags(self, count):
         components = [RouteComponent(99, 0x80), RouteComponent(2, 0x83), RouteComponent(99, 0x81), RouteComponent(1, 0)]
         components = (components * 4)[:count]
         raw = RouteComponent.to_bytes(iter(components))
@@ -226,7 +230,7 @@ class TestRouteComponent:
         assert o_req.command == TMCC1SwitchCommandEnum.OUT
         assert o_req.address == 4
 
-    def test_as_bytes_roundtrip(self):
+    def test_as_bytes_round_trip(self):
         r = RouteComponent(9, 0x01)
         b = r.as_bytes
         assert b == bytes([0x01, 9])

@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-from src.pytrain.gui.controller.control_labels import (
+from src.pytrain.controls.control_labels import (
     ACTION_NOTES,
     ADMIN_PANEL_NOTE,
     ADMIN_PANEL_TITLE,
@@ -38,7 +38,7 @@ from src.pytrain.gui.controller.control_labels import (
     controls_summary,
     touchpad_label,
 )
-from src.pytrain.gui.controller.steam_deck_input import (
+from src.pytrain.controls.steam_deck_input import (
     BACK_PAGE_BUTTON,
     CLOSE_POPUP_BUTTON,
     DEFAULT_PROFILE,

@@ -1,0 +1,658 @@
+{
+  "dead_zone": 0.15,
+  "trigger_dead_zone": 0.1,
+  "touch_dead_zone": 0.05,
+  "hysteresis": 0.05,
+  "long_press_seconds": 0.75,
+  "throttle_rate": 36.0,
+  "throttle_lead_time": 2.0,
+  "throttle_commit_min_interval": 1.0,
+  "throttle_commit": "dwell",
+  "throttle_dwell": 0.35,
+  "repeat_interval": 0.1,
+  "direction_threshold": 0.75,
+  "axes": {
+    "0": {
+      "action": "direction",
+      "target": "left"
+    },
+    "1": {
+      "action": "throttle",
+      "target": "left",
+      "invert": true
+    },
+    "3": {
+      "action": "direction",
+      "target": "right"
+    },
+    "4": {
+      "action": "throttle",
+      "target": "right",
+      "invert": true
+    },
+    "2": {
+      "action": "shutdown",
+      "target": "focused",
+      "trigger": true
+    },
+    "5": {
+      "action": "startup",
+      "target": "focused",
+      "trigger": true
+    }
+  },
+  "touchpads": {
+    "0": {
+      "action": "quilling_horn",
+      "target": "left"
+    },
+    "1": {
+      "action": "quilling_horn",
+      "target": "right"
+    }
+  },
+  "dpad": {
+    "up": {
+      "action": "boost",
+      "target": "focused",
+      "repeat": true
+    },
+    "down": {
+      "action": "brake",
+      "target": "focused",
+      "repeat": true
+    },
+    "left": {
+      "action": "smoke_down",
+      "target": "focused"
+    },
+    "right": {
+      "action": "smoke_up",
+      "target": "focused"
+    }
+  },
+  "buttons": {
+    "0": {
+      "action": "sequence_control",
+      "target": "focused"
+    },
+    "1": {
+      "action": "bell",
+      "target": "focused"
+    },
+    "2": {
+      "action": "reset",
+      "target": "focused",
+      "repeat": true
+    },
+    "3": {
+      "action": "horn",
+      "target": "focused",
+      "repeat": true
+    },
+    "4": {
+      "action": "rear_coupler",
+      "target": "focused"
+    },
+    "5": {
+      "action": "front_coupler",
+      "target": "focused"
+    },
+    "6": {
+      "action": "focus_toggle",
+      "target": "global"
+    },
+    "7": {
+      "action": "scope_catalog",
+      "target": "focused"
+    },
+    "9": {
+      "action": "focus_left",
+      "target": "global"
+    },
+    "10": {
+      "action": "focus_right",
+      "target": "global"
+    },
+    "16": {
+      "action": "volume_up",
+      "target": "focused",
+      "repeat": true,
+      "repeat_interval": 0.2
+    },
+    "17": {
+      "action": "volume_down",
+      "target": "focused",
+      "repeat": true,
+      "repeat_interval": 0.2
+    },
+    "18": {
+      "action": "tower_chatter",
+      "target": "focused"
+    },
+    "19": {
+      "action": "engineer_chatter",
+      "target": "focused"
+    }
+  },
+  "chords": [
+    {
+      "buttons": [
+        4,
+        5
+      ],
+      "action": "halt",
+      "target": "global"
+    },
+    {
+      "buttons": [
+        9,
+        10
+      ],
+      "action": "show_controls",
+      "target": "global"
+    },
+    {
+      "buttons": [
+        4,
+        2
+      ],
+      "action": "admin_quit",
+      "target": "focused"
+    },
+    {
+      "buttons": [
+        4,
+        3
+      ],
+      "action": "admin_update",
+      "target": "focused"
+    },
+    {
+      "buttons": [
+        4,
+        1
+      ],
+      "action": "admin_reboot",
+      "target": "focused"
+    },
+    {
+      "buttons": [
+        4,
+        0
+      ],
+      "action": "admin_shutdown",
+      "target": "focused"
+    }
+  ],
+  "ui": {
+    "popup": {
+      "close": [
+        "button:2"
+      ],
+      "save": [
+        "button:0"
+      ],
+      "back": [
+        "button:1"
+      ]
+    },
+    "state_slider": {
+      "adjust": [
+        "action:direction"
+      ]
+    },
+    "help": {
+      "previous": [
+        "dpad:up"
+      ],
+      "next": [
+        "dpad:down"
+      ],
+      "scroll": [
+        "action:throttle"
+      ],
+      "tabs": [
+        "action:direction"
+      ],
+      "tab_previous": [
+        "dpad:left"
+      ],
+      "tab_next": [
+        "dpad:right"
+      ]
+    },
+    "chooser": {
+      "previous": [
+        "dpad:up"
+      ],
+      "next": [
+        "dpad:down"
+      ],
+      "select": [
+        "button:0",
+        "dpad:right"
+      ],
+      "cancel": [
+        "dpad:left"
+      ]
+    },
+    "catalog": {
+      "previous": [
+        "dpad:up"
+      ],
+      "next": [
+        "dpad:down"
+      ],
+      "select": [
+        "button:0",
+        "dpad:right"
+      ],
+      "back": [
+        "dpad:left"
+      ],
+      "jump_modifier": [
+        "action:front_coupler"
+      ]
+    },
+    "lcs": {
+      "previous": [
+        "dpad:up"
+      ],
+      "next": [
+        "dpad:down"
+      ],
+      "mark": [
+        "dpad:right"
+      ],
+      "revert": [
+        "dpad:left"
+      ],
+      "advance": [
+        "button:0"
+      ],
+      "back": [
+        "button:1"
+      ],
+      "scroll": [
+        "action:throttle"
+      ],
+      "scroll_pad": [
+        "action:quilling_horn"
+      ]
+    },
+    "route_picker": {
+      "previous": [
+        "dpad:up"
+      ],
+      "next": [
+        "dpad:down"
+      ],
+      "add": [
+        "button:0",
+        "dpad:right"
+      ],
+      "cancel": [
+        "dpad:left"
+      ],
+      "clear": [
+        "button:3"
+      ]
+    },
+    "accessory": {
+      "back": [
+        "button:1"
+      ]
+    },
+    "admin": {
+      "modifier": [
+        "action:rear_coupler"
+      ]
+    },
+    "list": {
+      "scroll": [
+        "action:throttle"
+      ],
+      "scroll_pad": [
+        "action:quilling_horn"
+      ],
+      "ignore": [
+        "action:direction"
+      ]
+    },
+    "switch_catalog": {
+      "out": [
+        "button:2",
+        "dpad:left"
+      ],
+      "thru": [
+        "button:0",
+        "dpad:right"
+      ],
+      "edit": [
+        "button:3"
+      ]
+    },
+    "route_builder": {
+      "element_previous": [
+        "dpad:left"
+      ],
+      "element_next": [
+        "dpad:right"
+      ],
+      "elements": [
+        "action:direction"
+      ],
+      "out": [
+        "button:3"
+      ],
+      "thru": [
+        "button:0"
+      ],
+      "toggle_out": [
+        "button:1"
+      ],
+      "reorder_modifier": [
+        "action:rear_coupler",
+        "action:front_coupler"
+      ]
+    },
+    "route_catalog": {
+      "edit": [
+        "button:3"
+      ]
+    },
+    "accessory_catalog": {
+      "edit": [
+        "button:3"
+      ]
+    },
+    "relay_catalog": {
+      "on": [
+        "button:0",
+        "dpad:right"
+      ],
+      "off": [
+        "button:2",
+        "dpad:left"
+      ],
+      "hold": [
+        "button:1"
+      ],
+      "edit": [
+        "button:3"
+      ],
+      "select": [],
+      "back": []
+    }
+  },
+  "contexts": {
+    "switch": {
+      "bindings": {
+        "direction": {
+          "verb": "switch_thru",
+          "axis_latched": true
+        },
+        "throttle": {
+          "verb": "switch_out",
+          "axis_latched": true
+        },
+        "sequence_control": {
+          "verb": "switch_thru"
+        },
+        "horn": {
+          "verb": "switch_out"
+        },
+        "shutdown": {
+          "verb": "switch_thru"
+        },
+        "shutdown_immediate": {
+          "verb": "switch_thru"
+        },
+        "shutdown_delayed": {
+          "verb": "switch_thru"
+        },
+        "startup": {
+          "verb": "switch_out"
+        },
+        "startup_immediate": {
+          "verb": "switch_out"
+        },
+        "startup_delayed": {
+          "verb": "switch_out"
+        }
+      },
+      "yields_to_catalog": [
+        "horn",
+        "sequence_control"
+      ],
+      "clears_held": [
+        "horn",
+        "sequence_control"
+      ]
+    },
+    "route": {
+      "bindings": {
+        "direction": {
+          "verb": "route_fire",
+          "axis_latched": true,
+          "axis_signed": true
+        },
+        "throttle": {
+          "verb": "route_fire",
+          "axis_latched": true,
+          "axis_signed": true
+        },
+        "sequence_control": {
+          "verb": "route_fire"
+        },
+        "horn": {
+          "verb": "claim"
+        },
+        "shutdown": {
+          "verb": "route_fire"
+        },
+        "shutdown_immediate": {
+          "verb": "route_fire"
+        },
+        "shutdown_delayed": {
+          "verb": "route_fire"
+        },
+        "startup": {
+          "verb": "route_fire"
+        },
+        "startup_immediate": {
+          "verb": "route_fire"
+        },
+        "startup_delayed": {
+          "verb": "route_fire"
+        }
+      },
+      "yields_to_catalog": [
+        "horn",
+        "sequence_control"
+      ],
+      "clears_held": [
+        "horn",
+        "sequence_control"
+      ]
+    },
+    "acc": {
+      "bindings": {},
+      "claims_unbound": true,
+      "yields_to_catalog": [
+        "dpad_down",
+        "dpad_left",
+        "dpad_right",
+        "dpad_up",
+        "horn",
+        "sequence_control"
+      ],
+      "clears_held": [
+        "horn",
+        "sequence_control"
+      ]
+    },
+    "acc_generic": {
+      "inherits": "acc",
+      "bindings": {
+        "throttle": {
+          "verb": "acc_throttle"
+        },
+        "direction": {
+          "verb": "acc_command",
+          "command": "TOGGLE_DIRECTION",
+          "axis_latched": true
+        },
+        "rear_coupler": {
+          "verb": "acc_command",
+          "command": "REAR_COUPLER"
+        },
+        "front_coupler": {
+          "verb": "acc_command",
+          "command": "FRONT_COUPLER"
+        },
+        "dpad_up": {
+          "verb": "acc_command",
+          "command": "BOOST",
+          "repeat": true
+        },
+        "dpad_down": {
+          "verb": "acc_command",
+          "command": "BRAKE",
+          "repeat": true
+        }
+      },
+      "yields_to_catalog": [
+        "dpad_down",
+        "dpad_left",
+        "dpad_right",
+        "dpad_up",
+        "front_coupler",
+        "horn",
+        "rear_coupler",
+        "sequence_control"
+      ],
+      "clears_held": [
+        "horn",
+        "sequence_control"
+      ]
+    },
+    "acc_bpc2": {
+      "inherits": "acc",
+      "bindings": {
+        "startup": {
+          "verb": "lcs_on"
+        },
+        "startup_immediate": {
+          "verb": "lcs_on"
+        },
+        "startup_delayed": {
+          "verb": "lcs_on"
+        },
+        "shutdown": {
+          "verb": "lcs_off"
+        },
+        "shutdown_immediate": {
+          "verb": "lcs_off"
+        },
+        "shutdown_delayed": {
+          "verb": "lcs_off"
+        },
+        "dpad_right": {
+          "verb": "lcs_on"
+        },
+        "dpad_left": {
+          "verb": "lcs_off"
+        },
+        "direction_right": {
+          "verb": "lcs_on",
+          "axis_latched": true
+        },
+        "direction_left": {
+          "verb": "lcs_off",
+          "axis_latched": true
+        }
+      },
+      "yields_to_catalog": [
+        "dpad_down",
+        "dpad_left",
+        "dpad_right",
+        "dpad_up",
+        "horn",
+        "sequence_control"
+      ],
+      "clears_held": [
+        "horn",
+        "sequence_control"
+      ]
+    },
+    "acc_asc2": {
+      "inherits": "acc_bpc2",
+      "bindings": {
+        "sequence_control": {
+          "verb": "asc2_momentary",
+          "both_phases": true
+        },
+        "dpad_up": {
+          "verb": "asc2_momentary",
+          "both_phases": true
+        },
+        "throttle": {
+          "verb": "asc2_momentary",
+          "axis_held": true,
+          "both_phases": true
+        }
+      },
+      "yields_to_catalog": [
+        "dpad_down",
+        "dpad_left",
+        "dpad_right",
+        "dpad_up",
+        "horn",
+        "sequence_control"
+      ],
+      "clears_held": [
+        "horn",
+        "sequence_control"
+      ]
+    },
+    "acc_sensor_track": {
+      "inherits": "acc",
+      "bindings": {
+        "dpad_up": {
+          "verb": "sensor_track_step",
+          "data": -1
+        },
+        "dpad_down": {
+          "verb": "sensor_track_step",
+          "data": 1
+        },
+        "dpad_right": {
+          "verb": "sensor_track_select"
+        },
+        "sequence_control": {
+          "verb": "sensor_track_select"
+        },
+        "dpad_left": {
+          "verb": "sensor_track_revert"
+        },
+        "reset": {
+          "verb": "sensor_track_revert"
+        }
+      },
+      "yields_to_catalog": [
+        "dpad_down",
+        "dpad_left",
+        "dpad_right",
+        "dpad_up",
+        "horn",
+        "sequence_control"
+      ],
+      "clears_held": [
+        "horn",
+        "sequence_control"
+      ]
+    }
+  }
+}

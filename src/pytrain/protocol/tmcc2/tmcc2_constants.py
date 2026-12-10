@@ -118,6 +118,7 @@ class TMCC2CommandDef(CommandDef):
         interval: int | None = None,
         d4_broadcast: bool = False,  # if True, command is broadcast from Base 3 for D4 engines
         noop: bool = False,
+        ignore_impacts: bool = False,
     ) -> None:
         super().__init__(
             command_bits,
@@ -131,6 +132,7 @@ class TMCC2CommandDef(CommandDef):
             aux1=aux1,
             interval=interval,
             noop=noop,
+            ignore_impacts=ignore_impacts,
         )
         self._scope = scope
         self._d4_broadcast = d4_broadcast
@@ -374,6 +376,7 @@ class TMCC2EngineCommandEnum(TMCC2Enum, TMCC2EngineOpsEnum):
     SET_ADDRESS = TMCC2CommandDef(TMCC2_SET_ADDRESS_COMMAND)
     SHUTDOWN_DELAYED = TMCC2CommandDef(TMCC2_NUMERIC_COMMAND | 5, alias="NUMERIC", data=5)
     RESET = TMCC2CommandDef(TMCC2_NUMERIC_COMMAND | 0, alias="NUMERIC", data=0, interval=100)
+    RESET_ONLY = TMCC2CommandDef(TMCC2_NUMERIC_COMMAND | 0, alias="NUMERIC", data=0, interval=100, ignore_impacts=True)
     SHUTDOWN_DELAYED_NOP = TMCC2CommandDef(TMCC2_SHUTDOWN_SEQ_ONE_COMMAND)
     SHUTDOWN_IMMEDIATE = TMCC2CommandDef(TMCC2_SHUTDOWN_SEQ_TWO_COMMAND)
     SOUND_OFF = TMCC2CommandDef(TMCC2_SOUND_OFF_COMMAND)

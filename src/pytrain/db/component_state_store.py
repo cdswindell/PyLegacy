@@ -21,6 +21,8 @@ from sortedcontainers import SortedDict
 from ..comm.comm_buffer import CommBuffer
 from ..comm.command_listener import CommandListener, Message, Subscriber, Topic
 from ..db.client_state_listener import ClientStateListener
+from ..pdi.asc2_req import Asc2Req
+from ..pdi.bpc2_req import Bpc2Req
 from ..pdi.lcs_req import LcsReq
 from ..protocol.command_def import CommandDefEnum
 from ..protocol.command_req import CommandReq
@@ -31,10 +33,12 @@ from ..protocol.tmcc1.tmcc1_constants import TMCC1EngineCommandEnum as Engine1
 from ..protocol.tmcc1.tmcc1_constants import TMCC1SwitchCommandEnum as Switch
 from ..protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum as Engine2
 from .comp_data import CompDataMixin
+from .state_changes import state_changes
 from .component_state import (
     SCOPE_TO_STATE_MAP,
     ComponentState,
     ComponentStateDict,
+    LcsProxyState,
     RequestConfigurationException,
     SystemStateDict,
 )
@@ -104,6 +108,7 @@ class ComponentStateStore:
                 if retired is not None:
                     retired.discard(state.record_no if getattr(state, "is_d4", False) else None)
             cls._instance._index_pseudo_train(state)
+        state_changes.publish(scope, state.address)
 
     @classmethod
     def delete_state(cls, state: T) -> None:
@@ -291,6 +296,7 @@ class ComponentStateStore:
         self._is_base = is_base
         self._is_ser2 = is_ser2
         self._filter_updates = is_base is True and is_ser2 is True
+        self._lcs_config_lock = threading.RLock()
         self._lcs_config_reqs: dict[tuple[PdiCommand, int], LcsReq] = {}
         if topics:
             for topic in topics:
@@ -398,7 +404,7 @@ class ComponentStateStore:
                             if isinstance(command, CompDataMixin) and command.is_comp_data_record:
                                 self._index_pseudo_train(state)
                             if isinstance(command, LcsReq) and command.is_config_req:
-                                self._lcs_config_reqs[(command.command, address)] = command
+                                self._cache_lcs_config(command)
                             if (
                                 isinstance(command, CompDataMixin)
                                 and command.comp_data
@@ -416,6 +422,27 @@ class ComponentStateStore:
                     log.warning(f"Received Unknown State Update: {command.scope} {command}")
             except RequestConfigurationException:
                 pass
+
+    def _cache_lcs_config(self, config: LcsReq) -> None:
+        if config.is_error:
+            return
+        with self._lcs_config_lock:
+            self._lcs_config_reqs[(config.command, config.address)] = config
+            # Latching switch mode is intentionally excluded from port association.
+            if isinstance(config, Asc2Req) and config.mode == 3:
+                log.warning("ASC2 %s reported Mode 3 (latching switch); skipping port association", config.address)
+                return
+            if isinstance(config, (Asc2Req, Bpc2Req)):
+                log.debug("LCS CONFIG cached: %s %s mode=%s", config.command.name, config.address, config.mode)
+                repaired = self._link_lcs_ports(config, tuple(self._lcs_config_reqs.values()))
+                if repaired and self.is_state_synchronized():
+                    log.info(
+                        "LCS port links repaired on CONFIG: %s %s %s, ports at %s",
+                        config.command.name,
+                        config.scope.name,
+                        config.address,
+                        repaired,
+                    )
 
     def _remove_pseudo_train(self, state: ComponentState) -> None:
         from .engine_state import TrainState
@@ -475,30 +502,86 @@ class ComponentStateStore:
         return False
 
     def _clear_config_cache(self) -> None:
-        self._lcs_config_reqs.clear()
+        with self._lcs_config_lock:
+            log.debug("LCS CONFIG cache reset at sync start: %d entries", len(self._lcs_config_reqs))
+            self._lcs_config_reqs.clear()
 
-    # noinspection PyTypeChecker
-    def _process_config_cache(self) -> None:
-        for config in self._lcs_config_reqs.values():
-            if (
-                config.scope in {CommandScope.ACC, CommandScope.SWITCH, CommandScope.TRAIN}
-                and config.num_addressable_ports > 1
+    @staticmethod
+    def _lcs_port_count(config: LcsReq) -> int:
+        if config.scope not in {CommandScope.ACC, CommandScope.SWITCH, CommandScope.TRAIN}:
+            return 0
+        if isinstance(config, Asc2Req) and config.mode not in {0, 1, 2}:
+            return 0
+        if isinstance(config, Bpc2Req) and config.mode not in {0, 1, 2, 3}:
+            return 0
+        return config.num_addressable_ports
+
+    # noinspection PyProtectedMember
+    def _link_lcs_ports(self, config: LcsReq, configs: tuple[LcsReq, ...]) -> list[int]:
+        count = self._lcs_port_count(config)
+        if count <= 1:
+            return []
+        scope, address = config.scope, config.address
+        parent = self.get_state(scope, address, False)
+        if not isinstance(parent, LcsProxyState):
+            log.warning(
+                "LCS port links unavailable: %s %s %s has no base state", config.command.name, scope.name, address
+            )
+            return []
+
+        other_configs = [
+            other
+            for other in configs
+            if other.scope == scope and other.address != address and self._lcs_port_count(other) > 0
+        ]
+        repaired = []
+        for port_address in range(address + 1, min(99, address + count - 1) + 1):
+            child = self.get_state(scope, port_address, False)
+            if isinstance(child, LcsProxyState) and child.parent is parent:
+                continue
+            if any(
+                other.address <= port_address < other.address + self._lcs_port_count(other) for other in other_configs
             ):
-                pri_state = ComponentStateStore.get_state(config.scope, config.address, False)
-                if pri_state:
-                    pri_tmcc_id = pri_state.address
-                    for offset in range(1, config.num_addressable_ports):
-                        port_address = pri_tmcc_id + offset
-                        slave_state = ComponentStateStore.get_state(config.scope, port_address, True)
-                        if slave_state:
-                            slave_state._parent = pri_state
-                            # The module's configuration confirms this port exists.
-                            ComponentStateStore.set_state(config.scope, port_address, slave_state)
-            elif config.scope == CommandScope.IRDA:
-                pri_state = ComponentStateStore.get_state(CommandScope.IRDA, config.address, False)
-                slave_state = ComponentStateStore.get_state(CommandScope.ACC, config.address)
-                if pri_state and slave_state:
-                    slave_state._parent = pri_state
+                log.warning(
+                    "LCS port link conflict: %s %s claims %s %s", config.command.name, address, scope.name, port_address
+                )
+                continue
+            child = child if child is not None else self.get_state(scope, port_address)
+            if isinstance(child, LcsProxyState):
+                child._parent = parent
+                # The module's configuration confirms this port exists.
+                self.set_state(scope, port_address, child)
+                repaired.append(port_address)
+        return repaired
+
+    # noinspection PyProtectedMember
+    def _process_config_cache(self) -> None:
+        with self._lcs_config_lock:
+            configs = tuple(self._lcs_config_reqs.values())
+            if log.isEnabledFor(logging.DEBUG):
+                log.debug(
+                    "LCS CONFIG cache at Sync Complete (command, scope, address, mode): %s",
+                    [
+                        (config.command.name, config.scope.name, config.address, getattr(config, "mode", None))
+                        for config in configs
+                    ],
+                )
+            for config in configs:
+                if config.scope == CommandScope.IRDA:
+                    parent = self.get_state(CommandScope.IRDA, config.address, False)
+                    child = self.get_state(CommandScope.ACC, config.address)
+                    if parent and child:
+                        child._parent = parent
+                    continue
+                repaired = self._link_lcs_ports(config, configs)
+                if repaired and isinstance(config, (Asc2Req, Bpc2Req)):
+                    log.info(
+                        "LCS post-sync validation repaired port links: %s %s %s, ports at %s",
+                        config.command.name,
+                        config.scope.name,
+                        config.address,
+                        repaired,
+                    )
 
     @property
     def is_empty(self) -> bool:
@@ -599,6 +682,7 @@ class ComponentStateStore:
                         del entries[key]
                 if not entries:
                     del self._bt_index[bt_id]
+            state_changes.publish(scope, state.address)
 
 
 # noinspection DuplicatedCode

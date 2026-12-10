@@ -11,14 +11,17 @@ from __future__ import annotations
 
 import logging
 
-from gpiozero import Button
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from gpiozero import Button
+    from ..gpio.gpio_handler import P
 
 from ..db.component_state import SwitchState
 from ..db.component_state_store import ComponentStateStore
 from ..db.engine_state import EngineState, TrainState
 from ..db.irda_state import IrdaState
 from ..db.state_watcher import StateWatcher
-from ..gpio.gpio_handler import GpioHandler, P
 from ..protocol.command_def import CommandDefEnum
 from ..protocol.command_req import CommandReq
 from ..protocol.constants import CommandScope, Direction
@@ -58,6 +61,8 @@ class Block:
 
     @classmethod
     def button(cls, pin: P) -> Button:
+        from ..gpio.gpio_handler import GpioHandler
+
         return GpioHandler.make_button(pin)
 
     # noinspection PyTypeChecker

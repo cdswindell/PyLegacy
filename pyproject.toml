@@ -10,7 +10,7 @@ authors = [
 ]
 description = "Control Lionel TMCC/Legacy engines, switches, and accesseries from a Raspberry Pi"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
@@ -23,6 +23,7 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
 ]
 license = "LGPL-3.0-only"
 license-files = ["LICENSE"]
@@ -65,14 +66,20 @@ keywords = [
 
 # Definition of the Steam Deck variant of this package. It is built from this very same
 # pyproject.toml by scripts/build_deck.py, which applies the overrides below just long enough
-# to produce the pytrain-ogr-deck artifacts. This table is inert as far as the build backend
+# to produce the pytrain-ogr-nogpio artifacts. This table is inert as far as the build backend
 # is concerned; the standard pytrain-ogr build (python3 -m build, pip install .) ignores it.
 [tool.pytrain.deck]
-name = "pytrain-ogr-deck"
+name = "pytrain-ogr-nogpio"
 description = "Control Lionel TMCC/Legacy engines, switches, and accessories from a Steam Deck or Linux PC"
 exclude-dependencies = [
+    "RPLCD",
+    "colorzero",
+    "gpiozero",
+    "guizero",
+    "luma.oled",
     "rpi-lgpio",
     "spidev",
+    "smbus2",
 ]
 
 [tool.setuptools_scm]
@@ -81,11 +88,14 @@ version_scheme = "only-version"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+include = ["pytrain", "pytrain.*"]
 
 [tool.setuptools.package-data]
 install = ["*.template", "*.jpg", "*.png", "*.ttf"]
 "pytrain.gui" = ["fonts/**/*.ttf"]
 "pytrain.gui.controller" = ["*.json"]
+"pytrain.controls" = ["*.json"]
+"pytrain.installation" = ["*.template", "*.jpg", "*.png", "*.ttf"]
 "pytrain.gui.images" = ["en-US_pycab_*.png"]
 
 [tool.setuptools]

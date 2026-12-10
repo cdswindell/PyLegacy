@@ -19,7 +19,7 @@ from __future__ import annotations
 import pytest
 
 from src.pytrain.gui.controller import steam_deck_input
-from src.pytrain.gui.controller.accessory_bindings import (
+from src.pytrain.controls.accessory_bindings import (
     ACC_ASC2_CONTEXT,
     ACC_BPC2_CONTEXT,
     ACC_CONTEXT,
@@ -70,7 +70,7 @@ from src.pytrain.gui.controller.accessory_bindings import (
 def test_the_module_is_importable_without_a_display() -> None:
     # The reason the table is a module of its own: the whole map has to be readable headless,
     # so nothing here may reach for a toolkit.
-    import src.pytrain.gui.controller.accessory_bindings as module
+    import src.pytrain.controls.accessory_bindings as module
     import sys
 
     assert "tkinter" not in sys.modules or module.__dict__.get("tk") is None
