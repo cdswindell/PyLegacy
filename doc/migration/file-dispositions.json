@@ -1119,9 +1119,9 @@
     },
     {
       "path": "src/pytrain/gui/controller/control_labels.py",
-      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "disposition": "PyCab-Qt: controller input, profiles, mapping, labels, and regressions",
       "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
-      "neutral_destination": "src/pytrain/controls/control_labels.py"
+      "destination": "src/pytrain_ui/controls/control_labels.py"
     },
     {
       "path": "src/pytrain/gui/controller/engine_add_session.py",
@@ -1137,26 +1137,26 @@
     },
     {
       "path": "src/pytrain/gui/controller/steam_deck_default.json",
-      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "disposition": "PyCab-Qt: controller input, profiles, mapping, labels, and regressions",
       "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
-      "neutral_destination": "src/pytrain/controls/steam_deck_default.json"
+      "destination": "src/pytrain_ui/controls/steam_deck_default.json"
     },
     {
       "path": "src/pytrain/gui/controller/steam_deck_gui.py",
-      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "disposition": "Retired: Tk Steam Deck presentation and its obsolete integration tests",
       "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
     },
     {
       "path": "src/pytrain/gui/controller/steam_deck_input.py",
-      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "disposition": "PyCab-Qt: controller input, profiles, mapping, labels, and regressions",
       "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
-      "neutral_destination": "src/pytrain/controls/steam_deck_input.py"
+      "destination": "src/pytrain_ui/controls/steam_deck_input.py"
     },
     {
       "path": "src/pytrain/gui/controller/ui_bindings.py",
-      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "disposition": "PyCab-Qt: controller input, profiles, mapping, labels, and regressions",
       "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
-      "neutral_destination": "src/pytrain/controls/ui_bindings.py"
+      "destination": "src/pytrain_ui/controls/ui_bindings.py"
     },
     {
       "path": "src/pytrain/gui/images/en-US_pycab_large.png",
@@ -2366,15 +2366,15 @@
     },
     {
       "path": "tests/gui/controller/test_steam_deck_input.py",
-      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "disposition": "PyCab-Qt: controller input, profiles, mapping, labels, and regressions",
       "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
-      "test_destination": "tests/controls/test_steam_deck_input.py"
+      "destination": "tests/controls/test_steam_deck_input.py"
     },
     {
       "path": "tests/gui/controller/test_ui_bindings.py",
-      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "disposition": "PyCab-Qt: controller input, profiles, mapping, labels, and regressions",
       "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
-      "test_destination": "tests/controls/test_ui_bindings.py"
+      "destination": "tests/controls/test_ui_bindings.py"
     },
     {
       "path": "tests/gui/test_image_presenter.py",
@@ -2968,7 +2968,40 @@
       "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
     }
   ],
-  "validation": {
+  "release_decisions": {
+    "core_version": "undecided; user considering 3.0.0",
+    "gui_version": "undecided; user suggests matching 3.0.0",
+    "local_validation_versions": "2.16.8 core / 0.1.0 GUI are prospective build fixtures only"
+  },
+  "core_pr": "https://github.com/cdswindell/PyLegacy/pull/27",
+  "core_initial_backport_sha": "b8505cfeaebbbeb059fedf9b019e44c553aaa7b4",
+  "core_backport_ref": "codex/qt-core-backports",
+  "steam_deck_revision": {
+    "core_removed": [
+      "src/pytrain/gui/controller/steam_deck_gui.py",
+      "src/pytrain/gui/controller/controls_panel.py",
+      "scripts/controlspreview.py"
+    ],
+    "qt_controller_destination": "src/pytrain_ui/controls",
+    "qt_controller_tests": "tests/controls",
+    "core_neutral_panel_types": "src/pytrain/controls/panel_types.py",
+    "core_build_script": "scripts/build_nogpio.py",
+    "core_packaging_tests": "tests/test_nogpio_packaging.py",
+    "diagnostic_destination": "PyCab-Qt/scripts/deckinfo.py",
+    "tk_launcher_aliases_removed": [
+      "landscape",
+      "deck",
+      "steam_deck",
+      "sd"
+    ],
+    "qt_push": "held until PR #27 is merged and the first new PyTrain package builds from that merge are complete",
+    "master_archive": {
+      "tag": "archive/pre-pycab-qt",
+      "commit": "78325d1fea705b90029324aeffab45c0262b3fdd",
+      "publication": "release workflow disabled during push and restored; no release run"
+    }
+  },
+  "validation_before_steam_deck_revision": {
     "core_default": "8106 passed, 35 skipped, 2 opt-in Tk cases deselected; two preexisting fixture warnings",
     "tk_gui": "2617 passed in the explicit Tk suite",
     "gui_unit": "1007 passed, 170 native scenarios deselected",
@@ -2979,12 +3012,5 @@
     "core_and_tk": "10726 passed, 35 skipped; two preexisting fixture warnings",
     "core_nogpio": "6869 passed, 2 Tk cases deselected, two preexisting fixture warnings in a clean no-GPIO environment"
   },
-  "release_decisions": {
-    "core_version": "undecided; user considering 3.0.0",
-    "gui_version": "undecided; user suggests matching 3.0.0",
-    "local_validation_versions": "2.16.8 core / 0.1.0 GUI are prospective build fixtures only"
-  },
-  "core_pr": "https://github.com/cdswindell/PyLegacy/pull/27",
-  "core_initial_backport_sha": "b8505cfeaebbbeb059fedf9b019e44c553aaa7b4",
-  "core_backport_ref": "codex/qt-core-backports"
+  "current_validation": "validation.json contains current test results, file hashes, and artifact ownership checks."
 }

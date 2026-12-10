@@ -35,7 +35,6 @@ dependencies = [
     "guizero >= 1.6.0",
     "luma.oled >= 3.16.0",
     "psutil >= 5.9.8",
-    "pygame-ce >= 2.5.6",
     "python-dotenv >= 1.2.4",
     "pyserial >= 3.5",
     "range-key-dict >= 1.1",
@@ -64,13 +63,13 @@ keywords = [
     "trains",
 ]
 
-# Definition of the Steam Deck variant of this package. It is built from this very same
-# pyproject.toml by scripts/build_deck.py, which applies the overrides below just long enough
+# Definition of the distribution without GPIO dependencies of this package. It is built from this very same
+# pyproject.toml by scripts/build_nogpio.py, which applies the overrides below just long enough
 # to produce the pytrain-ogr-nogpio artifacts. This table is inert as far as the build backend
 # is concerned; the standard pytrain-ogr build (python3 -m build, pip install .) ignores it.
-[tool.pytrain.deck]
+[tool.pytrain.nogpio]
 name = "pytrain-ogr-nogpio"
-description = "Control Lionel TMCC/Legacy engines, switches, and accessories from a Steam Deck or Linux PC"
+description = "Control Lionel TMCC/Legacy engines, switches, and accessories without GPIO or Tk dependencies"
 exclude-dependencies = [
     "RPLCD",
     "colorzero",
@@ -93,8 +92,6 @@ include = ["pytrain", "pytrain.*"]
 [tool.setuptools.package-data]
 install = ["*.template", "*.jpg", "*.png", "*.ttf"]
 "pytrain.gui" = ["fonts/**/*.ttf"]
-"pytrain.gui.controller" = ["*.json"]
-"pytrain.controls" = ["*.json"]
 "pytrain.installation" = ["*.template", "*.jpg", "*.png", "*.ttf"]
 "pytrain.gui.images" = ["en-US_pycab_*.png"]
 

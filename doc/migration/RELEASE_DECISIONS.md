@@ -16,3 +16,6 @@ the chosen versions. Keep the bundle version greater than the installed v2.16.7.
 Before tagging the core migration release, configure trusted publishing for
 pytrain-ogr-nogpio and merge the Flatpak release gate. Configure both GUI PyPI
 projects and complete platform acceptance before enabling automatic publication.
+
+PyCab-Qt push gate: PR #27 must be merged and the first new PyTrain package
+builds from that merge must be complete. PR acceptance alone does not lift the hold.

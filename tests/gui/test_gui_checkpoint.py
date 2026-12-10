@@ -25,21 +25,7 @@ import pytest
 
 import src.pytrain.gui.controller.engine_gui as gui_mod
 import src.pytrain.gui.controller.keypad_view as mod
-from src.pytrain.gui.controller.accessory_bindings import (
-    ACC_ASC2_CONTEXT,
-    ACC_BPC2_CONTEXT,
-    ACC_CONTEXT,
-    ACC_GENERIC_CONTEXT,
-    ACC_SENSOR_TRACK_CONTEXT,
-    PANEL_AMC2,
-    PANEL_ASC2,
-    PANEL_BPC2,
-    PANEL_CONTEXT_CHAINS,
-    PANEL_GENERIC,
-    PANEL_SENSOR_TRACK,
-    ROUTE_CONTEXT,
-    SWITCH_CONTEXT,
-)
+from src.pytrain.controls.panel_types import PANEL_AMC2, PANEL_ASC2, PANEL_BPC2, PANEL_GENERIC, PANEL_SENSOR_TRACK
 from src.pytrain.gui.controller.engine_gui_conf import ENTER_KEY, ENTRY_LAYOUT
 from src.pytrain.protocol.constants import CommandScope
 
@@ -891,79 +877,3 @@ def _gui(scope: CommandScope, tmcc_id: int, kind: str | None) -> gui_mod.EngineG
     # noinspection PyTypeChecker
     gui._keypad_view = SimpleNamespace(accessory_panel_kind=kind)
     return gui
-
-
-@pytest.mark.parametrize(
-    ("kind", "expected"),
-    [
-        (PANEL_GENERIC, (ACC_GENERIC_CONTEXT, ACC_CONTEXT)),
-        (PANEL_BPC2, (ACC_BPC2_CONTEXT, ACC_CONTEXT)),
-        (PANEL_ASC2, (ACC_ASC2_CONTEXT, ACC_BPC2_CONTEXT, ACC_CONTEXT)),
-        (PANEL_SENSOR_TRACK, (ACC_SENSOR_TRACK_CONTEXT, ACC_CONTEXT)),
-        # AMC2 is absent from the table deliberately: its controls have no gamepad bindings, and
-        # a chain of nothing but the base would claim every control and send none of them.
-        (PANEL_AMC2, ()),
-        (None, ()),
-    ],
-)
-def test_each_panel_claims_the_pad_through_the_shared_chain_table(kind, expected) -> None:
-    # None is a deliberate missing-key input: an unselected panel must claim no controls.
-    # noinspection PyTypeChecker
-    assert PANEL_CONTEXT_CHAINS.get(kind, ()) == expected
-
-    gui = _gui(CommandScope.ACC, 19, kind)
-    assert gui._accessory_contexts == expected
-    assert gui.input_contexts == expected
-
-
-def test_an_accessory_scope_with_nothing_selected_claims_nothing() -> None:
-    gui = _gui(CommandScope.ACC, 0, PANEL_GENERIC)
-
-    assert gui._accessory_contexts == ()
-    assert gui.input_contexts == ()
-
-
-def test_a_selected_switch_and_route_claim_their_own_contexts() -> None:
-    assert _gui(CommandScope.SWITCH, 7, None).input_contexts == (SWITCH_CONTEXT,)
-    assert _gui(CommandScope.ROUTE, 5, None).input_contexts == (ROUTE_CONTEXT,)
-
-
-def test_an_unselected_switch_or_route_claims_nothing() -> None:
-    assert _gui(CommandScope.SWITCH, 0, None).input_contexts == ()
-    assert _gui(CommandScope.ROUTE, 0, None).input_contexts == ()
-
-
-def test_an_engine_panel_remaps_nothing() -> None:
-    assert _gui(CommandScope.ENGINE, 34, None).input_contexts == ()
-
-
-def test_a_power_district_in_train_scope_claims_the_bpc2_chain() -> None:
-    # The pane is showing a BPC2 panel even though the scope is Train, and the chain follows the
-    # panel rather than the scope.
-    gui = _gui(CommandScope.TRAIN, 4, PANEL_BPC2)
-
-    assert gui.input_contexts == (ACC_BPC2_CONTEXT, ACC_CONTEXT)
-
-
-def test_the_screen_and_the_pad_read_the_same_property() -> None:
-    """The invariant every later stage has to preserve.
-
-    apply_ops_mode_ui_non_engine draws from _panel_kind_for and the input layer resolves from
-    accessory_panel_kind, which is the same property applied to the active state. So a panel
-    drawn one way cannot be claimed as another.
-    """
-    for flags, kind in (
-        ({}, PANEL_GENERIC),
-        ({"is_bpc2": True}, PANEL_BPC2),
-        ({"is_asc2": True}, PANEL_ASC2),
-        ({"is_sensor_track": True}, PANEL_SENSOR_TRACK),
-        ({"is_amc2": True}, PANEL_AMC2),
-    ):
-        host, view = _built()
-        state = DummyAccessoryState(**flags)
-        host.active_state = state
-
-        _ops(host, view, state)
-
-        assert view.accessory_panel_kind == kind
-        assert _gui(CommandScope.ACC, 19, kind).input_contexts == PANEL_CONTEXT_CHAINS.get(kind, ())

@@ -132,7 +132,6 @@ _LEGACY_GUI_EXPORTS = {
     "AccessoriesGui": (".gui.accessories_gui", "AccessoriesGui"),
     "ComponentStateGui": (".gui.component_state_gui", "ComponentStateGui"),
     "EngineGui": (".gui.controller.engine_gui", "EngineGui"),
-    "SteamDeckGui": (".gui.controller.steam_deck_gui", "SteamDeckGui"),
     "LaunchGui": (".gui.launch_gui", "LaunchGui"),
     "MotorsGui": (".gui.motors_gui", "MotorsGui"),
     "PowerDistrictsGui": (".gui.power_district_gui", "PowerDistrictsGui"),

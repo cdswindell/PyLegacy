@@ -92,11 +92,11 @@ pip3 install pytrain-ogr
 ```
 
 *Note: the Steam Deck cannot install the Raspberry Pi GPIO libraries that `pytrain-ogr` requires. On a
-Steam Deck, install `pytrain-ogr-deck` instead; it is the very same __PyTrain__ release, built without
-those libraries. Install one or the other, never both, as they provide the same commands:*
+Steam Deck, install `pytrain-ogr-nogpio` instead; it is the very same __PyTrain__ release, built without
+GPIO and Tk dependencies. Install one or the other, never both, as they provide the same commands:*
 
 ```aiignore
-pip3 install pytrain-ogr-deck
+pip3 install pytrain-ogr-nogpio
 ```
 
 * Run **PyTrain** and connect to your Lionel Base 3:
@@ -371,7 +371,7 @@ pip install -U pytrain-ogr
 *Note: on a Steam Deck, upgrade the package you installed there instead:*
 
 ```aiignore
-pip install -U pytrain-ogr-deck
+pip install -U pytrain-ogr-nogpio
 ```
 
 * From within **PyTrain** itself:

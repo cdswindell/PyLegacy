@@ -346,43 +346,6 @@ def check_picker_controller(app, panel):
     print("Steam Deck picker: browse highlight, scrolling, selection, clearing, and cancel passed.", flush=True)
 
 
-def check_controller_scroll(app, panel):
-    from pytrain.gui.controller.steam_deck_input import ControlProfile, DeckAction, DeckInputRouter, QUILLING_HORN
-
-    host = SimpleNamespace(list_scroll_panel=panel)
-    router = DeckInputRouter(
-        ControlProfile.load(), left=lambda: host, right=lambda: None, focused=lambda: host, global_actions={}
-    )
-    canvas = panel.scroll_view
-    view = canvas.yview if panel.picking else canvas.xview
-    move = canvas.yview_moveto if panel.picking else canvas.xview_moveto
-    position = canvas.canvasy if panel.picking else canvas.canvasx
-    previous = view()[0]
-    move(0)
-    selection = panel._selected, panel._candidate, panel._picker_cursor
-    components = RouteComponent.to_bytes(panel.draft.components)
-    dirty = panel.draft.dirty
-    router.handle(DeckAction("throttle", "left", -0.25, "changed"))
-    for now in (10.0, 10.2, 10.4, 10.6, 10.8):
-        router.tick(now)
-    app.tk.update_idletasks()
-    assert position(0) > 0, "gentle joystick movement must accumulate"
-    router.handle(DeckAction("throttle", "left", 0.0, "changed"))
-    stopped = position(0)
-    router.tick(11.0)
-    assert position(0) == stopped
-    router.handle(DeckAction(QUILLING_HORN, "left", 0.9, "changed"))
-    assert position(0) == stopped, "first touch must not jump"
-    router.handle(DeckAction(QUILLING_HORN, "left", 0.1, "changed"))
-    app.tk.update_idletasks()
-    assert position(0) == 0
-    assert (panel._selected, panel._candidate, panel._picker_cursor) == selection
-    assert RouteComponent.to_bytes(panel.draft.components) == components and panel.draft.dirty == dirty
-    if panel.picking:
-        assert panel._picker_scrollbar.get() == view()
-    router.clear()
-    move(previous)
-    print(f"Controller scrolling passed: {'picker' if panel.picking else 'component cards'}", flush=True)
 
 
 def check_picker_filters(app, panel):
@@ -614,7 +577,6 @@ def main():
         check_picker_scrollbar(app, panel)
         check_picker_thumb(app, panel)
         check_picker_controller(app, panel)
-        check_controller_scroll(app, panel)
         assert panel._candidate is None
         assert not panel._save_btn.enabled
         assert str(panel._save_btn.tk.cget("state")) == "disabled"
@@ -717,7 +679,6 @@ def main():
         app.tk.update_idletasks()
         assert panel._cards.xview()[1] == 1.0
         check_bounds(app, overlay, panel, width, budget, "Full route")
-        check_controller_scroll(app, panel)
         if args.pycab:
             before = RouteComponent.to_bytes(panel.draft.components)
             panel._cards.focus_force()

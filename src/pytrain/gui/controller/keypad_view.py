@@ -13,7 +13,7 @@ from typing import Generic, TYPE_CHECKING, TypeVar
 from guizero import App, Box, TitleBox
 from guizero.event import EventData
 
-from .accessory_bindings import (
+from ...controls.panel_types import (
     PANEL_AMC2,
     PANEL_ASC2,
     PANEL_BPC2,

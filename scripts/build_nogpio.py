@@ -7,11 +7,11 @@
 #  SPDX-FileCopyrightText: 2024-2026 Dave Swindell <pytraininfo.gmail.com>
 #  SPDX-License-Identifier: LGPL-3.0-only
 #
-"""Build the Steam Deck variant (pytrain-ogr-nogpio) of PyTrain.
+"""Build the distribution without GPIO/Tk dependencies (pytrain-ogr-nogpio) of PyTrain.
 
-The Steam Deck cannot install the GPIO-only requirements (rpi-lgpio, spidev) that
-pytrain-ogr pulls in on Linux. Rather than maintain a second project file, the deck
-variant is described by the [tool.pytrain.deck] table of the one and only
+Handhelds and other systems without GPIO support cannot install the hardware
+requirements (rpi-lgpio, spidev) that pytrain-ogr pulls in on Linux. Rather than maintain a second project file, the nogpio
+variant is described by the [tool.pytrain.nogpio] table of the one and only
 pyproject.toml. This script applies those overrides to pyproject.toml, runs the
 regular build, and restores the file, so the pytrain-ogr build and install flows
 are never affected.
@@ -21,9 +21,9 @@ anything is written and pinned for the build; see pristine_version().
 
 Usage:
 
-    python3 scripts/build_deck.py                    # build into ./dist-deck
-    python3 scripts/build_deck.py -o /tmp/deck       # build into another directory
-    python3 scripts/build_deck.py --dry-run          # show the overridden pyproject.toml
+    python3 scripts/build_nogpio.py                    # build into ./dist-nogpio
+    python3 scripts/build_nogpio.py -o /tmp/nogpio       # build into another directory
+    python3 scripts/build_nogpio.py --dry-run          # show the overridden pyproject.toml
 
 Any option this script does not recognize, such as --no-isolation, is handed to
 'python -m build' as is.
@@ -47,7 +47,7 @@ except ModuleNotFoundError:  # Python 3.10
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 PYPROJECT = PROJECT_ROOT / "pyproject.toml"
-DEFAULT_OUTDIR = "dist-deck"
+DEFAULT_OUTDIR = "dist-nogpio"
 PRETEND_KEY = "SETUPTOOLS_SCM_PRETEND_VERSION"
 
 TABLE_RE = re.compile(r"^\s*\[\[?([^]]+)]]?\s*$")
@@ -60,23 +60,23 @@ def canonical_name(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).strip().lower()
 
 
-def deck_config(config: Dict[str, Any]) -> Dict[str, Any]:
-    """Return the [tool.pytrain.deck] table, complaining if it is missing."""
-    deck = config.get("tool", {}).get("pytrain", {}).get("deck", {})
-    if not deck:
-        raise SystemExit(f"{PYPROJECT.name} has no [tool.pytrain.deck] table; nothing to build")
-    if "name" not in deck:
-        raise SystemExit("[tool.pytrain.deck] must specify the distribution 'name'")
-    return deck
+def nogpio_config(config: Dict[str, Any]) -> Dict[str, Any]:
+    """Return the [tool.pytrain.nogpio] table, complaining if it is missing."""
+    nogpio = config.get("tool", {}).get("pytrain", {}).get("nogpio", {})
+    if not nogpio:
+        raise SystemExit(f"{PYPROJECT.name} has no [tool.pytrain.nogpio] table; nothing to build")
+    if "name" not in nogpio:
+        raise SystemExit("[tool.pytrain.nogpio] must specify the distribution 'name'")
+    return nogpio
 
 
-def expected_project(config: Dict[str, Any], deck: Dict[str, Any]) -> Dict[str, Any]:
+def expected_project(config: Dict[str, Any], nogpio: Dict[str, Any]) -> Dict[str, Any]:
     """Build the [project] table the overridden pyproject.toml must end up with."""
-    excluded = {canonical_name(name) for name in deck.get("exclude-dependencies", [])}
+    excluded = {canonical_name(name) for name in nogpio.get("exclude-dependencies", [])}
     project = copy.deepcopy(config["project"])
-    project["name"] = deck["name"]
-    if "description" in deck:
-        project["description"] = deck["description"]
+    project["name"] = nogpio["name"]
+    if "description" in nogpio:
+        project["description"] = nogpio["description"]
     project["dependencies"] = [
         dependency
         for dependency in project.get("dependencies", [])
@@ -85,12 +85,12 @@ def expected_project(config: Dict[str, Any], deck: Dict[str, Any]) -> Dict[str, 
     return project
 
 
-def override_pyproject(text: str, deck: Dict[str, Any]) -> str:
-    """Rewrite the [project] table of pyproject.toml with the deck overrides."""
-    excluded = {canonical_name(name) for name in deck.get("exclude-dependencies", [])}
-    overrides = {"name": deck["name"]}
-    if "description" in deck:
-        overrides["description"] = deck["description"]
+def override_pyproject(text: str, nogpio: Dict[str, Any]) -> str:
+    """Rewrite the [project] table of pyproject.toml with the nogpio overrides."""
+    excluded = {canonical_name(name) for name in nogpio.get("exclude-dependencies", [])}
+    overrides = {"name": nogpio["name"]}
+    if "description" in nogpio:
+        overrides["description"] = nogpio["description"]
 
     lines: List[str] = []
     table: str | None = None
@@ -123,21 +123,21 @@ def override_pyproject(text: str, deck: Dict[str, Any]) -> str:
     return "".join(lines)
 
 
-def deck_pyproject() -> tuple[str, Dict[str, Any]]:
-    """Return the overridden pyproject.toml content along with its deck configuration."""
+def nogpio_pyproject() -> tuple[str, Dict[str, Any]]:
+    """Return the overridden pyproject.toml content along with its nogpio configuration."""
     original = PYPROJECT.read_bytes().decode("utf-8")
     config = tomllib.loads(original)
-    deck = deck_config(config)
-    overridden = override_pyproject(original, deck)
+    nogpio = nogpio_config(config)
+    overridden = override_pyproject(original, nogpio)
 
-    expected = expected_project(config, deck)
+    expected = expected_project(config, nogpio)
     actual = tomllib.loads(overridden).get("project", {})
     if actual != expected:
         raise SystemExit(
-            f"Unable to apply the [tool.pytrain.deck] overrides to {PYPROJECT.name}.\n"
+            f"Unable to apply the [tool.pytrain.nogpio] overrides to {PYPROJECT.name}.\n"
             "The [project] table must declare 'name', 'description', and one dependency per line."
         )
-    return overridden, deck
+    return overridden, nogpio
 
 
 def pristine_version() -> str:
@@ -147,7 +147,7 @@ def pristine_version() -> str:
     modified tracked file, so setuptools_scm sees a dirty working tree and appends a local
     segment to the version -- 2.9.9 becomes 2.9.9+ga9779ccd.d20260906 -- and PyPI rejects
     every version that carries one. Pinning the version read here for the build gives the
-    deck artifacts exactly the version the pytrain-ogr build produces from the same commit.
+    nogpio artifacts exactly the version the pytrain-ogr build produces from the same commit.
 
     The [tool.setuptools_scm] settings are taken from pyproject.toml so the two builds stay
     in step, all but version_file: writing it is the build's business, not this function's.
@@ -156,7 +156,7 @@ def pristine_version() -> str:
         from setuptools_scm import get_version
     except ModuleNotFoundError:
         raise SystemExit(
-            "setuptools_scm is needed to determine the version of the deck distribution.\n"
+            "setuptools_scm is needed to determine the version of the nogpio distribution.\n"
             "Install it with: python3 -m pip install setuptools-scm"
         ) from None
 
@@ -188,7 +188,7 @@ def check_publishable(version: str, allow_local: bool) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Build the Steam Deck variant of the PyTrain package",
+        description="Build the distribution without GPIO/Tk dependencies of the PyTrain package",
         epilog="Unrecognized arguments are passed on to 'python -m build'",
     )
     parser.add_argument(
@@ -209,7 +209,7 @@ def main() -> int:
     )
     args, build_args = parser.parse_known_args()
 
-    overridden, deck = deck_pyproject()
+    overridden, nogpio = nogpio_pyproject()
     if args.dry_run:
         sys.stdout.write(overridden)
         return 0
@@ -223,11 +223,11 @@ def main() -> int:
         outdir = PROJECT_ROOT / outdir
     command = [sys.executable, "-m", "build", "--outdir", str(outdir), *build_args]
 
-    print(f"Building {deck['name']} {version} into {outdir}")
+    print(f"Building {nogpio['name']} {version} into {outdir}")
     original = PYPROJECT.read_bytes()
     PYPROJECT.write_bytes(overridden.encode("utf-8"))
     try:
-        return subprocess.call(command, cwd=PROJECT_ROOT, env=pretend_version_env(deck["name"], version))
+        return subprocess.call(command, cwd=PROJECT_ROOT, env=pretend_version_env(nogpio["name"], version))
     finally:
         PYPROJECT.write_bytes(original)
         print(f"Restored {PYPROJECT}")

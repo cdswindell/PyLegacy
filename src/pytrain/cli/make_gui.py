@@ -24,7 +24,6 @@ from .pytrain import DEFAULT_BUTTONS_FILE
 from ..gui.accessories_gui import AccessoriesGui
 from ..gui.component_state_gui import ComponentStateGui
 from ..gui.controller.engine_gui import EngineGui
-from ..gui.controller.steam_deck_gui import SteamDeckGui
 from ..gui.guizero_base import resolve_font_family
 from ..gui.launch_gui import LaunchGui
 from ..gui.motors_gui import MotorsGui
@@ -35,7 +34,6 @@ from ..gui.systems_gui import SystemsGui
 from ..gui.wide_component_state_gui import WideComponentStateGui
 from ..protocol.constants import CommandScope, PROGRAM_BASE, PROGRAM_NAME
 from ..utils.argument_parser import IntRange, PyTrainArgumentParser, UniqueChoice
-from ..utils.host_info import STEAM_DECK_PLATFORM
 from ..utils.path_utils import find_dir
 
 GUI_ARG_TO_CLASS = {
@@ -45,10 +43,6 @@ GUI_ARG_TO_CLASS = {
     "component_state": ComponentStateGui,
     "cp": EngineGui,
     "control_panel": EngineGui,
-    "deck": SteamDeckGui,
-    "landscape": SteamDeckGui,
-    "steam_deck": SteamDeckGui,
-    "sd": SteamDeckGui,
     "la": LaunchGui,
     "launch_pad": LaunchGui,
     "mo": MotorsGui,
@@ -88,13 +82,10 @@ CLASS_TO_TEMPLATE = {
     SystemsGui: f"{SystemsGui.name()}(label=__LABEL__, scale_by=__SCALE_BY__, press_for=__PRESS_FOR__)",
     EngineGui: f"{EngineGui.__name__}(scope=__SCOPE__, tmcc_id=__TMCC_ID__,"
     " scale_by=__SCALE_BY__, num_recents=__NUM_RECENTS__)",
-    SteamDeckGui: f"{SteamDeckGui.__name__}(width=__WIDTH__, height=__HEIGHT__,"
-    " controller_profile=__CONTROLLER_PROFILE__)",
 }
 
 NEED_FONTS = {
     EngineGui,
-    SteamDeckGui,
     LaunchGui,
 }
 
@@ -103,9 +94,7 @@ LAUNCH_TEMPLATE = "launch_pytrain.bash.template"
 # read back through HostInfo. One launcher template serves every platform: the value
 # selects which platform-specific setup it applies, and lets application code branch
 # without re-detecting the hardware. Empty for GUIs that imply no particular platform.
-CLASS_TO_PLATFORM = {
-    SteamDeckGui: STEAM_DECK_PLATFORM,
-}
+CLASS_TO_PLATFORM = {}
 
 CHOICES = [
     "accessories",
@@ -368,37 +357,6 @@ class MakeGui(_MakeBase):
             metavar="",
             default="engine",
             help="Initial Component Type to display (default: engine)",
-        )
-
-        # Steam Deck landscape controller
-        deck = sp.add_parser(
-            "landscape",
-            aliases=["deck", "steam_deck", "sd", "landscape"],
-            allow_abbrev=True,
-            help="Steam Deck Landscape Controller",
-        )
-        deck.add_argument(
-            "-width",
-            type=IntRange(640, 3840),
-            default=1280,
-            help="Window width (default: 1280)",
-        )
-        deck.add_argument(
-            "-height",
-            type=IntRange(480, 2160),
-            default=800,
-            help="Window height (default: 800)",
-        )
-        deck.add_argument(
-            "-controller_profile",
-            type=str,
-            default=None,
-            help="Steam Deck JSON controller profile (default: bundled profile)",
-        )
-        deck.add_argument(
-            "-desktop_autostart",
-            action="store_true",
-            help="Also start PyTrain when a desktop session starts (default: no, launch it from Steam instead)",
         )
 
         # Launch Pad GUI
@@ -789,13 +747,6 @@ class MakeGui(_MakeBase):
             self._gui_config["__TMCC_ID__"] = str(self._args.tmcc_id)
         else:
             self._gui_config["__TMCC_ID__"] = "None"
-        if hasattr(self._args, "width"):
-            self._gui_config["__WIDTH__"] = str(self._args.width)
-        if hasattr(self._args, "height"):
-            self._gui_config["__HEIGHT__"] = str(self._args.height)
-        if hasattr(self._args, "controller_profile"):
-            profile = self._args.controller_profile
-            self._gui_config["__CONTROLLER_PROFILE__"] = repr(profile) if profile else "None"
 
     def construct_gui_stmt(self):
         stmt = CLASS_TO_TEMPLATE.get(self._gui_class)
@@ -805,12 +756,7 @@ class MakeGui(_MakeBase):
 
     @property
     def is_gui_present(self) -> bool:
-        """Whether any GUI install exists here, so -remove has something to clean up.
-
-        The launcher is written by every install; the autostart entry is opt-in on the
-        Steam Deck (-desktop_autostart). Requiring both would make -remove report "no GUI
-        detected" for a Steam-launched Deck install and refuse to remove its launcher.
-        """
+        """Whether a launcher or autostart entry exists for removal."""
         launch_path = Path(self._home, "launch_pytrain.bash")
         desktop_path = Path(self._home, ".config", "autostart", "pytrain.desktop")
         return launch_path.exists() or desktop_path.exists()

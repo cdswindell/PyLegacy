@@ -26,7 +26,6 @@ from ...utils.update_policy import self_update_disabled
 from ..components.checkbox_group import CheckBoxGroup
 from ..components.hold_button import HoldButton
 from .overlay_panel import OverlayPanel
-from .popup_manager import footer_spacer, style_footer_button
 
 if TYPE_CHECKING:  # pragma: no cover
     from .engine_gui import EngineGui
@@ -39,7 +38,6 @@ ADMIN_TITLE = f"Manage {PROGRAM_NAME}"
 
 # Footer button. Text and width are tied together so the button cannot drift wider than
 # its label again.
-CONTROLS_BUTTON_TEXT = "Controls..."
 # Width of the spacer between it and the Close button, expressed as a text size (the
 # spacer is a single space, so its point size is what sets its width).
 
@@ -567,70 +565,13 @@ class AdminPanel(OverlayPanel):
             enabled=self._flatpak_tag is None or self._scope_btns.value == "1",
         )
 
-        # No spacer between the destructive actions and the Controls/Close row: the row is no
-        # longer flush against them. popup_manager.footer_lead holds it a fixed distance below
-        # this section, so what the two toggle rows gave up lands below the row automatically.
-
         # Last thing in build(): every control is created, so nothing further will re-grid
         # them out from under this.
         self._apply_compact_grid()
 
     @property
-    def controls_available(self) -> bool:
-        """Whether there are controller bindings worth showing a help screen for.
-
-        A portrait EngineGui runs stand-alone with no hosting SteamDeckGui, so it has no
-        profile, and the screen would have nothing to describe. Keyed off the profile
-        rather than the platform so the button appears exactly when it leads somewhere.
-        """
-        return self._gui.controller_profile is not None
-
-    @property
-    def has_footer(self) -> bool:
-        # False rather than an empty footer: create_popup then falls back to the plain
-        # centered Close button, leaving the portrait panel exactly as it was before this
-        # panel grew a footer at all.
-        return self.controls_available
-
-    @property
     def footer_pad_px(self) -> int | None:
         return getattr(self._gui, "admin_footer_pad_px", None)
-
-    def build_footer(self, footer: Box) -> None:
-        """Put the Controls button in the footer, to the left of Close.
-
-        create_popup appends Close with align="right" after this runs, so anything packed
-        left here lands to its left. The chord ("..." on the Deck) is unguessable, so the
-        panel you already visit to look things up is where the discoverable copy belongs.
-        """
-        btn = PushButton(
-            footer,
-            text=CONTROLS_BUTTON_TEXT,
-            align="left",
-            # Sized to the label rather than the 13 it inherited from "Show Controls".
-            width=len(CONTROLS_BUTTON_TEXT),
-            command=self.show_controls,
-        )
-        # One shared style, so this button and Close cannot drift apart -- they had separate
-        # copies of the same block, and Close ended up the only one keeping its packing.
-        style_footer_button(self._gui, btn)
-        self._gui.cache(btn)
-
-        # Separate this from the Close button with a spacer *widget*, not pack padding.
-        # create_popup adds Close to this same footer immediately after we return, and
-        # creating it runs footer.display_widgets(), which pack_forget()s every sibling --
-        # discarding any padx set here. A real widget survives that because it is
-        # re-packed too. Same trick StateInfoOverlay.build_footer uses.
-        footer_spacer(self._gui, footer)
-
-    def show_controls(self) -> None:
-        """Swap this panel for the controls screen.
-
-        Closes the admin panel first: they are both popups, and leaving this one open
-        behind the other makes the Close button ambiguous.
-        """
-        self._gui.close_popup()
-        self._gui.on_controls_panel()
 
     def _mirror_two_up_columns(self, group: CheckBoxGroup) -> None:
         """Re-grid a two-option ButtonGroup onto the columns the checkbox rows use.

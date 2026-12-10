@@ -5,7 +5,6 @@ from types import SimpleNamespace
 import pytest
 
 import src.pytrain.gui.controller.admin_panel as mod
-import src.pytrain.gui.controller.popup_manager as popup_manager
 
 
 class _Tk:
@@ -42,7 +41,8 @@ class _Tk:
     def update_idletasks(self) -> None:
         pass
 
-    def winfo_reqheight(self) -> int:
+    @staticmethod
+    def winfo_reqheight() -> int:
         return 1
 
 
@@ -82,6 +82,8 @@ def test_compact_titlebox_has_bounded_height_and_equal_control_columns(monkeypat
     monkeypatch.setattr(mod, "TitleBox", _TitleBox)
     panel = _panel(compact=True)
 
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     titlebox = panel._titlebox(object(), "Reload/Refresh", grid=[0, 1, 2, 1])
 
     assert titlebox.kwargs["height"] == panel.compact_section_height
@@ -112,7 +114,11 @@ def test_portrait_titlebox_still_asserts_the_panel_width(monkeypatch) -> None:
 
     # Two portrait paths: without a height it is built bare and given the width by config;
     # with one it takes the same branch compact does, and still gets the explicit width.
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     bare = panel._titlebox(object(), "Reload/Refresh", grid=[0, 1, 2, 1])
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     sized = panel._titlebox(object(), "Base 3 Database", grid=[0, 2, 2, 1], height=90)
 
     assert "width" not in bare.kwargs
@@ -164,6 +170,8 @@ def test_compact_admin_action_rows_are_fixed_to_shared_control_height(monkeypatc
     panel._wifi_signal_badge = lambda *_args, **_kwargs: _TitleBox(None)
     panel._refresh_wifi_display = lambda: None
 
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     panel.build(_TitleBox(None))
 
     admin_actions = next(box for box in _TitleBox.instances if str(box.kwargs.get("text", "")).startswith("Hold for"))
@@ -234,6 +242,8 @@ def test_popup_title_includes_runtime_version() -> None:
     client = _panel(compact=True)
     server = _panel(compact=True)
     server._pytrain.is_client = False
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyPropertyAccess
     server._gui.version = "PyTrain Server v2.9.3+"
 
     assert client.popup_title == "PyTrain Client v2.9.3+"
@@ -260,6 +270,8 @@ def test_flatpak_title_displays_one_release_version(tag, expected, compact) -> N
 
 def test_flatpak_server_title_preserves_role() -> None:
     panel = _panel(compact=True)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyPropertyAccess
     panel._gui.version = "PyTrain Server v2.12.10+"
     panel._flatpak_tag = "v2.12.11"
     assert panel.popup_title == "PyTrain Server v2.12.11"
@@ -276,6 +288,8 @@ def test_admin_footer_keeps_default_spacing_unless_the_host_requests_less(compac
     panel = _panel(compact=compact)
 
     assert panel.footer_pad_px is None
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyUnresolvedReferences
     panel._gui.admin_footer_pad_px = 8
     assert panel.footer_pad_px == 8
 
@@ -300,6 +314,8 @@ def test_database_section_fits_its_controls_without_shrinking_the_pi_layout(
         ),
     )
 
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     panel._fit_database_height(section)
 
     assert section.height == expected_height
@@ -310,6 +326,8 @@ def test_portrait_titlebox_retains_natural_height_and_existing_grid(monkeypatch)
     monkeypatch.setattr(mod, "TitleBox", _TitleBox)
     panel = _panel(compact=False)
 
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     titlebox = panel._titlebox(object(), "Reload/Refresh", grid=[0, 1, 2, 1])
 
     assert "height" not in titlebox.kwargs
@@ -364,6 +382,8 @@ class _FakeHoldButton:
 def _build_upgrade_button(monkeypatch, panel: mod.AdminPanel) -> _FakeHoldButton:
     button = _FakeHoldButton()
     monkeypatch.setattr(panel, "_hold_button", lambda _parent, **_kwargs: button)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyProtectedMember
     panel._admin_hold_button(
         object(),
         text="Upgrade Pi OS",
@@ -405,95 +425,6 @@ def test_admin_panel_is_an_overlay_panel() -> None:
     assert issubclass(mod.AdminPanel, mod.OverlayPanel)
 
 
-def test_landscape_admin_panel_offers_show_controls() -> None:
-    panel = _panel(compact=True)
-    panel._gui.controller_profile = object()  # a hosting SteamDeckGui loaded one
-
-    assert panel.controls_available is True
-    assert panel.has_footer is True
-
-
-def test_portrait_admin_panel_has_no_footer_at_all() -> None:
-    # A stand-alone portrait EngineGui has no hosting SteamDeckGui and so no profile:
-    # the help screen would have nothing to describe. has_footer must be False rather
-    # than an empty footer, so create_popup keeps the plain centered Close button.
-    panel = _panel(compact=False)
-
-    assert panel.controls_available is False
-    assert panel.has_footer is False
-
-
-class _FooterButton:
-    instances = []
-
-    def __init__(self, parent, **kwargs) -> None:
-        self.parent = parent
-        self.kwargs = kwargs
-        self.tk = _Tk()
-        self.text_size = None
-        _FooterButton.instances.append(self)
-
-
-def test_footer_button_is_left_aligned_so_close_lands_to_its_right(monkeypatch) -> None:
-    _FooterButton.instances = []
-    monkeypatch.setattr(mod, "PushButton", _FooterButton)
-    monkeypatch.setattr(popup_manager, "Text", _FooterButton)
-    panel = _panel(compact=True)
-    # compact on the gui, not just on the panel: the shared footer helpers read it from the
-    # host, the same attribute AdminPanel.__init__ copies into self._compact.
-    panel._gui = SimpleNamespace(compact=True, s_18=17, s_20=19, cache=lambda _w: None, controller_profile=object())
-
-    panel.build_footer(object())
-
-    # The button, then the spacer that keeps it clear of Close.
-    assert len(_FooterButton.instances) == 2
-    button = _FooterButton.instances[0]
-    assert button.kwargs["text"] == "Controls..."
-    # create_popup appends Close with align="right" after build_footer returns.
-    assert button.kwargs["align"] == "left"
-    # Sized to the label, not the 13 it inherited from the longer "Show Controls".
-    assert button.kwargs["width"] == len("Controls...")
-
-
-def test_footer_gap_is_a_spacer_widget_not_pack_padding(monkeypatch) -> None:
-    # Pack padding does not survive here: create_popup adds Close to this same footer
-    # right after build_footer returns, and that runs footer.display_widgets(), which
-    # pack_forget()s every sibling and discards its padx. Only a real widget survives.
-    _FooterButton.instances = []
-    spacers: list[_FooterButton] = []
-    monkeypatch.setattr(mod, "PushButton", _FooterButton)
-    # The spacer is built by popup_manager.footer_spacer now, shared with StateInfoOverlay.
-    monkeypatch.setattr(
-        popup_manager,
-        "Text",
-        lambda _parent, **kwargs: spacers.append(_FooterButton(_parent, **kwargs)) or spacers[-1],
-    )
-    panel = _panel(compact=True)
-    # compact on the gui, not just on the panel: the shared footer helpers read it from the
-    # host, the same attribute AdminPanel.__init__ copies into self._compact.
-    panel._gui = SimpleNamespace(compact=True, s_18=17, s_20=19, cache=lambda _w: None, controller_profile=object())
-
-    panel.build_footer(object())
-
-    assert len(spacers) == 1, "a spacer widget must separate Controls from Close"
-    assert spacers[0].kwargs["align"] == "left", "must pack between Controls and Close"
-    assert spacers[0].text_size == popup_manager.FOOTER_GAP_COMPACT
-
-
-def test_show_controls_closes_the_admin_panel_first(monkeypatch) -> None:
-    # Both are popups; leaving this one open behind the other makes Close ambiguous.
-    calls: list[str] = []
-    panel = _panel(compact=False)
-    panel._gui = SimpleNamespace(
-        close_popup=lambda: calls.append("close"),
-        on_controls_panel=lambda: calls.append("open"),
-    )
-
-    panel.show_controls()
-
-    assert calls == ["close", "open"]
-
-
 class _WifiWidget:
     """A guizero-ish widget that records show()/hide(), the calls that repack siblings."""
 
@@ -525,7 +456,7 @@ def _wifi_panel(monkeypatch, *, connected: bool = True) -> mod.AdminPanel:
     panel._wifi_signal = _WifiWidget(visible=connected)
     panel._wifi_ip = _WifiWidget()
     status = (
-        ("WiFi", "Sprucewood", "10.0.0.4", "78%", "green") if connected else ("Ethernet", None, "10.0.0.4", None, "")
+        ("WiFi", "TestNetwork", "10.0.0.4", "78%", "green") if connected else ("Ethernet", None, "10.0.0.4", None, "")
     )
     # _refresh_wifi_display now paints the worker's cache rather than querying inline.
     panel._wifi_lock = RLock()
@@ -562,6 +493,8 @@ def test_changed_wifi_visibility_still_updates(monkeypatch) -> None:
 
 def test_wifi_refresh_is_skipped_while_a_button_is_held(monkeypatch) -> None:
     panel = _wifi_panel(monkeypatch)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     panel._admin_buttons = {"UPDATE": _HeldButton(True)}
     panel._overlay = SimpleNamespace(visible=True, tk=SimpleNamespace(after=lambda _ms, _f: "after-1"))
     refreshed: list[str] = []
@@ -579,6 +512,8 @@ def test_wifi_refresh_is_skipped_while_a_button_is_held(monkeypatch) -> None:
 
 def test_wifi_refresh_resumes_once_the_hold_ends(monkeypatch) -> None:
     panel = _wifi_panel(monkeypatch)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     panel._admin_buttons = {"UPDATE": _HeldButton(False)}
     panel._overlay = SimpleNamespace(visible=True, tk=SimpleNamespace(after=lambda _ms, _f: "after-1"))
     refreshed: list[str] = []
@@ -594,10 +529,14 @@ def test_wifi_refresh_resumes_once_the_hold_ends(monkeypatch) -> None:
 
 def test_hold_in_progress_reports_any_held_button() -> None:
     panel = _panel(compact=False)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     panel._admin_buttons = {"QUIT": _HeldButton(False), "UPDATE": _HeldButton(True)}
 
     assert panel.hold_in_progress is True
 
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     panel._admin_buttons["UPDATE"] = _HeldButton(False)
     assert panel.hold_in_progress is False
 
@@ -615,7 +554,7 @@ def test_the_wifi_query_runs_off_the_tk_thread(monkeypatch) -> None:
 
     def fake_status(_self):
         ran_on.append(threading.current_thread().name)
-        return ("WiFi", "Sprucewood", "10.0.0.4", "78%", "green")
+        return "WiFi", "TestNetwork", "10.0.0.4", "78%", "green"
 
     monkeypatch.setattr(type(panel), "_wifi_status", fake_status)
     original = mod.AdminPanel._wifi_query_worker
@@ -630,7 +569,7 @@ def test_the_wifi_query_runs_off_the_tk_thread(monkeypatch) -> None:
 
     assert finished.wait(5), "worker never completed"
     assert ran_on and ran_on[0] != threading.current_thread().name
-    assert panel._wifi_cache == ("WiFi", "Sprucewood", "10.0.0.4", "78%", "green")
+    assert panel._wifi_cache == ("WiFi", "TestNetwork", "10.0.0.4", "78%", "green")
     assert panel._wifi_query_running is False
 
 
@@ -652,11 +591,11 @@ def test_display_leaves_widgets_alone_until_the_first_query_lands(monkeypatch) -
     # Better to keep showing the previous values than to flash placeholders in and out.
     panel = _wifi_panel(monkeypatch)
     panel._wifi_cache = None
-    panel._wifi_ssid.value = "Sprucewood"
+    panel._wifi_ssid.value = "TestNetwork"
 
     panel._refresh_wifi_display()
 
-    assert panel._wifi_ssid.value == "Sprucewood"
+    assert panel._wifi_ssid.value == "TestNetwork"
     assert panel._wifi_ssid.calls == []
 
 
@@ -708,6 +647,8 @@ def _built_hold_button(monkeypatch, *, steam_deck: bool) -> _StubHoldButton:
     )
     panel.hold_threshold = 3
     monkeypatch.setattr(type(panel), "_fit_compact_control", lambda _self, _c, image_backed=False: None)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyProtectedMember,PyTypeChecker
     panel._hold_button(object(), text="Reboot", grid=[0, 0])
     return _StubHoldButton.instances[0]
 
@@ -744,7 +685,7 @@ class _Rb:
         self.tk = _Tk()
 
 
-def test_a_two_option_group_is_regridded_onto_the_checkbox_columns() -> None:
+def test_a_two_option_group_is_repositioned_onto_the_checkbox_columns() -> None:
     # The Scope radios must land in the same columns as the Logging/Debugging checkboxes,
     # with a spacer between, or the row reads as misaligned against the one above it.
     panel = _panel(compact=True)
@@ -753,6 +694,8 @@ def test_a_two_option_group_is_regridded_onto_the_checkbox_columns() -> None:
     left, right = _Rb(), _Rb()
     group = SimpleNamespace(_rbuttons=[left, right], tk=_Tk())
 
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     panel._mirror_two_up_columns(group)
 
     assert left.grid == [0, 0]
@@ -771,7 +714,7 @@ def test_a_two_option_group_is_regridded_onto_the_checkbox_columns() -> None:
         assert option.tk.configs == [{"height": panel.compact_toggle_height - 4, "pady": 0}]
 
 
-def test_a_portrait_group_is_regridded_but_not_stretched() -> None:
+def test_a_portrait_group_is_repositioned_but_not_stretched() -> None:
     # Portrait has no fixed section heights to stretch into, and never asked for the
     # compact sizing. The column move is all it needs.
     panel = _panel(compact=False)
@@ -779,6 +722,8 @@ def test_a_portrait_group_is_regridded_but_not_stretched() -> None:
     left, right = _Rb(), _Rb()
     group = SimpleNamespace(_rbuttons=[left, right], tk=_Tk())
 
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     panel._mirror_two_up_columns(group)
 
     assert (left.grid, right.grid) == ([0, 0], [2, 0])
@@ -787,15 +732,21 @@ def test_a_portrait_group_is_regridded_but_not_stretched() -> None:
     assert panel._compact_controls == []
 
 
-def test_a_group_that_is_not_two_up_keeps_guizeros_own_packing() -> None:
+def test_a_group_that_is_not_two_up_keeps_widget_own_packing() -> None:
     # Only the two-option case has a checkbox row to mirror. A third option would have no
     # column to go to, so leave the group alone rather than mangle it.
     panel = _panel(compact=True)
     called = []
     panel.spacer = lambda parent, grid: called.append(grid)
 
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     panel._mirror_two_up_columns(SimpleNamespace(_rbuttons=[_Rb(), _Rb(), _Rb()]))
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     panel._mirror_two_up_columns(SimpleNamespace(_rbuttons=[]))
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     panel._mirror_two_up_columns(SimpleNamespace())
 
     assert called == []
@@ -850,6 +801,8 @@ def test_no_titlebox_is_given_a_height_without_a_width(monkeypatch) -> None:
     for compact in (True, False):
         panel = _panel(compact=compact)
         for kwargs in ({}, {"height": 90}):
+            # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+            # noinspection PyTypeChecker
             box = panel._titlebox(object(), "Section", grid=[0, 0, 2, 1], **kwargs)
             sized = {"width", "height"} & box.kwargs.keys()
             assert sized in ({"width", "height"}, set()), f"compact={compact} kwargs={box.kwargs}"
@@ -909,6 +862,8 @@ def test_the_compact_admin_box_carries_no_chrome_of_its_own(monkeypatch) -> None
         panel._wifi_signal_badge = lambda *_args, **_kwargs: _TitleBox(None)
         panel._refresh_wifi_display = lambda: None
 
+        # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+        # noinspection PyTypeChecker
         panel.build(_TitleBox(None))
 
         admin_box = next(

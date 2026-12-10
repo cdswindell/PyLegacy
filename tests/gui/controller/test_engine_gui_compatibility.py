@@ -7,7 +7,7 @@ import pytest
 
 import src.pytrain.gui.controller.engine_gui as mod
 from src.pytrain.gui.controller.engine_gui_conf import ENTER_KEY
-from src.pytrain.gui.controller.steam_deck_input import HORN_COMMAND
+
 from src.pytrain.protocol.constants import CommandScope
 from src.pytrain.protocol.tmcc1.tmcc1_constants import TMCC1EngineCommandEnum
 from src.pytrain.protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum
@@ -65,6 +65,8 @@ def test_ramp_rejection_race_does_not_raise_from_speed_callback(monkeypatch, sta
 @pytest.mark.parametrize("command", ["BOOST_SPEED", "BRAKE_SPEED", "ABSOLUTE_SPEED", "RELATIVE_SPEED", "RAMP_SPEED"])
 def test_remote_claim_blocks_commands_that_bypass_the_speed_callback(monkeypatch, command) -> None:
     gui, state, calls = _remote_speed_gui(monkeypatch)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     assert gui.do_engine_command(7, command, 1, state.scope, False, False, 2, state) is False
     assert calls == ["clear"]
 
@@ -81,6 +83,8 @@ def test_mapped_speed_rejection_race_does_not_raise_from_command_callback(monkey
         monkeypatch.setattr(mod.CommandReq, "build", reject)
     else:
         gui.submit_request = reject
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     assert gui.do_engine_command(7, "ABSOLUTE_SPEED", 45, state.scope, False, False, 2, state) is False
     assert calls == ["clear"]
 
@@ -90,6 +94,8 @@ def test_mapped_speed_rejection_race_does_not_raise_from_command_callback(monkey
 )
 def test_remote_claim_does_not_block_safety_command_dispatch(monkeypatch, command) -> None:
     gui, state, calls = _remote_speed_gui(monkeypatch)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     assert gui.do_engine_command(7, command, 0, state.scope, False, False, 2, state) is True
     assert len(calls) == 1
     assert isinstance(calls[0], mod.CommandReq)
@@ -149,6 +155,8 @@ def test_default_constructor_preserves_standalone_portrait_options(monkeypatch: 
     monkeypatch.setattr(mod.ConfiguredAccessorySet, "from_file", lambda *_args, **_kwargs: accessories)
     monkeypatch.setattr(mod, "ConfiguredAccessoryAdapterProvider", lambda configured, host: (configured, host))
 
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyArgumentList,PyNoneFunctionAssignment
     gui = mod.EngineGui()
 
     assert base_init == {
@@ -196,6 +204,8 @@ def test_standalone_emergency_row_keeps_local_halt_and_reset(monkeypatch: pytest
     gui.border_size = 3
     gui._scale_factor = 1.0
 
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui.make_emergency_buttons(app)
 
     assert gui.emergency_box.master is app
@@ -266,6 +276,8 @@ def _horn_gui() -> "mod.EngineGui":
     gui.scope = CommandScope.ENGINE
     gui.repeat = 1
     gui._scope_tmcc_ids = {CommandScope.ENGINE: 5}
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyUnresolvedReferences
     gui.submitted = []
     gui.submit_request = lambda cmd, repeat=None, delay=0.0: gui.submitted.append(cmd)
     return gui
@@ -278,7 +290,9 @@ def test_horn_command_sounds_quilling_horn_with_intensity_for_legacy_engine() ->
     gui = _horn_gui()
     state = SimpleNamespace(is_legacy=True, tmcc_id=5, scope=CommandScope.ENGINE)
 
-    gui.on_engine_command(HORN_COMMAND, data=15, state=state)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
+    gui.on_engine_command(["QUILLING_HORN", "BLOW_HORN_ONE"], data=15, state=state)
 
     assert len(gui.submitted) == 1
     assert gui.submitted[0].command is TMCC2EngineCommandEnum.QUILLING_HORN
@@ -291,7 +305,9 @@ def test_horn_command_falls_back_to_blow_horn_for_non_legacy_engine() -> None:
     gui = _horn_gui()
     state = SimpleNamespace(is_legacy=False, tmcc_id=5, scope=CommandScope.ENGINE)
 
-    gui.on_engine_command(HORN_COMMAND, data=15, state=state)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
+    gui.on_engine_command(["QUILLING_HORN", "BLOW_HORN_ONE"], data=15, state=state)
 
     assert len(gui.submitted) == 1
     assert gui.submitted[0].command is TMCC1EngineCommandEnum.BLOW_HORN_ONE
@@ -315,7 +331,11 @@ def test_an_aliased_button_sends_exactly_what_the_button_it_copies_sends(
     monkeypatch.setattr(mod.CommandReq, "build", record)
     aliased, original = _horn_gui(), _horn_gui()
 
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     aliased.on_engine_command(alias, state=state)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     original.on_engine_command(real, state=state)
 
     assert original.submitted, f"{real} is not a command this panel can send"
@@ -382,6 +402,8 @@ def test_embedded_constructor_uses_parent_root_and_owner_queue(monkeypatch: pyte
     monkeypatch.setattr(mod.ConfiguredAccessorySet, "from_file", lambda *_args, **_kwargs: accessories)
     monkeypatch.setattr(mod, "ConfiguredAccessoryAdapterProvider", lambda configured, host: (configured, host))
 
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyArgumentList,PyNoneFunctionAssignment
     gui = mod.EngineGui(
         width=620,
         height=720,
@@ -411,6 +433,8 @@ def test_embedded_constructor_uses_parent_root_and_owner_queue(monkeypatch: pyte
 )
 def test_invalid_embedded_parent_combinations_are_rejected(stand_alone, parent, parent_gui) -> None:
     with pytest.raises(ValueError):
+        # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+        # noinspection PyArgumentList
         mod.EngineGui(stand_alone=stand_alone, parent=parent, parent_gui=parent_gui)
 
 
@@ -438,6 +462,8 @@ def test_embedded_emergency_row_can_hide_halt_without_removing_reset(monkeypatch
     gui._show_halt = False
     gui._compact = False
 
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui.make_emergency_buttons(object())
 
     assert gui.halt_btn is None
@@ -470,6 +496,8 @@ def test_compact_emergency_row_uses_short_actions_and_minimal_padding(monkeypatc
     gui._compact = True
     gui._linked_car_transfer = object()
 
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui.make_emergency_buttons(object())
 
     # 1 + a 3px colored border is the 4 the compact row is laid out with, the border
@@ -501,8 +529,8 @@ def test_scope_row_wears_its_color_as_a_border_without_taking_more_room(
     expected_height: int,
 ) -> None:
     # The selected scope is signaled by color alone, which macOS will not paint on a
-    # button's face, so the border carries it. Each button is a fifth of the panel and the
-    # border is drawn outside its -width/-height, so the pixels have to come out of them:
+    # button's face, so the border carries it. Each button occupies a fifth of the panel and the
+    # border extends beyond the configured dimensions. Subtract those pixels from the button:
     # five borders' worth of growth would push the row past the panel.
     widgets: list[_Widget] = []
     images: list[SimpleNamespace] = []
@@ -534,6 +562,8 @@ def test_scope_row_wears_its_color_as_a_border_without_taking_more_room(
     gui.scope = CommandScope.ENGINE
     gui.on_scope = lambda selection: selected.append(selection)
 
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui.make_scope(object())
 
     assert set(gui._scope_buttons) == {
@@ -578,6 +608,8 @@ def test_compact_info_text_expands_vertically_within_road_fields(monkeypatch: py
     gui.auto_scroll = True
     gui._bind_image_long_press = lambda: None
 
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui.make_info_box(app)
 
     assert gui.tmcc_id_text.pack_configs == [{"fill": "both", "expand": True}]
@@ -593,6 +625,8 @@ def test_compact_keypad_uses_ascii_enter_label_without_changing_command_value() 
     gui.ops_cells = set()
     gui.entry_cells = set()
 
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui.make_keypad_button(object(), ENTER_KEY, 0, 0)
 
     assert captured["label"] == ENTER_KEY
@@ -629,7 +663,7 @@ def test_portrait_image_baseline_matches_the_measurements_taken_on_the_pi() -> N
     height=296 (hdr=69, em=112, info=89, scope=70, ctrl=624)" -- during the session where
     portrait lost its image box. The baseline was healthy at the time, which is what ruled out
     mis-sizing and pointed at the layout instead. It is here so the next change to what sits in
-    the app's pack has to notice if it moves one of these reqheights.
+    the app's pack has to notice if it moves one of these requested heights.
 
     Portrait keeps whatever fit_image_box_size is given (the 3:1 clamp is compact-only), so the
     baseline reaches the image box unmodified.
@@ -664,7 +698,7 @@ def test_the_baseline_reserves_nothing_for_the_controller_info_row_by_default() 
 
     The controller's info row (Mom, Brake, Smoke, Speed Lim, Effort, RPM) is built while the
     controller box is hidden, so it is not packed when this runs and none of its height is
-    counted -- the image takes those pixels and ops mode leaves the row squeezed into the
+    counted. The image takes those pixels. Ops mode leaves the row squeezed into the
     20 px of slack below. controller_info_reserve is the seam for holding it back instead,
     and it is the stand-alone desktop window that overrides it (see PyCabPanelGui); every
     host that builds EngineGui itself keeps the arithmetic it has always had.
@@ -824,8 +858,14 @@ def test_embedded_build_uses_pane_root_and_relative_popup_position(monkeypatch: 
     gui.make_scope_box = lambda root: roots.append(("scope_box", root))
     gui.make_scope = lambda root: roots.append(("scope", root))
     gui._engine_buttons_future = _ImmediateExecutor.submit(None)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui._keypad_view = SimpleNamespace(build=lambda root: roots.append(("keypad", root)))
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui._controller_view = SimpleNamespace(build=lambda root: roots.append(("controller", root)))
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui._popup = SimpleNamespace(
         is_combo_hackable=False,
         # Recorded, not ignored: this is the prewarmed overlay whose position in the pack order
@@ -909,8 +949,14 @@ def test_portrait_build_reserves_the_bottom_edge_before_anything_is_packed(
     gui.make_scope_box = lambda root: roots.append(("scope_box", root))
     gui.make_scope = lambda root: roots.append(("scope", root))
     gui._engine_buttons_future = _ImmediateExecutor.submit(None)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui._keypad_view = SimpleNamespace(build=lambda root: roots.append(("keypad", root)))
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui._controller_view = SimpleNamespace(build=lambda root: roots.append(("controller", root)))
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui._popup = SimpleNamespace(
         is_combo_hackable=False,
         get_or_create=lambda *_args: roots.append(("prewarmed_popup", app)),
@@ -953,6 +999,8 @@ def test_linked_car_contract_is_read_only_and_selects_through_public_transition(
     car_one = SimpleNamespace(tmcc_id=11)
     car_two = SimpleNamespace(tmcc_id=12)
     gui = mod.EngineGui.__new__(mod.EngineGui)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui._train_linked_queue = [car_one, car_two]
     gui.scope = CommandScope.TRAIN
     gui._scope_tmcc_ids = {CommandScope.TRAIN: 44, CommandScope.ENGINE: 0}
@@ -982,6 +1030,8 @@ def test_missing_linked_car_states_do_not_break_train_selection() -> None:
     train = SimpleNamespace(is_deleted=False, num_train_linked=1, link_tmcc_ids=[77])
     gui = mod.EngineGui.__new__(mod.EngineGui)
     gui._active_train_state = None
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui._train_linked_queue = []
     gui._state_store = SimpleNamespace(get_state=lambda *_args: None)
     gui.scope = CommandScope.TRAIN
@@ -993,6 +1043,8 @@ def test_missing_linked_car_states_do_not_break_train_selection() -> None:
     gui._request_options_rebuild = lambda: None
     gui.on_new_engine = lambda *_args, **_kwargs: None
 
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui.on_new_train(train)
 
     assert calls == ["teardown"]
@@ -1364,6 +1416,8 @@ def _gui_with_throttle(monkeypatch: pytest.MonkeyPatch, state) -> tuple[object, 
     monkeypatch.setattr(mod.EngineGui, "throttle_state", property(lambda _self: state))
     monkeypatch.setattr(mod.EngineGui, "submit_request", lambda _self, req: _self.submitted.append(req))
     gui = mod.EngineGui.__new__(mod.EngineGui)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyUnresolvedReferences
     gui.submitted = []
     return gui, plain, dialog
 

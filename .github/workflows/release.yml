@@ -25,7 +25,7 @@ jobs:
           name: python-package-distributions
           path: dist/
 
-  build-deck:
+  build-nogpio:
     name: Build pytrain-ogr-nogpio distribution
     runs-on: ubuntu-latest
 
@@ -36,17 +36,17 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install pypa/build
-        # setuptools-scm is needed outside the build as well: build_deck.py reads the
+        # setuptools-scm is needed outside the build as well: build_nogpio.py reads the
         # version before it rewrites pyproject.toml, so the rewrite cannot make the
         # working tree look dirty and add a local segment PyPI rejects
         run: python3 -m pip install build setuptools-scm
       - name: Build a binary wheel and a source tarball
-        run: python3 scripts/build_deck.py --outdir dist-deck
+        run: python3 scripts/build_nogpio.py --outdir dist-nogpio
       - name: Store the distribution packages
         uses: actions/upload-artifact@v7
         with:
-          name: python-package-distributions-deck
-          path: dist-deck/
+          name: python-package-distributions-nogpio
+          path: dist-nogpio/
 
   pypi-publish:
     name: Upload release to PyPI
@@ -67,10 +67,10 @@ jobs:
       - name: Publish package distributions to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
 
-  pypi-publish-deck:
+  pypi-publish-nogpio:
     name: Upload pytrain-ogr-nogpio release to PyPI
     needs:
-      - build-deck
+      - build-nogpio
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -81,7 +81,7 @@ jobs:
       - name: Download all the dists
         uses: actions/download-artifact@v7
         with:
-          name: python-package-distributions-deck
+          name: python-package-distributions-nogpio
           path: dist/
       - name: Publish package distributions to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1

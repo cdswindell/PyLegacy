@@ -19,7 +19,7 @@ from typing import Any, Callable, Generic, TypeVar, cast
 
 from guizero import App, Box, Combo, Picture, PushButton, Text, TitleBox
 
-from .accessory_bindings import PANEL_CONTEXT_CHAINS, PANEL_GENERIC, ROUTE_CONTEXT, SWITCH_CONTEXT
+from ...controls.panel_types import PANEL_GENERIC
 from .admin_panel import ADMIN_TITLE, AdminPanel
 from .amc2_ops_panel import Amc2OpsPanel
 from .bell_horn_panel import BellHornPanel
@@ -416,11 +416,6 @@ class EngineGui(GuiZeroBase, Generic[S]):
 
     def fit_info_id_width(self, actual_width: int, required_width: int) -> int:
         width = max(actual_width, required_width) if self._compact else actual_width
-        parent_gui = getattr(self, "_parent_gui", None)
-        if parent_gui is not None and parent_gui.name() == "SteamDeckGui":
-            # Allow the full scope title (e.g. "Accessory ID") to fit in the
-            # Steam Deck pane, including the TitleBox border.
-            width += 16
         return width
 
     def fit_popup_title_height(self, measured_height: int, required_height: int) -> int:
@@ -1228,29 +1223,6 @@ class EngineGui(GuiZeroBase, Generic[S]):
         panel.configure(self.scope, self.scope_tmcc_id(), self.active_state)
         self.show_popup(overlay, hide_image_box=True)
 
-    @property
-    def controller_profile(self):
-        """The controller profile in force, read from the pane's host.
-
-        Kept as a lookup rather than a copy: the profile belongs to the SteamDeckGui and
-        a stale duplicate here would describe bindings that are no longer live. A
-        stand-alone EngineGui has no host and so no profile.
-        """
-        return getattr(self._parent_gui, "controller_profile", None)
-
-    def on_controls_panel(self) -> None:
-        """Ask the host to show the controls help screen.
-
-        The screen spans both panes, so the hosting SteamDeckGui owns it -- a pane-hosted
-        popup could never be wider than its pane. A stand-alone GUI has no host and no
-        controller, so there is nothing to show.
-        """
-        host = self._parent_gui
-        if host is None or not hasattr(host, "on_show_controls"):
-            log.debug("No controls screen available: %s has no controller host", type(self).__name__)
-            return
-        host.on_show_controls()
-
     def on_recents(self, value: str):
         # Updates component info if selected state is valid
         if value not in {self.title, self._separator}:
@@ -1848,29 +1820,6 @@ class EngineGui(GuiZeroBase, Generic[S]):
     def admin_visible(self) -> bool:
         panel = self._admin_panel
         return bool(panel is not None and panel.visible)
-
-    @property
-    def controls_visible(self) -> bool:
-        """Whether the host's controls screen is on display.
-
-        Delegated and read through this pane because the input router resolves actions
-        against the focused pane rather than the host.
-        """
-        return bool(getattr(self._parent_gui, "controls_visible", False))
-
-    def page_controls(self, forward: bool = True) -> bool:
-        """Page the host's controls screen, for the D-pad while it is displayed."""
-        host = self._parent_gui
-        if host is None or not hasattr(host, "page_controls"):
-            return False
-        return host.page_controls(forward)
-
-    def close_controls(self) -> bool:
-        """Close the host's controls screen for the X button while it is displayed."""
-        host = self._parent_gui
-        if host is None or not hasattr(host, "close_controls"):
-            return False
-        return host.close_controls()
 
     def on_admin_command(self, command: str, pressed: bool = True) -> bool:
         """Hold an admin panel button by name (QUIT, UPDATE, REBOOT, SHUTDOWN, ...).
@@ -2479,38 +2428,6 @@ class EngineGui(GuiZeroBase, Generic[S]):
         if not self.switch_active:
             return
         self.do_command(SWITCH_THRU_KEY if thru else SWITCH_OUT_KEY)
-
-    @property
-    def input_contexts(self) -> tuple[str, ...]:
-        """The gamepad contexts this panel is in, most specific first.
-
-        Read by the Steam Deck input layer, which looks each control up in the context table
-        and takes the first entry the chain defines. An empty tuple means an engine panel:
-        nothing is remapped and nothing is claimed, so every control keeps the meaning it has
-        everywhere else.
-
-        Stated here rather than re-derived in the input layer so that the pad and the screen
-        cannot disagree about what this panel is showing.
-        """
-        if self.switch_active:
-            return (SWITCH_CONTEXT,)
-        if self.route_active:
-            return (ROUTE_CONTEXT,)
-        return self._accessory_contexts
-
-    @property
-    def _accessory_contexts(self) -> tuple[str, ...]:
-        """The chain for whichever accessory panel the keypad is showing, if any.
-
-        Built from KeypadView.accessory_panel_kind rather than from the state flags again, so
-        the pad follows the panel: a port that shows the generic panel is bound like any other
-        accessory, LCS device, or not. AMC2 reports nothing yet, and neither does an accessory
-        scope with nothing selected -- there is no panel to claim for.
-        """
-        if self.scope == CommandScope.ACC and self.scope_tmcc_id(CommandScope.ACC) <= 0:
-            return ()
-        kind = self._keypad_view.accessory_panel_kind
-        return PANEL_CONTEXT_CHAINS.get(kind, ())
 
     @property
     def route_active(self) -> bool:
