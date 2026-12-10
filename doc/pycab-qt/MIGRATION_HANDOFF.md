@@ -54,6 +54,7 @@ The updated full unit suite passed 11,714 tests, with 35 skips and the two preex
 ## Read these references
 
 - [AGENTS.md](../../AGENTS.md): repository requirements; reread before implementation.
+- [Qt architecture](QT_ARCHITECTURE.md): current PyCab/PyControls composition, ownership, data flow, and extension rules.
 - [Detailed migration plan](REPOSITORY_MIGRATION_PLAN.md): package ownership, original 41-path inventory, neutral APIs, configuration tools, Flatpak workflow changes, release and rollback details.
 - [Qt handoff](STEAM_DECK_HANDOFF.md): dated implementation history; the final December 10 section is the current presentation/input baseline. Older open-work notes can be superseded by later entries.
 - [Qt manual](README.md), [screenshots/provenance](SCREENSHOTS.md), and [controller test plan](STEAM_DECK_CONTROLLER_TEST_PLAN.md).

@@ -2,6 +2,8 @@
 
 PyCab is the touchscreen cab for operating a Lionel layout through PyTrain. This guide covers the Engine, Train, Switch, Accessory, and Route views and their shared tools on Raspberry Pi and Steam Deck. Updated December 9, 2026.
 
+Developer references: [Qt architecture](QT_ARCHITECTURE.md), [PyControls guide](../qt-layout-controller.md), [migration handoff](MIGRATION_HANDOFF.md), and [documentation cleanup review](DOCUMENTATION_CLEANUP_REVIEW.md).
+
 The screenshots render the current Qt interface with sample records and no train-command delivery. Pi images use the **720 × 1280** portrait layout. Deck images show the complete **1280 × 800** landscape window with two independent panes. These are software captures, so fonts and touch behavior can differ from the physical displays. See the [screenshot reference](SCREENSHOTS.md) for capture scope and validation limits.
 
 <img src="screens/engine-controls-pi.png" width="300" alt="Diesel Engine Controls and throttle in the Raspberry Pi portrait layout">
