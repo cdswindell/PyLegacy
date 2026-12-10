@@ -13,7 +13,8 @@ import tomllib
 from fnmatch import fnmatch
 from importlib.metadata import PackageNotFoundError
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -28,7 +29,7 @@ RELEASE_WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
 
 
 @pytest.fixture
-def build_deck() -> ModuleType:
+def build_deck() -> Any:
     """The build script, imported by path: scripts/ is deliberately not a package."""
     spec = importlib.util.spec_from_file_location("build_deck", BUILD_DECK)
     assert spec is not None and spec.loader is not None

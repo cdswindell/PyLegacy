@@ -10,7 +10,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from src.pytrain.gui.controller import steam_deck_input as steam_deck_input_module
+from src.pytrain.controls import steam_deck_input as steam_deck_input_module
 from src.pytrain.controls.accessory_bindings import (
     ACC_ASC2_CONTEXT,
     ACC_BPC2_CONTEXT,

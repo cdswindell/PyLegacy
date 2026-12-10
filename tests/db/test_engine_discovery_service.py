@@ -1,6 +1,7 @@
 """Engine discovery coordinator regression contracts."""
 
 from types import SimpleNamespace
+from typing import Any, cast
 from unittest.mock import Mock
 
 import pytest
@@ -18,7 +19,7 @@ from src.pytrain.protocol.constants import CREATE_TOPIC, CommandScope
 @pytest.fixture
 def discovery(monkeypatch):
     monkeypatch.setattr(ComponentStateStore, "is_built", lambda: True)
-    state = {"value": None}
+    state: dict[str, Any] = {"value": None}
     monkeypatch.setattr(
         ComponentStateStore,
         "get_state",
@@ -78,7 +79,7 @@ def test_start_subscribes_and_stop_unsubscribes(monkeypatch, discovery):
     service.start()  # Idempotent registration.
     assert subscribers == expected
 
-    notification = BleReq(bytes.fromhex("d1760012000030373337a7df"), PdiCommand.BLE_RX)
+    notification = BleReq(bytes.fromhex("d1760012000030373337a7df"), cast(PdiCommand, PdiCommand.BLE_RX))
     for registered_subscriber, topic, registered_action in tuple(subscribers):
         if topic == CREATE_TOPIC and registered_action is None:
             registered_subscriber(notification)
@@ -127,7 +128,7 @@ def test_duplicate_requests_from_multiple_sources_are_suppressed(discovery):
 )
 def test_ble_programming_requests_discovery(discovery, packet_hex):
     service, _, callback = discovery
-    notification = BleReq(bytes.fromhex(packet_hex), PdiCommand.BLE_RX)
+    notification = BleReq(bytes.fromhex(packet_hex), cast(PdiCommand, PdiCommand.BLE_RX))
     service(notification)
     callback.assert_called_once_with(notification.tmcc_id)
 
@@ -135,7 +136,7 @@ def test_ble_programming_requests_discovery(discovery, packet_hex):
 def test_ble_programming_existing_engine_is_ignored(discovery):
     service, state, callback = discovery
     state["value"] = SimpleNamespace(is_deleted=False, comp_data=object(), is_comp_data_record=True, record_no=3)
-    service(BleReq(bytes.fromhex("d1760012000030373337a7df"), PdiCommand.BLE_RX))
+    service(BleReq(bytes.fromhex("d1760012000030373337a7df"), cast(PdiCommand, PdiCommand.BLE_RX)))
     callback.assert_not_called()
 
 
@@ -340,10 +341,12 @@ def test_2d_discovery_sends_memory_query(traversal, monkeypatch):
     assert sent[0].pdi_command == PdiCommand.BASE_MEMORY
     assert sent[0].tmcc_id == 37
     watcher = service._watcher
+    assert isinstance(watcher, FakeWatcher)
     service._verify_found(37)
     assert vars(service)["_active"] == 37  # An incomplete state cannot finish discovery.
     state["value"].is_comp_data_record = True
     state["value"].comp_data = SimpleNamespace(is_active=lambda: True, as_bytes=lambda: bytes(0x19))
+    assert watcher is not None
     watcher.action()
     assert service._active is None
     assert watcher.stopped

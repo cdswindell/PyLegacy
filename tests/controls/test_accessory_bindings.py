@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.pytrain.gui.controller import steam_deck_input
+from src.pytrain.controls import steam_deck_input
 from src.pytrain.controls.accessory_bindings import (
     ACC_ASC2_CONTEXT,
     ACC_BPC2_CONTEXT,
@@ -73,7 +73,7 @@ def test_the_module_is_importable_without_a_display() -> None:
     import src.pytrain.controls.accessory_bindings as module
     import sys
 
-    assert "tkinter" not in sys.modules or module.__dict__.get("tk") is None
+    assert "tkinter" not in sys.modules or vars(module).get("tk") is None
     assert not any(name.startswith(("tk", "guizero")) for name in vars(module))
 
 
@@ -127,6 +127,7 @@ def test_the_switch_context_throws_each_control_the_way_the_panel_does(action, v
     resolution = resolve((SWITCH_CONTEXT,), action)
 
     assert resolution is not None
+    assert resolution.dispatch is not None
     assert resolution.dispatch.verb == verb
 
 
@@ -138,6 +139,7 @@ def test_the_route_context_fires_from_everything_but_the_horn(action) -> None:
     resolution = resolve((ROUTE_CONTEXT,), action)
 
     assert resolution is not None
+    assert resolution.dispatch is not None
     assert resolution.dispatch.verb == VERB_ROUTE_FIRE
 
 
@@ -147,6 +149,7 @@ def test_the_route_context_claims_the_horn_and_sends_nothing() -> None:
     resolution = resolve((ROUTE_CONTEXT,), "horn")
 
     assert resolution is not None
+    assert resolution.dispatch is not None
     assert resolution.dispatch.verb == VERB_CLAIM
     assert resolution.claimed_only
 
@@ -165,7 +168,9 @@ def test_a_switch_ignores_the_sign_and_a_route_does_not() -> None:
     # A switch has two things it can be asked to do and a pair of axes to ask them with, so
     # how far the stick moved is all that matters. A route has one, so only up and right act.
     for action in ("throttle", "direction"):
+        assert resolve((SWITCH_CONTEXT,), action).dispatch is not None
         assert resolve((SWITCH_CONTEXT,), action).dispatch.axis_signed is False
+        assert resolve((ROUTE_CONTEXT,), action).dispatch is not None
         assert resolve((ROUTE_CONTEXT,), action).dispatch.axis_signed is True
 
 
@@ -191,6 +196,7 @@ def test_an_empty_chain_resolves_nothing() -> None:
 
 def test_an_unknown_context_name_is_skipped_rather_than_raised() -> None:
     # A malformed profile must not take the gamepad out; the rest of the chain still answers.
+    assert resolve(("no_such_context", SWITCH_CONTEXT), "throttle").dispatch is not None
     assert resolve(("no_such_context", SWITCH_CONTEXT), "throttle").dispatch.verb == VERB_SWITCH_OUT
     assert resolve(("no_such_context",), "throttle") is None
 
@@ -221,14 +227,18 @@ def _chained_table() -> dict[str, ContextSpec]:
 def test_the_most_specific_link_wins_where_two_define_the_same_action() -> None:
     resolution = resolve(("outer",), "horn", _chained_table())
 
+    assert resolution is not None
     assert resolution.context.name == "outer"
+    assert resolution.dispatch is not None
     assert resolution.dispatch.verb == VERB_ROUTE_FIRE
 
 
 def test_an_action_only_the_outer_link_defines_falls_through_to_it() -> None:
     resolution = resolve(("outer",), "bell", _chained_table())
 
+    assert resolution is not None
     assert resolution.context.name == "base"
+    assert resolution.dispatch is not None
     assert resolution.dispatch.verb == VERB_CLAIM
 
 
@@ -253,7 +263,9 @@ def test_a_claiming_base_swallows_anything_the_chain_leaves_unbound() -> None:
 def test_an_explicitly_listed_chain_is_walked_in_the_order_given() -> None:
     table = _chained_table()
 
+    assert resolve(("middle", "outer"), "horn", table).dispatch is not None
     assert resolve(("middle", "outer"), "horn", table).dispatch.verb == VERB_SWITCH_OUT
+    assert resolve(("outer", "middle"), "horn", table).dispatch is not None
     assert resolve(("outer", "middle"), "horn", table).dispatch.verb == VERB_ROUTE_FIRE
 
 
@@ -263,6 +275,7 @@ def test_a_cycle_in_the_inheritance_terminates() -> None:
         "b": ContextSpec(name="b", inherits="a", bindings={"horn": Dispatch(VERB_CLAIM)}),
     }
 
+    assert resolve(("a",), "horn", table).dispatch is not None
     assert resolve(("a",), "horn", table).dispatch.verb == VERB_CLAIM
     assert resolve(("a",), "bell", table) is None
 
@@ -326,6 +339,7 @@ def test_a_profile_may_add_a_whole_context_and_chain_it() -> None:
     assert merged["acc_asc2"].inherits == "acc_bpc2"
     assert merged["acc_asc2"].bindings["sequence_control"].both_phases is True
     # Inherited through the chain rather than restated.
+    assert resolve(("acc_asc2",), "startup", merged).dispatch is not None
     assert resolve(("acc_asc2",), "startup", merged).dispatch.verb == VERB_CLAIM
 
 
@@ -445,7 +459,9 @@ def test_the_generic_accessory_context_chains_over_the_base() -> None:
 def test_the_generic_panel_binds_the_keys_it_shows(action, verb, command) -> None:
     resolution = resolve(PANEL_CONTEXT_CHAINS[PANEL_GENERIC], action)
 
+    assert resolution is not None
     assert resolution.context.name == ACC_GENERIC_CONTEXT
+    assert resolution.dispatch is not None
     assert resolution.dispatch.verb == verb
     assert resolution.dispatch.command == command
 
@@ -455,6 +471,7 @@ def test_the_generic_stick_toggle_is_latched_and_sign_blind() -> None:
     # must toggle once rather than flip a crane for as long as a thumb rests on it.
     dispatch = DEFAULT_CONTEXTS[ACC_GENERIC_CONTEXT].bindings["direction"]
 
+    assert dispatch is not None
     assert dispatch.axis_latched is True
     assert dispatch.axis_signed is False
     assert "direction" in axis_actions(DEFAULT_CONTEXTS[ACC_GENERIC_CONTEXT])
@@ -467,7 +484,9 @@ def test_the_generic_stick_toggle_is_latched_and_sign_blind() -> None:
 def test_an_axis_variant_is_resolved_before_the_plain_action(value, verb) -> None:
     resolution = resolve_axis(PANEL_CONTEXT_CHAINS[PANEL_BPC2], "direction", value)
 
+    assert resolution is not None
     assert resolution.context.name == ACC_BPC2_CONTEXT
+    assert resolution.dispatch is not None
     assert resolution.dispatch.verb == verb
 
 
@@ -475,7 +494,9 @@ def test_an_axis_variant_is_resolved_before_the_plain_action(value, verb) -> Non
 def test_an_axis_without_variants_falls_back_to_the_plain_action(value) -> None:
     resolution = resolve_axis(PANEL_CONTEXT_CHAINS[PANEL_GENERIC], "direction", value)
 
+    assert resolution is not None
     assert resolution.context.name == ACC_GENERIC_CONTEXT
+    assert resolution.dispatch is not None
     assert resolution.dispatch.command == "TOGGLE_DIRECTION"
 
 
@@ -485,7 +506,10 @@ def test_a_one_sided_axis_override_unbinds_only_that_sign() -> None:
     positive = resolve_axis(PANEL_CONTEXT_CHAINS[PANEL_BPC2], "direction", 1.0, merged)
     negative = resolve_axis(PANEL_CONTEXT_CHAINS[PANEL_BPC2], "direction", -1.0, merged)
 
+    assert positive is not None
     assert positive.claimed_only is True
+    assert negative is not None
+    assert negative.dispatch is not None
     assert negative.dispatch.verb == VERB_LCS_OFF
 
 
@@ -523,6 +547,7 @@ def test_the_generic_panel_lets_go_of_the_shoulder_buttons_for_the_catalog() -> 
 def test_an_unbound_generic_action_is_claimed_by_the_base() -> None:
     resolution = resolve(PANEL_CONTEXT_CHAINS[PANEL_GENERIC], "bell")
 
+    assert resolution is not None
     assert resolution.context.name == ACC_CONTEXT
     assert resolution.claimed_only is True
 
@@ -541,10 +566,12 @@ def test_an_unbound_generic_action_is_claimed_by_the_base() -> None:
         ("dpad_left", VERB_LCS_OFF),
     ],
 )
-def test_the_power_district_pair_is_reached_from_both_panels(chain, action, verb) -> None:
+def test_the_power_district_pair_is_reached_from_both_panels(chain: tuple[str, ...], action: str, verb: str) -> None:
     # The ASC2 panel gets the pair by inheriting acc_bpc2 rather than by restating it.
     resolution = resolve(chain, action)
 
+    assert resolution is not None
+    assert resolution.dispatch is not None
     assert resolution.dispatch.verb == verb
 
 
@@ -556,7 +583,9 @@ def test_the_power_district_stick_pair_is_reached_from_both_panels(value, verb) 
     for panel in (PANEL_BPC2, PANEL_ASC2):
         resolution = resolve_axis(PANEL_CONTEXT_CHAINS[panel], "direction", value)
 
+        assert resolution is not None
         assert resolution.context.name == ACC_BPC2_CONTEXT
+        assert resolution.dispatch is not None
         assert resolution.dispatch.verb == verb
 
 
@@ -573,6 +602,7 @@ def test_the_asc2_momentary_entry_carries_both_phases(action) -> None:
     # the control is, exactly as the on-screen key behaves.
     dispatch = resolve(PANEL_CONTEXT_CHAINS[PANEL_ASC2], action).dispatch
 
+    assert dispatch is not None
     assert dispatch.verb == VERB_ASC2_MOMENTARY
     assert dispatch.both_phases is True
 
@@ -584,6 +614,7 @@ def test_the_generic_aux_bindings_do_not_reach_the_power_district_panels(panel, 
     # panels, so the action is claimed by the base and sent nowhere.
     resolution = resolve(PANEL_CONTEXT_CHAINS[panel], action)
 
+    assert resolution is not None
     assert resolution.context.name == ACC_CONTEXT
     assert resolution.claimed_only is True
 
@@ -594,7 +625,9 @@ def test_the_vertical_stick_holds_the_asc2_output_and_is_sign_blind() -> None:
     for value in (1.0, -1.0):
         resolution = resolve_axis(PANEL_CONTEXT_CHAINS[PANEL_ASC2], "throttle", value)
 
+        assert resolution is not None
         assert resolution.context.name == ACC_ASC2_CONTEXT
+        assert resolution.dispatch is not None
         assert resolution.dispatch.verb == VERB_ASC2_MOMENTARY
         assert resolution.dispatch.axis_held is True
         assert resolution.dispatch.both_phases is True
@@ -612,6 +645,7 @@ def test_the_vertical_stick_stays_unbound_on_a_bare_power_district() -> None:
     # the base and dropped rather than reaching an ASC2 entry it does not have.
     resolution = resolve_axis(PANEL_CONTEXT_CHAINS[PANEL_BPC2], "throttle", 1.0)
 
+    assert resolution is not None
     assert resolution.context.name == ACC_CONTEXT
     assert resolution.claimed_only is True
 
@@ -627,17 +661,20 @@ def test_the_dpad_steps_the_sequence_group_the_way_it_reads_on_screen(action, de
     # scroll_catalog(-1) uses for up: the highlight follows the pad rather than opposing it.
     resolution = resolve(PANEL_CONTEXT_CHAINS[PANEL_SENSOR_TRACK], action)
 
+    assert resolution is not None
     assert resolution.context.name == ACC_SENSOR_TRACK_CONTEXT
+    assert resolution.dispatch is not None
     assert resolution.dispatch.verb == VERB_SENSOR_TRACK_STEP
     assert resolution.dispatch.data == delta
 
 
 @pytest.mark.parametrize("action", ["dpad_up", "dpad_down"])
 def test_the_sequence_step_does_not_repeat_while_the_dpad_is_held(action) -> None:
-    # Ten options and a write per step: a held D-pad that repeated would cross the list
-    # sending nine commands. One step per press, and the write follows the pause instead.
+    # A held D-pad must select one Sensor Track option per press. Commit the
+    # setting after the pause rather than sending commands while traversing the list.
     dispatch = resolve(PANEL_CONTEXT_CHAINS[PANEL_SENSOR_TRACK], action).dispatch
 
+    assert dispatch is not None
     assert dispatch.repeat is False
     assert dispatch.both_phases is False
     assert dispatch.is_axis is False
@@ -655,7 +692,9 @@ def test_the_sensor_track_context_binds_the_dpad_and_the_two_keys_that_choose() 
     assert bindings["dpad_down"].data == 1
     assert bindings["dpad_right"].verb == bindings["sequence_control"].verb == VERB_SENSOR_TRACK_SELECT
     assert bindings["dpad_left"].verb == bindings["reset"].verb == VERB_SENSOR_TRACK_REVERT
-    assert not any(dispatch.repeat for dispatch in bindings.values()), "one act per press"
+    for dispatch in bindings.values():
+        assert dispatch is not None
+        assert not dispatch.repeat, "one act per press"
     assert DEFAULT_CONTEXTS[ACC_SENSOR_TRACK_CONTEXT].inherits == ACC_CONTEXT
 
 
@@ -665,6 +704,7 @@ def test_the_sensor_track_panel_claims_its_other_controls_and_sends_none_of_them
     # Track has no engine to drive, so a stick left over from one must not reach it.
     resolution = resolve(PANEL_CONTEXT_CHAINS[PANEL_SENSOR_TRACK], action)
 
+    assert resolution is not None
     assert resolution.context.name == ACC_CONTEXT
     assert resolution.claimed_only is True
 
@@ -734,6 +774,7 @@ def test_a_profile_may_bind_a_held_axis_of_its_own() -> None:
     )
     dispatch = resolve_axis(PANEL_CONTEXT_CHAINS[PANEL_BPC2], "throttle", 1.0, merged).dispatch
 
+    assert dispatch is not None
     assert dispatch.axis_held is True
     assert dispatch.is_axis is True
 
@@ -741,10 +782,8 @@ def test_a_profile_may_bind_a_held_axis_of_its_own() -> None:
 @pytest.mark.parametrize("panel", [PANEL_GENERIC, PANEL_BPC2, PANEL_ASC2, PANEL_SENSOR_TRACK])
 @pytest.mark.parametrize("action", sorted(NEVER_CLAIMED_ACTIONS))
 def test_no_accessory_panel_claims_the_controls_it_is_left_by(panel, action) -> None:
-    # The defect A-6 records: acc claims every unbound action, and that took in Menu as well
-    # as the controls that would drive an engine. A panel the pad cannot leave is worse than
-    # one that passes a stick on, so Menu is never swallowed -- with a popup up or without,
-    # since being able to *open* the catalog is the point of carving it out at all.
+    # An accessory panel must let Menu open the catalog and leave the panel.
+    # Preserve that escape path with and without an open popup.
     assert resolve(PANEL_CONTEXT_CHAINS[panel], action) is None
     assert resolve(PANEL_CONTEXT_CHAINS[panel], action, popup_visible=True) is None
 
@@ -780,6 +819,7 @@ def test_the_sensor_track_panel_gives_x_a_meaning_of_its_own_with_no_popup_up(ac
 
     assert resolution is not None
     assert resolution.context.name == ACC_SENSOR_TRACK_CONTEXT
+    assert resolution.dispatch is not None
     assert resolution.dispatch.verb == VERB_SENSOR_TRACK_REVERT
 
 
@@ -805,7 +845,9 @@ def test_an_explicit_binding_wins_over_the_carve_out() -> None:
     )
     resolution = resolve(PANEL_CONTEXT_CHAINS[PANEL_BPC2], "scope_catalog", merged)
 
+    assert resolution is not None
     assert resolution.context.name == ACC_BPC2_CONTEXT
+    assert resolution.dispatch is not None
     assert resolution.dispatch.verb == VERB_LCS_ON
 
 
@@ -815,6 +857,7 @@ def test_an_explicit_claim_of_menu_is_honoured_too() -> None:
     merged = merge_contexts({ACC_CONTEXT: {"bindings": {"scope_catalog": {"verb": VERB_CLAIM}}}})
     resolution = resolve(PANEL_CONTEXT_CHAINS[PANEL_GENERIC], "scope_catalog", merged)
 
+    assert resolution is not None
     assert resolution.claimed_only is True
 
 
@@ -827,10 +870,8 @@ def test_an_explicit_unbind_leaves_the_carve_out_standing() -> None:
 
 
 def test_the_popup_gated_carve_out_wins_over_an_explicit_binding_of_x() -> None:
-    # Where the two carve-outs part company. Menu's is a default an explicit binding beats,
-    # but a popup is modal and X is the only way down from it, so a context that took X while
-    # one was up would be a panel the pad could not leave -- the dead end the carve-out exists
-    # for. The binding is what X means with nothing open, which is the case below.
+    # Menu may have an explicit profile binding. While a modal popup is open,
+    # X must remain available to close it; its normal binding resumes afterward.
     #
     # Not hypothetical: the Sensor Track context binds X for its revert (A-7), so a rule that
     # let a binding through here would cost that panel its popup button.
@@ -840,7 +881,9 @@ def test_the_popup_gated_carve_out_wins_over_an_explicit_binding_of_x() -> None:
 
     resolution = resolve(PANEL_CONTEXT_CHAINS[PANEL_BPC2], "reset", merged)
 
+    assert resolution is not None
     assert resolution.context.name == ACC_BPC2_CONTEXT
+    assert resolution.dispatch is not None
     assert resolution.dispatch.verb == VERB_LCS_ON
 
 
@@ -854,7 +897,7 @@ def test_an_explicit_unbind_of_x_leaves_the_popup_gated_carve_out_standing() -> 
 
 
 # Every action name that can reach a context: what a profile may bind, the four D-pad names
-# the router synthesises, the runtime forms a long-press trigger emits, and the directional
+# the router synthesizes, the runtime forms a long-press trigger emits, and the directional
 # axis variants. Enumerated rather than sampled, because the failure the carve-out invites is
 # a widening nobody notices -- one more name exempted, and a control the pane has no engine
 # for reaches whatever engine it held before. The equality below is against the sets, and the

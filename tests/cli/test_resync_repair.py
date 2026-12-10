@@ -226,7 +226,7 @@ def test_envelope_accepts_new_command_definitions_without_command_specific_chang
     definition = FutureAdminCommands.PAYLOAD if multiple_bytes else FutureAdminCommands.LEVEL
     payload = b"\x01\x80\xff" if multiple_bytes else b"\x07"
     # The runtime enum has deliberately been replaced with the future declarations above.
-    command = cast(PyTrainCommandEnum, definition)
+    command = cast(PyTrainCommandEnum, cast(object, definition))
     request = PyTrainCommandReq.create(command, payload)
     decoded = CommandReq.from_bytes(request.as_bytes)
     assert isinstance(decoded, PyTrainCommandReq)

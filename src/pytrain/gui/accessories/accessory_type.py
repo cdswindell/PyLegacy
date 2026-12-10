@@ -1,10 +1,14 @@
-"""Compatibility import for the GUI-independent core module."""
+# SPDX-FileCopyrightText: 2024-2026 Dave Swindell <pytraininfo.gmail.com>
+# SPDX-License-Identifier: LGPL-3.0-only
 
-import importlib
-import sys
-from typing import TYPE_CHECKING
+"""Compatibility exports for the GUI-independent core module."""
 
-if TYPE_CHECKING:
-    from ...accessories.accessory_type import *
+import importlib as _compat_importlib
+import sys as _compat_sys
 
-sys.modules[__name__] = importlib.import_module("...accessories.accessory_type", __package__)
+from ...accessories.accessory_type import (
+    AccessoryType as AccessoryType,
+    Mixins as Mixins,
+)
+
+_compat_sys.modules[__name__] = _compat_importlib.import_module("...accessories.accessory_type", __package__)

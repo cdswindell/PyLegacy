@@ -2969,12 +2969,22 @@
     }
   ],
   "validation": {
-    "core_default": "8104 passed, 35 skipped; two preexisting fixture warnings",
+    "core_default": "8106 passed, 35 skipped, 2 opt-in Tk cases deselected; two preexisting fixture warnings",
     "tk_gui": "2617 passed in the explicit Tk suite",
-    "gui_unit": "1007 passed before final restart fixture changes; final rerun required",
-    "native_qt": "Full matrix running; affected fixture repairs require reruns",
+    "gui_unit": "1007 passed, 170 native scenarios deselected",
+    "native_qt": "Initial full matrix: 154 passed / 16 failed; all 16 passed corrected reruns. Later affected startup/haptic selection: 46 passed; affected artwork/startup/badge selection: 13 passed.",
     "installed_wheels": "Prospective local core 2.16.8 + GUI 0.1.0 in clean environment; no GPIO/Tk imports; pip check passes",
-    "pycharm": "Full inspections executed; current rerun/finding reconciliation pending. Draft PR is not inspection-clean yet.",
-    "publication": "No packages or bundles published; core PR is for review"
-  }
+    "pycharm": "All new/modified core test files and root test hooks have zero findings after full-profile immutable-source inspections plus targeted final corrections. Qt inspections remain local and pending.",
+    "publication": "Core draft PR #27 only. PyCab-Qt repository exists publicly but has no code pushed. No master merge, tag, package upload, or Flatpak publication. GUI push held until user accepts the core PR.",
+    "core_and_tk": "10726 passed, 35 skipped; two preexisting fixture warnings",
+    "core_nogpio": "6869 passed, 2 Tk cases deselected, two preexisting fixture warnings in a clean no-GPIO environment"
+  },
+  "release_decisions": {
+    "core_version": "undecided; user considering 3.0.0",
+    "gui_version": "undecided; user suggests matching 3.0.0",
+    "local_validation_versions": "2.16.8 core / 0.1.0 GUI are prospective build fixtures only"
+  },
+  "core_pr": "https://github.com/cdswindell/PyLegacy/pull/27",
+  "core_initial_backport_sha": "b8505cfeaebbbeb059fedf9b019e44c553aaa7b4",
+  "core_backport_ref": "codex/qt-core-backports"
 }

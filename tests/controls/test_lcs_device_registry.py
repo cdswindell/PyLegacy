@@ -1,11 +1,9 @@
 """
 The LCS device registry: its shape, its lookups, and the conventions it names modes by.
 
-No mode's wording is written down here. A mode's name, its qualifier, its note and both
-of its labels are read off the registry and asserted as *compositions* -- a label is the
-mode's own name and the registry's one spelling of the block it claims, in that order --
-so renaming a mode or rewording a note needs no edit in this file, while a mode that
-breaks a naming rule fails wherever it is added.
+Read mode names, qualifiers, notes, and labels from the registry. Assert their
+composition rules without duplicating their wording. New modes must follow those
+rules; rewording existing metadata should not require changing these tests.
 
 Two pieces of vocabulary are written down, both deliberately and both in one place each:
 
@@ -181,17 +179,11 @@ class TestReportedFields:
         assert reg.BPC2.option("restore").reported_key is None
 
     def test_every_option_is_reported_on_a_field_its_module_really_carries(self):
-        # The field is read off the module's own CONFIG record, so a name nothing answers
-        # to is a setting the panel can never read -- silently, since a missing attribute
-        # reads as "the module said nothing" and the option keeps its default. Checked
-        # against the request class the module actually answers with, so a rename in
-        # pdi/*_req.py fails here rather than out on the layout.
+        # Read each option from its module's CONFIG record. A missing field must fail here
+        # before the panel silently treats it as an unreported setting.
         #
-        # Walked a name at a time rather than asked for whole: a path is only as good as
-        # every step in it, and nothing answers to a dotted name. The record is populated
-        # where the module reports a setting on something it carries -- an AMC2's motors
-        # are absent from the request that asks for a config -- since a step that answers
-        # nothing would otherwise end the walk before the field being checked.
+        # Walk dotted field paths one component at a time. Populate nested CONFIG data
+        # so the walk reaches the field under test, including AMC2 motor settings.
         for device in reg.configurable_devices():
             record = config_record(device)
             for option in device.options:
@@ -278,9 +270,8 @@ class TestReportedMode:
         assert reg.BPC2.mode_for_pdi_mode(0).ports == 8, "which is what mode 0 would have claimed"
 
     def test_a_flag_is_not_a_mode(self):
-        # A bool is an int in Python, so a record whose named field turns out to be a flag
-        # would be understood as reporting mode 0 or mode 1 -- both real modes -- and the
-        # module reported on whichever remote key that mode is on, sized to it.
+        # Reject Boolean flags as mode numbers, even though bool subclasses int.
+        # Treating a flag as mode 0 or 1 would assign the wrong scope and address range.
         class _Flagged:
             mode = True
 
@@ -341,10 +332,8 @@ class TestAmc2:
         assert reg.device_for_state(_Amc2()) is reg.AMC2
 
     def test_the_accessory_key_is_the_only_one_it_is_offered_on(self):
-        # One address for the whole of it -- every motor and every light on the module
-        # answers to the same one, and they cannot be told apart -- so choosing the mode is
-        # choosing the key alone, and there is one key the rest of PyTrain can drive an AMC2
-        # on.
+        # All AMC2 outputs share one address. Only its accessory mode is supported
+        # for programming by the rest of PyTrain.
         offered = reg.enabled_modes(reg.AMC2)
 
         assert [mode.key for mode in offered] == ["acc"]
@@ -352,11 +341,8 @@ class TestAmc2:
         assert (offered[0].scope, offered[0].ports) == (CommandScope.ACC, 1)
 
     def test_the_two_keys_it_will_not_be_programmed_onto_are_written_down_anyway(self):
-        # Real modes, and the manual programs them with the same sequence -- but nothing
-        # else in PyTrain drives an AMC2 addressed as a train or an engine, and an address
-        # the rest of the program cannot reach is not one to put a module on. Recorded all
-        # the same because the module has them: one already out on such a key holds its
-        # address, and the panel can only say so if it knows the key exists.
+        # Retain the real train and engine modes for recognition. Do not offer them
+        # for programming until PyTrain can drive an AMC2 on those scopes.
         recorded = [reg.AMC2.mode(key) for key in ("tr", "eng")]
 
         assert [mode.scope for mode in recorded] == [CommandScope.TRAIN, CommandScope.ENGINE]
@@ -440,8 +426,7 @@ class TestAmc2:
         # checks that what is about to be sent is what they answered for.
         for press, motor in zip(presses[1:], (1, 1, 2, 2)):
             assert f"#{motor}" in (press.note or ""), press.note
-        # And every setting the options page offers is sent by one of them: an option no
-        # press reads is one the operator answers and the module never hears about.
+        # Every option offered by the page must be referenced by at least one press.
         assert {press.digit_from or press.include_if for press in presses[1:]} == {
             option.key for option in reg.AMC2.options
         }
@@ -473,11 +458,8 @@ class TestAmc2:
         )
 
     def test_the_digit_pressed_is_the_reported_setting_counted_from_one(self):
-        # The manual numbers the motor modes 1, 2 and 3 and the module reports them as
-        # OutputType 0, 1 and 2: the same three modes counted from a different end. The
-        # option holds what the module says about itself, so the press is what makes the
-        # two agree, and a digit short by one sets every motor to the mode below the one
-        # the operator chose -- with 0 pressed for the first of them, which is no mode.
+        # The manual uses motor modes 1–3; CONFIG reports OutputType values 0–2.
+        # The programming press must translate these ranges exactly.
         press = next(item for item in reg.AMC2.mode("acc").presses if item.digit_from == "motor1_mode")
         option = reg.AMC2.option("motor1_mode")
 
@@ -542,11 +524,8 @@ class TestLookups:
             reg.ASC2.option("restore")
 
     def test_a_module_with_no_modes_says_why_rather_than_raising_index_error(self):
-        # Nothing in the registry declares none today -- the AMC2's modes were the last to
-        # be written -- but a module met on a layout before its manual has been read is
-        # listed for recognition's sake, and the panel asks every module it is handed for
-        # the row to open on. Stood up here rather than found, so the answer is pinned
-        # against the next such module rather than against the last one.
+        # A recognized module may not yet have programmable modes. Its fallback
+        # selection must explain that limitation rather than raise IndexError.
         unread = reg.LcsDevice(key="unread", label="Unread", blurb="ACC", pdi_device=PdiDevice.SER2, modes=())
 
         with pytest.raises(ValueError, match="no modes"):
@@ -604,8 +583,8 @@ class TestDigitKeys:
                 reg.number_key(digit, CommandScope.ACC)
 
     def test_a_switch_is_programmed_with_neither(self):
-        # A switch is programmed with THRU and OUT: there is no AUX button and no number on
-        # its keys, so a mode declaring a digit in that scope has no sequence to send.
+        # Switch programming uses the Through and Out keys. Its scope has no AUX
+        # or numeric keys, so a mode declaring a digit has no valid sequence.
         with pytest.raises(ValueError):
             reg.aux_key(1, CommandScope.SWITCH)
         with pytest.raises(ValueError):
@@ -660,9 +639,8 @@ class TestProgrammedOptions:
     """
 
     def test_a_setting_is_named_by_the_press_that_sends_it(self):
-        # An option reaches a module through a press and no other way -- as the digit a
-        # gesture enters, or as the flag deciding whether a gesture is sent at all -- so
-        # what a mode sets is exactly what its own presses name.
+        # Every setting must be named by a programming press. Options can supply a
+        # digit or decide whether a conditional press is included.
         for device in reg.LCS_DEVICES:
             for mode in device.modes:
                 named = {name for press in mode.presses for name in (press.include_if, press.digit_from) if name}
@@ -747,9 +725,8 @@ class TestModeNames:
     that begins its programming sequence, parenthesizes whatever tells it from the
     module's other modes on that key, and says nothing about how many addresses it takes.
 
-    The names are read off the registry and the conventions asserted over them, so a mode
-    renamed or a note reworded is not a test to fix -- and a mode added in breach of a
-    rule fails here rather than on the Pi.
+    Read names from the registry and test their naming conventions. Rewording a
+    note should not break these tests. New modes must obey the same rules.
     """
 
     # The keys on the Cab remote a mode can open with. The one piece of vocabulary the
@@ -798,10 +775,8 @@ class TestModeNames:
         assert all(len(words) == 1 for words in spellings.values()), spellings
 
     def test_a_name_is_a_key_and_at_most_one_qualifier(self):
-        # Whatever tells this mode from the module's others on its key follows the key in
-        # parentheses, reads as the aside it is rather than as a second word of the key,
-        # and is what `qualifier` reads back -- which is how the panel looks the mode's
-        # note up under the very word the row it explains carries.
+        # A qualifier follows the remote key in parentheses. The panel uses that
+        # qualifier to find the explanatory note for the selected mode.
         for device in reg.LCS_DEVICES:
             for mode in device.modes:
                 key = mode.name.split()[0]
@@ -829,12 +804,8 @@ class TestModeNames:
                 assert " " not in mode.qualifier, f"{device.key}/{mode.key}: {mode.name}"
 
     def test_the_asc2_accessory_modes_are_told_apart_by_what_they_are_for(self):
-        # Neither purpose can be read off the block the mode claims, and the two modes are
-        # on the same key: one address driving all eight outputs for uncoupling tracks,
-        # against eight addresses for whatever is wired to them. So each is qualified by
-        # what it is for, the count is left to the row's tail, and the rest is said by the
-        # note the panel prints under the radios -- all three of them the registry's own
-        # words, which is why what is asserted here is that each mode has them.
+        # Distinguish the ASC2 modes by purpose, then report their address counts
+        # and explanatory notes using the registry's own metadata.
         mixed, uncouple = reg.ASC2.mode("acc_8"), reg.ASC2.mode("acc_1")
 
         assert mixed.scope is uncouple.scope, "the pair is on one key or there is nothing to tell apart"
@@ -965,10 +936,8 @@ class TestModeLabels:
         assert len(longest) <= 33
 
     def test_a_block_covers_exactly_the_ids_the_mode_claims(self):
-        # However the mode reads, the two ends of the block are the addresses that go with
-        # its port count: an operator reserving them has to be told the truth. Read as the
-        # numbers in the label rather than by matching the phrase around them -- a name
-        # counts nothing, so every digit in a block label is one of the block's ends.
+        # Extract the numeric block endpoints from the label. Their values must
+        # match the mode's port count, regardless of the surrounding wording.
         for device in reg.configurable_devices():
             for mode in device.modes:
                 label = mode.ids_label(1)

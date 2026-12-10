@@ -31,6 +31,9 @@ assert len(registry.all_specs()) == 13
 accessory = ConfiguredAccessory({'gui': 'milk', 'tmcc_id': 10}, registry)
 assert accessory.accessory_type.name == 'MILK_LOADER'
 assert accessory.title
+from pytrain.resources import gui_resource
+assert gui_resource("fonts/digital-dream/DIGITALDREAM.ttf").is_file()
+assert gui_resource("images/en-US_pycab_small.png").read_bytes().startswith(bytes.fromhex("89504e47"))
 assert 'gpiozero' not in sys.modules
 assert 'guizero' not in sys.modules
 assert 'tkinter' not in sys.modules

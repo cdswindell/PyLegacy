@@ -1,10 +1,87 @@
-"""Compatibility import for the GUI-independent core module."""
+# SPDX-FileCopyrightText: 2024-2026 Dave Swindell <pytraininfo.gmail.com>
+# SPDX-License-Identifier: LGPL-3.0-only
 
-import importlib
-import sys
-from typing import TYPE_CHECKING
+"""Compatibility exports for the GUI-independent core module."""
 
-if TYPE_CHECKING:
-    from ...controls.accessory_bindings import *
+import importlib as _compat_importlib
+import sys as _compat_sys
 
-sys.modules[__name__] = importlib.import_module("...controls.accessory_bindings", __package__)
+from ...controls.accessory_bindings import (
+    ACC_ASC2_CONTEXT as ACC_ASC2_CONTEXT,
+    ACC_BPC2_CONTEXT as ACC_BPC2_CONTEXT,
+    ACC_CONTEXT as ACC_CONTEXT,
+    ACC_GENERIC_CONTEXT as ACC_GENERIC_CONTEXT,
+    ACC_SENSOR_TRACK_CONTEXT as ACC_SENSOR_TRACK_CONTEXT,
+    ANALOG_VERBS as ANALOG_VERBS,
+    AXIS_DIRECTION_NAMES as AXIS_DIRECTION_NAMES,
+    AXIS_VARIANT_ACTIONS as AXIS_VARIANT_ACTIONS,
+    Any as Any,
+    Collection as Collection,
+    ContextSpec as ContextSpec,
+    DEFAULT_CONTEXTS as DEFAULT_CONTEXTS,
+    DPAD_ACTION_NAMES as DPAD_ACTION_NAMES,
+    DPAD_DOWN as DPAD_DOWN,
+    DPAD_LEFT as DPAD_LEFT,
+    DPAD_RIGHT as DPAD_RIGHT,
+    DPAD_UP as DPAD_UP,
+    Dispatch as Dispatch,
+    KNOWN_VERBS as KNOWN_VERBS,
+    Mapping as Mapping,
+    NEVER_CLAIMED_ACTIONS as NEVER_CLAIMED_ACTIONS,
+    PANEL_AMC2 as PANEL_AMC2,
+    PANEL_ASC2 as PANEL_ASC2,
+    PANEL_BPC2 as PANEL_BPC2,
+    PANEL_CONTEXT_CHAINS as PANEL_CONTEXT_CHAINS,
+    PANEL_GENERIC as PANEL_GENERIC,
+    PANEL_SENSOR_TRACK as PANEL_SENSOR_TRACK,
+    POPUP_ONLY_ACTIONS as POPUP_ONLY_ACTIONS,
+    ROUTE_CONTEXT as ROUTE_CONTEXT,
+    Resolution as Resolution,
+    SHUTDOWN_DELAYED as SHUTDOWN_DELAYED,
+    SHUTDOWN_IMMEDIATE as SHUTDOWN_IMMEDIATE,
+    STARTUP_DELAYED as STARTUP_DELAYED,
+    STARTUP_IMMEDIATE as STARTUP_IMMEDIATE,
+    SWITCH_CONTEXT as SWITCH_CONTEXT,
+    VERB_ACC_COMMAND as VERB_ACC_COMMAND,
+    VERB_ACC_THROTTLE as VERB_ACC_THROTTLE,
+    VERB_ASC2_MOMENTARY as VERB_ASC2_MOMENTARY,
+    VERB_CLAIM as VERB_CLAIM,
+    VERB_ENGINE_COMMAND as VERB_ENGINE_COMMAND,
+    VERB_LCS_OFF as VERB_LCS_OFF,
+    VERB_LCS_ON as VERB_LCS_ON,
+    VERB_ROUTE_FIRE as VERB_ROUTE_FIRE,
+    VERB_SENSOR_TRACK_REVERT as VERB_SENSOR_TRACK_REVERT,
+    VERB_SENSOR_TRACK_SELECT as VERB_SENSOR_TRACK_SELECT,
+    VERB_SENSOR_TRACK_STEP as VERB_SENSOR_TRACK_STEP,
+    VERB_SWITCH_OUT as VERB_SWITCH_OUT,
+    VERB_SWITCH_THRU as VERB_SWITCH_THRU,
+    _ACC_ASC2_BINDINGS as _ACC_ASC2_BINDINGS,
+    _ACC_BPC2_BINDINGS as _ACC_BPC2_BINDINGS,
+    _ACC_CATALOG_ACTIONS as _ACC_CATALOG_ACTIONS,
+    _ACC_GENERIC_BINDINGS as _ACC_GENERIC_BINDINGS,
+    _ACC_GENERIC_MODIFIER_ACTIONS as _ACC_GENERIC_MODIFIER_ACTIONS,
+    _ACC_SENSOR_TRACK_BINDINGS as _ACC_SENSOR_TRACK_BINDINGS,
+    _CONTEXT_NAME as _CONTEXT_NAME,
+    _FACE_BUTTON_ACTIONS as _FACE_BUTTON_ACTIONS,
+    _ROUTE_BINDINGS as _ROUTE_BINDINGS,
+    _SWITCH_BINDINGS as _SWITCH_BINDINGS,
+    _expand as _expand,
+    _flag as _flag,
+    _has_binding as _has_binding,
+    _merge_one as _merge_one,
+    _names as _names,
+    _parse_dispatch as _parse_dispatch,
+    actions_with_verb as actions_with_verb,
+    axis_actions as axis_actions,
+    bound_actions as bound_actions,
+    dataclass as dataclass,
+    field as field,
+    log as log,
+    logging as logging,
+    merge_contexts as merge_contexts,
+    re as re,
+    resolve as resolve,
+    resolve_axis as resolve_axis,
+)
+
+_compat_sys.modules[__name__] = _compat_importlib.import_module("...controls.accessory_bindings", __package__)

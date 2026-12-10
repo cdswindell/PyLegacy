@@ -33,8 +33,15 @@ The GUI host can preserve its exact interpreter/module launch through
 set_gui_restart_command. Local native GUI Update targets the GUI package;
 Flatpak Update remains owned by the host launcher.
 
-Validation: default core 8,104 passed / 35 skipped; explicit Tk suite 2,617 passed.
-The two staticmethod-fixture warnings predate this migration. Both core variants
-build, and a clean no-GPIO environment loads the runtime and all accessory types
-without GPIO/Tk/GuiZero imports. PyCharm inspections are still being reconciled;
-this is a draft PR, not a completed release or platform acceptance.
+Validation: normal core 8,106 passed / 35 skipped / 2 opt-in Tk cases deselected;
+full core plus Tk 10,726 passed / 35 skipped. The clean no-GPIO model/protocol
+selection passed 6,869 tests. The two fixture warnings predate this migration.
+Whole-repository Ruff checks pass. New/modified core tests and the root collection
+hooks have zero PyCharm findings, including warnings and weak warnings. See
+validation.json for test-file hashes and the validation record.
+
+Both core variants build. A clean no-GPIO environment loads the runtime and all
+accessory types without GPIO/Tk/GuiZero imports. Qt extraction is prepared locally;
+its push is held until the user accepts the core PR. See RELEASE_DECISIONS.md:
+core and GUI 3.0.0 are being considered, and no actual release versions are selected.
+This PR is not a package release or physical platform acceptance.

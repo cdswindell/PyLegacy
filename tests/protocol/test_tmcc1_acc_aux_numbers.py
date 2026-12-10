@@ -28,7 +28,9 @@ class TestAccAuxNumbers:
 
     @pytest.mark.parametrize("digit", DIGITS)
     def test_as_bytes_is_the_numeric(self, digit):
-        req = CommandReq(TMCC1AuxCommandEnum.by_name(f"AUX_NUMBER_{digit}"), address=5, scope=CommandScope.ACC)
+        member = TMCC1AuxCommandEnum.by_name(f"AUX_NUMBER_{digit}")
+        assert member is not None
+        req = CommandReq(member, address=5, scope=CommandScope.ACC)
         expected = CommandReq(TMCC1AuxCommandEnum.NUMERIC, address=5, scope=CommandScope.ACC, data=digit)
         assert req.as_bytes == expected.as_bytes
 

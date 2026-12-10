@@ -1,10 +1,78 @@
-"""Compatibility import for the GUI-independent core module."""
+# SPDX-FileCopyrightText: 2024-2026 Dave Swindell <pytraininfo.gmail.com>
+# SPDX-License-Identifier: LGPL-3.0-only
 
-import importlib
-import sys
-from typing import TYPE_CHECKING
+"""Compatibility exports for the GUI-independent core module."""
 
-if TYPE_CHECKING:
-    from ...controls.control_labels import *
+import importlib as _compat_importlib
+import sys as _compat_sys
 
-sys.modules[__name__] = importlib.import_module("...controls.control_labels", __package__)
+from ...controls.control_labels import (
+    ACTION_LABELS as ACTION_LABELS,
+    ACTION_NOTES as ACTION_NOTES,
+    ADMIN_CHORD_ACTIONS as ADMIN_CHORD_ACTIONS,
+    ADMIN_PANEL_NOTE as ADMIN_PANEL_NOTE,
+    ADMIN_PANEL_TITLE as ADMIN_PANEL_TITLE,
+    ARROW_HORIZONTAL as ARROW_HORIZONTAL,
+    ARROW_RIGHT as ARROW_RIGHT,
+    ARROW_UP as ARROW_UP,
+    ARROW_VERTICAL as ARROW_VERTICAL,
+    BUTTONS_TITLE as BUTTONS_TITLE,
+    CATALOG_PANEL_TITLE as CATALOG_PANEL_TITLE,
+    CHORD_BUTTON_PRECEDENCE as CHORD_BUTTON_PRECEDENCE,
+    ControlEntry as ControlEntry,
+    ControlProfile as ControlProfile,
+    ControlSection as ControlSection,
+    DECK_AXIS_LABELS as DECK_AXIS_LABELS,
+    DECK_BUTTON_LABELS as DECK_BUTTON_LABELS,
+    DECK_TOUCHPAD_LABELS as DECK_TOUCHPAD_LABELS,
+    DPAD_DOWN as DPAD_DOWN,
+    DPAD_LEFT as DPAD_LEFT,
+    DPAD_RIGHT as DPAD_RIGHT,
+    DPAD_TITLE as DPAD_TITLE,
+    DPAD_UP as DPAD_UP,
+    FIXED_CATALOG_ENTRIES as FIXED_CATALOG_ENTRIES,
+    FIXED_DPAD_ENTRIES as FIXED_DPAD_ENTRIES,
+    FIXED_LCS_CONFIG_ENTRIES as FIXED_LCS_CONFIG_ENTRIES,
+    FIXED_POPUP_ENTRIES as FIXED_POPUP_ENTRIES,
+    FIXED_ROUTE_ENTRIES as FIXED_ROUTE_ENTRIES,
+    FIXED_SWITCH_ENTRIES as FIXED_SWITCH_ENTRIES,
+    GLOBAL_CHORD_TITLE as GLOBAL_CHORD_TITLE,
+    GLOBAL_SECTION_BUTTONS as GLOBAL_SECTION_BUTTONS,
+    LCS_CONFIG_PANEL_TITLE as LCS_CONFIG_PANEL_TITLE,
+    LEFT_STICK_HORIZONTAL as LEFT_STICK_HORIZONTAL,
+    LEFT_STICK_VERTICAL as LEFT_STICK_VERTICAL,
+    PANEL_COMMANDS as PANEL_COMMANDS,
+    POPUP_PANEL_TITLE as POPUP_PANEL_TITLE,
+    RIGHT_STICK_HORIZONTAL as RIGHT_STICK_HORIZONTAL,
+    RIGHT_STICK_VERTICAL as RIGHT_STICK_VERTICAL,
+    ROUTE_PANEL_TITLE as ROUTE_PANEL_TITLE,
+    SEQUENCE_CONTROL as SEQUENCE_CONTROL,
+    SEQUENCE_CONTROL_COMMAND as SEQUENCE_CONTROL_COMMAND,
+    SWITCH_PANEL_TITLE as SWITCH_PANEL_TITLE,
+    SequenceCommandEnum as SequenceCommandEnum,
+    THROTTLE_ACTION as THROTTLE_ACTION,
+    THROTTLE_COMMIT_NOTES as THROTTLE_COMMIT_NOTES,
+    TMCC1EngineCommandEnum as TMCC1EngineCommandEnum,
+    TMCC2EngineOpsEnum as TMCC2EngineOpsEnum,
+    TRIGGER_AFTER_BUTTON as TRIGGER_AFTER_BUTTON,
+    ThrottleCommit as ThrottleCommit,
+    _STICK_ACTION_ORDER as _STICK_ACTION_ORDER,
+    _STICK_TARGET_ORDER as _STICK_TARGET_ORDER,
+    _sentence_case as _sentence_case,
+    _stick_order as _stick_order,
+    action_label as action_label,
+    action_note as action_note,
+    axis_label as axis_label,
+    binding_context_sections as binding_context_sections,
+    button_label as button_label,
+    chord_label as chord_label,
+    command_label as command_label,
+    controls_summary as controls_summary,
+    dataclass as dataclass,
+    stick_deflection_label as stick_deflection_label,
+    stick_label as stick_label,
+    target_suffix as target_suffix,
+    touchpad_label as touchpad_label,
+)
+
+_compat_sys.modules[__name__] = _compat_importlib.import_module("...controls.control_labels", __package__)

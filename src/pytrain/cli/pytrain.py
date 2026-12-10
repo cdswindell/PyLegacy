@@ -361,10 +361,16 @@ class PyTrain:
         else:
             log.info(f"Loading layout state {PROGRAM_NAME} from server{server}...")
 
+    def set_gui_update_handler(self, update: Callable[[], object]) -> None:
+        """Let a GUI package own native updates after normal runtime teardown."""
+        if not callable(update):
+            raise TypeError("The GUI update handler must be callable")
+        self._gui_update_handler = update
+
     def set_gui_restart_command(self, command: List[str]) -> None:
         """Preserve the GUI host's interpreter/module/script launch form on restart."""
-        if not command or any(not isinstance(arg, str) or not arg for arg in command):
-            raise ValueError("A GUI restart command must contain nonempty string arguments")
+        if not command or not command[0] or any(not isinstance(arg, str) for arg in command):
+            raise ValueError("A GUI restart command needs an executable and string arguments")
         self._gui_restart_command = list(command)
 
     def register_startup_gui(self, run: Callable[[], int], close: Callable[[], None]) -> None:
@@ -536,7 +542,12 @@ class PyTrain:
                     if aa == TMCC1SyncCommandEnum.UPGRADE:
                         self.upgrade()
                     elif aa == TMCC1SyncCommandEnum.UPDATE:
-                        self.update()
+                        gui_update = getattr(self, "_gui_update_handler", None)
+                        if getattr(self, "_gui_owns_admin_lifecycle", False) and gui_update is not None:
+                            gui_update()
+                            self.relaunch(PyTrainExitStatus.UPDATE, delay=False)
+                        else:
+                            self.update()
                     elif aa == TMCC1SyncCommandEnum.RESTART:
                         if self._flatpak_local_restart:
                             # run() has completed normal teardown; ask the host
@@ -1331,7 +1342,12 @@ class PyTrain:
             elif self._debug is False and "-debug" in sys.argv:
                 sys.argv.remove("-debug")
             if gui_relaunch:
-                command = getattr(self, "_gui_restart_command", None) or [sys.executable, *sys.argv]
+                command = list(getattr(self, "_gui_restart_command", None) or [sys.executable, *sys.argv])
+                for flag, enabled in (("-echo", self._echo), ("-debug", self._debug)):
+                    if enabled is True and flag not in command:
+                        command.append(flag)
+                    elif enabled is False:
+                        command = [argument for argument in command if argument != flag]
                 os.execv(command[0], command)
             else:
                 os.execv(sys.argv[0], sys.argv)

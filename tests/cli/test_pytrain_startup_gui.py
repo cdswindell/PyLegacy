@@ -2,6 +2,7 @@
 
 from threading import Lock, current_thread, main_thread
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import Mock
 
 import pytest
@@ -10,7 +11,7 @@ from src.pytrain.cli.pytrain import PyTrain
 
 
 @pytest.fixture
-def runtime(monkeypatch):
+def runtime(monkeypatch) -> Any:
     # Build only lifecycle state; no network, command, GPIO, or GUI threads are started.
     train = object.__new__(PyTrain)
     vars(train).update(
@@ -95,3 +96,46 @@ def test_admin_request_before_window_start_skips_gui_and_finishes_handoff(runtim
     launch.assert_not_called()
     runtime.shutdown.assert_called_once_with()
     runtime.perform_gui_admin_action.assert_called_once_with()
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_gui_update_uses_its_owner_after_teardown_and_restarts_only_on_success(runtime, monkeypatch, failure):
+    from src.pytrain.cli.pytrain import PyTrainExitStatus
+    from src.pytrain.protocol.tmcc1.tmcc1_constants import TMCC1SyncCommandEnum
+
+    handler = Mock(side_effect=RuntimeError("GUI update failed") if failure else None)
+    restart = Mock()
+    core_update = Mock()
+    monkeypatch.setattr(runtime, "relaunch", restart)
+    monkeypatch.setattr(runtime, "update", core_update)
+    monkeypatch.setattr(runtime, "_log_admin_exit", Mock())
+    vars(runtime).update(_admin_action=TMCC1SyncCommandEnum.UPDATE, _gui_owns_admin_lifecycle=True)
+    runtime.set_gui_update_handler(handler)
+    if failure:
+        with pytest.raises(RuntimeError, match="GUI update failed"):
+            PyTrain.perform_gui_admin_action(runtime)
+        restart.assert_not_called()
+    else:
+        PyTrain.perform_gui_admin_action(runtime)
+        restart.assert_called_once_with(PyTrainExitStatus.UPDATE, delay=False)
+    handler.assert_called_once_with()
+    core_update.assert_not_called()
+
+
+@pytest.mark.parametrize("echo,debug", [(False, True), (True, False)])
+def test_gui_restart_preserves_launch_form_and_current_logging_flags(runtime, monkeypatch, echo, debug):
+    from src.pytrain.cli import pytrain as module
+    from src.pytrain.cli.pytrain import PyTrainExitStatus
+
+    original = ["/selected/python", "-m", "pytrain_ui.qt.pycab", "-base", "", "-echo"]
+    runtime.set_gui_restart_command(original)
+    vars(runtime).update(_gui_owns_admin_lifecycle=True, _echo=echo, _debug=debug)
+    monkeypatch.setattr(module.sys, "argv", ["pycab-qt", "-base", ""])
+    execute = Mock()
+    # os.execv is the exact operating-system API isolated by this regression.
+    # noinspection SpellCheckingInspection
+    monkeypatch.setattr(module.os, "execv", execute)
+    runtime.relaunch(PyTrainExitStatus.RESTART, delay=False)
+    expected = original[:-1] + (["-echo"] if echo else []) + (["-debug"] if debug else [])
+    execute.assert_called_once_with("/selected/python", expected)
+    assert original == ["/selected/python", "-m", "pytrain_ui.qt.pycab", "-base", "", "-echo"]

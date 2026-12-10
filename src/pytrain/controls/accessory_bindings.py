@@ -94,7 +94,7 @@ DPAD_ACTION_NAMES = frozenset({DPAD_UP, DPAD_DOWN, DPAD_LEFT, DPAD_RIGHT})
 # A context that binds scope_catalog explicitly still gets it: that set is a default rather
 # than a prohibition, so a profile that deliberately puts something else on Menu is obeyed. The
 # popup-gated set below is stronger while its condition holds -- see the note on it.
-NEVER_CLAIMED_ACTIONS = frozenset({"scope_catalog"})
+NEVER_CLAIMED_ACTIONS: frozenset[str] = frozenset({"scope_catalog"})
 
 # The controls carved out only while a popup is up: X, which closes one. See the block above
 # for why this is a set of its own rather than another member of the one above it.
@@ -104,7 +104,7 @@ NEVER_CLAIMED_ACTIONS = frozenset({"scope_catalog"})
 # one was up would be a panel the pad could not leave -- and the Sensor Track context does bind
 # X, for the revert of its Sequence choice. That meaning is the one X has when there is nothing
 # to close, which is every other moment on the panel.
-POPUP_ONLY_ACTIONS = frozenset({"reset"})
+POPUP_ONLY_ACTIONS: frozenset[str] = frozenset({"reset"})
 
 # The dispatch verbs a binding may name. Each is the *way* a command is sent, as against the
 # command itself: the router holds the small amount of code each one needs and the table says

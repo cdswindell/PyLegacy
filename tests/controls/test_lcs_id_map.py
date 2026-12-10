@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.pytrain.gui.controller import lcs_device_registry, lcs_id_map
+from src.pytrain.controls import lcs_device_registry, lcs_id_map
 from src.pytrain.controls.lcs_device_registry import AMC2, ASC2, BPC2, SENSOR_TRACK, STM2, LcsDevice
 from src.pytrain.controls.lcs_id_map import (
     occupant_of,
@@ -32,6 +32,9 @@ class FakeState:
     Minimal stand-in for an LcsProxyState: only what lcs_id_map reads.
     """
 
+    is_unread: bool
+    is_lcs: bool
+
     def __init__(
         self,
         address: int,
@@ -44,13 +47,16 @@ class FakeState:
         self.mode = mode
         self.num_ids = num_ids
         self.parent = parent
-        self.port = address - parent.address + 1 if parent is not None else 1
+        if parent is None:
+            self.port = 1
+        else:
+            self.port = address - parent.address + 1
         self.is_asc2 = device == "asc2"
         self.is_bpc2 = device == "bpc2"
         self.is_stm2 = device == "stm2"
         self.is_sensor_track = device == "sensor_track"
-        # The map has to find every module the registry knows, whether or not the panel can
-        # program it: one it cannot see is an address it reports as free when it is not.
+        # Recognize every registry module regardless of whether the panel can
+        # program it. Otherwise, an occupied address could be reported as free.
         self.is_amc2 = device == "amc2"
 
 
@@ -66,7 +72,9 @@ class FakeTrain:
     is the point of two of these tests.
     """
 
-    def __init__(self, address: int, road_name: str = None, road_number: str = None, moniker: str = "Train") -> None:
+    def __init__(
+        self, address: int | None, road_name: str | None = None, road_number: str | None = None, moniker: str = "Train"
+    ) -> None:
         self.address = address
         self.moniker = moniker
         self._road_name = road_name
@@ -87,20 +95,20 @@ class FakeTrain:
 
 
 class FakeStore:
-    def __init__(self, **by_scope: list[FakeState]) -> None:
+    def __init__(self, **by_scope: list[Any]) -> None:
         self._states = {
             CommandScope.ACC: by_scope.get("acc", []),
             CommandScope.SWITCH: by_scope.get("switch", []),
             CommandScope.TRAIN: by_scope.get("train", []),
         }
 
-    def get_all(self, scope: CommandScope) -> list[FakeState]:
+    def get_all(self, scope: CommandScope) -> list[Any]:
         return self._states.get(scope, [])
 
     # create is named as the real get_state names it, and kept because lcs_id_map passes it
     # positionally as False; nothing here manufactures a state, so the fake never reads it.
     # noinspection PyUnusedLocal,unused-parameter
-    def get_state(self, scope: CommandScope, address: int, create: bool = True) -> FakeState | None:
+    def get_state(self, scope: CommandScope, address: int, create: bool = True) -> Any:
         for state in self._states.get(scope, []):
             if state.address == address:
                 return state
@@ -113,6 +121,9 @@ class FakePacket:
     Where a module's settings are. A BPC2's restore-on-power-up flag is the top bit of its
     mode byte, and the request is what unpacks the two apart.
     """
+
+    tmcc_id: int
+    scope: CommandScope
 
     def __init__(self, mode: int | None = None, restore: bool | None = None) -> None:
         if mode is not None:
@@ -150,13 +161,13 @@ class FakePdiStore:
     Stand-in for PdiStateStore: one entry per module type per TMCC ID.
     """
 
-    def __init__(self, configs: dict[PdiDevice, list[FakeConfig]]) -> None:
+    def __init__(self, configs: dict[PdiDevice, list[Any]]) -> None:
         self._configs = configs
 
     def keys(self) -> list[PdiDevice]:
         return list(self._configs.keys())
 
-    def get_all(self, device: PdiDevice) -> list[FakeConfig]:
+    def get_all(self, device: PdiDevice) -> list[Any]:
         return self._configs.get(device, [])
 
 
@@ -192,6 +203,7 @@ class TestOccupantOf:
         assert occupant.port_index == 1
         assert occupant.is_base is True
         assert occupant.last_id == 16
+        assert occupant.mode is not None
         assert occupant.mode.key == "acc_8"
 
     def test_interior_port_hit(self):
@@ -233,10 +245,12 @@ class TestOccupantOf:
             train=[FakeState(12, "bpc2", mode=0)],
         )
         stm2 = occupant_of(30, store)
+        assert stm2 is not None
         assert stm2.device is STM2
         assert stm2.scope == CommandScope.SWITCH
         assert stm2.ports == 16
         bpc2 = occupant_of(13, store)
+        assert bpc2 is not None
         assert bpc2.device is BPC2
         assert bpc2.scope == CommandScope.TRAIN
         assert bpc2.port_index == 2
@@ -247,6 +261,7 @@ class TestBlockSize:
         # mode 0 declares 8 ports, but the module's INFO packet says 4
         store = FakeStore(acc=[FakeState(9, "asc2", mode=0, num_ids=4)])
         occupant = occupant_of(9, store)
+        assert occupant is not None
         assert occupant.ports == 4
         assert occupant.last_id == 12
         assert occupant_of(13, store) is None
@@ -258,6 +273,7 @@ class TestBlockSize:
     def test_unknown_mode_falls_back_to_one_port(self):
         store = FakeStore(acc=[FakeState(50, "asc2", mode="NA")])
         occupant = occupant_of(50, store)
+        assert occupant is not None
         assert occupant.mode is None
         assert occupant.ports == 1
 
@@ -316,6 +332,7 @@ class TestScope:
         store = FakeStore(acc=[FakeState(25, "asc2", mode=2, num_ids=4)])
         occupant = occupant_of(25, store)
 
+        assert occupant is not None
         assert occupant.scope == CommandScope.ACC
         assert occupant.effective_scope == CommandScope.SWITCH
         assert occupant_of(25, store, scope=CommandScope.SWITCH).device is ASC2
@@ -325,6 +342,7 @@ class TestScope:
         store = FakeStore(acc=[FakeState(50, "asc2", mode="NA")])
         occupant = occupant_of(50, store)
 
+        assert occupant is not None
         assert occupant.mode is None
         assert occupant.effective_scope == CommandScope.ACC
 
@@ -373,12 +391,8 @@ class TestSeveralModulesOnOneId:
         assert occupant_of(1, self.amc2_and_bpc2_at_acc_1()).device is BPC2
 
     def test_a_module_the_panel_cannot_program_is_still_recognized(self, monkeypatch):
-        # The whole reason the registry keeps the flag: a module the panel cannot program
-        # answers to a TMCC ID all the same, and a module the map cannot see is an address
-        # reported as free with something sitting on it. The AMC2 was the standing example
-        # until its presses were written, so the module here is a stand-in -- stood up for
-        # this test because the registry no longer holds one, and LCS_DEVICES is read as the
-        # modules are recognized rather than once at import.
+        # An unprogrammable module still occupies its TMCC addresses. Add a synthetic
+        # registry entry to verify recognition without relying on a built-in example.
         unread = LcsDevice(
             key="unread",
             label="Unread",
@@ -386,7 +400,7 @@ class TestSeveralModulesOnOneId:
             pdi_device=PdiDevice.SER2,
             modes=(),
             configurable=False,
-            identifies_state=lambda state: bool(getattr(state, "is_unread", False)),
+            identifies_state=lambda observed: bool(getattr(observed, "is_unread", False)),
         )
         monkeypatch.setattr(lcs_device_registry, "LCS_DEVICES", (*lcs_device_registry.LCS_DEVICES, unread))
         state = FakeState(1, "none", num_ids=1)
@@ -443,6 +457,7 @@ class TestPdiDeviceStore:
         by_device = {o.device: o for o in occupants_of(1, store, scope=CommandScope.ACC, pdi_store=pdi)}
 
         # The BPC2's own mode 2 is ACC, 8 TMCC IDs, whatever the shared record says.
+        assert by_device[BPC2].mode is not None
         assert by_device[BPC2].mode.key == "acc_8"
         assert by_device[BPC2].ports == 8
         assert by_device[BPC2].last_id == 8
@@ -483,6 +498,7 @@ class TestPdiDeviceStore:
         occupant = occupant_of(26, FakeStore(), scope=CommandScope.SWITCH, pdi_store=pdi)
 
         assert occupant is not None
+        assert occupant.mode is not None
         assert occupant.mode.key == "sw_latching"
         assert occupant.ports == 4
         assert occupant.port_index == 2
@@ -492,6 +508,7 @@ class TestPdiDeviceStore:
         pdi = FakePdiStore({PdiDevice.BPC2: [FakeConfig(1, CommandScope.ACC, mode=2)]})
 
         occupant = occupant_of(1, FakeStore(acc=[state]), pdi_store=pdi)
+        assert occupant is not None
         assert occupant.state is state
 
     def test_the_config_packet_itself_is_carried_for_seeding_too(self):
@@ -515,13 +532,16 @@ class TestPdiDeviceStore:
         pdi = FakePdiStore({PdiDevice.BPC2: [packet]})
 
         occupant = occupant_of(1, FakeStore(), pdi_store=pdi)
+        assert occupant is not None
         assert occupant.config is packet
+        assert occupant.mode is not None
         assert occupant.mode.key == "acc_8"
 
     def test_a_module_only_the_states_know_has_no_config_record(self):
         # Nothing to invent one from: it was never reported over PDI.
         occupant = occupant_of(9, asc2_at_9())
 
+        assert occupant is not None
         assert occupant.device is ASC2
         assert occupant.config is None
 
@@ -570,6 +590,7 @@ class TestAmc2Address:
         occupant = occupant_of(5, FakeStore(), scope=CommandScope.TRAIN, pdi_store=pdi)
         assert occupant is not None
         assert occupant.device is AMC2
+        assert occupant.mode is not None
         assert occupant.mode.key == "tr"
         assert occupant.effective_scope == CommandScope.TRAIN
         assert occupant_of(5, FakeStore(), scope=CommandScope.ACC, pdi_store=pdi) is None
@@ -583,6 +604,7 @@ class TestAmc2Address:
 
         occupant = occupant_of(7, FakeStore(), scope=CommandScope.ACC, pdi_store=pdi)
         assert occupant is not None
+        assert occupant.mode is not None
         assert (occupant.mode.key, occupant.ports, occupant.last_id) == ("acc", 1, 7)
         assert occupant_of(8, FakeStore(), pdi_store=pdi) is None
         # And the packet travels with it, motors and all, which is what the options page is

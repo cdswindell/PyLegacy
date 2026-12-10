@@ -410,9 +410,10 @@ def test_armed_state_predicate_is_exposed_in_resolved_operations(reg: AccessoryR
     reg.register(spec)
 
     (operation,) = reg.get_definition(spec.type, None).operations
-    assert callable(operation.armed)
-    assert operation.armed(state)
-    assert not operation.armed(AccessoryState())
+    predicate = operation.armed
+    assert callable(predicate)
+    assert predicate(state)
+    assert not predicate(AccessoryState())
     assert operation.disarmed is None
 
 

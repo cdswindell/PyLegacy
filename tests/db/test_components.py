@@ -7,6 +7,7 @@
 #
 
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -252,7 +253,7 @@ class TestRouteComponent:
         assert [(c.tmcc_id, c.flags) for c in parsed] == ([(1, 0)] if len(raw) > 1 else [])
 
     @pytest.mark.parametrize("tmcc_id", [0, 100, -1, True, "1", 1.5])
-    def test_route_block_rejects_invalid_ids(self, tmcc_id):
+    def test_route_block_rejects_invalid_ids(self, tmcc_id: Any):
         with pytest.raises(ValueError, match="ID"):
             RouteComponent.to_bytes([RouteComponent(tmcc_id, 0)])
 
@@ -272,6 +273,6 @@ class TestRouteComponent:
         assert RouteComponent.to_bytes(components) == raw
 
     @pytest.mark.parametrize("flags", [-1, 255, 256, True, None, "0", 0.0, 1.5])
-    def test_route_block_rejects_invalid_flags(self, flags):
+    def test_route_block_rejects_invalid_flags(self, flags: Any):
         with pytest.raises(ValueError, match="THRU.*OUT.*ROUTE"):
             RouteComponent.to_bytes([RouteComponent(1, flags)])

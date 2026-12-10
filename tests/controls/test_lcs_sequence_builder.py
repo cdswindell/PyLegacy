@@ -37,7 +37,7 @@ def _digit_keys(aux: int, digit: int, scope: CommandScope, base_id: int) -> list
     ]
 
 
-def _line(number: int, press, base_id: int = None, options=None) -> str:
+def _line(number: int, press, base_id: int | None = None, options=None) -> str:
     """One review line as the builder numbers it, worded by the press itself.
 
     The numbering and the parenthesized note are this module's own format, so they are

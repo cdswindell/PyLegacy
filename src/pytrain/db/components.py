@@ -75,7 +75,7 @@ class ConsistComponent:
         return consist_components
 
     @classmethod
-    def to_bytes(cls, components: list[ConsistComponent]) -> bytes:
+    def to_bytes(cls, components: list[ConsistComponent] | None) -> bytes:
         byte_str = bytes()
         if components:
             for comp in reversed(components):
@@ -84,7 +84,7 @@ class ConsistComponent:
         return byte_str
 
     @classmethod
-    def to_d4_bytes(cls, components: list[ConsistComponent]) -> bytes:
+    def to_d4_bytes(cls, components: list[ConsistComponent] | None) -> bytes:
         byte_str = bytes()
         if components:
             for comp in components:

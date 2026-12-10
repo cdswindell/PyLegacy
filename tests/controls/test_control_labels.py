@@ -107,11 +107,8 @@ def test_app_actions_have_labels_of_their_own() -> None:
 
 
 def test_the_catalog_row_says_which_pane_it_opens_and_says_it_as_a_note() -> None:
-    # Alone among the actions above it says which pane it acts on: the bundled profile files
-    # it under the global heading, which cannot speak for a binding scoped to the focused
-    # pane. The qualifier is a note rather than part of the label, in the words the
-    # focus-scoped headings use -- so the help screen draws it as it draws every other
-    # parenthesised aside, a size down, instead of leaving one of them at full size.
+    # The global catalog action needs a focused-pane qualifier. Render that note
+    # with the same smaller type used for other parenthesized help text.
     assert ACTION_NOTES["scope_catalog"] == "w focus"
     assert "(" not in action_label("scope_catalog")
     assert f"({ACTION_NOTES['scope_catalog']})" in CATALOG_PANEL_TITLE
@@ -168,12 +165,8 @@ def test_summary_of_the_bundled_profile_names_the_deck_buttons() -> None:
 
 
 def test_the_system_buttons_read_with_what_works_anywhere() -> None:
-    # View, Menu and the stick clicks do nothing to the engine in front of you and go on
-    # working whatever is on screen -- between them they say which pane the rest of the
-    # screen is about -- so they lead the global section instead of sitting in the middle of
-    # a list of engine commands. No binding says that: the bundled profile has View and the
-    # stick clicks on global actions and Menu on a pane-scoped one, so it is the button that
-    # files them.
+    # View, Menu, and stick clicks select the pane or global interface. Group
+    # these buttons before engine commands even when their bindings use mixed scopes.
     system = ["View", "Menu", "L3", "R3"]
     sections = {section.title: section for section in controls_summary(ControlProfile.load(None))}
 
@@ -210,11 +203,8 @@ def _throttle_notes(profile: ControlProfile) -> list[str]:
 
 
 def test_the_throttle_note_says_when_a_gesture_reaches_the_engine() -> None:
-    # The one note on the screen that is not a property of its action. The stick works a
-    # virtual lever, and the profile's throttle_commit decides at which point in a gesture
-    # the lever's position is sent -- so the row is read off the loaded profile rather than
-    # compared against a string of its own, which would date the moment the shipped policy
-    # changed.
+    # The throttle-commit note comes from the loaded profile. Compare it with the
+    # selected policy instead of duplicating the shipped policy's wording.
     profile = ControlProfile.load(None)
     notes = {entry.action: entry.note for entry in _section(profile, "Joysticks").entries}
 
@@ -254,9 +244,7 @@ def test_a_profile_that_omits_the_commit_policy_reads_the_default_it_falls_back_
 
 
 def test_every_commit_policy_has_a_note_of_its_own() -> None:
-    # A policy with no note would leave the row silent about the one thing it cannot show,
-    # and two policies sharing a note would leave the reader unable to tell which is in
-    # force -- both of which a mapping keyed by the enum can be held to.
+    # Every throttle policy needs a distinct note so users can identify the active policy.
     assert set(THROTTLE_COMMIT_NOTES) == set(ThrottleCommit)
     assert len(set(THROTTLE_COMMIT_NOTES.values())) == len(ThrottleCommit)
     # None of them wider than the widest note the screen already draws: these sit in the
@@ -366,8 +354,8 @@ def test_the_switch_panel_remap_is_listed() -> None:
         f"Left stick {ARROW_HORIZONTAL} / {ARROW_VERTICAL}",
         f"Right stick {ARROW_HORIZONTAL} / {ARROW_VERTICAL}",
     ]
-    # Each stick's own pane, and the arrows pair off against the actions: horizontal throws
-    # thru, vertical throws out. The heading supplies the word "switch".
+    # Match each stick to its pane. The horizontal axis throws through; the
+    # vertical axis throws out. The heading supplies the word Switch.
     assert [entry.action for entry in section.entries] == [
         "Throw thru / out",
         "Throw thru / out LEFT",
@@ -387,9 +375,8 @@ def test_the_switch_row_names_the_buttons_the_router_claims() -> None:
     row = _section(profile, SWITCH_PANEL_TITLE).entries[0]
 
     assert thru == ["A"] and out == ["Y"], "the bundled profile puts sequence control on A and the horn on Y"
-    # Both ways of throwing on the one row, in the order the action pairs off against it:
-    # thru is A or L2, out is Y or R2. The trigger halves stay literal -- they are the axes
-    # DECK_AXIS_LABELS names, and deriving them is Job A of the parked bindings plan.
+    # Keep both switch directions on one row: through uses A or L2, and out uses Y or R2.
+    # Trigger labels remain literal until the parked binding-label work is implemented.
     assert row.input.startswith(f"{thru[0]} / {out[0]}")
     assert row.action == "Throw thru / out"
 
@@ -399,11 +386,8 @@ def test_the_switch_row_names_the_buttons_the_router_claims() -> None:
     [(1, "left", "Left"), (2, "right", "Right")],
 )
 def test_the_switch_stick_rows_lead_with_the_axis_that_throws_thru(row, target, side) -> None:
-    # The row pairs its two arrows off against "thru / out" by position, so the order is
-    # load-bearing in a way the other rows' is not: reversed, the screen tells the reader to
-    # push the stick the wrong way. Named from the router's own action sets and the profile's
-    # own bindings, as the trigger row's face buttons are, since between them they are what
-    # decides which deflection throws which way.
+    # Arrow order determines which stick deflection throws each switch direction.
+    # Derive it from the router's action sets and the profile bindings.
     profile = ControlProfile.load(None)
     thru = SWITCH_THRU_ACTIONS & SWITCH_AXIS_ACTIONS
     out = SWITCH_OUT_ACTIONS & SWITCH_AXIS_ACTIONS
@@ -414,8 +398,7 @@ def test_the_switch_stick_rows_lead_with_the_axis_that_throws_thru(row, target, 
 
     entry = _section(profile, SWITCH_PANEL_TITLE).entries[row]
 
-    # The direction axis throws thru and is the horizontal one; the throttle axis throws out
-    # and is the vertical one.
+    # The horizontal direction axis throws through; the vertical throttle axis throws out.
     assert named == {"thru": [f"{side} stick {ARROW_HORIZONTAL}"], "out": [f"{side} stick {ARROW_VERTICAL}"]}
     assert entry.input == f"{named['thru'][0]} / {ARROW_VERTICAL}", "the arrow that throws thru leads"
     assert entry.action == f"Throw thru / out {side.upper()}"
@@ -527,10 +510,8 @@ def test_the_catalog_lists_both_ways_out_of_it() -> None:
 
 
 def test_the_lcs_config_panel_remap_is_written_up() -> None:
-    # Read where the rows stand rather than through controls_summary, because the section is
-    # held off the screen for now -- see the layout note at the end of controls_summary, and
-    # test_the_lcs_config_rows_are_held_off_the_screen_for_now below. What they say is what
-    # goes back up when there is a page to put it on, so it is worth keeping honest meanwhile.
+    # Check the LCS help rows directly while their section is hidden by the
+    # layout budget. Preserve their content for its eventual return.
     #
     # That panel is worked through rather than glanced at, so five keys drive it while it is
     # up and the D-pad section's "Boost / brake speed" is untrue of two of them. Without this
@@ -592,12 +573,8 @@ def test_the_lcs_config_stick_and_pad_are_named_as_scrolling_the_page() -> None:
 
 
 def test_the_lcs_config_rows_are_held_off_the_screen_for_now() -> None:
-    # Five rows filled the middle column to the last row of the fallback budget, and a display
-    # that derives a row less answers that by opening a fourth column -- which is page two,
-    # reached with the D-pad and announced nowhere on the first page. So the panel group a
-    # reader is likeliest to want went behind a page turn nobody would take, and the section
-    # is out until the screen has a second page worth turning to. See the layout note at the
-    # end of controls_summary.
+    # The LCS rows overflowed the fallback layout and created an undiscoverable
+    # second page. Keep that section hidden until navigation can expose it clearly.
     #
     # Whatever the profile binds, since the section never came from bindings: it is the
     # router's own remap (_config_panel_only), so a stripped-down profile is not a way for it

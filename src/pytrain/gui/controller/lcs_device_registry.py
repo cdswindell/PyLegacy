@@ -1,10 +1,70 @@
-"""Compatibility import for the GUI-independent core module."""
+# SPDX-FileCopyrightText: 2024-2026 Dave Swindell <pytraininfo.gmail.com>
+# SPDX-License-Identifier: LGPL-3.0-only
 
-import importlib
-import sys
-from typing import TYPE_CHECKING
+"""Compatibility exports for the GUI-independent core module."""
 
-if TYPE_CHECKING:
-    from ...controls.lcs_device_registry import *
+import importlib as _compat_importlib
+import sys as _compat_sys
 
-sys.modules[__name__] = importlib.import_module("...controls.lcs_device_registry", __package__)
+from ...controls.lcs_device_registry import (
+    AMC2 as AMC2,
+    AMC2_MOTOR1_MODE as AMC2_MOTOR1_MODE,
+    AMC2_MOTOR1_RESTORE as AMC2_MOTOR1_RESTORE,
+    AMC2_MOTOR2_MODE as AMC2_MOTOR2_MODE,
+    AMC2_MOTOR2_RESTORE as AMC2_MOTOR2_RESTORE,
+    ASC2 as ASC2,
+    AUX_KEYS as AUX_KEYS,
+    AccessType as AccessType,
+    Any as Any,
+    BPC2 as BPC2,
+    Callable as Callable,
+    CommandDefEnum as CommandDefEnum,
+    CommandReq as CommandReq,
+    CommandScope as CommandScope,
+    Enum as Enum,
+    IrdaSequence as IrdaSequence,
+    LCS_DEVICES as LCS_DEVICES,
+    LcsDevice as LcsDevice,
+    LcsMode as LcsMode,
+    LcsOption as LcsOption,
+    MAX_TMCC_ID as MAX_TMCC_ID,
+    Mapping as Mapping,
+    NUMBER_KEYS as NUMBER_KEYS,
+    OptionKind as OptionKind,
+    OutputType as OutputType,
+    PdiDevice as PdiDevice,
+    Press as Press,
+    SENSOR_TRACK as SENSOR_TRACK,
+    SENSOR_TRACK_ACTION as SENSOR_TRACK_ACTION,
+    STM2 as STM2,
+    Sequence as Sequence,
+    TMCC1AuxCommandEnum as TMCC1AuxCommandEnum,
+    TMCC1EngineCommandEnum as TMCC1EngineCommandEnum,
+    TMCC1SwitchCommandEnum as TMCC1SwitchCommandEnum,
+    _AMC2_MOTOR_MODES as _AMC2_MOTOR_MODES,
+    _BPC2_RESTORE as _BPC2_RESTORE,
+    _amc2_acc_presses as _amc2_acc_presses,
+    _amc2_motor_mode as _amc2_motor_mode,
+    _amc2_motor_restore as _amc2_motor_restore,
+    _sensor_track_choices as _sensor_track_choices,
+    auto as auto,
+    aux_key as aux_key,
+    configurable_devices as configurable_devices,
+    dataclass as dataclass,
+    device_for_key as device_for_key,
+    device_for_pdi_device as device_for_pdi_device,
+    device_for_state as device_for_state,
+    devices_for_state as devices_for_state,
+    enabled_modes as enabled_modes,
+    field as field,
+    max_base as max_base,
+    number_key as number_key,
+    programmed_options as programmed_options,
+    re as re,
+    reported_mode as reported_mode,
+    tmcc_id_count as tmcc_id_count,
+    tmcc_id_span as tmcc_id_span,
+    tmcc_id_text as tmcc_id_text,
+)
+
+_compat_sys.modules[__name__] = _compat_importlib.import_module("...controls.lcs_device_registry", __package__)

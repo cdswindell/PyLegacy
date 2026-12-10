@@ -617,7 +617,7 @@ class TestCompData:
         self, monkeypatch, caplog, data_cls, scope, current, command
     ):
         comp_data = data_cls(bytes(8), tmcc_id=7)
-        assert comp_data.soft_status is None
+        assert getattr(comp_data, "soft_status") is None
         if current is not None:
             comp_data.soft_status = current
         state = types.SimpleNamespace(comp_data=comp_data, synchronizer=RLock())

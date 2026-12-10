@@ -8,6 +8,8 @@
 
 # tests/pdi/test_asc2_req.py
 
+from typing import cast
+
 import pytest
 
 from src.pytrain.pdi.asc2_req import Asc2Req
@@ -65,7 +67,7 @@ def test_control1_set_payload_and_time_byte():
     assert bytes([1, 123]) in bs
 
 
-@pytest.mark.parametrize("command", [PdiCommand.ASC2_SET, PdiCommand.ASC2_RX])
+@pytest.mark.parametrize("command", [PdiCommand.ASC2_SET, cast(PdiCommand, PdiCommand.ASC2_RX)])
 @pytest.mark.parametrize(
     ("values", "valids", "expected_values", "expected_valids"),
     [
@@ -80,7 +82,7 @@ def test_control1_set_payload_and_time_byte():
     ],
 )
 def test_control2_serializes_independent_relay_and_valid_masks(
-    command, values, valids, expected_values, expected_valids
+    command: PdiCommand, values, valids, expected_values, expected_valids
 ):
     """Preserve independent masks, including selective Off and omitted fields."""
     request = Asc2Req(20, command, Asc2Action.CONTROL2, values=values, valids=valids)
@@ -103,7 +105,7 @@ def test_control3_rx_payload_relays_and_valids():
     """
     req = Asc2Req(
         7,
-        PdiCommand.ASC2_RX,
+        cast(PdiCommand, PdiCommand.ASC2_RX),
         Asc2Action.CONTROL3,
         values=0x0F,
         valids=0xA5,
@@ -169,11 +171,11 @@ def test_control4_rx_payload_thru_or_out():
     """
     CONTROL4 with RX presents the through/out switch position without time.
     """
-    req_thru = Asc2Req(3, PdiCommand.ASC2_RX, Asc2Action.CONTROL4, values=0)
+    req_thru = Asc2Req(3, cast(PdiCommand, PdiCommand.ASC2_RX), Asc2Action.CONTROL4, values=0)
     s_t = req_thru.payload
     assert "THRU" in s_t and "Time:" not in s_t
 
-    req_out = Asc2Req(3, PdiCommand.ASC2_RX, Asc2Action.CONTROL4, values=1)
+    req_out = Asc2Req(3, cast(PdiCommand, PdiCommand.ASC2_RX), Asc2Action.CONTROL4, values=1)
     s_o = req_out.payload
     assert "OUT" in s_o and "Time:" not in s_o
 
@@ -227,7 +229,7 @@ def test_get_requests_have_minimal_payload_for_config():
 
 @pytest.mark.parametrize("sub_id", range(1, 9))
 @pytest.mark.parametrize("values", [None, 0])
-def test_control3_uncoupling_pulse_encodes_selected_output_and_one_second(sub_id, values):
+def test_control3_uncoupling_pulse_encodes_selected_output_and_one_second(sub_id: int, values: int | None):
     request = Asc2Req(24, PdiCommand.ASC2_SET, Asc2Action.CONTROL3, sub_id=sub_id, time=1.0, values=values)
     assert request.as_bytes[1:6] == PdiCommand.ASC2_SET.as_bytes + bytes([24]) + Asc2Action.CONTROL3.as_bytes + bytes(
         [sub_id, 100]
@@ -272,8 +274,8 @@ def test_control3_set_decodes_wire_zero_as_one_second_without_rewriting_packet()
     assert decoded.as_bytes == packet
 
 
-@pytest.mark.parametrize("command", [PdiCommand.ASC2_SET, PdiCommand.ASC2_RX])
-def test_control2_bitfields_are_not_decoded_as_sub_id_or_pulse_time(command):
+@pytest.mark.parametrize("command", [PdiCommand.ASC2_SET, cast(PdiCommand, PdiCommand.ASC2_RX)])
+def test_control2_bitfields_are_not_decoded_as_sub_id_or_pulse_time(command: PdiCommand):
     request = Asc2Req(20, command, Asc2Action.CONTROL2, values=8, valids=255)
     decoded = Asc2Req(request.as_bytes)
     assert decoded.sub_id is None
@@ -281,7 +283,7 @@ def test_control2_bitfields_are_not_decoded_as_sub_id_or_pulse_time(command):
 
 
 def test_control3_rx_keeps_relay_bitmask_and_valid_bits():
-    request = Asc2Req(20, PdiCommand.ASC2_RX, Asc2Action.CONTROL3, values=128, valids=255)
+    request = Asc2Req(20, cast(PdiCommand, PdiCommand.ASC2_RX), Asc2Action.CONTROL3, values=128, valids=255)
     decoded = Asc2Req(request.as_bytes)
     assert decoded.values == 128
     assert decoded.valids == 255

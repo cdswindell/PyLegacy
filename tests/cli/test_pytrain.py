@@ -329,6 +329,8 @@ def test_exit_status_and_exception(status, value):
     assert str(error) == f"PyTrain Exiting: {status.name}"
     with pytest.raises(PyTrainExitException) as exc:
         raise error
+    # pytest.raises consumes the deliberate exception before this identity check.
+    # noinspection PyUnreachableCode
     assert exc.value is error
 
 
@@ -355,11 +357,18 @@ def test_isolation_restores_state_after_exception():
                 handler.setLevel(logging.ERROR)
             root.addHandler(logging.NullHandler())
             raise RuntimeError("fixture teardown")
+    # pytest.raises consumes the deliberate exception before these restoration checks.
+    # noinspection PyUnreachableCode
     assert PyTrain._current is current
+    # noinspection PyUnreachableCode
     assert _SingletonMeta._instances is instances and _SingletonMeta._init_done is events
+    # noinspection PyUnreachableCode
     assert sys.argv is argv and sys.argv == contents
+    # noinspection PyUnreachableCode
     assert dict(os.environ) == environment
+    # noinspection PyUnreachableCode
     assert root.level == level and root.handlers == handlers
+    # noinspection PyUnreachableCode
     assert [handler.level for handler in handlers] == handler_levels
 
 

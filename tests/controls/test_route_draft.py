@@ -52,13 +52,13 @@ class TestRouteDraft:
         assert not draft.dirty
         # dict.get is a one-ID lookup callback; its additional argument is optional.
         # noinspection PyTypeChecker
-        draft.validate({}.get)
+        draft.validate(lambda _address: None)
 
     def test_broadcast_route_id_cannot_be_saved(self):
         draft = RouteDraft(99)
         assert draft.tmcc_id == 99
         with pytest.raises(ValueError, match="Assign a Route ID"):
-            draft.validate({}.get)
+            draft.validate(lambda _address: None)
 
     def test_unnumbered_draft_requires_assignment_before_save(self):
         draft = RouteDraft(0)
@@ -66,10 +66,10 @@ class TestRouteDraft:
         assert draft.components == ()
         assert not draft.dirty
         with pytest.raises(ValueError, match="Assign a Route ID"):
-            draft.validate({}.get)
+            draft.validate(lambda _address: None)
         draft.assign_tmcc_id(7)
         assert draft.tmcc_id == 7
-        draft.validate({}.get)
+        draft.validate(lambda _address: None)
 
     def test_draft_copies_input_and_component_snapshots(self):
         original = [RouteComponent(8, 0x81), RouteComponent(1, 0)]

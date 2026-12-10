@@ -1,0 +1,69 @@
+{
+  "core_default": {
+    "passed": 8106,
+    "skipped": 35,
+    "deselected": 2,
+    "preexisting_warnings": 2
+  },
+  "core_with_tk": {
+    "passed": 10726,
+    "skipped": 35,
+    "preexisting_warnings": 2
+  },
+  "clean_nogpio_selection": {
+    "passed": 6869,
+    "deselected": 2,
+    "preexisting_warnings": 2
+  },
+  "ruff": "whole-repository lint and format checks passed",
+  "pycharm_changed_core_tests": {
+    "findings": 0,
+    "method": "Full default profile, including warnings and weak warnings, on immutable current-source snapshots; final enum, hook, and lifecycle corrections inspected separately."
+  },
+  "test_file_sha256": {
+    "conftest.py": "101e179faa0810051fb793284c41d4c7d6105f3bc39d62c60a4cddeec3014042",
+    "tests/cli/test_pytrain.py": "26783c170efac5e3bda56c5b2f35531d3fb51eefd1213b6128499cd85cf08dfd",
+    "tests/cli/test_pytrain_admin.py": "661b8f34a56f713883b9bda8889e16cb1c04f59a5dfa42db0f27814ef03f92c0",
+    "tests/cli/test_pytrain_pdi.py": "2f7d900efb8019097fc14e64f9b5ecefb64fd9b8e21aa4b5af90a494ca9ddbaf",
+    "tests/cli/test_pytrain_startup_gui.py": "0b957d8b3d577473ffa1a6a1ba781c646ca6cd1274dc56a668684454494fff06",
+    "tests/cli/test_resync_repair.py": "4101fdb224e5f0abf5a8149053117ef016b7358be5264f75bd6dd5a79a4b9a4d",
+    "tests/cli/test_validate.py": "b266908b9f37a3f65697b59c9cc91b6d0374faf5263ac629bfa7b3241ac8d800",
+    "tests/controls/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "tests/controls/test_accessory_bindings.py": "40f859d85a048061effdecdb6357d03c0a917ce1a76f736bff788cf6d216e045",
+    "tests/controls/test_accessory_registry.py": "532748272f1c41d9c8746134a38462b3e9acabcddbad9549a18da1a9b38714c8",
+    "tests/controls/test_control_labels.py": "29554a11bd95977c73added6a522ff4bc898edd24f59b10e066ceb7da3378be5",
+    "tests/controls/test_lcs_device_registry.py": "ae2ec6b9a41ffa25852cb47a68d5af182823fcd859eb1d7dc325192d86ccf588",
+    "tests/controls/test_lcs_id_map.py": "4bbd6e912ffa189f1f976f95ee44c3e801a368c75e05ecda919925aae91b8b22",
+    "tests/controls/test_lcs_sequence_builder.py": "777ccc009a60608d56f2feb05f4a51c260e893c596f367f30c066816983b3591",
+    "tests/controls/test_route_draft.py": "3401a70b82d0299437f447307684ea47e44225e2495e8b96dd8726e0b01cf899",
+    "tests/controls/test_steam_deck_input.py": "840b37569f5d0a10131bdc470747c076ea72a3fee7b0df094c9cea448c0e0428",
+    "tests/controls/test_ui_bindings.py": "33e297c99ae448b14deca073d0492aebed62a948a15f24fdb093974b123644fe",
+    "tests/db/test_comp_data.py": "5218696768004316457312dde75f4e2b7482ae608329d4d5fe0e910411c822f9",
+    "tests/db/test_comp_data_explicit_layout.py": "18f9170cb2fab2414e3bb040abdd77ddf2bc097039fb6bad5c256e7fac36dfa1",
+    "tests/db/test_components.py": "371be45f76895f67903d44379d4e3b8efc01c538648fe3540882af47cb5aab60",
+    "tests/db/test_d4_engine_read_map.py": "97edfb9343c80e3a2414ee77a387b391a136e67334327313eb18b57ec35fa5ce",
+    "tests/db/test_engine_discovery_service.py": "93ac20e343b70c31358ef1ff6153c900c75a1c6d462102c7725470cbedcc53c9",
+    "tests/db/test_engine_momentum.py": "aa9341af1be947f2b3e4da7cb9a46cd90f99a714339b11528293ab6076c21b34",
+    "tests/db/test_lcs_port_sync.py": "e1467783c4db4b10d60d1a70eefa7e242f1e48839083310ed3cecd7446c269fe",
+    "tests/db/test_prod_info.py": "44feb4502f9142edca5ab9038a9cd3c8b6c2be17f2f7644fd4d7dda934f93c64",
+    "tests/db/test_pseudo_train_state_creation.py": "e51f106d6a8ee10f9b8d390199c000ce33f72f52fccb686ae500d788c6d9a539",
+    "tests/db/test_state_changes.py": "702ff60a37dde92f1a431630f1927cc883670e92059abce2d799e77570989398",
+    "tests/db/test_train_data_defaults.py": "43f6281e815947e17a985d550118857d838f4962f90c13ced384cbe480cca8d5",
+    "tests/gui/accessory/test_culvert_configuration.py": "59cbb51a2cafb5259cd4b56dd76535f2be43be9c5f3a497b144a84b9bf6918d5",
+    "tests/gui/test_image_presenter.py": "f3fd55ecba09699cb0559997eec5c208175f2e2e479990b18262a09b037e2ba2",
+    "tests/gui/test_public_exports.py": "c3a7f9699eaf8b55c9fc6075563ef64464a733d5fad6ab8b40d5b4f4fbc812fe",
+    "tests/gui/test_route_builder_panel.py": "9cb22f8dc3ba2c23d3dc255c3543d59be1a2826c43e518a82b00d46017419458",
+    "tests/pdi/test_asc2_req.py": "338d631c8ccf8b8f815f715e0714519364b73fd5832d03f25555f172f4be7066",
+    "tests/protocol/test_tmcc1_acc_aux_numbers.py": "2f17d3ea30f2e476cdf5336dff1b2edfaadc5cf07ee3db93bb9159cfec2a3da0",
+    "tests/test_deck_packaging.py": "c0aaac8af0f8b09625e58465c31560e45d2c6e1e71a914b7cacef466f95430a0",
+    "tests/test_nogpio_imports.py": "c5eba0c490daf720974eac9125eff86fbc7c680f7221e0fadd027f72eff8c335",
+    "tests/test_pytest.py": "567196ef50608e6698db7b2198a73024568227560bd2f0eea29c2f81b9bd5d81",
+    "tests/test_ui_package_boundary.py": "e93e8e48502f3eb8d10268463d1414a6bd67e6ab72ac4b874151c3e5e8e4c729",
+    "tests/test_version_resolution.py": "bd066f23cb6861a36bfca6726929632905886675d34fbcb6b4dee47dc47f5d59",
+    "tests/utils/test_base_udp_discovery.py": "44871694581c79e70fef2fd37d04088f0e7167e2706bbaa354fc56bf41ae20dd",
+    "tests/utils/test_path_utils.py": "e6b44ea7ca7d4a9c314b0b4b4f433b880103bbaadcd5355c73f1a5f372d6b302"
+  },
+  "gui_push": "held until user accepts core PR",
+  "release_versions": "undecided; user considering core and GUI 3.0.0",
+  "platform_acceptance": "pending; no release publication"
+}

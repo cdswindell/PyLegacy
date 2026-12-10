@@ -240,3 +240,8 @@ SMOKE_LEVEL_MAP = {
     2: TMCC2EffectsControl.SMOKE_MEDIUM,
     3: TMCC2EffectsControl.SMOKE_HIGH,
 }
+
+
+# Generated legacy buttons files use wildcard imports; retain the historical API
+# while allowing ordinary core imports to leave GUI and hardware modules unloaded.
+__all__ = sorted({name for name in globals() if not name.startswith("_")} | set(_LEGACY_GUI_EXPORTS))

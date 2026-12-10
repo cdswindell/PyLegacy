@@ -1167,7 +1167,7 @@ def desktop_panel(panel, monkeypatch, request):
 
 
 @pytest.mark.parametrize("filter_name", ["Routes", "Switches"])
-def test_desktop_picker_double_click_adds_scrolled_component_and_returns_to_main(desktop_panel, filter_name):
+def test_desktop_picker_double_click_adds_scrolled_component_and_returns_to_main(desktop_panel: Any, filter_name):
     panel = desktop_panel
     for tmcc_id in range(1, 10):
         known_switch(panel, tmcc_id)
@@ -1214,7 +1214,7 @@ def test_desktop_picker_double_click_adds_scrolled_component_and_returns_to_main
 
 
 @pytest.mark.parametrize("location", ["above", "below", "empty"])
-def test_desktop_picker_double_click_outside_rows_does_not_add_selection(desktop_panel, location):
+def test_desktop_picker_double_click_outside_rows_does_not_add_selection(desktop_panel: Any, location):
     panel = desktop_panel
     known_switch(panel)
     panel.open_picker()
@@ -1233,7 +1233,7 @@ def test_desktop_picker_double_click_outside_rows_does_not_add_selection(desktop
 
 
 @pytest.mark.parametrize("unavailable", ["deleted", "missing", "recursive"])
-def test_desktop_picker_double_click_keeps_validation_errors_in_picker(desktop_panel, unavailable):
+def test_desktop_picker_double_click_keeps_validation_errors_in_picker(desktop_panel: Any, unavailable):
     panel = desktop_panel
     state = known_switch(panel)
     panel.open_picker()
@@ -1274,7 +1274,7 @@ def test_double_click_is_limited_to_desktop_picker(panel, monkeypatch, platform,
     assert "<Double-Button-1>" not in panel._cards.bindings
 
 
-def test_desktop_picker_keys_select_and_reveal_without_adding(desktop_panel):
+def test_desktop_picker_keys_select_and_reveal_without_adding(desktop_panel: Any):
     panel = desktop_panel
     for tmcc_id in range(1, 16):
         known_switch(panel, tmcc_id)
@@ -1301,7 +1301,7 @@ def test_desktop_picker_keys_select_and_reveal_without_adding(desktop_panel):
 @pytest.mark.parametrize(
     "filter_name,expected_scope", [("Routes", CommandScope.ROUTE), ("Switches", CommandScope.SWITCH)]
 )
-def test_desktop_picker_keys_use_current_filter_sort_and_scope(desktop_panel, filter_name, expected_scope):
+def test_desktop_picker_keys_use_current_filter_sort_and_scope(desktop_panel: Any, filter_name, expected_scope):
     panel = desktop_panel
     known_switch(panel, 7, "Alpha")
     known_switch(panel, 3, "Zulu")
@@ -1325,7 +1325,7 @@ def test_desktop_picker_keys_use_current_filter_sort_and_scope(desktop_panel, fi
     assert panel._candidate is None and not panel._save_btn.enabled
 
 
-def test_desktop_card_keys_browse_without_reordering_or_editing(desktop_panel):
+def test_desktop_card_keys_browse_without_reordering_or_editing(desktop_panel: Any):
     panel = desktop_panel
     assert panel._cards.bindings["<Right>"](None) == "break"
     assert panel._selected is None
@@ -1348,7 +1348,7 @@ def test_desktop_card_keys_browse_without_reordering_or_editing(desktop_panel):
     assert not panel.draft.dirty
 
 
-def test_desktop_lists_receive_focus_without_stealing_inline_edits(desktop_panel):
+def test_desktop_lists_receive_focus_without_stealing_inline_edits(desktop_panel: Any):
     panel = desktop_panel
     for canvas, field in ((panel._cards, panel._name_field), (panel._picker, panel._search_field)):
         # Keep the exact Tk option or component API spelling used by the test.
@@ -1379,7 +1379,7 @@ def test_touch_lists_keep_touch_bindings_without_desktop_focus(panel):
 
 @pytest.mark.parametrize("horizontal", [False, True])
 @pytest.mark.parametrize("delta,units", [(120, -1), (-240, 2), (1, -1), (-1, 1), (0, 0)])
-def test_desktop_wheel_browses_both_lists(desktop_panel, horizontal, delta, units):
+def test_desktop_wheel_browses_both_lists(desktop_panel: Any, horizontal, delta, units):
     panel = desktop_panel
     canvas = panel._cards if horizontal else panel._picker
     scroll = Mock()
@@ -1409,7 +1409,7 @@ def test_desktop_wheel_browses_both_lists(desktop_panel, horizontal, delta, unit
 @pytest.mark.parametrize("horizontal", [False, True])
 @pytest.mark.parametrize("dx,dy", [(0, -1), (0, 1), (0, -40), (0, 40), (-25, 0), (25, 0), (2, -30), (-30, 2), (0, 0)])
 @pytest.mark.parametrize("signed", [False, True])
-def test_mac_touch_surface_scrolls_by_pixels_without_editing(desktop_panel, horizontal, dx, dy, signed):
+def test_mac_touch_surface_scrolls_by_pixels_without_editing(desktop_panel: Any, horizontal, dx, dy, signed):
     panel = desktop_panel
     state = known_route(panel, 12, [RouteComponent(i, i % 3) for i in range(8, 0, -1)])
     panel.configure(12, state)
@@ -1447,7 +1447,7 @@ def test_mac_touch_surface_scrolls_by_pixels_without_editing(desktop_panel, hori
 
 
 @pytest.mark.parametrize("desktop_panel", ["darwin"], indirect=True)
-def test_mac_touch_surface_scroll_handles_empty_lists_and_boundaries(desktop_panel):
+def test_mac_touch_surface_scroll_handles_empty_lists_and_boundaries(desktop_panel: Any):
     panel = desktop_panel
     for canvas in (panel._cards, panel._picker):
         for packed in (0, 0x80008000, 0x7FFF7FFF):
@@ -1465,7 +1465,7 @@ def test_mac_touch_surface_scroll_handles_empty_lists_and_boundaries(desktop_pan
 
 
 @pytest.mark.parametrize("desktop_panel", ["darwin"], indirect=True)
-def test_mac_older_tk_keeps_wheel_and_keyboard_navigation(desktop_panel, monkeypatch):
+def test_mac_older_tk_keeps_wheel_and_keyboard_navigation(desktop_panel: Any, monkeypatch):
     bind = Canvas.bind
 
     def old_tk_bind(widget, sequence, command):
@@ -1493,7 +1493,7 @@ def test_mac_older_tk_keeps_wheel_and_keyboard_navigation(desktop_panel, monkeyp
 
 
 @pytest.mark.parametrize("desktop_panel", ["win32"], indirect=True)
-def test_windows_retains_its_existing_scroll_bindings(desktop_panel):
+def test_windows_retains_its_existing_scroll_bindings(desktop_panel: Any):
     for canvas in (desktop_panel._cards, desktop_panel._picker):
         assert "<TouchpadScroll>" not in canvas.bindings
         assert "<MouseWheel>" in canvas.bindings
@@ -1630,7 +1630,7 @@ def test_touch_card_browsing_hint(panel):
     assert panel._main_page.children[1].value == "Tap a card to change it; swipe to browse."
 
 
-def test_desktop_card_browsing_hint(desktop_panel):
+def test_desktop_card_browsing_hint(desktop_panel: Any):
     assert desktop_panel._main_page.children[1].value == "Select a card to modify; scroll or use ← / → to browse."
 
 
@@ -2716,7 +2716,7 @@ def test_touch_cancel_uses_large_pane_centered_confirmation(panel, monkeypatch, 
     assert panel.draft.dirty
 
 
-def test_desktop_cancel_uses_new_wording_in_native_dialog(desktop_panel):
+def test_desktop_cancel_uses_new_wording_in_native_dialog(desktop_panel: Any):
     # This test inspects state/widgets already initialized by its fixture or the guarded branch.
     # noinspection PyUnresolvedReferences
     desktop_panel.draft.set_metadata("Unsaved", "")
