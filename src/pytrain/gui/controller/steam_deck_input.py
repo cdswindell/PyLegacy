@@ -1204,7 +1204,7 @@ class SteamDeckInputProvider:
             reader = _HidrawTrackpadReader(path, self._hidraw_queue)
             reader.start()
             self._hidraw_readers.append(reader)
-        log.info("Reading Steam Deck trackpads directly from hidraw: %s", ", ".join(paths))
+        log.debug("Reading Steam Deck trackpads directly from hidraw: %s", ", ".join(paths))
 
     def _stop_hidraw_readers(self) -> None:
         for reader in self._hidraw_readers:
@@ -1922,7 +1922,7 @@ class SteamDeckInputProvider:
             warning = self.capability_warnings(
                 axis_count=joystick.get_numaxes(), button_count=joystick.get_numbuttons()
             )
-            log.info(
+            log.debug(
                 "SDL controller connected: name=%s guid=%s axes=%s buttons=%s",
                 joystick.get_name(),
                 joystick.get_guid(),

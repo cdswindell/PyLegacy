@@ -3059,13 +3059,16 @@ def test_provider_ignores_duplicate_add_event_for_enumerated_device(caplog: pyte
     pygame = SimpleNamespace(joystick=SimpleNamespace(Joystick=lambda _index: next(devices)))
     provider = SteamDeckInputProvider(_profile(), pygame_module=pygame)
 
-    with caplog.at_level("INFO"):
+    with caplog.at_level(logging.DEBUG):
         provider._add_device(0)
         provider._add_device(0)
 
     assert provider._joysticks == {7: enumerated}
     assert duplicate.quit_calls == 1
-    assert caplog.messages.count("SDL controller connected: name=Steam Deck guid=deck-guid axes=6 buttons=20") == 1
+    connected = [record for record in caplog.records if record.message.startswith("SDL controller connected:")]
+    assert len(connected) == 1
+    assert connected[0].message == "SDL controller connected: name=Steam Deck guid=deck-guid axes=6 buttons=20"
+    assert connected[0].levelno == logging.DEBUG
 
 
 # ---------------------------------------------------------------------------

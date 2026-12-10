@@ -333,7 +333,7 @@ class QtDeckPane:
                 state = self.throttle_state
                 ramp = getattr(state, "ramp", None)
                 current = ramp.requested_speed if ramp is not None and ramp.is_active else getattr(state, "speed", None)
-                log.info(
+                log.debug(
                     "Deck joystick %s %s target=%s reported=%s ramp=%s",
                     self.cab.scope,
                     self.cab.tmccId,
