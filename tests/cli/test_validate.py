@@ -50,7 +50,8 @@ def runtime(monkeypatch):
         (["lcs"], None, None, None),
     ],
 )
-def test_cli_selects_all_scope_or_one_object(runtime, tokens, scope, device, address):
+@pytest.mark.usefixtures("runtime")
+def test_cli_selects_all_scope_or_one_object(tokens, scope, device, address):
     cli = ValidateCli(cmd_line=tokens, do_fire=False)
     assert isinstance(cli.command, ValidateCmd)
     assert cli.scope == scope
@@ -59,7 +60,8 @@ def test_cli_selects_all_scope_or_one_object(runtime, tokens, scope, device, add
 
 
 @pytest.mark.parametrize("tokens", (["engine", "0"], ["engine", "10000"], ["switch", "100"], ["lcs", "10"]))
-def test_invalid_target_is_rejected_before_starting_a_command(runtime, tokens):
+@pytest.mark.usefixtures("runtime")
+def test_invalid_target_is_rejected_before_starting_a_command(tokens):
     with pytest.raises(ValueError):
         ValidateCli(cmd_line=tokens, do_fire=False)
 
@@ -220,7 +222,8 @@ def test_single_engine_receives_header_reply_without_timeout(runtime, caplog):
 
 
 @pytest.mark.parametrize("scope,label", [("engine", "Engine"), ("route", "Route"), ("asc2", "ASC2")])
-def test_empty_scope_reports_no_validation_errors_without_verbose(runtime, caplog, scope, label):
+@pytest.mark.usefixtures("runtime")
+def test_empty_scope_reports_no_validation_errors_without_verbose(caplog, scope, label):
     caplog.set_level("INFO")
     cli = ValidateCli(cmd_line=[scope], do_fire=False)
     cli.command.send()
@@ -229,9 +232,8 @@ def test_empty_scope_reports_no_validation_errors_without_verbose(runtime, caplo
 
 
 @pytest.mark.parametrize("tokens,label", [(["engine"], "Engine"), (["engine", "74"], "Engine 74")])
-def test_inconclusive_target_confirmation_explicitly_counts_incomplete_checks(
-    runtime, monkeypatch, caplog, tokens, label
-):
+@pytest.mark.usefixtures("runtime")
+def test_inconclusive_target_confirmation_explicitly_counts_incomplete_checks(monkeypatch, caplog, tokens, label):
     caplog.set_level("INFO")
     monkeypatch.setattr(ValidateCmd, "capture_store", Mock(return_value=[Record(CommandScope.ENGINE, 74, None)]))
     cli = ValidateCli(cmd_line=tokens, do_fire=False)
@@ -242,7 +244,8 @@ def test_inconclusive_target_confirmation_explicitly_counts_incomplete_checks(
 
 
 @pytest.mark.parametrize("tokens", [["engine", "74"], ["asc2", "10"]])
-def test_missing_target_does_not_receive_a_success_message(runtime, caplog, tokens):
+@pytest.mark.usefixtures("runtime")
+def test_missing_target_does_not_receive_a_success_message(caplog, tokens):
     caplog.set_level("INFO")
     cli = ValidateCli(cmd_line=tokens, do_fire=False)
     cli.command.send()
@@ -250,7 +253,8 @@ def test_missing_target_does_not_receive_a_success_message(runtime, caplog, toke
     assert "no validation errors found" not in caplog.text
 
 
-def test_full_validation_reports_clean_scopes_but_does_not_hide_repeated_device_errors(runtime, monkeypatch, caplog):
+@pytest.mark.usefixtures("runtime")
+def test_full_validation_reports_clean_scopes_but_does_not_hide_repeated_device_errors(monkeypatch, caplog):
     caplog.set_level("INFO")
     state = Record(CommandScope.SWITCH, 10, None, device=PdiDevice.ASC2, parent_id=10, lcs=True)
     monkeypatch.setattr(ValidateCmd, "capture_store", Mock(return_value=[state]))

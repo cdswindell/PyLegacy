@@ -20,6 +20,9 @@ from ..protocol.tmcc1.tmcc1_constants import TMCC1SwitchCommandEnum
 
 log = logging.getLogger(__name__)
 
+LEFT_OUT_SWITCH: int = 0x01
+RIGHT_OUT_SWITCH: int = 0x02
+
 
 @unique
 class UnitBits(Mixins, IntEnum):
@@ -72,7 +75,7 @@ class ConsistComponent:
         return consist_components
 
     @classmethod
-    def to_bytes(cls, components: list[ConsistComponent]) -> bytes:
+    def to_bytes(cls, components: list[ConsistComponent] | None) -> bytes:
         byte_str = bytes()
         if components:
             for comp in reversed(components):
@@ -81,7 +84,7 @@ class ConsistComponent:
         return byte_str
 
     @classmethod
-    def to_d4_bytes(cls, components: list[ConsistComponent]) -> bytes:
+    def to_d4_bytes(cls, components: list[ConsistComponent] | None) -> bytes:
         byte_str = bytes()
         if components:
             for comp in components:
@@ -240,6 +243,14 @@ class RouteComponent:
     @property
     def is_out(self) -> bool:
         return 0x03 & self.flags in {1, 2}
+
+    @property
+    def is_left(self) -> bool:
+        return 0x03 & self.flags == LEFT_OUT_SWITCH
+
+    @property
+    def is_right(self) -> bool:
+        return 0x03 & self.flags == RIGHT_OUT_SWITCH
 
     @property
     def is_route(self) -> bool:

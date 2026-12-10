@@ -32,7 +32,7 @@ def layout_record(scope: CommandScope, address: int, d4: bool) -> bytes:
 
 @pytest.mark.parametrize("data_cls, scope", DATA_CLASSES)
 @pytest.mark.parametrize("address, d4", [(1, True), (99, True), (100, False), (1234, False), (9999, False)])
-def test_explicit_layout_overrides_address_for_defaults_and_serialization(data_cls, scope, address, d4):
+def test_explicit_layout_overrides_address_for_defaults_and_serialization(data_cls, scope, address: int, d4):
     component = data_cls(None, address, d4=d4)
 
     assert component.tmcc_id == address

@@ -58,7 +58,7 @@ def test_resync_roundtrip_uses_reserved_admin_id_and_existing_decoder(repair, pa
         definition = command.value
         assert isinstance(definition, VariableCommandDef)
         # PyCharm treats this enum-backed integer descriptor as a property object.
-        bits = cast(object, definition.bits)
+        bits: object = definition.bits
         assert isinstance(bits, int)
         assert 0xF100 <= bits <= 0xF1FF
 

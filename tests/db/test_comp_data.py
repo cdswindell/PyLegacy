@@ -13,6 +13,7 @@ import types
 from dataclasses import FrozenInstanceError
 from inspect import signature
 from threading import RLock
+from typing import Optional
 from unittest.mock import Mock
 
 import pytest
@@ -66,12 +67,12 @@ def isolated_state_store(monkeypatch):
         monkeypatch.setattr(cls, "_state_store", None)
 
 
-def road_number_update_data(road_number_text: str | None) -> bytes:
+def road_number_update_data(road_number_text: Optional[str]) -> bytes:
     road_number_len = len(road_number_text) if road_number_text else 0
     return road_number_len.to_bytes(1, "big") + PdiReq.encode_text(road_number_text, 4)
 
 
-def train_record(consist_flags_addr: int, consist_flags: int, tmcc_id: int | None = None) -> bytes:
+def train_record(consist_flags_addr: int, consist_flags: int, tmcc_id: Optional[int] = None) -> bytes:
     """
     A train record as the Base sends it. A 4-digit train arrives over the D4 channel and
     carries its own id, as text, in the record; a 1-99 train arrives over the base memory
@@ -89,6 +90,8 @@ def train_record(consist_flags_addr: int, consist_flags: int, tmcc_id: int | Non
     return bytes(buf)
 
 
+# Pytest creates these test instances; a constructor would prevent collection.
+# noinspection PyClassHasNoInit
 class TestBitUpdate:
     @pytest.mark.parametrize("bit", range(8))
     @pytest.mark.parametrize("enabled", [False, True])
@@ -124,6 +127,8 @@ class TestBitUpdate:
             setattr(update, field, value)
 
 
+# Pytest creates these test instances; a constructor would prevent collection.
+# noinspection PyClassHasNoInit
 class TestCompData:
     @pytest.mark.parametrize("components", [None, [], [RouteComponent(99, 0x81), RouteComponent(1, 0x83)]])
     def test_route_components_request_is_component_only_and_nonmutating(self, components):
@@ -612,7 +617,7 @@ class TestCompData:
         self, monkeypatch, caplog, data_cls, scope, current, command
     ):
         comp_data = data_cls(bytes(8), tmcc_id=7)
-        assert comp_data.soft_status is None
+        assert getattr(comp_data, "soft_status") is None
         if current is not None:
             comp_data.soft_status = current
         state = types.SimpleNamespace(comp_data=comp_data, synchronizer=RLock())
@@ -633,6 +638,8 @@ class TestCompData:
         synchronizer = RLock()
         reads = []
 
+        # This property-only stub carries no instance state.
+        # noinspection PyClassHasNoInit
         class GuardedData:
             @property
             def _soft_status(self):
@@ -642,6 +649,8 @@ class TestCompData:
                 reads.append("soft_status")
                 return 0xA5
 
+        # The test assigns the lock explicitly after constructing this minimal stub.
+        # noinspection PyClassHasNoInit
         class GuardedState:
             synchronizer: object
 

@@ -1,16 +1,25 @@
 import logging
+from typing import cast
 from unittest.mock import Mock
 
 import pytest
 
 from src.pytrain.cli import pytrain as module
-from src.pytrain.pdi.constants import Amc2Action, IrdaAction
+from src.pytrain.pdi.constants import Amc2Action, IrdaAction, PdiCommand
 from src.pytrain.pdi.irda_req import IrdaReq, IrdaSequence
 from src.pytrain.pdi.pdi_device import PdiDevice
 
 
 @pytest.fixture
-def transport(bare_pytrain):
+def transport(bare_pytrain, monkeypatch):
+    # D4 bytes include the current second; freeze one case's timestamp so the
+    # actual send and expected serialization cannot cross a clock boundary.
+    timestamp = cast(int, module.D4Req.lionel_timestamp(as_bytes=False))
+
+    def lionel_timestamp(as_bytes=True):
+        return timestamp.to_bytes(4, byteorder="little") if as_bytes else timestamp
+
+    monkeypatch.setattr(module.D4Req, "lionel_timestamp", staticmethod(lionel_timestamp))
     bare_pytrain._tmcc_buffer = Mock(spec=module.CommBufferSingleton)
     bare_pytrain._pdi_buffer = Mock(spec=module.PdiListener)
     return bare_pytrain
@@ -49,7 +58,10 @@ def transport(bare_pytrain):
         ],
         ("d4_engine count", module.D4Req(0, module.PdiCommand.D4_ENGINE, action=module.D4Action.COUNT)),
         ("d4_engine count 7", module.D4Req(0, module.PdiCommand.D4_ENGINE, action=module.D4Action.COUNT)),
-        ("d4_train first_rec", module.D4Req(0, module.PdiCommand.D4_TRAIN, action=module.D4Action.FIRST_REC)),
+        (
+            "d4_train first_rec",
+            module.D4Req(0, cast(PdiCommand, module.PdiCommand.D4_TRAIN), action=module.D4Action.FIRST_REC),
+        ),
         ("d4_engine map 1234", module.D4Req(0, module.PdiCommand.D4_ENGINE, action=module.D4Action.MAP, tmcc_id=1234)),
         (
             "d4_engine next_rec 7",

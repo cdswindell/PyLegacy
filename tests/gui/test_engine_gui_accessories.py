@@ -171,10 +171,18 @@ def _new_reload_engine() -> mod.EngineGui:
     gui._accessory_config_file = "accessory_config.json"
     gui._caa = DummyConfiguredSet("old_a")
     gui._caap = DummyReloadProvider()
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui._acc_tmcc_to_adapter = {12: object()}
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui._accessory_view = {12: object()}
     gui._acc_overlay = None
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui._popup = DummyPopup()
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui._keypad_view = DummyKeypadView()
     gui._scope_tmcc_ids = {CommandScope.ACC: 12}
     gui.scope = CommandScope.ACC
@@ -188,6 +196,8 @@ def _new_reload_engine() -> mod.EngineGui:
     gui._catalog_panel = None
     gui._transition_depth = 0
     gui._options_rebuild_pending = False
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyUnresolvedReferences
     gui._rebuild_options_calls = 0
     gui.rebuild_options = lambda: setattr(gui, "_rebuild_options_calls", gui._rebuild_options_calls + 1)
     gui.title = "Engine GUI"
@@ -201,7 +211,11 @@ def _new_reload_engine() -> mod.EngineGui:
 def test_configured_accessory_providers_are_isolated_per_engine_gui() -> None:
     left_host = object()
     right_host = object()
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     left = ConfiguredAccessoryAdapterProvider(DummyConfiguredSet(("station", 12)), left_host)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     right = ConfiguredAccessoryAdapterProvider(DummyConfiguredSet(("station", 12)), right_host)
 
     left_adapter = left.get("station")
@@ -278,6 +292,8 @@ def test_on_new_accessory_calls_update_ac_status_for_asc2(monkeypatch: pytest.Mo
     monkeypatch.setattr(mod, "AccessoryState", DummyAccessoryState, raising=True)
 
     state = DummyAccessoryState(is_asc2=True)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui.on_new_accessory(state)
 
     assert seen == [state]
@@ -295,6 +311,8 @@ def test_on_new_accessory_updates_sensor_track_value(monkeypatch: pytest.MonkeyP
     setattr(mod.IrdaState, "sequence", SimpleNamespace(value="SEQUENCE_A"))
 
     state = DummyAccessoryState(is_sensor_track=True)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui.on_new_accessory(state)
 
     assert gui.sensor_track_buttons.value == "SEQUENCE_A"
@@ -304,16 +322,20 @@ def test_on_new_accessory_updates_amc2_panel(monkeypatch: pytest.MonkeyPatch) ->
     gui = _new_engine()
     gui._scope_tmcc_ids = {CommandScope.ACC: 35}
     seen: list[DummyAccessoryState] = []
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui._amc2_ops_panel = SimpleNamespace(update_from_state=lambda st: seen.append(st))
     monkeypatch.setattr(mod, "AccessoryState", DummyAccessoryState, raising=True)
 
     state = DummyAccessoryState(is_amc2=True)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui.on_new_accessory(state)
 
     assert seen == [state]
 
 
-def test_reload_configured_accessories_reindexes_and_restarts_prewarm(
+def test_reload_configured_accessories_rebuild_index_and_restarts_prewarm(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     gui = _new_reload_engine()
@@ -540,47 +562,10 @@ def _acc_engine(kind: str | None, *, scope: CommandScope = CommandScope.ACC, tmc
     gui = _new_engine()
     gui.scope = scope
     gui._scope_tmcc_ids = {scope: tmcc_id}
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui._keypad_view = SimpleNamespace(accessory_panel_kind=kind)
     return gui
-
-
-@pytest.mark.parametrize(
-    "kind, expected",
-    [
-        ("generic", ("acc_generic", "acc")),
-        ("bpc2", ("acc_bpc2", "acc")),
-        ("asc2", ("acc_asc2", "acc_bpc2", "acc")),
-        ("sensor_track", ("acc_sensor_track", "acc")),
-    ],
-)
-def test_input_contexts_follow_the_accessory_panel_displayed(kind: str, expected: tuple[str, ...]) -> None:
-    assert _acc_engine(kind).input_contexts == expected
-
-
-@pytest.mark.parametrize("kind", ["amc2", None])
-def test_input_contexts_are_empty_where_no_accessory_context_is_defined(kind: str | None) -> None:
-    # AMC2 has no gamepad bindings yet, and a chain of nothing but the base would claim every
-    # control and send none of them.
-    assert _acc_engine(kind).input_contexts == ()
-
-
-def test_input_contexts_are_empty_with_nothing_selected() -> None:
-    assert _acc_engine("generic", tmcc_id=0).input_contexts == ()
-
-
-def test_input_contexts_report_bpc2_for_a_train_scope_power_district() -> None:
-    # is_accessory_or_bpc2, not scope == ACC: a power district reached under TRAIN scope shows
-    # the BPC2 panel, so it is bound like one.
-    gui = _acc_engine("bpc2", scope=CommandScope.TRAIN, tmcc_id=4)
-    assert gui.input_contexts == ("acc_bpc2", "acc")
-
-
-def test_input_contexts_do_not_consult_the_panel_when_a_switch_or_route_is_shown() -> None:
-    gui = _acc_engine("generic", scope=CommandScope.SWITCH, tmcc_id=7)
-    assert gui.input_contexts == ("switch",)
-
-    gui = _acc_engine("generic", scope=CommandScope.ROUTE, tmcc_id=7)
-    assert gui.input_contexts == ("route",)
 
 
 # _popup and _keypad_view are EngineGui's own attributes, so the fakes standing in for them keep
@@ -592,17 +577,25 @@ def _toggle_engine() -> mod.EngineGui:
     gui = _new_engine()
     gui.scope = CommandScope.ACC
     gui._scope_tmcc_ids = {CommandScope.ACC: 19}
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyUnresolvedReferences
     gui._popup_closed = 0
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyNoneFunctionAssignment,PyTypeChecker
     gui._popup = SimpleNamespace(
         close=lambda: setattr(gui, "_popup_closed", gui._popup_closed + 1) or True,
         close_requested=lambda: setattr(gui, "_popup_closed", gui._popup_closed + 1) or True,
     )
     ops_mode_calls: list[bool] = []
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyUnresolvedReferences
     gui._ops_mode_calls = ops_mode_calls
     gui.ops_mode = lambda update_info=True, state=None: gui._ops_mode_calls.append(update_info)
 
     keypad = SimpleNamespace(_forced=None)
     keypad.set_panel_kind_override = lambda k: setattr(keypad, "_forced", k)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui._keypad_view = keypad
     return gui
 
@@ -647,14 +640,22 @@ def _ops_mode_engine(
     gui._scope_tmcc_ids = {CommandScope.ACC: tmcc_id}
 
     state = DummyAccessoryState(is_asc2=True)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyUnresolvedReferences
     state.tmcc_id = tmcc_id
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyUnresolvedReferences
     state.scope = CommandScope.ACC
     monkeypatch.setattr(mod, "AccessoryState", DummyAccessoryState, raising=True)
     gui._state_store = SimpleNamespace(get_state=lambda scope, tid, include: state if tid == tmcc_id else None)
 
     if configured:
         adapter = DummyAdapter()
+        # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+        # noinspection PyTypeChecker
         gui._accessory_view = {tmcc_id: SimpleNamespace()}
+        # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+        # noinspection PyTypeChecker
         gui._acc_tmcc_to_adapter = {tmcc_id: adapter}
 
     keypad = SimpleNamespace(
@@ -666,8 +667,12 @@ def _ops_mode_engine(
     # noinspection PyShadowingNames
     keypad.apply_ops_mode_ui_non_engine = lambda state=None: None
     keypad.set_panel_kind_override = lambda k: setattr(keypad, "panel_kind_override", k)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui._keypad_view = keypad
 
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui._popup = SimpleNamespace(close=lambda: True, close_requested=lambda: True)
 
     opened: list = []
@@ -727,26 +732,6 @@ def test_ops_mode_generic_override_on_unconfigured_id_leaves_generic_panel(
     assert opened == []
 
 
-def test_the_pad_follows_a_forced_generic_panel() -> None:
-    # The invariant the whole design rests on: the override lives inside the one property both
-    # the drawn keys and the context chain read, so a forced generic screen is bound as one.
-    gui = _acc_engine("generic")
-    assert gui.input_contexts == ("acc_generic", "acc")
-
-
-def test_acc_base_context_claims_what_it_does_not_bind() -> None:
-    from src.pytrain.gui.controller import accessory_bindings as ab
-
-    spec = ab.DEFAULT_CONTEXTS[ab.ACC_CONTEXT]
-    assert spec.claims_unbound is True
-    assert dict(spec.bindings) == {}
-
-    resolution = ab.resolve(("acc_generic", "acc"), "bell")
-    assert resolution is not None
-    assert resolution.context is spec
-    assert resolution.claimed_only is True
-
-
 @pytest.mark.parametrize(
     "value, expected",
     [
@@ -778,6 +763,8 @@ def test_on_acc_speed_command_sends_a_clamped_relative_step(value, expected) -> 
     sent: list[tuple[str, int | None]] = []
     gui.on_acc_command = lambda target, data=None: sent.append((target, data))
 
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui.on_acc_speed_command(value)
 
     assert sent == expected
@@ -826,6 +813,8 @@ def test_on_asc2_momentary_delegates_to_the_keypad(pressed: bool) -> None:
     # screen cannot send different requests.
     gui = _acc_engine("asc2")
     calls: list[bool] = []
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui._keypad_view = SimpleNamespace(asc2_control=calls.append)
 
     gui.on_asc2_momentary(pressed)
@@ -893,9 +882,17 @@ def _sensor_track_engine(highlight: int | None = None, *, tmcc_id: int = 19, cla
     """
     gui = _acc_engine("sensor_track", tmcc_id=tmcc_id)
     view = _SensorTrackView(highlight, clamped=clamped)
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyTypeChecker
     gui._keypad_view = view
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyUnresolvedReferences
     gui.sensor_track_view = view
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyUnresolvedReferences
     gui.sensor_track_sent = view.sent
+    # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+    # noinspection PyUnresolvedReferences
     gui.sensor_track_steps = view.steps
     return gui
 
@@ -936,7 +933,7 @@ def test_on_sensor_track_select_writes_the_highlighted_option_at_this_pane_s_id(
 
 def test_a_select_writes_the_option_under_the_cursor_and_moves_the_dot_onto_it() -> None:
     # A-8's other half. The pad stepped away from what the track holds, so the option written is
-    # the one under the cursor -- and afterwards the two coincide, which is what "done" looks
+    # the one under the cursor -- and afterward the two coincide, which is what "done" looks
     # like on the panel.
     gui = _sensor_track_engine(1, tmcc_id=23)
     gui.on_sensor_track_step(5)
@@ -962,8 +959,7 @@ def test_on_sensor_track_select_with_nothing_highlighted_writes_nothing() -> Non
 
 
 def test_a_second_select_records_the_option_it_displaced() -> None:
-    # The undo point, which is the whole of what revert works from: the option that was
-    # selected *before* this write, so a select the operator regrets can be taken back.
+    # Save the previous option as the undo point, so the operator can reverse this selection.
     gui = _sensor_track_engine(2, tmcc_id=23)
     gui.on_sensor_track_select()
     gui.on_sensor_track_step(4)
@@ -1004,7 +1000,7 @@ def test_on_sensor_track_revert_puts_back_the_option_the_last_select_replaced() 
 
 
 def test_a_revert_is_one_shot_rather_than_a_way_of_flipping_between_two_options() -> None:
-    # An undo, not a toggle: spent by the revert that uses it. Otherwise a second press would
+    # An undo, not a toggle: spent by the revert that uses it. Otherwise, a second press would
     # re-apply the very write the first one was asked to take back.
     gui = _sensor_track_engine(2, tmcc_id=23)
     gui.on_sensor_track_select()
@@ -1036,7 +1032,7 @@ def test_a_revert_with_nothing_selected_yet_abandons_the_stepping_and_sends_noth
 
 
 def test_a_revert_on_a_pane_re_scoped_to_another_sensor_track_writes_nothing() -> None:
-    # The reason both records carry the id as well as the value. The catalog can re-point the
+    # The reason both records carry the ID and the value. The catalog can re-point the
     # pane between the select and the revert, and an id-blind undo would then write the option
     # chosen for one Sensor Track to a different one.
     gui = _sensor_track_engine(2, tmcc_id=19)
@@ -1064,6 +1060,8 @@ def test_on_new_accessory_seeds_what_a_revert_falls_back_to() -> None:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(mod, "AccessoryState", DummyAccessoryState, raising=True)
         patch.setattr(mod, "IrdaState", type(monkey), raising=True)
+        # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+        # noinspection PyTypeChecker
         gui.on_new_accessory(DummyAccessoryState(is_sensor_track=True))
 
     assert gui._sensor_track_selected == (22, 3)
@@ -1080,6 +1078,8 @@ def _report_sensor_track(gui: mod.EngineGui, tmcc_id: int, sequence: int) -> Non
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(mod, "AccessoryState", DummyAccessoryState, raising=True)
         patch.setattr(mod, "IrdaState", type(report), raising=True)
+        # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+        # noinspection PyTypeChecker
         gui.on_new_accessory(DummyAccessoryState(is_sensor_track=True))
 
 
@@ -1122,6 +1122,8 @@ def test_a_track_with_no_report_leaves_nothing_to_point_at() -> None:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(mod, "AccessoryState", DummyAccessoryState, raising=True)
         patch.setattr(mod, "IrdaState", SimpleNamespace, raising=True)
+        # This test substitutes lightweight state/widgets and records calls without a live Tk application.
+        # noinspection PyTypeChecker
         gui.on_new_accessory(DummyAccessoryState(is_sensor_track=True))
 
     assert gui._sensor_track_selected is None

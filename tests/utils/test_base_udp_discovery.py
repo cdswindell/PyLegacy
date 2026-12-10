@@ -77,6 +77,8 @@ class DiscoverySocket:
     def sendto(self, data, destination):
         self.sent.append((data, destination))
 
+    # Match the socket API method name exactly in this test double.
+    # noinspection SpellCheckingInspection
     def settimeout(self, timeout):
         self.timeouts.append(timeout)
 

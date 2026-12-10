@@ -128,8 +128,9 @@ def test_stale_two_digit_database_record_for_pseudo_id_is_ignored(pseudo_store):
     assert ComponentStateStore.get_state(CommandScope.TRAIN, 100, create=False) is None
 
 
+@pytest.mark.usefixtures("pseudo_store")
 @pytest.mark.parametrize("address", [100, 101, 127])
-def test_unassigned_numeric_slot_can_still_be_used_for_a_new_four_digit_train(pseudo_store, address):
+def test_unassigned_numeric_slot_can_still_be_used_for_a_new_four_digit_train(address):
     assert not ComponentStateStore.is_pseudo_train_id(address)
 
     state = ComponentStateStore.get_state(CommandScope.TRAIN, address)

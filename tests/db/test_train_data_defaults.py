@@ -52,7 +52,7 @@ def test_train_with_unknown_address_initializes_d4_defaults():
 
 
 @pytest.mark.parametrize("address", [1, 21, 99])
-def test_train_d4_defaults_keep_layout_after_assigning_a_two_digit_id(address):
+def test_train_d4_defaults_keep_layout_after_assigning_a_two_digit_id(address: int):
     train = TrainData(None)
     train.tmcc_id = address
     train.consist_flags = 0x12
@@ -68,7 +68,7 @@ def test_train_d4_defaults_keep_layout_after_assigning_a_two_digit_id(address):
 
 
 @pytest.mark.parametrize("address", [1, 21, 99])
-def test_train_d4_channel_preserves_layout_when_decoded_id_is_below_100(address):
+def test_train_d4_channel_preserves_layout_when_decoded_id_is_below_100(address: int):
     packet = bytearray(TrainData(None, tmcc_id=1234).as_bytes())
     packet[0x6D] = 0x12
     packet[0xB6] = 100

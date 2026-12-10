@@ -32,6 +32,12 @@ from typing import Any, Callable, Sequence, TYPE_CHECKING
 
 from guizero import Box, CheckBox, Text, TitleBox
 
+from ...controls.lcs_constants import PRESS_DELAY as PRESS_DELAY
+from ...controls.lcs_constants import VERIFY_DELAY as VERIFY_DELAY
+from ...controls.lcs_constants import READBACK_TIMEOUT_MSEC as READBACK_TIMEOUT_MSEC
+from ...controls.lcs_constants import VERIFY_POLL_DELAY as VERIFY_POLL_DELAY
+from ...controls.lcs_constants import SCOPE_LABEL as SCOPE_LABEL
+
 from .lcs_device_registry import (
     MAX_TMCC_ID,
     LcsDevice,
@@ -717,9 +723,6 @@ SCROLL_BAR_PX_DECK = 30
 
 # Presses are staggered so the base sees them as separate gestures, and the read-back
 # GETs are held off until the module has had a moment to act on the last of them.
-PRESS_DELAY = 0.35
-VERIFY_DELAY = 1.0
-READBACK_TIMEOUT_MSEC = 5000
 
 # And how often the module is asked again while the panel waits out that timeout. Asked
 # more than once because a single GET is a single chance: a module put into program mode a
@@ -727,7 +730,6 @@ READBACK_TIMEOUT_MSEC = 5000
 # panel now draws a conclusion from that silence rather than merely noting it, so a module
 # that took the sequence perfectly well would be reported as having failed. Two small PDI
 # requests a second is a cheap way not to be wrong about that.
-VERIFY_POLL_DELAY = 1.0
 
 # What the Cab remote calls each scope, which is the language the operator's manual uses.
 # The three the panel programs on, and the one it can only read: an AMC2 can be addressed
@@ -736,12 +738,6 @@ VERIFY_POLL_DELAY = 1.0
 # ever written about it. See _select_device on how a mode the panel does not offer is kept
 # from becoming the one being programmed, and the listing's Scope column for the one page
 # the fourth key can appear on.
-SCOPE_LABEL: dict[CommandScope, str] = {
-    CommandScope.ACC: "ACC",
-    CommandScope.SWITCH: "SW",
-    CommandScope.TRAIN: "TR",
-    CommandScope.ENGINE: "ENG",
-}
 
 # The order the remote keys are listed in, which is the order they are declared above: the
 # accessory keys first, being where most of a layout's modules sit, and the engine key last,

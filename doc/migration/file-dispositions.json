@@ -1,0 +1,3017 @@
+{
+  "qt_source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
+  "master_source": "78325d1fea705b90029324aeffab45c0262b3fdd",
+  "files": [
+    {
+      "path": ".github/workflows/python-package.yml",
+      "disposition": "Core: normal tests exclude Tk; no Qt scenarios",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "AGENTS.md",
+      "disposition": "Retain master instructions in core; Qt-specific rules copied to GUI",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "README.md",
+      "disposition": "Retain master documentation; migration instructions added separately",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "cli/pytrain.py",
+      "disposition": "Omitted: checkout sys.path workaround; retain master launcher",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/design-references/2026-11-08/01-qt-rearchitecture.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/design-references/2026-11-08/02-master-pycab.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/design-references/2026-11-08/03-lionel-cab3-previous.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/design-references/2026-11-08/04-lionel-cab3-new-keypad.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/design-references/2026-11-08/05-lionel-cab3-new-operations.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/design-references/2026-11-08/README.md",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/BUTTON_INPUT.md",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/CATALOG_AND_NATIVE_FIXTURES.md",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/DOCUMENTATION_CLEANUP_REVIEW.md",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/GUI_THREAD_RISKS.md",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/HAPTICS.md",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/MIGRATION_HANDOFF.md",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/QT_ARCHITECTURE.md",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/QT_CONSOLIDATION_REVIEW.md",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/README.md",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/REPOSITORY_MIGRATION_PLAN.md",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/RESET_LATENCY.md",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/SCREENSHOTS.md",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/STEAM_DECK_CONTROLLER_TEST_PLAN.md",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/STEAM_DECK_HANDOFF.md",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/UPDATE_EVALUATION.md",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/WORKSPACE_INPUT.md",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/accessory-add.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/accessory-engine.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/accessory-keypad.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/accessory-lcs-roster.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/accessory-operating.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/accessory-roster-large-pi.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/accessory-roster.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/acela.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/amc2-info.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/amc2-lights.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/amc2.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/asc2-info.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/bell-horn.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/bell-whistle.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/bpc2-info.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/button-decorators.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/conductor.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/control-type.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/crane-speed-volume.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/crane.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/create-engine.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/crew-acknowledge.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/crew-arrive-depart.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/crew-conductor.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/crew-etc.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/crew-general.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/crew-station.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/crew-status.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/crew-steward.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/crew.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-accessories-large.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-accessories.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-accessory-engine.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-admin.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-boom.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-dialog-ack.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-dialog-crew.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-dialog-lights.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-dialog-speed.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-dialog-station.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-dialog-tower.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-edit-conflict.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-engine-info.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-help-editor.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-help-route-picker.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-help.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-lcs-chooser.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-lcs-from-port.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-lcs-modules.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-lcs-review.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-lcs.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-momentum.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-motors.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-overview.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-popup.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-relative-cab1.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-relay-hold.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-relays-large.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-road-name-keyboard.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-roster-overflow.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-rosters-large.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-rosters-small.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-route-builder.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-search-sort.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-sensor.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-speed-limit.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-train-active.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-train-brake.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/deck-train-info.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/diesel-pullmor.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/diesel-switcher.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/discard-changes.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/edit-conflict-pi.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/effort.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/electric.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/engine-controls-pi.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/engine-information-pi.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/engine-keypad.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/engine-road-name-touch-keyboard.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/engine-roster.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/engine-type.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/freight-speed-volume.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/freight.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/lcs-device.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/lcs-modules.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/lcs-options.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/lcs-review.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/lcs.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/lights-cab-lights.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/lights-car-lights.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/lights-ditch-lights.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/lights-ground-lights.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/lights-marker-lights.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/lights-mars-lights.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/lights-rule-17.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/lights-strobe-lights.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/lights-tender-lights.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/lights.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/manage.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/momentum.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/navigation.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/operating-brewery.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/operating-fire-gated.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/operating-fire.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/operating-passenger-info.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/operating-passenger.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/operating-smoke-acc.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/operating-smoke-info.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/operating-smoke-loader.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/passenger-speed-volume.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/passenger.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/road-name.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/road-number.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/roster-touch-keyboard.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/route-address-editor.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/route-builder.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/route-keypad.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/route-name-touch-keyboard.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/route-number-editor.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/route-picker.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/route-roster-large-pi.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/route-roster.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/rpm.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/secondary-brake.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/secondary-momentum.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/sensor-info.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/sensor.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/sliders-ramp-down.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/sliders-ramp-up.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/smoke.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/sound-type.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/speed-limit.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/speed-volume.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/station.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/steam-pullmor.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/steam-switcher.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/steam.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/steward.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/switch-add.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/switch-address-editor.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/switch-edit.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/switch-keypad.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/switch-overwrite.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/switch-road-name-touch.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/switch-road-number.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/switch-roster-large-pi.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/switch-roster.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/tmcc-accessory-info.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/tmcc-accessory.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/tmcc-speed-volume.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/tmcc.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/tower-arrive-depart.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/tower-speed.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/tower.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/train-active.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/train-brake.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/train-controls.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/train-information-pi.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/train-keypad.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/train-road-name-touch.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/train-roster.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/train-speed-volume.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/transformer-speed-volume.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/pycab-qt/screens/transformer.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/qt-layout-controller.md",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/qt-ui-rearchitecture.md",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "doc/train-consist-discovery-plan.md",
+      "disposition": "Core: discovery design reference",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "pyproject.toml",
+      "disposition": "Core: explicit pytrain namespace; no-GPIO metadata and neutral resources",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "pytest.ini",
+      "disposition": "Core: default test discovery; Tk opt-in",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "requirements-nogpio.txt",
+      "disposition": "Core: remove hardware and GUI dependencies",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "scripts/deck-haptics.sh",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/__init__.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/cli/make_gui.py",
+      "disposition": "Retain master Tk version; Qt configuration owns replacement behavior",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/cli/pytrain.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/db/comp_data.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/db/component_state.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/db/component_state_store.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/db/components.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/db/engine_discovery_service.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/db/engine_state.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/db/state_changes.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/gui/accessories/accessory_base.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/gui/accessories/accessory_registry.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
+      "neutral_destination": "src/pytrain/accessories/accessory_registry.py"
+    },
+    {
+      "path": "src/pytrain/gui/accessories/culvert_gui.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/gui/accessories/defs/control_tower_defs.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
+      "neutral_destination": "src/pytrain/accessories/defs/control_tower_defs.py"
+    },
+    {
+      "path": "src/pytrain/gui/accessories/defs/culvert_handler_defs.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
+      "neutral_destination": "src/pytrain/accessories/defs/culvert_handler_defs.py"
+    },
+    {
+      "path": "src/pytrain/gui/accessories/defs/fire_station_defs.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
+      "neutral_destination": "src/pytrain/accessories/defs/fire_station_defs.py"
+    },
+    {
+      "path": "src/pytrain/gui/accessories/defs/freight_depot_defs.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
+      "neutral_destination": "src/pytrain/accessories/defs/freight_depot_defs.py"
+    },
+    {
+      "path": "src/pytrain/gui/accessories/defs/gas_station_defs.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
+      "neutral_destination": "src/pytrain/accessories/defs/gas_station_defs.py"
+    },
+    {
+      "path": "src/pytrain/gui/accessories/defs/hobby_shop_defs.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
+      "neutral_destination": "src/pytrain/accessories/defs/hobby_shop_defs.py"
+    },
+    {
+      "path": "src/pytrain/gui/accessories/defs/milk_loader_defs.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
+      "neutral_destination": "src/pytrain/accessories/defs/milk_loader_defs.py"
+    },
+    {
+      "path": "src/pytrain/gui/accessories/defs/smoke_fluid_loader_defs.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
+      "neutral_destination": "src/pytrain/accessories/defs/smoke_fluid_loader_defs.py"
+    },
+    {
+      "path": "src/pytrain/gui/accessories/defs/station_defs.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
+      "neutral_destination": "src/pytrain/accessories/defs/station_defs.py"
+    },
+    {
+      "path": "src/pytrain/gui/accessories/smoke_fluid_loader_gui.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/gui/components/touch_list.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/gui/controller/control_labels.py",
+      "disposition": "PyCab-Qt: controller input, profiles, mapping, labels, and regressions",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
+      "destination": "src/pytrain_ui/controls/control_labels.py"
+    },
+    {
+      "path": "src/pytrain/gui/controller/engine_add_session.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
+      "neutral_destination": "src/pytrain/controls/engine_add_session.py"
+    },
+    {
+      "path": "src/pytrain/gui/controller/route_draft.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
+      "neutral_destination": "src/pytrain/controls/route_draft.py"
+    },
+    {
+      "path": "src/pytrain/gui/controller/steam_deck_default.json",
+      "disposition": "PyCab-Qt: controller input, profiles, mapping, labels, and regressions",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
+      "destination": "src/pytrain_ui/controls/steam_deck_default.json"
+    },
+    {
+      "path": "src/pytrain/gui/controller/steam_deck_gui.py",
+      "disposition": "Retired: Tk Steam Deck presentation and its obsolete integration tests",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/gui/controller/steam_deck_input.py",
+      "disposition": "PyCab-Qt: controller input, profiles, mapping, labels, and regressions",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
+      "destination": "src/pytrain_ui/controls/steam_deck_input.py"
+    },
+    {
+      "path": "src/pytrain/gui/controller/ui_bindings.py",
+      "disposition": "PyCab-Qt: controller input, profiles, mapping, labels, and regressions",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
+      "destination": "src/pytrain_ui/controls/ui_bindings.py"
+    },
+    {
+      "path": "src/pytrain/gui/images/en-US_pycab_large.png",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/gui/images/en-US_pycab_small.png",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/gui/images/engine_gui/freight-special-flag.png",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/installation/launch_pytrain.bash.template",
+      "disposition": "Retain master Tk version; Qt configuration owns replacement behavior",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/pdi/asc2_req.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/pdi/base_req.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/protocol/command_base.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/protocol/command_req.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/protocol/sequence/speed_ramp.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/protocol/tmcc1/tmcc1_constants.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain/protocol/tmcc2/tmcc2_constants.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/__init__.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/accessory_contracts.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/actions.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/adapters/__init__.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/adapters/commands.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/adapters/state.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/capabilities.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/contracts.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/equipment_actions.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/input.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/launcher.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/panels.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/profiles.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/__init__.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/accessory_controller.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/accessory_snapshot.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/admin_controller.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/app.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/artwork.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/asset_cache.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/background_tasks.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/cab_commands.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/cab_controller.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/cab_snapshot.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/catalog_controller.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/command_sender.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/controls_gui.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/deck.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/deck_controls.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/deck_haptics.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/edit_baseline.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/emergency_stop.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/gamepad.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/gui.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/haptic_output.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/haptic_protocol.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/haptics.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/launch_controller.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/layout_config.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/layout_controller.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/lcs_controller.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/lcs_snapshot.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/network_monitor.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/ops_controller.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/presentation.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/pycab.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/pycontrols.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/AccessoryActionButton.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/AccessoryCabKeys.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/AccessoryCatalog.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/AccessoryDeviceControls.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/AccessoryLargeRosterRow.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/AccessoryOperatingView.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/AccessoryThrottle.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/AllStopButton.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/Amc2Controls.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/Amc2SynchronizeButton.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/Asc2RelayControls.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/BackspaceIcon.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/BellHornPopup.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/BevelCaption.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/ButtonFace.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/ButtonHaptics.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/CabButton.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/CabDialogPanel.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/CabMenuTitle.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/CabPageTab.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/CabValueSlider.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/CabView.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/CabWindow.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/CabWorkspace.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/ClearRecordButton.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/CommandPanelPopup.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/ControlTapHandler.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/DeckControlsColumn.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/DeckControlsHelp.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/DeckTargetSidebar.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/DevicePreviewBar.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/DialogActionButton.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/DoubleTapWindow.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/EditConflictNotice.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/EditConflictTint.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/EmergencyStopGuard.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/EngineCatalog.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/FeedbackCheckBox.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/FeedbackComboBox.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/FunctionButton.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/KeypadButton.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/LayoutAccessory.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/LayoutAdmin.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/LayoutHeader.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/LayoutLaunchPad.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/LayoutMain.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/LayoutMotors.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/LayoutPane.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/LayoutTiles.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/LcsConfig.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/LevelGauge.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/ListScrollBar.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/Main.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/ManagePanel.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/MarqueeLabel.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/NetworkCard.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/OpsView.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/PanePopupScope.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/PanelMetrics.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/PowerIcon.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/RelativeStepButton.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/RelativeStepInput.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/RosterBackspaceButton.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/RosterDisplayControls.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/RosterEditButton.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/RosterFilterList.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/RosterFilterTabs.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/RosterFocus.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/RosterHeaderActions.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/RosterIdBadge.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/RosterMenuButton.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/RosterOptionsTab.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/RosterPanel.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/RosterRowHeightControl.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/RosterSearchSortKey.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/RosterSearchSortPanel.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/RosterSearchTitle.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/RosterSetButton.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/RosterSortBar.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/RosterWrappedTitle.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/ScopeBar.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/ScrollPressGuard.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/SearchKeyboard.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/SelectedEngineBar.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/SelectionGradient.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/SliderHaptics.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/SliderInteraction.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/SpeedChevrons.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/SpeedLimitDialog.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/StateInfoGrid.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/StateInfoView.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/StateValueDialog.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/SteamDeckMain.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/TapHaptics.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/ThrottleGrip.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/TitleCaseButton.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/TmccKeypad.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/TouchSearchField.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/TrainLinkedCarBar.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/TurnoutDiagram.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/UncouplerControls.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/VerticalCabControl.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/VerticalThrottle.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/WorkspaceInput.qml",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/__init__.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/car-car-lights-off-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/car-car-lights-on-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/car-clack-off-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/car-clack-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/car-conductor-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/car-flat-wheel-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/car-freight-lights-off-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/car-freight-lights-on-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/car-freight-load-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/car-freight-special-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/car-freight-unload-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/car-grind-off-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/car-grind-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/car-next-stop-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/car-sound-off-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/car-sound-on-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/car-station-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/car-steward-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/crane-aux-hook-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/crane-boom-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/crane-front-lamp-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/crane-main-hook-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/crane-outriggers-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/crane-rear-lamp-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/crew-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/front-coupler-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/horn-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/let-off-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/panto-down-a-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/panto-down-f-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/panto-down-r-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/panto-up-a-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/panto-up-f-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/panto-up-r-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/rear-coupler-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/roll-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/speaker-blend-down-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/speaker-blend-up-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/speaker-down-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/speaker-effort-down-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/speaker-effort-up-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/speaker-master-down-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/speaker-master-up-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/speaker-up-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/water-inject-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/qml/whistle-relief.png",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/retirement.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/row_height_preferences.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/selection_controller.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/session.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/snapshot_loader.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/startup_observer.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/state_change_bridge.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/state_info_controller.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/state_snapshot.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/tile_view_preferences.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/train_link_controller.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/working_set_snapshot.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "src/pytrain_ui/qt/workspace_input.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/cli/test_pytrain.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/cli/test_pytrain_admin.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/cli/test_pytrain_pdi.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/cli/test_pytrain_startup_gui.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/cli/test_resync_repair.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/cli/test_source_pytrain_launcher.py",
+      "disposition": "Omitted: checkout sys.path workaround; retain master launcher",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/cli/test_validate.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/db/test_comp_data.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/db/test_comp_data_explicit_layout.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/db/test_components.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/db/test_d4_engine_read_map.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/db/test_engine_discovery_service.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/db/test_engine_momentum.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/db/test_lcs_port_sync.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/db/test_prod_info.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/db/test_pseudo_train_state_creation.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/db/test_state_changes.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/db/test_train_data_defaults.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/gui/accessory/test_accessory_registry.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
+      "test_destination": "tests/controls/test_accessory_registry.py"
+    },
+    {
+      "path": "tests/gui/controller/test_steam_deck_input.py",
+      "disposition": "PyCab-Qt: controller input, profiles, mapping, labels, and regressions",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
+      "destination": "tests/controls/test_steam_deck_input.py"
+    },
+    {
+      "path": "tests/gui/controller/test_ui_bindings.py",
+      "disposition": "PyCab-Qt: controller input, profiles, mapping, labels, and regressions",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
+      "destination": "tests/controls/test_ui_bindings.py"
+    },
+    {
+      "path": "tests/gui/test_image_presenter.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/gui/test_route_builder_panel.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/gui/test_route_draft.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1",
+      "test_destination": "tests/controls/test_route_draft.py"
+    },
+    {
+      "path": "tests/pdi/test_asc2_req.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/protocol/test_tmcc1_acc_aux_numbers.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/requirements.txt",
+      "disposition": "Core: retain shared test tooling",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/test_pytest.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/test_version_resolution.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/native_deck_support.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_accessory_cab_captions.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_accessory_commands.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_accessory_delivery.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_accessory_snapshot.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_action_button_skins.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_active_tile_feedback.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_admin_quit.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_artwork.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_asset_discovery.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_cab_dialog_layout.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_cab_selection.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_cab_snapshot.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_cab_title.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_command_sender.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_deck.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_deck_accessory_navigation.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_deck_accessory_roster.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_deck_bindings.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_deck_controls_model.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_deck_haptics.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_deck_info_width.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_deck_launch.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_deck_roster_overflow.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_deck_route_builder.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_deck_sensor_tracks.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_dialog_bindings.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_edit_baseline.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_edit_conflicts.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_edit_conflicts_native.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_emergency_inputs.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_engine_discovery.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_gui_interface.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_gui_startup_window.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_haptic_buttons.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_haptic_coverage.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_haptic_levels.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_haptics.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_info_snapshot.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_keyboard_lifecycle.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_keypad_pointer.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_keypad_power.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_layout_controller.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_layout_delivery.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_layout_gui.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_layout_launch.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_layout_native.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_layout_snapshot.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_lcs_readback.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_lcs_scrolling.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_lcs_snapshot.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_list_scroll_bar.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_live_load.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_network_monitor.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_ops_record_clear.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_ops_snapshot.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_pane_popups.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_physical_hold_feedback.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_popup_footer_bounds.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_process_exit.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_record_clear.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_record_transactions.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_relative_step_holds.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_relative_throttles.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_retirement.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_roster_badges.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_roster_category_focus.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_roster_pointer_selection.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_roster_search.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_roster_selection_retention.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_route_feedback.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_row_height_preferences.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_safety_delivery.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_scroll_buttons.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_search_keyboard.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_session.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_shared_catalog.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_slider_lifecycle.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_snapshot_loader.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_speed_limit_dialog.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_state_changes.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_state_info.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_state_slider_bindings.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_state_value_dialog.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_switch_filters.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_tile_view_preferences.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_tmcc_roster_edit.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_train_catalog.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_train_link_snapshot.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_train_links.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_working_set_snapshot.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_qt_workspace_input.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_ui_actions.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_ui_capabilities.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_ui_command_adapter.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_ui_contracts.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_ui_halt.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_ui_input.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_ui_launcher.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_ui_momentum_presets.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_ui_package_boundary.py",
+      "disposition": "Core: moved source-boundary assertion to tests/test_ui_package_boundary.py",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_ui_panels.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_ui_profiles.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_ui_reset_repeat.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_ui_speed_step.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_ui_state_adapter.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/ui/test_ui_state_edit_commands.py",
+      "disposition": "PyCab-Qt: presentation, Qt tests, assets, or documentation",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/utils/test_base_udp_discovery.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tests/utils/test_path_utils.py",
+      "disposition": "Core PR: shared runtime, models, protocol, resources, Tk consumers, or regression coverage",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    },
+    {
+      "path": "tox.ini",
+      "disposition": "Core: normal envs plus opt-in tk-gui",
+      "source": "497bf9f9d9395e149d3588382d55a36a1ce617d1"
+    }
+  ],
+  "release_decisions": {
+    "core_version": "undecided; user considering 3.0.0",
+    "gui_version": "undecided; user suggests matching 3.0.0",
+    "local_validation_versions": "2.16.8 core / 0.1.0 GUI are prospective build fixtures only"
+  },
+  "core_pr": "https://github.com/cdswindell/PyLegacy/pull/27",
+  "core_initial_backport_sha": "b8505cfeaebbbeb059fedf9b019e44c553aaa7b4",
+  "core_backport_ref": "codex/qt-core-backports",
+  "steam_deck_revision": {
+    "core_removed": [
+      "src/pytrain/gui/controller/steam_deck_gui.py",
+      "src/pytrain/gui/controller/controls_panel.py",
+      "scripts/controlspreview.py"
+    ],
+    "qt_controller_destination": "src/pytrain_ui/controls",
+    "qt_controller_tests": "tests/controls",
+    "core_neutral_panel_types": "src/pytrain/controls/panel_types.py",
+    "core_build_script": "scripts/build_nogpio.py",
+    "core_packaging_tests": "tests/test_nogpio_packaging.py",
+    "diagnostic_destination": "PyCab-Qt/scripts/deckinfo.py",
+    "tk_launcher_aliases_removed": [
+      "landscape",
+      "deck",
+      "steam_deck",
+      "sd"
+    ],
+    "qt_push": "held until PR #27 is merged and the first new PyTrain package builds from that merge are complete",
+    "master_archive": {
+      "tag": "archive/pre-pycab-qt",
+      "commit": "78325d1fea705b90029324aeffab45c0262b3fdd",
+      "publication": "release workflow disabled during push and restored; no release run"
+    },
+    "ci_test_stabilization": "tests/protocol/sequence/test_ramp_peer.py: fixed refresh clock and serialized explicit maintenance; asynchronous release assertions retained."
+  },
+  "validation_before_steam_deck_revision": {
+    "core_default": "8106 passed, 35 skipped, 2 opt-in Tk cases deselected; two preexisting fixture warnings",
+    "tk_gui": "2617 passed in the explicit Tk suite",
+    "gui_unit": "1007 passed, 170 native scenarios deselected",
+    "native_qt": "Initial full matrix: 154 passed / 16 failed; all 16 passed corrected reruns. Later affected startup/haptic selection: 46 passed; affected artwork/startup/badge selection: 13 passed.",
+    "installed_wheels": "Prospective local core 2.16.8 + GUI 0.1.0 in clean environment; no GPIO/Tk imports; pip check passes",
+    "pycharm": "All new/modified core test files and root test hooks have zero findings after full-profile immutable-source inspections plus targeted final corrections. Qt inspections remain local and pending.",
+    "publication": "Core draft PR #27 only. PyCab-Qt repository exists publicly but has no code pushed. No master merge, tag, package upload, or Flatpak publication. GUI push held until user accepts the core PR.",
+    "core_and_tk": "10726 passed, 35 skipped; two preexisting fixture warnings",
+    "core_nogpio": "6869 passed, 2 Tk cases deselected, two preexisting fixture warnings in a clean no-GPIO environment"
+  },
+  "current_validation": "validation.json contains current test results, file hashes, and artifact ownership checks."
+}

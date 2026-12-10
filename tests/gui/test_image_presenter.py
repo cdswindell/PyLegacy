@@ -9,8 +9,7 @@ from src.pytrain.protocol.constants import CommandScope
 from src.pytrain.utils import path_utils
 
 
-# noinspection PyUnusedLocal
-def _noop(*args, **kwargs) -> None:
+def _noop(*_args, **_kwargs) -> None:
     return None
 
 
@@ -90,9 +89,9 @@ def _build_host(scope: CommandScope, ids: dict[CommandScope, int], image_cache: 
     )
 
 
-def test_clear_caches_clears_image_and_path_indexes() -> None:
-    path_utils.reset_path_index()
-    path_utils._INDEX_CACHE[(path_utils.DEFAULT_PLACES, False)] = {"cached": []}
+def test_clear_caches_clears_image_and_path_indexes(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Exercise real cache clearing without forcing unrelated tests to rescan every asset.
+    monkeypatch.setattr(path_utils, "_INDEX_CACHE", {(path_utils.DEFAULT_PLACES, False): {"cached": []}})
     host = SimpleNamespace(
         _image_cache={"cached": object()},
         reset_prod_info_cache=lambda: None,
@@ -117,6 +116,8 @@ def test_update_ignores_stale_engine_callback_for_other_scope(monkeypatch: pytes
         ids={CommandScope.ACC: 12, CommandScope.ENGINE: 7, CommandScope.TRAIN: 0},
         image_cache={(CommandScope.ENGINE, 7): object()},
     )
+    # The headless host supplies the presenter API without constructing a live GUI.
+    # noinspection PyTypeChecker
     presenter = mod.ImagePresenter(host)
     host._image_presenter = presenter
 
@@ -138,6 +139,8 @@ def test_update_uses_cached_engine_image_without_recalculating_layout(monkeypatc
         ids={CommandScope.ENGINE: 5, CommandScope.TRAIN: 0},
         image_cache={(CommandScope.ENGINE, 5): img},
     )
+    # The headless host supplies the presenter API without constructing a live GUI.
+    # noinspection PyTypeChecker
     presenter = mod.ImagePresenter(host)
     host._image_presenter = presenter
 
@@ -159,12 +162,16 @@ def test_update_accepts_relevant_engine_callback_for_active_train(monkeypatch: p
         ids={CommandScope.TRAIN: 40, CommandScope.ENGINE: 7},
         image_cache={(CommandScope.ENGINE, 7): img},
     )
+    # The headless host supplies the presenter API without constructing a live GUI.
+    # noinspection PyTypeChecker
     presenter = mod.ImagePresenter(host)
     host._image_presenter = presenter
 
     calc_calls: list[int] = []
     monkeypatch.setattr(presenter, "calc_box_size", lambda: calc_calls.append(1) or (96, 192), raising=True)
 
+    # Replay the existing engine/train callback tuple, including its train address.
+    # noinspection PyTypeChecker
     presenter.update(key=(CommandScope.ENGINE, 7, 40))
 
     assert calc_calls == []
@@ -178,6 +185,8 @@ def test_update_schedules_custom_image_lookup_without_product_lookup(monkeypatch
         scope=CommandScope.ENGINE,
         ids={CommandScope.ENGINE: 12, CommandScope.TRAIN: 0},
     )
+    # The headless host supplies the presenter API without constructing a live GUI.
+    # noinspection PyTypeChecker
     presenter = mod.ImagePresenter(host)
     presenter._executor.shutdown(wait=False, cancel_futures=True)
     presenter._executor = _RecordingExecutor()
@@ -202,6 +211,8 @@ def test_custom_image_miss_marks_checked_and_queues_update(monkeypatch: pytest.M
         scope=CommandScope.ENGINE,
         ids={CommandScope.ENGINE: 12, CommandScope.TRAIN: 0},
     )
+    # The headless host supplies the presenter API without constructing a live GUI.
+    # noinspection PyTypeChecker
     presenter = mod.ImagePresenter(host)
     monkeypatch.setattr(presenter, "update", _noop)
     monkeypatch.setattr(presenter, "refresh_box_size", _noop)
@@ -219,13 +230,19 @@ def test_custom_image_hit_caches_photo_image_and_queues_train_update(monkeypatch
         scope=CommandScope.TRAIN,
         ids={CommandScope.TRAIN: 40, CommandScope.ENGINE: 7},
     )
+    # The headless host supplies the presenter API without constructing a live GUI.
+    # noinspection PyTypeChecker
     presenter = mod.ImagePresenter(host)
     monkeypatch.setattr(presenter, "update", _noop)
     monkeypatch.setattr(presenter, "refresh_box_size", _noop)
     presenter._pending_custom_images.add(7)
     prepared = object()
+    # Replace the imported native image factory with a recording headless double.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(mod, "PhotoImage", lambda image: ("photo", image), raising=True)
 
+    # A sentinel image verifies cache ownership without creating a native Tk image.
+    # noinspection PyTypeChecker
     presenter._finish_custom_image_lookup(7, 40, prepared)
 
     assert host._image_cache[(CommandScope.ENGINE, 7)] == prepared

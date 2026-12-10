@@ -1,6 +1,7 @@
 """Engine discovery coordinator regression contracts."""
 
 from types import SimpleNamespace
+from typing import Any, cast
 from unittest.mock import Mock
 
 import pytest
@@ -18,7 +19,7 @@ from src.pytrain.protocol.constants import CREATE_TOPIC, CommandScope
 @pytest.fixture
 def discovery(monkeypatch):
     monkeypatch.setattr(ComponentStateStore, "is_built", lambda: True)
-    state = {"value": None}
+    state: dict[str, Any] = {"value": None}
     monkeypatch.setattr(
         ComponentStateStore,
         "get_state",
@@ -71,14 +72,14 @@ def test_start_subscribes_and_stop_unsubscribes(monkeypatch, discovery):
         lambda: SimpleNamespace(subscribe=subscribe, unsubscribe=unsubscribe),
     )
     monkeypatch.setattr(PdiListener, "enqueue_command", lambda request: None)
-    monkeypatch.setattr(service, "_arm_timeout", lambda: None)
+    monkeypatch.setitem(vars(service), "_arm_timeout", lambda: None)
 
     service.start()
     assert subscribers == expected
     service.start()  # Idempotent registration.
     assert subscribers == expected
 
-    notification = BleReq(bytes.fromhex("d1760012000030373337a7df"), PdiCommand.BLE_RX)
+    notification = BleReq(bytes.fromhex("d1760012000030373337a7df"), cast(PdiCommand, PdiCommand.BLE_RX))
     for registered_subscriber, topic, registered_action in tuple(subscribers):
         if topic == CREATE_TOPIC and registered_action is None:
             registered_subscriber(notification)
@@ -127,7 +128,7 @@ def test_duplicate_requests_from_multiple_sources_are_suppressed(discovery):
 )
 def test_ble_programming_requests_discovery(discovery, packet_hex):
     service, _, callback = discovery
-    notification = BleReq(bytes.fromhex(packet_hex), PdiCommand.BLE_RX)
+    notification = BleReq(bytes.fromhex(packet_hex), cast(PdiCommand, PdiCommand.BLE_RX))
     service(notification)
     callback.assert_called_once_with(notification.tmcc_id)
 
@@ -135,7 +136,7 @@ def test_ble_programming_requests_discovery(discovery, packet_hex):
 def test_ble_programming_existing_engine_is_ignored(discovery):
     service, state, callback = discovery
     state["value"] = SimpleNamespace(is_deleted=False, comp_data=object(), is_comp_data_record=True, record_no=3)
-    service(BleReq(bytes.fromhex("d1760012000030373337a7df"), PdiCommand.BLE_RX))
+    service(BleReq(bytes.fromhex("d1760012000030373337a7df"), cast(PdiCommand, PdiCommand.BLE_RX)))
     callback.assert_not_called()
 
 
@@ -164,7 +165,7 @@ def test_d4_traversal_requests_first_and_full_next_record(discovery, monkeypatch
     service, _, callback = discovery
     sent = []
     monkeypatch.setattr(PdiListener, "enqueue_command", lambda request: sent.append(request))
-    monkeypatch.setattr(service, "_arm_timeout", lambda: None)
+    monkeypatch.setitem(vars(service), "_arm_timeout", lambda: None)
     service._started = True
     assert service.request_discovery(737)
     assert sent[-1].action == D4Action.FIRST_REC
@@ -183,19 +184,19 @@ def traversal(discovery, monkeypatch):
     service, state, callback = discovery
     sent = []
     monkeypatch.setattr(PdiListener, "enqueue_command", sent.append)
-    monkeypatch.setattr(service, "_arm_timeout", lambda: None)
+    monkeypatch.setitem(vars(service), "_arm_timeout", lambda: None)
     service._started = True
     return service, state, callback, sent
 
 
 def _first_record(record_no):
-    response = D4Req(record_no, PdiCommand.D4_ENGINE, D4Action.FIRST_REC)
+    response = D4Req(record_no, action=D4Action.FIRST_REC)
     response._next_record_no = record_no
     return response
 
 
 def _next_record(record_no, next_record, tmcc_id, complete=True):
-    response = D4Req(record_no, PdiCommand.D4_ENGINE, D4Action.NEXT_REC)
+    response = D4Req(record_no, action=D4Action.NEXT_REC)
     response._next_record_no = next_record
     response._tmcc_id = tmcc_id
     response._comp_data_record = complete
@@ -206,10 +207,11 @@ def _next_record(record_no, next_record, tmcc_id, complete=True):
 def test_traversal_stops_at_matching_record(traversal, monkeypatch):
     service, state, _, sent = traversal
     verified = []
-    monkeypatch.setattr(service, "_verify_found", verified.append)
+    monkeypatch.setitem(vars(service), "_verify_found", verified.append)
 
     class FakeWatcher:
-        def __init__(self, state, callback):
+        def __init__(self, observed_state, callback):
+            assert observed_state is not None
             self.callback = callback
 
         def shutdown(self):
@@ -316,7 +318,8 @@ def test_2d_discovery_sends_memory_query(traversal, monkeypatch):
     service, state, callback, sent = traversal
 
     class FakeWatcher:
-        def __init__(self, state, action):
+        def __init__(self, observed_state, action):
+            assert observed_state is not None
             self.action = action
             self.stopped = False
 
@@ -338,10 +341,12 @@ def test_2d_discovery_sends_memory_query(traversal, monkeypatch):
     assert sent[0].pdi_command == PdiCommand.BASE_MEMORY
     assert sent[0].tmcc_id == 37
     watcher = service._watcher
+    assert isinstance(watcher, FakeWatcher)
     service._verify_found(37)
-    assert service._active == 37  # An incomplete state cannot finish discovery.
+    assert vars(service)["_active"] == 37  # An incomplete state cannot finish discovery.
     state["value"].is_comp_data_record = True
     state["value"].comp_data = SimpleNamespace(is_active=lambda: True, as_bytes=lambda: bytes(0x19))
+    assert watcher is not None
     watcher.action()
     assert service._active is None
     assert watcher.stopped
@@ -365,9 +370,11 @@ def test_correct_default_momentum_only_when_both_bytes_uninitialized(monkeypatch
     raw[0x17] = setting
     raw[0x18] = momentum
     data = SimpleNamespace(momentum=momentum, momentum_setting=setting, as_bytes=lambda: bytes(raw))
-    state = SimpleNamespace(tmcc_id=113, comp_data=data)
+    record = SimpleNamespace(tmcc_id=113, comp_data=data)
 
-    def make_request(field, value, state):
+    def make_request(field, value, state, transform):
+        assert state.comp_data is data
+        assert transform(value) == value
         generated.append((field, value))
         return SimpleNamespace(field=field, value=value)
 
@@ -376,7 +383,7 @@ def test_correct_default_momentum_only_when_both_bytes_uninitialized(monkeypatch
     monkeypatch.setattr(BaseReq, "create_base_query_request", lambda current: query)
     monkeypatch.setattr(PdiListener, "enqueue_command", sent.append)
 
-    EngineDiscoveryService._correct_default_momentum(state)
+    EngineDiscoveryService._correct_default_momentum(record)
 
     assert generated == expected
     assert [(request.field, request.value) for request in sent] == (expected + ([("query", None)] if expected else []))
@@ -395,10 +402,12 @@ def test_momentum_correction_requires_both_writes_before_queueing(monkeypatch, f
     raw = bytearray(0x19)
     raw[0x17] = raw[0x18] = 0xFF
     data = SimpleNamespace(momentum=0xFF, momentum_setting=0xFF, as_bytes=lambda: bytes(raw))
-    state = SimpleNamespace(tmcc_id=113, comp_data=data)
+    record = SimpleNamespace(tmcc_id=113, comp_data=data)
     sent = []
 
-    def make_request(field, value, state):
+    def make_request(field, value, state, transform):
+        assert state.comp_data is data
+        assert transform(value) == value
         return None if field == failed_field else SimpleNamespace(field=field, value=value)
 
     monkeypatch.setattr(CompData, "generate_update_req", make_request)
@@ -409,8 +418,23 @@ def test_momentum_correction_requires_both_writes_before_queueing(monkeypatch, f
         lambda current: pytest.fail("Query must not be sent when an update cannot be generated"),
     )
 
-    EngineDiscoveryService._correct_default_momentum(state)
+    EngineDiscoveryService._correct_default_momentum(record)
 
     assert not sent
     assert data.momentum == 0xFF
     assert data.momentum_setting == 0xFF
+
+
+def test_momentum_discovery_default_retains_raw_setting_after_converter_added(monkeypatch):
+    from src.pytrain.db.component_state import ComponentStateDict
+    from src.pytrain.protocol.constants import CommandScope
+
+    state = ComponentStateDict(CommandScope.ENGINE)[31]
+    state.initialize(CommandScope.ENGINE, 31)
+    state.comp_data.momentum = state.comp_data.momentum_setting = 0xFF
+    sent = []
+    monkeypatch.setattr(PdiListener, "enqueue_command", sent.append)
+    EngineDiscoveryService._correct_default_momentum(state)
+    assert len(sent) == 3
+    assert [(request.start, request.data_bytes) for request in sent[:2]] == [(0x18, b"\x00"), (0x17, b"\x63")]
+    assert sent[2].tmcc_id == 31

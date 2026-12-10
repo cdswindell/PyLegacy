@@ -25,8 +25,8 @@ jobs:
           name: python-package-distributions
           path: dist/
 
-  build-deck:
-    name: Build pytrain-ogr-deck distribution
+  build-nogpio:
+    name: Build pytrain-ogr-nogpio distribution
     runs-on: ubuntu-latest
 
     steps:
@@ -36,17 +36,17 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install pypa/build
-        # setuptools-scm is needed outside the build as well: build_deck.py reads the
+        # setuptools-scm is needed outside the build as well: build_nogpio.py reads the
         # version before it rewrites pyproject.toml, so the rewrite cannot make the
         # working tree look dirty and add a local segment PyPI rejects
         run: python3 -m pip install build setuptools-scm
       - name: Build a binary wheel and a source tarball
-        run: python3 scripts/build_deck.py --outdir dist-deck
+        run: python3 scripts/build_nogpio.py --outdir dist-nogpio
       - name: Store the distribution packages
         uses: actions/upload-artifact@v7
         with:
-          name: python-package-distributions-deck
-          path: dist-deck/
+          name: python-package-distributions-nogpio
+          path: dist-nogpio/
 
   pypi-publish:
     name: Upload release to PyPI
@@ -67,50 +67,23 @@ jobs:
       - name: Publish package distributions to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
 
-  pypi-publish-deck:
-    name: Upload pytrain-ogr-deck release to PyPI
+  pypi-publish-nogpio:
+    name: Upload pytrain-ogr-nogpio release to PyPI
     needs:
-      - build-deck
+      - build-nogpio
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/pytrain-ogr-deck
+      url: https://pypi.org/p/pytrain-ogr-nogpio
     permissions:
       id-token: write
     steps:
       - name: Download all the dists
         uses: actions/download-artifact@v7
         with:
-          name: python-package-distributions-deck
+          name: python-package-distributions-nogpio
           path: dist/
       - name: Publish package distributions to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
 
-  notify-pycab:
-    name: Trigger PyCab Flatpak release
-    needs:
-      - pypi-publish
-      - pypi-publish-deck
-    runs-on: ubuntu-latest
-    steps:
-      - name: Dispatch PyCab release after both PyPI publications
-        env:
-          PYCAB_DISPATCH_TOKEN: ${{ secrets.PYCAB_DISPATCH_TOKEN }}
-          PYTRAIN_TAG: ${{ github.ref_name }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -z "$PYCAB_DISPATCH_TOKEN" ]]; then
-            echo "::notice::PYCAB_DISPATCH_TOKEN not configured; scheduled PyCab polling remains available."
-            exit 0
-          fi
-          [[ "$PYTRAIN_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
-            echo "::notice::Skipping PyCab dispatch for non-numeric tag: $PYTRAIN_TAG"
-            exit 0
-          }
-          GH_TOKEN="$PYCAB_DISPATCH_TOKEN" gh api \
-            --method POST \
-            repos/cdswindell/PyCab-Flatpak/dispatches \
-            -f event_type=pytrain-release \
-            -f "client_payload[version]=$PYTRAIN_TAG"
-          echo "Dispatched PyCab release for PyTrain $PYTRAIN_TAG"
+  # Flatpak releases are triggered by PyCab-Qt publications, not core tags.

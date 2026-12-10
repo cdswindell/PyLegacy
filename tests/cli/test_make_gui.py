@@ -17,7 +17,6 @@ import src.pytrain.cli.make_gui as mod
 from src.pytrain.cli.make_gui import MakeGui
 from src.pytrain.gui.component_state_gui import ComponentStateGui
 from src.pytrain.gui.controller.engine_gui import EngineGui
-from src.pytrain.gui.controller.steam_deck_gui import SteamDeckGui
 
 
 @pytest.fixture
@@ -164,49 +163,10 @@ def test_shell_script_renders_packaged_template_from_another_working_directory(
     assert "___" not in written
 
 
-def test_landscape_aliases_template_and_font_selection() -> None:
-    assert mod.GUI_ARG_TO_CLASS["landscape"] is mod.SteamDeckGui
-    assert mod.GUI_ARG_TO_CLASS["steam_deck"] is mod.SteamDeckGui
-    assert mod.GUI_ARG_TO_CLASS["deck"] is mod.SteamDeckGui
-    template = mod.CLASS_TO_TEMPLATE[mod.SteamDeckGui]
-    assert "width=__WIDTH__" in template
-    assert "height=__HEIGHT__" in template
-    assert "controller_profile=__CONTROLLER_PROFILE__" in template
-    assert {mod.EngineGui, mod.SteamDeckGui}.issubset(mod.NEED_FONTS)
-
-
 def test_project_packages_digital_dream_fonts() -> None:
     project = Path(__file__).parents[2] / "pyproject.toml"
 
     assert '"pytrain.gui" = ["fonts/**/*.ttf"]' in project.read_text(encoding="utf-8")
-
-
-def test_harvest_landscape_config_includes_native_size_and_profile() -> None:
-    mg = MakeGui.__new__(MakeGui)
-    mg._gui_config = {}
-    mg._args = SimpleNamespace(
-        width=1280,
-        height=800,
-        controller_profile="~/deck-controls.json",
-    )
-
-    mg.harvest_gui_config()
-
-    assert mg._gui_config["__WIDTH__"] == "1280"
-    assert mg._gui_config["__HEIGHT__"] == "800"
-    assert mg._gui_config["__CONTROLLER_PROFILE__"] == "'~/deck-controls.json'"
-
-
-def test_make_gui_parser_constructs_landscape_controller() -> None:
-    with mock.patch.object(builtins, "input", return_value="n"):
-        mg = MakeGui("-client landscape -controller_profile ~/deck-controls.json".split())
-
-    assert mg._gui_class is mod.SteamDeckGui
-    assert mg._args.width == 1280
-    assert mg._args.height == 800
-    assert mg.construct_gui_stmt() == (
-        "SteamDeckGui(width=1280, height=800, controller_profile='~/deck-controls.json')"
-    )
 
 
 # noinspection unresolved-references
@@ -227,13 +187,6 @@ def test_font_install_uses_xdg_directory_refreshes_and_verifies(tmp_path, monkey
     assert result == installed
     assert (installed / "digital.ttf").exists()
     assert runs == [["fc-cache", "-f", str(installed)]]
-
-
-def test_steam_deck_gui_reports_its_platform() -> None:
-    mg = MakeGui.__new__(MakeGui)
-    mg._gui_class = SteamDeckGui
-
-    assert mg.platform == "steamdeck"
 
 
 @pytest.mark.parametrize("gui_class", [EngineGui, ComponentStateGui, None])
@@ -257,7 +210,7 @@ def test_launch_template_exposes_the_platform_placeholder() -> None:
 
 @pytest.mark.parametrize(
     "gui_class, expected",
-    [(SteamDeckGui, "steamdeck"), (EngineGui, "")],
+    [(EngineGui, "")],
 )
 def test_shell_script_exports_the_platform_it_was_generated_for(launcher_factory, gui_class, expected) -> None:
     mg = launcher_factory(gui_class=gui_class)
@@ -270,46 +223,8 @@ def test_shell_script_exports_the_platform_it_was_generated_for(launcher_factory
     assert "___" not in written  # every placeholder resolved
 
 
-def test_postprocess_config_records_the_platform() -> None:
-    mg = MakeGui.__new__(MakeGui)
-    mg._gui_class = SteamDeckGui
-    mg._imports = "from pytrain import *"
-    mg._gui_config = {"__WIDTH__": "1280", "__HEIGHT__": "800", "__CONTROLLER_PROFILE__": "None"}
-    mg._config = {}
-
-    mg.postprocess_config()
-
-    assert mg._config["___PLATFORM___"] == "steamdeck"
-
-
-def test_landscape_omits_desktop_autostart_by_default() -> None:
-    # The Deck launches PyTrain from Steam, so an autostart entry that also starts it
-    # with the desktop session is redundant -- it is opt-in there.
-    with mock.patch.object(builtins, "input", return_value="n"):
-        mg = MakeGui("-client landscape".split())
-
-    assert mg._args.desktop_autostart is False
-    assert mg._desktop_autostart is False
-
-
-def test_landscape_installs_desktop_autostart_when_asked() -> None:
-    with mock.patch.object(builtins, "input", return_value="n"):
-        mg = MakeGui("-client landscape -desktop_autostart".split())
-
-    assert mg._desktop_autostart is True
-
-
-def test_desktop_autostart_abbreviates() -> None:
-    # The deck subparser is allow_abbrev=True and no other deck option starts with "d".
-    with mock.patch.object(builtins, "input", return_value="n"):
-        mg = MakeGui("-client landscape -desktop".split())
-
-    assert mg._desktop_autostart is True
-
-
 def test_other_guis_still_autostart_unconditionally() -> None:
-    # Only the deck subparser defines the flag; everything else keeps the entry, which
-    # is what the getattr default in postprocess_args is for.
+    # Tk launchers continue to create the desktop autostart entry.
     with mock.patch.object(builtins, "input", return_value="n"):
         mg = MakeGui("-client component_state".split())
 
@@ -345,7 +260,7 @@ def test_install_without_autostart_removes_a_stale_entry(tmp_path, monkeypatch) 
     mg.install()
 
     assert not mg._desktop_path.exists()
-    # The rest of the install still happened -- notably the buttons file, which sits
+    # The rest of the installation still happened -- notably the buttons file, which sits
     # after the autostart step and used to be skipped by its abort path.
     assert mg._config["___BUTTONS___"] == str(tmp_path / "buttons.py")
 
@@ -363,7 +278,7 @@ def test_install_with_autostart_writes_the_entry(tmp_path, monkeypatch) -> None:
     mg.install()
 
     assert written == ["desktop"]
-    # The install carries on past the autostart step.
+    # The installation carries on past the autostart step.
     assert mg._config["___BUTTONS___"] == str(tmp_path / "buttons.py")
 
 
@@ -378,8 +293,8 @@ def test_install_aborts_when_the_autostart_entry_cannot_be_written(tmp_path, mon
     assert "___BUTTONS___" not in mg._config
 
 
-def test_gui_is_present_with_only_a_launcher(tmp_path, monkeypatch) -> None:
-    # A Steam-launched Deck install has no autostart entry; -remove still has to find it.
+def test_gui_is_present_with_only_a_launcher(tmp_path) -> None:
+    # A partial installation may have only its launcher; removal must still find it.
     mg = MakeGui.__new__(MakeGui)
     mg._home = str(tmp_path)
     (tmp_path / "launch_pytrain.bash").write_text("#!/bin/bash\n", encoding="utf-8")
@@ -392,3 +307,9 @@ def test_gui_is_absent_when_nothing_was_installed(tmp_path) -> None:
     mg._home = str(tmp_path)
 
     assert mg.is_gui_present is False
+
+
+@pytest.mark.parametrize("alias", ["landscape", "deck", "steam_deck", "sd"])
+def test_retired_tk_deck_launchers_are_rejected(alias: str) -> None:
+    with pytest.raises(SystemExit):
+        MakeGui(["-client", alias])

@@ -28,7 +28,9 @@ class TestAccAuxNumbers:
 
     @pytest.mark.parametrize("digit", DIGITS)
     def test_as_bytes_is_the_numeric(self, digit):
-        req = CommandReq(TMCC1AuxCommandEnum.by_name(f"AUX_NUMBER_{digit}"), address=5, scope=CommandScope.ACC)
+        member = TMCC1AuxCommandEnum.by_name(f"AUX_NUMBER_{digit}")
+        assert member is not None
+        req = CommandReq(member, address=5, scope=CommandScope.ACC)
         expected = CommandReq(TMCC1AuxCommandEnum.NUMERIC, address=5, scope=CommandScope.ACC, data=digit)
         assert req.as_bytes == expected.as_bytes
 
@@ -46,7 +48,7 @@ class TestAccAuxNumbers:
         req.send()
         prefix = CommandReq(TMCC1AuxCommandEnum.AUX1_OPT_ONE, address=5, scope=CommandScope.ACC).as_bytes
         as_bytes = [cmd if isinstance(cmd, bytes) else cmd.as_bytes for cmd in sent]
-        assert as_bytes == [prefix, prefix, req.as_bytes]
+        assert as_bytes == [prefix, req.as_bytes]
 
     def test_alias_map_untouched(self):
         # the alias map is built from the engine enum only; the new ACC members must not appear in it
