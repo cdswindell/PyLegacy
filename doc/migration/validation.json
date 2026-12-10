@@ -69,11 +69,27 @@
     "native_deselected": 170
   },
   "qt_native": {
-    "status": "Full run still in progress; one failure observed near the end; investigate after completion."
+    "full_run": {
+      "passed": 169,
+      "failed": 1,
+      "unit_deselected": 1768
+    },
+    "initial_failure": "test_cab_and_accessory_info_tabs_preserve_navigation_and_confirm_discard: SENSOR artwork double-click",
+    "isolated_original_scenario": "passed on rerun",
+    "test_harness_correction": "Send both real mouse clicks consecutively with delay=0, before draining queued UI work. Preserve the application 400 ms gesture limit and all assertions; production Qt code is unchanged.",
+    "corrected_scenario": {
+      "consecutive_passing_runs": 3,
+      "seconds": [
+        22.81,
+        24.9,
+        22.86
+      ]
+    },
+    "full_suite_rerun_after_harness_only_change": false
   },
   "pycharm_qt_tests": {
     "findings": 0,
-    "method": "Full default profile on all extracted Qt tests; final spelling-only correction verified in a fresh targeted snapshot."
+    "method": "Full default profile on all extracted Qt tests, with final network-spelling and gesture-test corrections verified in fresh targeted snapshots."
   },
   "artifact_ownership": [
     {
@@ -229,7 +245,7 @@
     "tests/ui/test_qt_snapshot_loader.py": "02caa4194de29fd9a280bc469341ac39df945a84617938e13f1bb3aae330d8d3",
     "tests/ui/test_qt_speed_limit_dialog.py": "a90b97721f4aea109902fae9f5cef431ead3af33ca0e9f9dab373dc85b780da0",
     "tests/ui/test_qt_state_changes.py": "dd1ed94faade3e186a1a573b9f1f4ee66291aa2730fc1b56206415d02529f161",
-    "tests/ui/test_qt_state_info.py": "50f281027bb4f10533ab72a48af953ec22b8d2a9c36d7d2047f3c409ba19c445",
+    "tests/ui/test_qt_state_info.py": "28ce0ae954823d71ea7ee47be2532ecaaa8688e82c57c4bdc3b2ec89934d13c7",
     "tests/ui/test_qt_state_slider_bindings.py": "5dbfbb8a448be049cd8113941fc8877d0f19d1410d64d0953471c44df6313397",
     "tests/ui/test_qt_state_value_dialog.py": "ffbec9a82be41ba60053de28dd7ee0fa9dbbe20f40526e9fb6675cd8d0a0dc7e",
     "tests/ui/test_qt_switch_filters.py": "e3602f9dd2bdbf77a2fa51947fe78ad6dc5ebc6a00449e3b092e04fafd42e614",
@@ -264,5 +280,19 @@
     "test": "tests/protocol/sequence/test_ramp_peer.py::test_release_is_nonblocking_and_claim_refresh_is_not_a_handoff",
     "fix": "Freeze the refresh clock beyond the deadline and serialize the explicit maintenance step against its worker. Preserve asynchronous release assertions.",
     "local_validation": "57 ramp-peer tests, 30 repeated targeted runs, 7345 normal core tests, and 9663 core/Tk tests passed."
+  },
+  "core_ci": {
+    "commit": "15b8378dc587df4d3e4a34b12f45e8fab79fed56",
+    "python": [
+      "3.11",
+      "3.12",
+      "3.13",
+      "3.14"
+    ],
+    "conclusion": "success",
+    "run_url": "https://github.com/cdswindell/PyLegacy/actions/runs/48640969358"
+  },
+  "qt_launch_update_selection": {
+    "passed": 29
   }
 }

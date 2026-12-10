@@ -2999,7 +2999,8 @@
       "tag": "archive/pre-pycab-qt",
       "commit": "78325d1fea705b90029324aeffab45c0262b3fdd",
       "publication": "release workflow disabled during push and restored; no release run"
-    }
+    },
+    "ci_test_stabilization": "tests/protocol/sequence/test_ramp_peer.py: fixed refresh clock and serialized explicit maintenance; asynchronous release assertions retained."
   },
   "validation_before_steam_deck_revision": {
     "core_default": "8106 passed, 35 skipped, 2 opt-in Tk cases deselected; two preexisting fixture warnings",
