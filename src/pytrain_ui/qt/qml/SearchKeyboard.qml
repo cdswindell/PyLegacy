@@ -5,13 +5,14 @@ import QtQuick.Layouts
 Popup {
     id: root
     property Item popupOwner: null
-    PanePopupScope { popup: root; owner: root.popupOwner; saveButton: keyboardSave; cancelButton: keyboardCancel }
+    PanePopupScope { id: paneScope; popup: root; owner: root.popupOwner; saveButton: keyboardSave; cancelButton: keyboardCancel }
     PanelMetrics { id: panelMetrics }
     // Keep fixed metrics independent of child font/layout changes during disposal.
     readonly property int footerKeyHeight: panelMetrics.footerActionHeight(22)
     readonly property real footerGap: panelMetrics.footerOffset(footerKeyHeight, 8)
     objectName: "searchKeyboard"
     property string title: "Search"
+    readonly property bool appendToName: paneScope.deckScope && /(?:Road|Route) Name$/.test(title)
     property var saveEntry: null
     property int entryLimit: targetField ? targetField.maximumLength : 32767
     property string errorText: ""
@@ -41,12 +42,17 @@ Popup {
         entry.text = text
         errorText = ""
         open()
-        entry.forceActiveFocus()
-        if (targetField)
-            entry.selectAll()
-        else
-            entry.cursorPosition = entry.length
+        focusEntry()
     }
+    function focusEntry() {
+        entry.forceActiveFocus(Qt.PopupFocusReason)
+        if (targetField && !appendToName) entry.selectAll()
+        else {
+            entry.deselect()
+            entry.cursorPosition = entry.length
+        }
+    }
+    onOpened: if (root.appendToName) Qt.callLater(function() { if (root.visible) root.focusEntry() })
     function publish() {
         if (targetField) {
             targetField.text = entry.text
@@ -125,6 +131,13 @@ Popup {
             spacing: 8
             TextField {
                 id: entry
+                Binding {
+                    target: entry
+                    property: "cursorVisible"
+                    when: root.appendToName
+                    value: root.visible
+                    restoreMode: Binding.RestoreBindingOrValue
+                }
                 objectName: "searchKeyboardEntry"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 60

@@ -144,10 +144,19 @@ def app_factory(argv):
                         if item.isVisible() and item.objectName() == "operationsIdBadge"}
 
             def row_colors():
-                return {evaluate("rowData.tmccId", item):
-                        (item.property("color").name(), evaluate("String(border.color)", item))
-                        for item in descendants(window.contentItem())
-                        if item.isVisible() and item.objectName() == "operationsRosterRow"}
+                rows = [item for item in descendants(window.contentItem())
+                        if item.isVisible() and item.objectName() == "operationsRosterRow"]
+                result = {}
+                for item in rows:
+                    border = evaluate("String(border.color)", item)
+                    if item.property("controllerHighlighted"):
+                        assert border == "#55c7ff" and evaluate("border.width", item) == 3
+                    else:
+                        expected = ("#567d69" if item.property("aligned") else
+                                    "#8b7652" if item.property("unaligned") else "#5b6c7d")
+                        assert border == expected, "Unselected borders must retain state coding"
+                    result[evaluate("rowData.tmccId", item)] = item.property("color").name()
+                return result
 
             def open_options(prefix="operations"):
                 tab = visible(prefix + "OptionsTab")
@@ -369,7 +378,7 @@ def app_factory(argv):
             resized_source = store.get_state(CommandScope.SWITCH, 2)
             resized_source.update(CommandReq.build(TMCC1SwitchCommandEnum.THRU, 2))
             pump_events(120)
-            assert row_colors()[2] == ("#264c40", "#567d69")
+            assert row_colors()[2] == "#264c40"
             check_row_size(156, 64)
             resized_source.update(CommandReq.build(TMCC1SwitchCommandEnum.OUT, 2))
             choose_row_size("Small")
@@ -383,15 +392,15 @@ def app_factory(argv):
             pump_events(60)
             colors = badge_colors()
             assert colors[40] == "#18232e"
-            assert row_colors()[40] == ("#27343f", "#5b6c7d")
+            assert row_colors()[40] == "#27343f"
             click(tab("Thru"))
             assert set(ids()) == set(range(1, 40, 2))
             assert set(badge_colors().values()) == {"#23694c"}
-            assert set(row_colors().values()) == {("#264c40", "#567d69")}
+            assert set(row_colors().values()) == {"#264c40"}
             click(tab("Out"))
             assert set(ids()) == set(range(2, 40, 2))
             assert set(badge_colors().values()) == {"#4b3920"}
-            assert set(row_colors().values()) == {("#51442f", "#8b7652")}
+            assert set(row_colors().values()) == {"#51442f"}
             evaluate('switchOpsView.sortKey = "tmccId"')
             assert ids() == list(range(2, 40, 2))
             evaluate('searchField.text = "Switch 40"', visible("operationsRoster"))
@@ -410,7 +419,7 @@ def app_factory(argv):
             evaluate('switchOpsController.commandReceived(2, "SWITCH")')
             pump_events(60)
             assert 2 in ids()
-            assert row_colors()[2] == ("#51442f", "#8b7652")
+            assert row_colors()[2] == "#51442f"
             state = store.get_state(CommandScope.SWITCH, 2)
             state.update(CommandReq.build(TMCC1SwitchCommandEnum.THRU, 2))
             # Base state feedback need not produce a TMCC dispatcher notification.
@@ -421,7 +430,7 @@ def app_factory(argv):
                 pump_events(10)
             assert 2 not in ids(), "Authoritative state changes must update filter membership"
             click(tab("All"))
-            assert row_colors()[2] == ("#264c40", "#567d69")
+            assert row_colors()[2] == "#264c40"
             click(tab("Out"))
 
             roster = visible("operationsRoster")
@@ -456,18 +465,18 @@ def app_factory(argv):
             pump_events(100)
             assert badge_colors() == {1: "#23694c", 2: "#4b3920", 3: "#18232e"}, badge_colors()
             assert row_colors() == {
-                1: ("#264c40", "#567d69"),
-                2: ("#51442f", "#8b7652"),
-                3: ("#27343f", "#5b6c7d"),
+                1: "#264c40",
+                2: "#51442f",
+                3: "#27343f",
             }, row_colors()
             source = store.get_state(CommandScope.SWITCH, 2)
             source.update(CommandReq.build(TMCC1SwitchCommandEnum.THRU, 2))
             wait_until(lambda: badge_colors().get(2) == "#23694c")
             assert badge_colors()[2] == "#23694c"
-            assert row_colors()[2] == ("#264c40", "#567d69")
+            assert row_colors()[2] == "#264c40"
             source.update(CommandReq.build(TMCC1SwitchCommandEnum.OUT, 2))
-            wait_until(lambda: row_colors().get(2) == ("#51442f", "#8b7652"))
-            assert row_colors()[2] == ("#51442f", "#8b7652")
+            wait_until(lambda: row_colors().get(2) == "#51442f")
+            assert row_colors()[2] == "#51442f"
             evaluate('window.changeScope("SWITCH", false)')
             click(tab("All"))
             created = store.get_state(CommandScope.SWITCH, 42)

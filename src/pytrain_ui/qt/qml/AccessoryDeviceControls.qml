@@ -15,6 +15,7 @@ Item {
     required property bool compact
     property bool showTmccTab: true
     property bool deckLayout: false
+    property bool piLayout: false
     signal configureRequested()
     property real tabScale: 1
     property real tabLabelPixelSize: 18
@@ -252,6 +253,7 @@ Item {
 
             AccessoryCabKeys {
                 id: keypad
+                decoratorScale: root.piLayout ? 7 / 6 : 1
                 contentScale: Math.min(root.keyContentScale, Math.max(1, keyHeight / 196 * 2.5))
                 anchors.left: parent.left
                 anchors.right: parent.right

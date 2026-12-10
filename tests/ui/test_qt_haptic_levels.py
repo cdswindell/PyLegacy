@@ -259,6 +259,7 @@ ApplicationWindow {
         controlsOnly: true; controller: backend; infoController: null
     }
     StateValueDialog { id: editor }
+    SpeedLimitDialog { id: limiter }
 }
 """, QUrl.fromLocalFile(str(Path("src/pytrain_ui/qt/qml/SliderLevels.qml").resolve())))
 assert component.isReady(), [error.toString() for error in component.errors()]
@@ -365,25 +366,44 @@ for width,height in ((720,1280),(639,800),(800,1280)):
             event("release",end,touch)
             value("operating.controllerMoveAnalog(3);operating.controllerMoveAnalog(0)")
             assert len(feedback.levels) == before + 3
-    before = feedback.calls
-    value("editor.openFor('Mom',true,3,'ENGINE 10',3)")
-    QTest.qWait(40)
-    slider = named("stateValueSlider")
-    handle = slider.property("handle")
-    position = handle.mapToScene(handle.boundingRect().center()).toPoint()
-    event("press",position,False)
-    for step in (4,6):
-        coordinates = json.loads(value(
-            "(function(){var f=("+str(step)+"-from)/(to-from);"
-            "var p=mapToItem(null,leftPadding+f*(availableWidth-handle.width)+handle.width/2,height/2);"
-            "return JSON.stringify([p.x,p.y]);})()",slider))
-        end = QPoint(round(coordinates[0]),round(coordinates[1]))
-        event("move",end,False)
-    assert feedback.calls == before + 2, "The native Momentum slider must acknowledge distinct dragged levels"
-    slider.setProperty("value",5)
-    event("release",end,False)
-    value("editor.close()")
-    assert feedback.calls == before + 2
+    for kind,initial,steps in (("Mom",3,(4,6)),("Brake",2,(4,6)),
+                               ("Effort",12,(16,24)),("RPM",2,(4,6)),("Speed Lim",10,(15,25))):
+        for touch in (False,True):
+            before = feedback.calls
+            if kind == "Speed Lim":
+                value("limiter.openFor(10,31,'ENGINE 10',31)")
+            else:
+                value("editor.openFor('"+kind+"',true,"+str(initial)+",'ENGINE 10',3)")
+            QTest.qWait(40)
+            slider = named("speedLimitSlider" if kind == "Speed Lim" else "stateValueSlider")
+            handle = slider.property("handle")
+            assert value("handle.objectName === 'cabValueSliderHandle'",slider)
+            assert value("background.objectName === 'cabValueSliderTrough'",slider)
+            assert value("handle.width >= 96 && handle.height >= 64",slider)
+            assert value("handle.children.some(item => item.objectName === 'cabValueSliderGrip')",slider)
+            position = handle.mapToScene(handle.boundingRect().center()).toPoint()
+            event("press",position,touch)
+            assert feedback.calls == before
+            for step in steps:
+                coordinates = json.loads(value(
+                    "(function(){var f=("+str(step)+"-from)/(to-from);"
+                    "var p=mapToItem(null,leftPadding+f*(availableWidth-handle.width)+handle.width/2,height/2);"
+                    "return JSON.stringify([p.x,p.y]);})()",slider))
+                end = QPoint(round(coordinates[0]),round(coordinates[1]))
+                event("move",end,touch)
+            assert feedback.calls == before + 2, (kind,touch,feedback.calls-before)
+            event("move",end+QPoint(0,1),touch)
+            event("release",end,touch)
+            assert feedback.calls == before + 2, "Same-step motion and release must be silent"
+            assert slider.property("value") == steps[-1], "Absolute state controls must retain the selected value"
+            if kind == "Speed Lim":
+                assert value("limiter.entryText") == str(steps[-1])
+            elif kind != "Mom":
+                assert value("editor.draftValue") == steps[-1]
+            slider.setProperty("value",initial)
+            assert feedback.calls == before + 2, "Programmatic value changes must be silent"
+            value("limiter.close()" if kind == "Speed Lim" else "editor.close()")
+
 window.close()
 print("SLIDER_LEVELS_OK")
 '''

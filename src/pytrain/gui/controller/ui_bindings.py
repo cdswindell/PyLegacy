@@ -9,6 +9,7 @@ from typing import Mapping
 # custom profiles retain their navigation without acquiring new required sections.
 DEFAULT_UI_BINDINGS: dict[str, dict[str, tuple[str, ...]]] = {
     "popup": {"save": ("button:0",), "close": ("button:2",), "back": ("button:1",)},
+    "state_slider": {"adjust": ("action:direction",)},
     "help": {
         "previous": ("dpad:up",),
         "next": ("dpad:down",),
@@ -79,7 +80,7 @@ DEFAULT_UI_BINDINGS: dict[str, dict[str, tuple[str, ...]]] = {
         "ignore": ("action:direction",),
     },
 }
-UI_PARENTS = {name: "popup" for name in ("help", "chooser", "lcs", "route_picker", "route_builder")}
+UI_PARENTS = {name: "popup" for name in ("help", "chooser", "lcs", "route_picker", "route_builder", "state_slider")}
 UI_PARENTS.update(
     {name: "catalog" for name in ("switch_catalog", "route_catalog", "accessory_catalog", "relay_catalog")}
 )

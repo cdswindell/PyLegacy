@@ -121,7 +121,13 @@ CAB-1 engine, TMCC accessory, and operating-accessory relative controls share th
 
 The **Controls** tab changes with engine and control type. Corner marks show what happens on a hold. See [Button Decorators](#button-decorators).
 
-Swipe the locomotive image to cycle through active engine tiles. Tap a tile to select its engine or tap its **×** to remove the tile. Double-tap the locomotive image to open **Engine Information**. On a Mac, use a double-click.
+Swipe the locomotive image to cycle through active engine tiles. Tap a tile to select its engine or tap its **×** to remove the tile. Double-tap the locomotive image to open **Engine Information**. On a Mac, use a double-click. A reported shutdown removes that engine's Active tile on every platform, while leaving the selected cab open. A later startup can restore its eligibility. Active engine lists contain engines only.
+
+In Train scope, **Active Cars** shows the selected train's operating cars first, then purple tiles for other active trains. For example, select Train 20, then Train 53: the list shows Train 53's cars followed by Train 20. Tap Train 20 to show its cars followed by Train 53. The current train has no separate tile in its own list. This applies on Pi, Mac, and Deck. Deck Active engine/train/car selections and dismissals give a single haptic click when feedback is supported and enabled; scrolling does not.
+
+<img src="screens/train-active.png" width="330" alt="Pi Train 20 with its operating car followed by the purple Train 53 tile">
+
+<img src="screens/deck-train-active.png" width="900" alt="Deck Train 20 Active Cars with its operating car followed by Train 53, while the Engine pane excludes trains">
 
 | Type | Distinctive controls |
 | --- | --- |
@@ -155,11 +161,11 @@ Swipe the locomotive image to cycle through active engine tiles. Tap a tile to s
 
 | Corner Mark | What Holding Does |
 | --- | --- |
-| Overlapping squares | Opens a panel, such as Crew Dialogs or Lights. On Horn or Whistle, it selects that function on the secondary slider. |
+| Overlapping squares | Opens a panel, such as Crew Dialogs or Lights. |
 | Plus sign | Runs an alternate hold action, such as extended startup/shutdown, railroad speed dialog, or resource refill, where supported. |
 | Clockwise circular arrow | Marks a held/repeating action, as on Boost, Brake, repeating numeric keys, and Aux 1. Aux 1 repeats at 100 ms on Engine, Train, and TMCC Accessory panels. ASC2 **Hold** stays on while pressed and sends Off on release. |
 
-The small repeat arrow, alternate-action plus, and stacked-panel decorators stay in the upper-right corner, leaving the main caption readable. The progress bar appears along the top of a key while it waits for a hold threshold; the key and its caption keep their size. A hold-only control does not automatically gain a double-tap action. Shared action keys respond to mouse, touch, and the keyboard activation keys accepted by that panel. A momentary Hold ends when its activating input is released or canceled.
+Horn and Whistle use **+** for their secondary-slider hold action. The repeat arrow, alternate-action plus, and stacked-panel decorators stay in the upper-right corner. Pi decorators are larger for the 5-inch display; Deck decorators keep their approved size. The marks leave the main caption readable. The progress bar appears along the top of a key while it waits for a hold threshold; the key and its caption keep their size. A hold-only control does not automatically gain a double-tap action. Shared action keys respond to mouse, touch, and the keyboard activation keys accepted by that panel. A momentary Hold ends when its activating input is released or canceled.
 
 ## Throttle and Secondary Slider
 
@@ -195,7 +201,7 @@ Choose **Reload** to replace the local draft with the latest values, then review
 
 <img src="screens/deck-edit-conflict.png" width="900" alt="Deck pane-local Edit Switch conflict while an engine remains available in the other pane">
 
-Tap an enabled state tile below the controls to edit its value. Dimmed tiles are unavailable for the selected engine.
+Tap an enabled state tile below the controls to edit its value. Dimmed tiles are unavailable for the selected engine. Slider editors use the cab's blue value grip and dark trough, with haptic ticks at distinct steps when supported and enabled. These are absolute draft controls: release retains the chosen level, and **Close** leaves it unapplied. On Deck, move that pane's joystick left/right to adjust; holding continues stepping. **A** activates **Set** when present, and **X** cancels without applying the draft. Momentum has no Set button: choose Low, Medium, or High to apply; A performs no action there.
 
 | Tile | How to use it |
 | --- | --- |
@@ -211,7 +217,9 @@ Tap an enabled state tile below the controls to edit its value. Dimmed tiles are
 
 <img src="screens/deck-momentum.png" width="900" alt="Deck Momentum editor with heading and footer outside its scrolling body">
 
-<img src="screens/deck-speed-limit.png" width="900" alt="Deck Speed Limit editor with its complete footer inside the originating pane">
+<img src="screens/deck-speed-limit.png" width="900" alt="Deck Speed Limit editor with its cab-style grip and footer inside the originating pane">
+
+<img src="screens/deck-train-brake.png" width="900" alt="Deck Train Brake draft slider using the shared cab-style grip">
 
 **Info** is an Engine/Train cab tab and shows roster fields, live status, and consist details. The other tabs remain available; the cab image keeps the same size, shape, and position across Controls, Speed/Vol, and Info. **Close**, beside Clear, returns to Controls, including when Info was opened from Speed/Vol. Double-tapping the image also opens information. Leaving a tab or choosing a title-menu destination with a pending draft prompts before discarding it.
 
@@ -231,6 +239,8 @@ After Set Address, incoming identity and configuration fill unedited Add Engine 
 
 <img src="screens/road-number.png" width="225" alt="Road Number keypad"> <img src="screens/engine-type.png" width="225" alt="Scrollable Engine Type choices"> <img src="screens/control-type.png" width="225" alt="Control Type choices"> <img src="screens/sound-type.png" width="225" alt="Sound Type choices">
 
+On Deck, Road Name and Route Name keyboards show the cursor at the end of the existing name, ready to append. Cancel restores the original text.
+
 In a regular Mac/PyCab window, **Road Name** opens a text editor for the physical keyboard.
 
 <img src="screens/road-name.png" width="225" alt="Road Name">
@@ -241,6 +251,18 @@ In a regular Mac/PyCab window, **Road Name** opens a text editor for the physica
 - Hold **Crew** or **Tower** to browse spoken commands. A category button opens its list. **Back** returns to the categories and **Close** dismisses the panel. Speed choices in these dialog panels play the announcement only.
 - Hold **Aux 2** on supported Legacy engines for the Lights panel. The available groups depend on engine type. TMCC Aux 2 uses a single action and has no Lights sublabel. The bottom row includes **Aux 2**, **Close**, and **Cab** where supported.
 - Passenger cars provide separate **Conductor**, **Station**, and **Steward** dialog panels. Tap for a dialog or hold to choose one. The Conductor panel groups dialogs and actions.
+
+On Deck, these panels use tighter gaps and devote the available height to complete choice rows. When choices overflow, the scrollbar has its own gutter and a single **↓ More Below** or **↑ More Above** hint shows the scroll direction. **B** returns from a category to its main panel, then closes from the main panel. **X** closes the whole dialog at either level, including lighting.
+
+<img src="screens/deck-dialog-crew.png" width="900" alt="Deck Crew choices with compact gaps and retained emergency headers">
+
+<img src="screens/deck-dialog-ack.png" width="900" alt="Deck Crew Acknowledge choices with a Back key and complete rows">
+
+<img src="screens/deck-dialog-speed.png" width="900" alt="Deck Tower Speed choices with complete touch targets">
+
+<img src="screens/deck-dialog-lights.png" width="900" alt="Deck lighting categories with the original All Stop visible">
+
+Additional examples: [Tower categories](screens/deck-dialog-tower.png) and [Crew Station](screens/deck-dialog-station.png).
 
 <img src="screens/bell-horn.png" width="225" alt="Bell and Horn Options"> <img src="screens/crew.png" width="225" alt="Engineer and Crew Dialogs"> <img src="screens/tower.png" width="225" alt="Tower Dialogs"> <img src="screens/lights.png" width="225" alt="Lights panel">
 
@@ -516,7 +538,7 @@ The defaults below describe the bundled controller profile. Context can change a
 | X in an editor or popup | Close/Cancel, preserving unsaved-edit confirmation where applicable. |
 | B in an editor or popup | Back; when no Back action is present, follows the current popup's Cancel/Close action. Info choices and Add to Route cancel without applying the highlighted item. Route Builder retains its context-specific B action below. |
 
-Changing a roster's category tab keeps the highlight only if that entry remains visible. Otherwise the first visible entry becomes the selection; an empty category has no actionable target. A hard-button action applies to the displayed highlighted row.
+Tapping a roster tile or one of its action/Edit buttons selects that entry on every platform. Its light-blue border remains when you return; background colors continue to show operating state. Changing a roster's category tab keeps the highlight only if that entry remains visible. Otherwise the first visible entry becomes the selection; an empty category has no actionable target. A hard-button action applies to the displayed highlighted row.
 
 On BPC2/ASC2 roster rows, **A or D-pad Right** turns the highlighted output On; **X or D-pad Left** turns it Off. **B** holds a supported ASC2 output On until released; **Y** opens the record editor. These operating keys leave the roster visible. The tile turns green and selects On while Hold is active, then returns to Off on release. Received feedback updates the tile without replacing its pressed key.
 

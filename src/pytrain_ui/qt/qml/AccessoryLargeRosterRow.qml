@@ -25,6 +25,7 @@ Item {
     signal editRequested(int tmccId, string kind)
     signal accessoryPressChanged(bool active)
     signal momentaryChanged(var owner, bool active)
+    signal actionAccepted()
     signal powerActionTriggered()
 
     RowLayout {
@@ -145,6 +146,7 @@ Item {
                         Connections {
                             target: actionKey
                             function onClicked() {
+                                root.actionAccepted()
                                 if (actionKey.action !== "HOLD") root.powerActionTriggered()
                             }
                         }

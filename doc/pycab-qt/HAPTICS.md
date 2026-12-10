@@ -350,3 +350,10 @@ the +5 dB variant needs physical confirmation. If C remains weak, a filtered
 capture of Steam's actual keyboard output and relevant haptic settings is the
 next diagnostic, rather than raising gain beyond this supported range or copying
 unexplained packet bytes from other projects.
+
+
+## State-value sliders
+
+Momentum, Train Brake, Effort, RPM, and Speed Limit share the cab-style value grip and dark trough. Distinct dragged steps request the existing click effect; repeated motion within one step, programmatic value changes, and release are silent. Deck joystick stepping requests the same per-step feedback. Support and the user's Button Haptics setting still gate output.
+
+These editors retain the chosen absolute value after release. They do not adopt the relative throttle's spring-return or increasing-strength behavior. Set applies a Brake/Effort/RPM/Speed Limit draft; Close/X cancels it. Momentum applies only through its Low/Medium/High choices.

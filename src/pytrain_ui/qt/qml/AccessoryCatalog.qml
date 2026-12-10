@@ -554,7 +554,7 @@ RosterPanel {
                 id: row
                 required property var modelData
                 objectName: "accessoryRosterRow-" + modelData.key
-                readonly property bool controllerHighlighted: root.deckLayout && ListView.isCurrentItem
+                readonly property bool controllerHighlighted: ListView.isCurrentItem
                 width: listView.width - rosterScrollBar.gutterWidth
                 readonly property real contentInset: root.compactRows
                     ? (modelData.kind === "TMCC" && root.rowSizeIndex === 0 ? 3 : 7 + 4 * root.rowSizeIndex) : 12
@@ -585,6 +585,7 @@ RosterPanel {
                     if (!canHold || heldAddress ||
                         !quickActionTap.acceptsTap(quickActionTap.point.position))
                         return
+                    rosterFocus.selectRow(modelData)
                     heldAddress = modelData.primaryTmccId
                     root.previewMomentary(modelData.key, row, true)
                     ++root.activeQuickActions
@@ -619,10 +620,11 @@ RosterPanel {
                         stateOn: row.stateOn
                         stateOff: row.stateOff
                         onMomentaryChanged: (owner, active) => root.previewMomentary(row.modelData.key, owner, active)
+                        onActionAccepted: rosterFocus.selectRow(row.modelData)
                         onPowerActionTriggered: root.clearPendingMomentary(row.modelData.key)
-                        onAccessoryRequested: key => root.accessoryRequested(key)
-                        onInfoRequested: key => root.infoRequested(key)
-                        onEditRequested: (tmccId, kind) => root.editRequested(tmccId, kind)
+                        onAccessoryRequested: key => { rosterFocus.selectRow(row.modelData); root.accessoryRequested(key) }
+                        onInfoRequested: key => { rosterFocus.selectRow(row.modelData); root.infoRequested(key) }
+                        onEditRequested: (tmccId, kind) => { rosterFocus.selectRow(row.modelData); root.editRequested(tmccId, kind) }
                         onAccessoryPressChanged: active => {
                             if (active) ++root.activeQuickActions
                             else Qt.callLater(() => --root.activeQuickActions)
@@ -717,7 +719,7 @@ RosterPanel {
                             Layout.preferredWidth: root.compactRows ? 70 : 124
                             Layout.minimumHeight: root.compactRows ? 56 : 0
                             Layout.preferredHeight: root.compactRows ? 56 : 60 * root.rowScale
-                            onClicked: root.infoRequested(row.modelData.key)
+                            onClicked: { rosterFocus.selectRow(row.modelData); root.infoRequested(row.modelData.key) }
                         }
                         Label { visible: !quickActions.visible; text: "›"; color: "#8fc9ef"; font.pixelSize: root.compactRows ? 28 : 42 }
                     }
@@ -738,6 +740,7 @@ RosterPanel {
                                 Connections {
                                     target: actionKey
                                     function onClicked() {
+                                        rosterFocus.selectRow(row.modelData)
                                         if (actionKey.action !== "HOLD") root.clearPendingMomentary(row.modelData.key)
                                     }
                                 }
@@ -775,7 +778,7 @@ RosterPanel {
                             Layout.preferredWidth: root.compactRows ? 70 : 124
                             Layout.minimumHeight: root.compactRows ? 56 : 0
                             Layout.preferredHeight: root.compactRows ? 56 : 60 * root.rowScale
-                            onClicked: root.editRequested(row.modelData.primaryTmccId, row.modelData.kind)
+                            onClicked: { rosterFocus.selectRow(row.modelData); root.editRequested(row.modelData.primaryTmccId, row.modelData.kind) }
                         }
                     }
                     Label {
@@ -801,7 +804,10 @@ RosterPanel {
                     enabled: !row.quickActionsAvailable
                     gesturePolicy: TapHandler.DragThreshold
                     onTapped: point => {
-                        if (row.acceptsBodyTap(point.position)) root.accessoryRequested(row.modelData.key)
+                        if (row.acceptsBodyTap(point.position)) {
+                            rosterFocus.selectRow(row.modelData)
+                            root.accessoryRequested(row.modelData.key)
+                        }
                     }
                 }
                 ControlTapHandler {
@@ -815,6 +821,7 @@ RosterPanel {
                     onPressedChanged: if (!pressed) row.releaseHold()
                     onCanceled: row.releaseHold()
                     onEnabledChanged: if (!enabled) row.releaseHold()
+                    onTapAccepted: rosterFocus.selectRow(row.modelData)
                     onTappedTwice: {
                         root.clearPendingMomentary(row.modelData.key)
                         const actions = row.modelData.quickActions

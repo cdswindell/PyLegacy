@@ -337,7 +337,7 @@ RosterPanel {
             delegate: Rectangle {
                 id: row
                 objectName: "engineRosterRow"
-                readonly property bool controllerHighlighted: root.deckLayout && ListView.isCurrentItem
+                readonly property bool controllerHighlighted: ListView.isCurrentItem
                 required property var rowData
                 readonly property bool activeEntry: rowData.isActive === true
                 readonly property var operatingState: root.catalog && root.catalog.operatingStates
@@ -394,7 +394,10 @@ RosterPanel {
                     id: tapHandler
                     property TapHaptics feedback: TapHaptics { target: tapHandler }
                     gesturePolicy: TapHandler.DragThreshold
-                    onTapped: root.engineRequested(row.rowData.tmccId)
+                    onTapped: {
+                        rosterFocus.selectRow(row.rowData)
+                        root.engineRequested(row.rowData.tmccId)
+                    }
                 }
             }
         }

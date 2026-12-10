@@ -44,7 +44,47 @@ Rectangle {
     readonly property bool roomyEditor: editorHeightBudget >= expandedEditorHeight
     readonly property int identityControlHeight: roomyEditor ? 96 : 64
     readonly property int identityInputHeight: roomyEditor ? Math.round(baseInputHeight * 1.5) : baseInputHeight
+    // Measure the expanded Add form without reading the layout that roomyEditor sizes.
+    FontMetrics { id: addLabelMetrics; font: accessoryRoadNameLabel.font }
+    FontMetrics { id: addHeadingMetrics; font.pixelSize: 26; font.bold: true }
+    Text {
+        id: expandedAddInstructions
+        visible: false
+        width: Math.max(1, panelLayout.width)
+        text: accessoryInstructions.text
+        font: accessoryInstructions.font
+        wrapMode: Text.WordWrap
+    }
+    Text {
+        id: expandedAddWarning
+        visible: false
+        width: expandedAddInstructions.width
+        text: accessoryAddressWarning.text
+        font: accessoryAddressWarning.font
+        wrapMode: Text.WordWrap
+    }
+    Text {
+        id: expandedAddStatus
+        visible: false
+        width: expandedAddInstructions.width
+        text: root.record.status || ""
+        font: panelStatus.font
+        wrapMode: Text.WordWrap
+    }
     readonly property real expandedEditorHeight: {
+        if (addingAccessory) {
+            const inputHeight = Math.round(baseInputHeight * 1.5)
+            const labelHeight = Math.ceil(addLabelMetrics.height)
+            const fieldColumn = labelHeight + 12 + inputHeight
+            let fieldsHeight = expandedAddInstructions.implicitHeight + labelHeight + inputHeight
+                + 2 * fieldColumn + 4 * 24
+            if (newAccessoryAddressStatus === "lcs")
+                fieldsHeight += expandedAddWarning.implicitHeight + 24
+            const statusHeight = expandedAddStatus.text ? expandedAddStatus.implicitHeight + 12 : 0
+            return 24 + Math.ceil(addHeadingMetrics.height) + statusHeight + fieldsHeight
+                + recordFooter.actionHeight + Math.max(0, recordFooter.actionHeight - 12)
+                + 2 * 12 + 16
+        }
         const gap = 24
         let identityHeight = 0
         if (inlineIdentity) {
@@ -55,12 +95,6 @@ Rectangle {
                 identityHeight = Math.max(nameHeight, numberHeight)
             } else {
                 identityHeight = nameHeight + numberHeight + gap
-                if (addingAccessory) {
-                    identityHeight += accessoryInstructions.implicitHeight + accessoryIdLabel.implicitHeight
-                        + inputHeight + 3 * gap
-                    if (accessoryAddressWarning.visible)
-                        identityHeight += accessoryAddressWarning.implicitHeight + gap
-                }
             }
         } else {
             const fields = record.identity || []

@@ -696,7 +696,7 @@ def factory(argv):
             assert visible("engineIdentity").property("text") == "Engine 1 in TRAIN 41"
             member_tile = visible("activeTile-ENGINE-1")
             assert member_tile.property("color").name() == "#335b58"
-            assert visible("activeEngineTrainTitle").property("text") == "Active Engines and Trains"
+            assert visible("activeEngineTrainTitle").property("text") == "Active Engines"
             assert not visible("activeEngineTrainList").property("overflow")
             selection = context.contextProperty("selectedEngineController")
             train.comp_data.consist_comps.append(ConsistComponent(12, 10))
@@ -733,7 +733,8 @@ def factory(argv):
             active_list.setProperty("contentX", active_list.property("contentWidth") - active_list.width())
             pump_events(30)
             assert indicator.property("position") > 0
-            assert visible("activeTargetKind-TRAIN-41").property("text") == "TRN"
+            assert not any(item.objectName().startswith("activeTile-TRAIN-")
+                           for item in descendants(active_list)), "Engine scope excludes active trains"
             if len(sys.argv) > 1:
                 assert window.grabWindow().save(sys.argv[1] + "/active-engine-train-overflow.png")
             selection.dismissEngine(12)
@@ -960,3 +961,20 @@ def test_train_link_controls_target_car_while_sliders_keep_train_target(tmp_path
     assert result.returncode == 0, result.stdout + result.stderr
     assert "TRAIN_LINK_OK" in result.stdout
     assert "Error:" not in result.stderr, result.stderr
+
+
+def test_train_scope_excludes_current_train_and_keeps_previous_trains_in_activity_order(active_selection):
+    cab, selection, _, states = active_selection
+    selection.dismissTrain(502)
+    for train_address in (20, 53):
+        states[(CommandScope.TRAIN, train_address)] = SimpleNamespace(
+            tmcc_id=train_address, is_deleted=False, speed=0, target_speed=0, consist_components=[]
+        )
+    cab.selectAddress = Mock(side_effect=lambda scope, address: cab.select(scope, address) or True)
+    assert selection.selectTrain(20)
+    assert selection.activeTrains == []
+    assert selection.selectTrain(53)
+    assert [row["tmccId"] for row in selection.activeTrains] == [20]
+    assert selection.selectTrain(20)
+    assert [row["tmccId"] for row in selection.activeTrains] == [53]
+    assert all(row["scope"] == "TRAIN" for row in selection.activeTrains)

@@ -129,3 +129,23 @@ def test_roster_help_matches_the_resolved_operating_and_editing_keys(custom):
     assert any(row.input == "A / D-pad Right" and row.action.startswith("On") for row in sections["BPC2/ASC2 roster"])
     hold = next(row for row in sections["BPC2/ASC2 roster"] if row.action.startswith("Hold On"))
     assert hold.input == ("Button 13" if custom else "B")
+
+
+@pytest.mark.parametrize("custom", [False, True])
+def test_state_slider_help_uses_the_configured_axis_and_dialog_actions(custom):
+    data = json.loads(DEFAULT_PROFILE.read_text())
+    if custom:
+        data["ui"]["state_slider"]["adjust"] = ["action:throttle"]
+        data["ui"]["popup"]["save"] = ["button:3"]
+    guide = next(
+        section for section in build_controls_guide(ControlProfile.from_dict(data)) if section["id"] == "dialogs"
+    )
+    group = next(
+        group for column in guide["columns"] for group in column["groups"] if group["title"] == "State Sliders"
+    )
+    adjust = next(row for row in group["rows"] if row["action"].startswith("Adjust the draft"))
+    assert ("↕︎" if custom else "↔︎") in adjust["control"]
+    assert any(
+        row["control"] == ("Y" if custom else "A") and row["action"].startswith("Save / Apply") for row in group["rows"]
+    )
+    assert any(row["control"] == "X" and row["action"] == "Close" for row in group["rows"])

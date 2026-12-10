@@ -764,3 +764,16 @@ colors remain. Fire two routes and repeat one request: deadlines must remain
 independent. Scroll/filter/switch scopes while pending, and check that expiry
 or feedback clears pending status even while the row is hidden. A blocked send
 must not stop repainting, scope navigation, or closing the app.
+
+
+## December 10 panel polish
+
+- Open Crew, Tower, and each category, including Acknowledge, Station, Speed, and lighting. Check complete choice rows and touch targets. Where content overflows, verify the right-hand gutter and one directional hint. B returns one level; X closes the entire dialog. Both original All Stop keys must remain usable.
+- Open Road Name or Route Name. The Deck keyboard cursor starts at the end; typing appends, Cancel restores the original, and Save accepts it.
+- Tap tiles and their operating/Edit buttons in all five rosters. Return to confirm the same light-blue selection border, with the original state colors retained. Repeat on Pi and Mac.
+- On the Pi's 5-inch screen, check the larger upper-right decorators; Deck marks should retain their approved size.
+- Open Momentum, Brake, Effort, RPM, and Speed Limit. Drag the cab-style grip and confirm one haptic tick for each distinct step, with the selected absolute value retained on release. Programmatic updates and release should be silent.
+- Use the originating pane's horizontal joystick to adjust each slider. Hold to continue stepping, release to stop, A to Set when present, and X to cancel without applying. Momentum has no Set action; its choice buttons apply the preset. Repeat in both panes and with customized `ui.state_slider.adjust` / popup Save bindings. Cover a slider with another panel and verify stepping stops.
+
+- In Engine scope, start/select an engine, switch away, then receive its shutdown. Its Active tile should disappear on every platform. A stopped engine without shutdown remains eligible. Confirm no active Train tiles appear in Engine scope.
+- Select Train 20, then Train 53. Active Cars must show Train 53's operating cars followed by a purple Train 20 tile. Tap Train 20: its cars come first, followed by Train 53. The current train has no duplicate tile. Repeat on Deck, Pi, and Mac, including an empty consist. Tapping or dismissing a Deck Active tile should give one feedback click; scrolling should remain silent.

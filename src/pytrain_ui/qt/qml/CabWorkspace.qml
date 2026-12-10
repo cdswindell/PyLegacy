@@ -127,12 +127,20 @@ Rectangle {
                 top = scope
         return top
     }
+    function controllerAdjustPopup(direction, repeatInterval) {
+        if (controllerTopPopup && controllerTopPopup.sliderControl)
+            controllerTopPopup.sliderControl.controllerMove(direction, repeatInterval)
+    }
     function controllerSavePopup() {
         if (controllerTopPopup) controllerTopPopup.activateSave()
         else if (stateInfoVisible) controllerInfo.controllerSave()
     }
     function controllerBackPopup() {
         if (controllerTopPopup && controllerTopPopup.activateBack()) return
+        if (!controllerTopPopup && operatingCabView.dialogPanelOpen) {
+            operatingCabView.backDialogPanel()
+            return
+        }
         controllerClosePopup()
     }
     readonly property bool controllerPanelAvailable: !cabMenu.visible && !discardChanges.visible && !manageVisible
@@ -143,6 +151,9 @@ Rectangle {
         routePicker: controllerPanelAvailable && activeScope === "ROUTE" && routeOpsView.controllerRoutePicker,
         routeBuilder: controllerPanelAvailable && activeScope === "ROUTE" && routeOpsView.controllerRouteBuilder,
         routeList: controllerPanelAvailable && activeScope === "ROUTE" && routeOpsView.controllerRouteList,
+        stateSlider: controllerPanelAvailable && controllerTopPopup !== null &&
+            controllerTopPopup.sliderControl !== null && controllerTopPopup.sliderControl.visible &&
+            controllerTopPopup.sliderControl.enabled,
         scope: activeScope, catalog: controllerCatalogVisible, manage: manageVisible,
         manageScroll: manageVisible && !cabMenu.visible && !discardChanges.visible && !stateInfoVisible,
         blocked: manageVisible || stateInfoVisible || cabMenu.visible || discardChanges.visible || operatingCabView.editorOpen ||
@@ -594,6 +605,8 @@ Rectangle {
     readonly property bool previewControlsAvailable: !deckPane && Qt.platform.os === "osx"
     readonly property bool devicePreviewActive: previewControlsAvailable && previewProfile.length > 0
     readonly property bool steamDeckLayout: deckPane || (devicePreviewActive && previewProfile === "deck")
+    readonly property bool piLayout: !steamDeckLayout && (devicePreviewActive
+        ? previewProfile === "pi" : Qt.platform.os === "linux")
     readonly property bool compactRosterTabs: steamDeckLayout
     readonly property bool rosterLayoutVisible: !manageVisible && !stateInfoVisible &&
         (engineScope ? engineCatalogVisible : activeScope === "ACCESSORY" ? !accessoryOperatingVisible :
@@ -692,6 +705,7 @@ Rectangle {
                     CabView {
                         id: operatingCabView
                         deckLayout: window.steamDeckLayout
+                        piLayout: window.piLayout
                         trainLinks: window.activeScope === "TRAIN" ? window.trainLinkController : null
                         headerCompact: window.compactHeader
                         stateTilesBottomExtension: window.steamDeckLayout
@@ -813,6 +827,7 @@ Rectangle {
                     AccessoryOperatingView {
                         id: accessoryOperatingView
                         deckLayout: window.steamDeckLayout
+                        piLayout: window.piLayout
                         anchors.fill: parent
                         visible: window.accessoryOperatingVisible
                         enabled: !window.stateInfoVisible || window.stateInfoFromTab
@@ -983,6 +998,14 @@ Rectangle {
                 visible: !window.steamDeckLayout && !window.manageVisible && !operatingCabView.dialogPanelOpen && !window.stateInfoVisible
                     && window.activeScope === "TRAIN" && !window.engineCatalogVisible && cabController.scope === "TRAIN"
                 links: window.trainLinkController
+                selection: selectedEngineController
+                onTrainRequested: (tmccId) => window.requestEditorExit(() => {
+                    if (selectedEngineController.selectTrain(tmccId)) {
+                        window.closeOpenPanels()
+                        window.activeScope = "TRAIN"
+                        window.engineCatalogVisible = false
+                    }
+                })
                 onCarRequested: tmccId => window.requestEditorExit(() => {
                     if (window.stateInfoVisible) window.closeStateInfo()
                     operatingCabView.selectControlPage(0)

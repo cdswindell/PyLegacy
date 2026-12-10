@@ -1,6 +1,6 @@
 # Qt manual screenshot reference
 
-Refreshed December 9, 2026 from pushed source **`ee421f25a`** on `qt-ui-rearchitecture`. The [user manual](README.md) pairs the approved Raspberry Pi layout with the Steam Deck's two-pane interface.
+Baseline refreshed December 9, 2026 from **`ee421f25a`** on `qt-ui-rearchitecture`. Selected captures were updated December 10 with the source changes in this revision: Pi controls and Add Accessory; the Deck name keyboard; Crew/Tower/lighting dialogs; Pi/Deck state-value sliders; and the Train 20/53 Active Cars example. The [user manual](README.md) pairs the approved Raspberry Pi layout with the Steam Deck's two-pane interface.
 
 | Profile | Captured window | Presentation |
 | --- | --- | --- |
@@ -17,6 +17,11 @@ Relative controls are captured at rest; their tap/hold, trough, cancellation, si
 
 The refresh checks the PNG dimensions, relative image/link targets, and selected pages visually. Fonts, physical touch precision, perceived haptic strength, controller numbering, Gamescope, and the installed Flatpak still need physical-device checks. See the [controller test plan](STEAM_DECK_CONTROLLER_TEST_PLAN.md). The dated handoff records implementation and test history; screenshots do not establish hardware acceptance.
 
-The Pi Add Accessory sample (`PYCAB_SCENE=accessory-add`, 720 × 1280, empty new-record fields) renders its fields and footer completely, but its isolated run reproducibly reports `StateInfoView.expandedEditorHeight` binding-loop warnings from the CabWorkspace, AccessoryDeviceControls, and CabView instances. The warnings are not suppressed, and the capture audit flags that scene. The screenshot records the rendered form; it does not establish a warning-free runtime check or hardware acceptance.
+The Pi Add Accessory layout no longer measures its own resized fields when computing expanded height. Its December 10 capture is warning-free; the native Add/Info regression rejects binding-loop, TypeError, and ReferenceError diagnostics while checking field and footer geometry.
+
+The new state-slider captures show absolute draft controls using the cab's trough and value grip. Pointer/native controller tests establish discrete feedback, retained release values, Set/Cancel semantics, and pane ownership; a still image cannot establish physical haptic response. The full Deck Crew/Tower examples fit their choices without overflow at 1280 × 800. The constrained native layout scenarios separately exercise scrollbar gutters and the directional hints.
 
 Temporary capture scripts, logs, and review contact sheets stay outside the implementation commit. Keep the manual's screenshot names stable when refreshing an existing scene, and add a descriptive new name when a distinct state needs its own example.
+
+
+The December 10 Active Cars examples select Train 20, then Train 53, then Train 20 again. The car belongs to Train 20 and the purple tile represents the other active train, Train 53. The same source filters trains out of Engine scope; native tests cover switching back and forth and empty-car lists. Shutdown eligibility is captured on the background snapshot worker and verified with TMCC and Legacy shutdown states.

@@ -306,12 +306,9 @@ visible_rows = [item for item in descendants(viewport) if item.objectName().star
                 and item.mapToItem(viewport, QPointF(0,item.height())).y() <= viewport.height()]
 assert len(visible_rows) >= 5, "Small compact rows must fit more entries in the roster"
 viewport.setProperty("currentIndex", 0)
-if profile == "deck":
-    active = next(row for row in visible_rows if row.property("controllerHighlighted"))
-    assert evaluate(active, "border.color").name() == "#55c7ff"
-    assert evaluate(active, "border.width") == 3
-else:
-    assert not any(row.property("controllerHighlighted") for row in visible_rows)
+active = next(row for row in visible_rows if row.property("controllerHighlighted"))
+assert evaluate(active, "border.color").name() == "#55c7ff"
+assert evaluate(active, "border.width") == 3
 if os.environ.get("PYTRAIN_ROSTER_SCREENSHOT"):
     assert window.grabWindow().save(os.environ["PYTRAIN_ROSTER_SCREENSHOT"])
 viewport.setProperty("currentIndex", -1)

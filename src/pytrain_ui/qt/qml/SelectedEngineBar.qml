@@ -9,7 +9,8 @@ Rectangle {
     required property var selection
     signal trainSelected(int tmccId)
 
-    readonly property bool compactTiles: selection ? selection.count > 4 : false
+    readonly property var engineRows: selection ? selection.selectedEngines.filter(row => row.scope === "ENGINE") : []
+    readonly property bool compactTiles: engineRows.length > 4
 
     function shortState(value) {
         const raw = String(value || "-")
@@ -37,7 +38,7 @@ Rectangle {
         y: -implicitHeight / 2
         leftPadding: 6
         rightPadding: 6
-        text: "Active Engines and Trains"
+        text: "Active Engines"
         color: "#bad4ea"
         font.pixelSize: 14
         background: Rectangle { color: root.color }
@@ -56,7 +57,7 @@ Rectangle {
         spacing: root.compactTiles ? 4 : 6
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        model: root.selection ? root.selection.selectedEngines : []
+        model: root.engineRows
         ScrollBar.horizontal: ScrollBar {
             objectName: "activeEngineTrainScrollIndicator"
             parent: root

@@ -16,6 +16,7 @@ TapHandler {
     property var acceptsTap: null
     property bool holdTriggered: false
     property bool interactionCanceled: false
+    signal tapAccepted()
     signal tappedOnce()
     signal tappedTwice()
     signal heldGesture()
@@ -55,6 +56,7 @@ TapHandler {
             cancelPendingTap()
             return
         }
+        tapAccepted()
         tapWindow.registerTap()
     }
 }

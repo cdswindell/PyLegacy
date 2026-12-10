@@ -71,3 +71,6 @@ navigation, missing APIs, independent panes, default/custom bindings, global
 halt, and native QML value conversion. Existing Deck workspace, button,
 panel-navigation, and Route Builder scenarios verify integration with the real
 workspace. These checks do not substitute for physical handheld acceptance.
+
+
+State-value popups expose their shared draft slider through `PanePopupScope.sliderControl`. The workspace snapshot reports `stateSlider` only for the active, enabled top popup. `adjustPopup(direction, repeatInterval)` moves that draft through the named input API. The `ui.state_slider.adjust` selectors in the same controller JSON choose the axis; the bundled profile uses the pane's horizontal stick. Save/Cancel retain the inherited popup bindings. Covered/closed panels stop controller stepping, and no state command is submitted until the appropriate action is accepted.

@@ -40,6 +40,7 @@ Rectangle {
 
     property var controller
     property bool deckLayout: false
+    property bool piLayout: false
     property var accessory: ({})
     property int sensorChoice: -1
     signal sensorSequenceChosen()
@@ -273,6 +274,7 @@ Rectangle {
             controller: root.controller
             accessory: root.accessory
             deckLayout: root.deckLayout
+            piLayout: root.piLayout
             onConfigureRequested: root.configureRequested(root.accessory.tmccId)
             sensorChoice: root.sensorChoice
             onSensorSequenceChosen: root.sensorSequenceChosen()
@@ -889,6 +891,7 @@ Rectangle {
                             cabKeyLabels: root.accessory.cabKeyLabels || ({}) })
                         compact: root.compact
                         deckLayout: root.deckLayout
+                        piLayout: root.piLayout
                         showTmccTab: false
                         fillTmccKeypad: true
                         showTmccThrottle: !root.fullHeightAccessoryThrottle

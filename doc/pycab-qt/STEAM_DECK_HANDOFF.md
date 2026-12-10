@@ -2711,3 +2711,16 @@ timing assertion remains unchanged. All twenty new/modified test files have
 zero PyCharm inspection findings, including warnings and weak warnings. Whole
 repository Ruff lint, formatting, and whitespace checks pass. Physical haptic
 strength and the distinction between levels still require Deck evaluation.
+
+
+## December 10 panel, state-slider, and active-list polish
+
+Add Accessory expanded geometry now uses independent text/font measurements, eliminating its self-measurement binding loop. Deck Crew/Tower/lighting panels use compact gaps, complete touch rows, a separate scrollbar gutter, and one directional overflow hint. B returns one panel level; X closes the dialog. Horn/Whistle use the alternate-action plus decorator. Pi key decorators are about two points larger, with their top-right anchors retained.
+
+Deck name keyboards append at a visible end cursor. Tapping any roster tile or its controls selects that identity on every platform; the cyan outline survives returning to the roster, while state fills and category colors remain unchanged.
+
+CabValueSlider supplies the dark trough and existing ThrottleGrip for Momentum, Brake, Effort, RPM, and Speed Limit. Values remain absolute drafts after release; distinct user steps request the existing click effect. Joystick Left/Right in the originating pane adjusts the draft and repeats while held. A invokes an available Set action and X cancels. Momentum still applies through its Low/Medium/High choices. `ui.state_slider.adjust` uses the same configurable profile as other bindings; Help reflects the resolved selectors. Closing, covering, or disabling a slider cancels its controller repeat. The complete Speed Limit keypad and fixed footer fit the reference Deck height.
+
+Reported shutdown filters engines out of Active tiles using the background working-set snapshot. It leaves the cab target open. Engine scope lists engines only. Train scope lists the selected train's operating cars followed by other active trains, excluding itself; train tiles retain purple coding. Selecting Train 20/53 swaps the car list and the prior train tile on Pi, Mac, and Deck. Accepted Deck Active selections pulse before navigation can replace their delegates, and dismiss keys accept on release. Scrolling does not pulse or activate a tile.
+
+Validation: 11,610 unit tests passed, 35 skipped, with the same two existing staticmethod-fixture warnings. The full native run exercised 166 scenarios; final affected reruns pass, including all eight initial failures. Added controller-slider and Active tile coverage brings the current native matrix to 169 scenarios across the full run and affected/new reruns. Every modified/new test file was inspected in PyCharm including warnings and weak warnings. Current Pi/Deck captures verify actual component layouts with hardware transport intercepted. Whole-repository Ruff and whitespace checks are required again immediately before commit. Physical haptic strength still depends on the Deck and the user's feedback setting.

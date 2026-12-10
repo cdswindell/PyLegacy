@@ -5,7 +5,12 @@ import QtQuick.Layouts
 Popup {
     id: root
     property Item popupOwner: null
-    PanePopupScope { popup: root; owner: root.popupOwner }
+    PanePopupScope {
+        id: paneScope
+        popup: root
+        owner: root.popupOwner
+        sliderControl: limitSlider
+    }
 
     PanelMetrics { id: metrics }
     objectName: "speedLimitDialog"
@@ -107,7 +112,7 @@ Popup {
     }
 
     contentItem: ColumnLayout {
-        spacing: 10
+        spacing: 8
         RowLayout {
             Layout.fillWidth: true
             Label {
@@ -148,7 +153,7 @@ Popup {
             ColumnLayout {
                 id: speedLimitBody
                 width: speedLimitBodyScroll.availableWidth
-                spacing: 10
+                spacing: 6
                 Label {
                     Layout.fillWidth: true
                     text: root.targetText
@@ -178,11 +183,13 @@ Popup {
                     onTextEdited: root.syncEntry()
                     onAccepted: root.commit()
                 }
-                Slider {
+                CabValueSlider {
                     id: limitSlider
+                    caption: "LIMIT"
+                    Accessible.name: "Speed limit"
                     objectName: "speedLimitSlider"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 44
+                    Layout.preferredHeight: 72
                     from: 1
                     to: root.maximumSpeed
                     stepSize: 1
@@ -197,6 +204,8 @@ Popup {
                     rowSpacing: 8
                     columnSpacing: 8
                     Repeater {
+                        // The Set delegate becomes available after the Repeater is populated.
+                        onItemAdded: (index, item) => { if (item.modelData === "Set") paneScope.saveButton = item }
                         model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "Set"]
                         EditorButton {
                             required property string modelData

@@ -713,6 +713,7 @@ def binding_context_sections(profile: ControlProfile) -> tuple[ControlSection, .
     """Describe the exact UI selectors and operating dispatch tables in force."""
     titles = {
         "popup": "Popups",
+        "state_slider": "State sliders",
         "help": "Controls guide",
         "chooser": "Info choices",
         "catalog": "Rosters",
@@ -748,6 +749,7 @@ def binding_context_sections(profile: ControlProfile) -> tuple[ControlSection, .
         "clear": "Clear",
         "close": "Close",
         "save": "Save / Apply (when available; panel assignments take priority)",
+        "adjust": "Adjust the draft slider; release to retain the value",
         "modifier": "Maintenance chord modifier",
         "tabs": "Move between tabs",
         "tab_previous": "Previous tab",

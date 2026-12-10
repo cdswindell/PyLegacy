@@ -551,7 +551,8 @@ class SelectedEngineController(QObject):
         return [
             address
             for address in display_ids
-            if self._car_tile_eligible(address)
+            if not getattr(self._state(CommandScope.ENGINE, address), "is_shutdown", False)
+            and self._car_tile_eligible(address)
             and (
                 address == selected_member
                 or not self._containing_active_train(address)
@@ -588,6 +589,16 @@ class SelectedEngineController(QObject):
             )
             for tmcc_id in self._display_ids()
         ] + [self._row(address, -1, False, True, CommandScope.TRAIN) for address in self._display_train_ids()]
+
+    @Property(list, notify=selectionChanged)
+    def activeTrains(self) -> list[dict]:
+        """Other active trains, in activity order, for the Train scope's car list."""
+        current = self._cab.tmccId if self._cab.scope == CommandScope.TRAIN.name else 0
+        return [
+            self._row(address, -1, False, True, CommandScope.TRAIN)
+            for address in self._display_train_ids()
+            if address != current
+        ]
 
     @Property(int, notify=selectionChanged)
     def count(self) -> int:

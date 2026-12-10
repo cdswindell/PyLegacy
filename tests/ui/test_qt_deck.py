@@ -426,7 +426,7 @@ def factory(argv):
                 dismiss = visual_named(target, target.objectName().replace("deckTarget-", "deckDismiss-", 1))
                 assert dismiss.width() == dismiss.height() == 44
             assert target_list.height() >= 4 * 106, "At least four complete target tiles should fit"
-            target_list.setProperty("contentY", target_list.property("contentHeight") - target_list.height())
+            target_list.setProperty("contentY", max(0, target_list.property("contentHeight") - target_list.height()))
             assert target_list.property("contentY") > 0
             target_list.setProperty("contentY", 0)
             QTest.qWait(20)
@@ -446,7 +446,10 @@ def factory(argv):
             links = deck.left.controllers["trainLinkController"]
             wait_until(lambda: [row["tmccId"] for row in links.rows] == [8])
             assert [row["tmccId"] for row in links.rows] == [8]
-            target_list.setProperty("contentY", target_list.property("contentHeight") - target_list.height())
+            assert target_list.property("count") == 1 + len(selection.activeTrains), (
+                "The selected train's cars must precede only other active trains")
+            assert selection.count >= 2, "Unrelated engines remain active outside the train's car list"
+            target_list.setProperty("contentY", max(0, target_list.property("contentHeight") - target_list.height()))
             QTest.qWait(20)
             car = visual_named(left, "deckTarget-CAR-8")
             assert car is not None, "The linked-car tile must appear in the target column"

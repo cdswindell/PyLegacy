@@ -18,6 +18,7 @@ Rectangle {
     readonly property bool drivingStandaloneCar: cab.isStandalonePassenger || cab.isStandaloneFreight
     required property var selection
     property bool deckLayout: false
+    property bool piLayout: false
     property real stateTilesBottomExtension: 0
     property var trainLinks: null
     signal sidebarEngineRequested(int tmccId)
@@ -479,6 +480,7 @@ Rectangle {
 
     component ActionTile: FunctionButton {
         id: actionTile
+        decoratorScale: root.piLayout ? 7 / 6 : 1
         beveled: true
         required property var action
         readonly property var commandCab: root.actionController(action)
@@ -580,7 +582,7 @@ Rectangle {
         }
         speedChevrons: action.speedChevrons || 0
         additionalHoldAction: (deferForHold && (showGauge || speedChevrons > 0
-                               || ["STOP_HOLD", "startup", "shutdown", "acela_startup", "acela_shutdown"].includes(action.key)))
+                               || ["STOP_HOLD", "horn", "startup", "shutdown", "acela_startup", "acela_shutdown"].includes(action.key)))
         stopSign: emergencyStop || action.key === "STOP_HOLD"
         faceAccent: emergencyStop ? "#9d2020" : "transparent"
         Accessible.name: (stopSign ? text + " Stop" : text)
@@ -676,6 +678,7 @@ Rectangle {
                 Layout.preferredWidth: root.headerCompact ? 106 : 132
                 Layout.preferredHeight: root.headerCompact ? 72 : 88
                 objectName: "cabResetButton"
+                decoratorScale: root.piLayout ? 7 / 6 : 1
                 text: "Reset"
                 repeatWhileHeld: true
                 repeatInterval: 100
@@ -886,6 +889,7 @@ Rectangle {
                 }
 
                 AccessoryCabKeys {
+                    decoratorScale: root.piLayout ? 7 / 6 : 1
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: artwork.bottom
@@ -1428,12 +1432,17 @@ Rectangle {
         onWheel: function(event) { event.accepted = true }
     }
 
+    function backDialogPanel() {
+        if (dialogPanel) dialogPanel.back()
+    }
+
     function closeDialogPanel() {
         if (dialogPanel) dialogPanel.close()
     }
 
     CabDialogPanel {
         id: dialogPanel
+        deckLayout: root.deckLayout
         z: 2
         cab: root.keyCab
         anchors.left: parent.left

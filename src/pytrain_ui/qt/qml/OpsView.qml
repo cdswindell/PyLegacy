@@ -894,7 +894,7 @@ RosterPanel {
             delegate: Rectangle {
                 id: row
                 objectName: "operationsRosterRow"
-                readonly property bool controllerHighlighted: root.deckLayout && ListView.isCurrentItem
+                readonly property bool controllerHighlighted: ListView.isCurrentItem
                 required property var rowData
                 readonly property bool isRoute: root.controller.scope === "ROUTE"
                 readonly property bool requestPending: isRoute
@@ -925,6 +925,7 @@ RosterPanel {
                     hapticsEnabled: true
                     enabled: roster.enabled && !roster.moving
                     acceptsTap: position => !rowActions.contains(rowActions.mapFromItem(row, position))
+                    onTapAccepted: rosterFocus.selectRow(row.rowData)
                     onTappedTwice: {
                         if (row.isRoute)
                             root.controller.fireRoute(row.rowData.tmccId)
@@ -1054,7 +1055,7 @@ RosterPanel {
                             rightHand: !!root.rightHandSwitches[row.rowData.tmccId]
                             text: "Thru"
                             selected: row.rowData.stateText === "THRU"
-                            onClicked: controller.operateSwitch(row.rowData.tmccId, "THRU")
+                            onClicked: { rosterFocus.selectRow(row.rowData); controller.operateSwitch(row.rowData.tmccId, "THRU") }
                         }
                         RosterTurnoutButton {
                             visible: !row.isRoute
@@ -1065,14 +1066,14 @@ RosterPanel {
                             distinguishDoubleClick: true
                             onDoubleClicked: root.toggleSwitchHandedness(row.rowData.tmccId)
                             onGestureHeld: root.toggleSwitchHandedness(row.rowData.tmccId)
-                            onClicked: controller.operateSwitch(row.rowData.tmccId, "OUT")
+                            onClicked: { rosterFocus.selectRow(row.rowData); controller.operateSwitch(row.rowData.tmccId, "OUT") }
                         }
                         RosterActionButton {
                             visible: row.isRoute
                             text: "Align"
                             normalColor: "#a84418"
                             pressedColor: "#d65a20"
-                            onClicked: controller.fireRoute(row.rowData.tmccId)
+                            onClicked: { rosterFocus.selectRow(row.rowData); controller.fireRoute(row.rowData.tmccId) }
                         }
                         RosterEditButton {
                             largeRow: root.largeOperationRows
@@ -1082,6 +1083,7 @@ RosterPanel {
                             Layout.minimumHeight: root.rowActionHeight
                             Layout.maximumHeight: root.rowActionHeight
                             onClicked: {
+                                rosterFocus.selectRow(row.rowData)
                                 if (row.isRoute) root.editRoute(row.rowData.tmccId)
                                 else root.editSwitch(row.rowData.tmccId)
                             }

@@ -16,6 +16,18 @@ QtObject {
     function key(row) {
         return !row ? "" : row.targetKey || row.key || (scope + ":" + row.tmccId)
     }
+    function selectRow(row) {
+        const identity = key(row)
+        if (!view || !identity || !rows.some(candidate => key(candidate) === identity)) return false
+        for (let index = 0; index < view.count; ++index) {
+            if (key(modelRow(index)) === identity) {
+                view.currentIndex = index
+                defaultPending = false
+                return true
+            }
+        }
+        return false
+    }
     function modelRow(index) {
         if (!view || index < 0 || !view.model) return null
         const model = view.model

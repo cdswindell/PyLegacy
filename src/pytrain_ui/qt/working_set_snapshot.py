@@ -42,6 +42,7 @@ class WorkingSetSnapshot:
                         "scope",
                         "tmcc_id",
                         "is_deleted",
+                        "is_shutdown",
                         "record_no",
                         "road_name",
                         "name",

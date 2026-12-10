@@ -16,6 +16,8 @@ from pytrain.db.component_state_store import ComponentStateStore
 from pytrain.db.components import ConsistComponent
 from pytrain.db.state_changes import StateChange
 from pytrain.protocol.constants import CommandScope
+from pytrain.protocol.tmcc1.tmcc1_constants import TMCC1EngineCommandEnum
+from pytrain.protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum
 from pytrain_ui.qt import working_set_snapshot as module
 from pytrain_ui.qt.selection_controller import SelectedEngineController
 from tests.ui.test_qt_info_snapshot import wait_for
@@ -215,3 +217,36 @@ def test_pending_discovered_selections_survive_but_do_not_replace_newer_navigati
     rows = selection.property("selectedEngines")
     assert next(item for item in rows if item["tmccId"] == 10)["selected"]
     assert next(item for item in rows if item["tmccId"] == 11)["selected"]
+
+
+@pytest.mark.parametrize(
+    "shutdown",
+    [
+        TMCC1EngineCommandEnum.SHUTDOWN_IMMEDIATE,
+        TMCC2EngineCommandEnum.SHUTDOWN_IMMEDIATE,
+        TMCC2EngineCommandEnum.SHUTDOWN_DELAYED,
+    ],
+)
+def test_reported_shutdown_removes_active_tile_and_startup_restores_it_without_switching_cab(working_set, shutdown):
+    app, states, cab, selection = working_set
+    selection.selectEngine(8)
+    cab.select("ENGINE", 1)
+    selection.dismissTrain(41)
+    wait_for(app, lambda: any(row["tmccId"] == 8 for row in selection.selectedEngines))
+    state = states[CommandScope.ENGINE][8]
+    # Model completed Core state feedback without starting command delivery.
+    # noinspection PyProtectedMember
+    state._start_stop = shutdown
+    selection.applyTrainStateChanges(frozenset({StateChange(CommandScope.ENGINE, 8)}))
+    wait_for(app, lambda: not any(row["tmccId"] == 8 for row in selection.selectedEngines))
+    assert selection.count == 0 and (cab.scope, cab.tmccId) == ("ENGINE", 1)
+    state.comp_data.road_name = "Renamed while shut down"
+    selection.applyTrainStateChanges(frozenset({StateChange(CommandScope.ENGINE, 8)}))
+    app.processEvents()
+    assert not any(row["tmccId"] == 8 for row in selection.selectedEngines)
+    # A later startup changes eligibility without discarding the remembered identity.
+    # noinspection PyProtectedMember
+    state._start_stop = TMCC2EngineCommandEnum.START_UP_IMMEDIATE
+    selection.applyTrainStateChanges(frozenset({StateChange(CommandScope.ENGINE, 8)}))
+    wait_for(app, lambda: any(row["tmccId"] == 8 for row in selection.selectedEngines))
+    assert (cab.scope, cab.tmccId) == ("ENGINE", 1)

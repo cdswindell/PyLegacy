@@ -991,6 +991,8 @@ for kind, state_property in (("BPC2", "powerDistrictState"), ("ASC2", "relayPowe
         window.setProperty(state_property, state)
         QTest.qWait(40)
         row = next(item for item in descendants(viewport) if item.objectName() == "accessoryRosterRow-" + kind)
+        if row.property("controllerHighlighted"):
+            expected_border = "#55c7ff"
         assert row_colors(row) == (expected_fill, expected_border), f"{kind} tile colors must follow live state {state}"
         badge = next(item for item in descendants(row) if item.objectName() == "accessoryIdBadge")
         assert row_colors(badge)[1] == ("#b28aff" if kind == "BPC2" else "#e5ac45")
@@ -1002,7 +1004,8 @@ for kind in ("TMCC", "AMC2", "SENSOR", "OPERATING"):
     window.setProperty("relayFilter", kind)
     QTest.qWait(40)
     row = next(item for item in descendants(viewport) if item.objectName() == "accessoryRosterRow-" + kind)
-    assert row_colors(row) == ("#23303d", "#4b5664"), kind + " must retain its existing tile colors"
+    expected_border = "#55c7ff" if row.property("controllerHighlighted") else "#4b5664"
+    assert row_colors(row) == ("#23303d", expected_border), kind + " must retain its existing tile colors"
     badge = next(item for item in descendants(row) if item.objectName() == "accessoryIdBadge")
     assert row_colors(badge)[1] == {
         "TMCC": "#e5ac45",

@@ -3,6 +3,7 @@ import QtQuick.Layouts
 
 GridLayout {
     id: root
+    property real decoratorScale: 1
 
     PanelMetrics { id: metrics }
     FontMetrics { id: labelMetrics; font.pixelSize: metrics.cabActionLabelSize(root.compact) }
@@ -66,6 +67,7 @@ GridLayout {
             active: modelData !== null
 
             sourceComponent: FunctionButton {
+                decoratorScale: root.decoratorScale
                 beveled: true
                 readonly property var key: cell.modelData
                 readonly property bool numeric: key.digit !== undefined

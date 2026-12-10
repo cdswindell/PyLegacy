@@ -8,6 +8,7 @@ Item {
     height: 0
     visible: false
 
+    property Item sliderControl: null
     property Item saveButton: null
     property Item cancelButton: null
     property Item backButton: null
@@ -211,7 +212,10 @@ Item {
     Connections {
         target: root.popup
         function onAboutToShow() { root.beginScope() }
-        function onClosed() { root.endScope() }
+        function onClosed() {
+            if (root.sliderControl) root.sliderControl.controllerMove(0, 100)
+            root.endScope()
+        }
     }
     Connections {
         target: root.active && root.overlay ? root.overlay.Window.window : null
@@ -222,6 +226,15 @@ Item {
                     Qt.callLater(root.captureGeometry)
             }
         }
+    }
+    Binding {
+        target: root.sliderControl
+        property: "controllerEnabled"
+        when: root.sliderControl !== null && root.workspace !== null
+        value: root.active && root.workspace.controllerTopPopup === root &&
+            root.workspace.controllerPanelAvailable !== false &&
+            !(typeof deckController !== "undefined" && deckController.controlsVisible)
+        restoreMode: Binding.RestoreBindingOrValue
     }
     onDeckScopeChanged: {
         if (deckScope && popup && popup.visible)

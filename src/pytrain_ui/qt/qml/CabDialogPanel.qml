@@ -7,6 +7,7 @@ Rectangle {
 
     PanelMetrics { id: metrics }
     required property var cab
+    property bool deckLayout: false
     property string panelKey: ""
     property string title: ""
     property string category: ""
@@ -25,7 +26,20 @@ Rectangle {
     }
 
     readonly property int choiceHeight: 74
-    readonly property int choiceSpacing: 18
+    readonly property int choiceSpacing: deckLayout ? 8 : 18
+    readonly property int sectionGap: deckLayout ? 8 : metrics.sectionGap
+    readonly property bool contentOverflows: choicesView.contentHeight > choicesView.availableHeight + 1
+    readonly property real scrollOffset: choicesView.contentItem ? choicesView.contentItem.contentY : 0
+    property real lastScrollY: 0
+    property int scrollDirection: 1
+    readonly property string scrollHint: scrollOffset <= 1 ? "↓ More Below"
+        : scrollOffset >= choicesView.contentHeight - choicesView.availableHeight - 1 ? "↑ More Above"
+        : scrollDirection > 0 ? "↓ More Below" : "↑ More Above"
+    onScrollOffsetChanged: {
+        if (scrollOffset > lastScrollY + 0.5) scrollDirection = 1
+        else if (scrollOffset < lastScrollY - 0.5) scrollDirection = -1
+        lastScrollY = scrollOffset
+    }
     readonly property int sectionHeadingHeight: 26
     readonly property var speedOrder: ["STOP_HOLD", "RESTRICTED", "SLOW", "MEDIUM", "LIMITED", "NORMAL", "HIGHBALL"]
     readonly property var inlineSections: {
@@ -55,7 +69,7 @@ Rectangle {
             const buttonHeight = ditchLights ? 86 : choiceHeight
             const rows = Math.ceil(commands.length / columns)
             const categoryRows = Math.ceil((categories.length - sections.length - 1) / 2)
-            const sectionGap = categoryRows || sections.length ? metrics.sectionGap : 0
+            const sectionGap = categoryRows || sections.length ? root.sectionGap : 0
             const sectionHeight = sectionHeadingHeight + rows * (buttonHeight + choiceSpacing) + sectionGap
             const categoriesHeight = categoryRows * (choiceHeight + choiceSpacing)
             if (categoriesHeight + sectionsHeight + sectionHeight <= choicesView.availableHeight) {
@@ -115,7 +129,13 @@ Rectangle {
         return commands.sort((first, second) => first.label.localeCompare(second.label))
     }
 
-    onCategoryChanged: choicesView.contentItem.contentY = 0
+    function resetScroll() {
+        if (choicesView.contentItem) choicesView.contentItem.contentY = 0
+        lastScrollY = 0
+        scrollDirection = 1
+    }
+    onCategoryChanged: resetScroll()
+    onPanelKeyChanged: resetScroll()
 
     function openFor(key) {
         title = cab.panelTitle(key)
@@ -123,6 +143,11 @@ Rectangle {
         category = ""
         panelKey = key
         choicesView.contentItem.contentY = 0
+    }
+
+    function back() {
+        if (category) category = ""
+        else close()
     }
 
     function close() {
@@ -223,7 +248,7 @@ Rectangle {
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 12
-        spacing: 16
+        spacing: root.deckLayout ? 8 : 16
 
         RowLayout {
             Layout.fillWidth: true
@@ -233,7 +258,7 @@ Rectangle {
                 Layout.preferredWidth: 124
                 Layout.preferredHeight: 58
                 text: "Back"
-                onClicked: root.category = ""
+                onClicked: root.back()
             }
             Label {
                 Layout.fillWidth: true
@@ -251,15 +276,39 @@ Rectangle {
             Layout.fillHeight: true
             Layout.minimumHeight: 0
             Layout.preferredHeight: choicesGrid.implicitHeight
-            Layout.maximumHeight: choicesGrid.implicitHeight
+            Layout.maximumHeight: root.deckLayout ? Infinity : choicesGrid.implicitHeight
             contentWidth: availableWidth
             contentHeight: choicesGrid.implicitHeight
             clip: true
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ScrollBar.vertical: ScrollBar {
+                id: choicesScrollBar
+                policy: ScrollBar.AsNeeded
+                Binding { target: choicesScrollBar; property: "parent"; when: root.deckLayout; value: choicesView; restoreMode: Binding.RestoreBindingOrValue }
+                Binding { target: choicesScrollBar; property: "x"; when: root.deckLayout; value: choicesView.availableWidth - choicesScrollBar.width; restoreMode: Binding.RestoreBindingOrValue }
+                Binding { target: choicesScrollBar; property: "y"; when: root.deckLayout; value: choicesView.topPadding; restoreMode: Binding.RestoreBindingOrValue }
+                Binding { target: choicesScrollBar; property: "height"; when: root.deckLayout; value: choicesView.availableHeight; restoreMode: Binding.RestoreBindingOrValue }
+                Binding {
+                    target: choicesScrollBar
+                    property: "visible"
+                    when: root.deckLayout
+                    value: root.contentOverflows
+                    restoreMode: Binding.RestoreBindingOrValue
+                }
+            }
 
             GridLayout {
                 width: choicesView.availableWidth
                 id: choicesGrid
+                Binding {
+                    target: choicesGrid
+                    property: "width"
+                    when: root.deckLayout
+                    value: Math.max(0, choicesView.availableWidth
+                        - (root.contentOverflows ? choicesScrollBar.width + 6 : 0))
+                    delayed: true
+                    restoreMode: Binding.RestoreBindingOrValue
+                }
                 columns: root.threeColumnChoices ? 3 : 2
                 rowSpacing: root.choiceSpacing
                 columnSpacing: root.choiceSpacing
@@ -292,7 +341,7 @@ Rectangle {
                         id: inlineSection
                         required property int index
                         required property var modelData
-                        Layout.topMargin: index > 0 || root.choices.length > 0 ? metrics.sectionGap : 0
+                        Layout.topMargin: index > 0 || root.choices.length > 0 ? root.sectionGap : 0
                         Layout.columnSpan: choicesGrid.columns
                         Layout.fillWidth: true
                         spacing: root.choiceSpacing
@@ -332,9 +381,19 @@ Rectangle {
             }
         }
 
+        Label {
+            objectName: "cabDialogScrollHint"
+            visible: root.deckLayout && root.contentOverflows
+            Layout.fillWidth: true
+            text: root.scrollHint
+            color: "#bcd9f0"
+            font.pixelSize: 16
+            horizontalAlignment: Text.AlignHCenter
+        }
+
         RowLayout {
             id: footer
-            Layout.topMargin: metrics.footerOffset(implicitHeight, parent.spacing)
+            Layout.topMargin: root.deckLayout ? 0 : metrics.footerOffset(implicitHeight, parent.spacing)
             readonly property bool lightsPanel: root.panelKey === "lights"
             readonly property int buttonHeight: metrics.footerActionHeight(24)
             Layout.alignment: Qt.AlignHCenter
@@ -370,6 +429,7 @@ Rectangle {
         }
 
         Item {
+            visible: !root.deckLayout
             Layout.fillHeight: true
             Layout.preferredHeight: 0
         }

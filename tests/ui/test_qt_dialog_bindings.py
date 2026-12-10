@@ -39,7 +39,13 @@ def factory(argv):
                 original=field.property("text")
                 keyboard=field.findChild(QObject,"searchKeyboard")
                 keyboard.openFor(field)
+                entry=keyboard.findChild(QObject,"searchKeyboardEntry")
+                wait_until(lambda: entry.property("activeFocus"))
+                assert entry.property("cursorPosition")==len(original)
+                assert not entry.property("selectedText")
+                assert entry.property("cursorVisible")
                 keyboard.typeKey("Z")
+                assert field.property("text")==original+"Z", "Road Name typing must append to the existing text"
                 wait_until(lambda: keyboard.property("visible"))
                 assert field.property("text")!=original
                 press(2)

@@ -726,6 +726,8 @@ class QtDeckInputRouter(DeckInputRouter):
         pane = self._target_gui(action.target)
         if pane is not None and pane.input_state.get("routeBuilder"):
             return True
+        if pane is not None and pane.input_state.get("stateSlider"):
+            return True
         if super().ui_claims(action):
             return True
         pane = self._target_gui(action.target)
@@ -742,6 +744,17 @@ class QtDeckInputRouter(DeckInputRouter):
     def _handle(self, action):
         if action.name == QUILLING_HORN and action.touchpad in (0, 1) and action.value <= 0:
             self._quill_feedback.pop((action.touchpad, action.target), None)
+        pane = self._target_gui(action.target)
+        if pane is not None and not pane.controls_visible and pane.input_state.get("stateSlider"):
+            role = self.profile.ui_action("state_slider", action)
+            if role == "adjust":
+                direction = (
+                    1
+                    if action.value >= self.profile.direction_threshold
+                    else (-1 if action.value <= -self.profile.direction_threshold else 0)
+                )
+                pane.input_action("adjustPopup", direction, round(self.profile.repeat_interval * 1000))
+                return
         if self._route_builder_only(action):
             return
         if self.profile.ui_action("accessory", action) == "back" and action.phase == "pressed":

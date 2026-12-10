@@ -11,10 +11,10 @@ Rectangle {
     signal carRequested(int tmccId)
 
     readonly property var targets: {
-        const cars = links ? links.rows : []
-        const active = selection ? selection.selectedEngines : []
-        return active.filter(row => !cars.some(car => row.scope === "ENGINE" && row.tmccId === car.tmccId))
-            .concat(cars.map(car => Object.assign({}, car, {linkedCar: true, scope: "ENGINE"})))
+        if (links)
+            return links.rows.map(car => Object.assign({}, car, {linkedCar: true, scope: "ENGINE"}))
+                .concat(selection ? selection.activeTrains : [])
+        return selection ? selection.selectedEngines.filter(row => row.scope === "ENGINE") : []
     }
     color: "#102858"
     radius: 8
@@ -27,7 +27,7 @@ Rectangle {
         Label {
             Layout.fillWidth: true
             Layout.preferredHeight: 30
-            text: root.links && root.links.rows.length ? "Active / Cars" : "Active"
+            text: root.links ? "Active Cars" : "Active"
             color: "#bad4ea"
             font.pixelSize: 12
             horizontalAlignment: Text.AlignHCenter
@@ -86,6 +86,7 @@ Rectangle {
                             Layout.preferredWidth: 44
                             Layout.preferredHeight: 44
                             padding: 0
+                            activateOnRelease: true
                             text: "×"
                             Accessible.name: "Dismiss " + card.modelData.scope + " " + card.modelData.tmccId
                             onClicked: {
@@ -121,20 +122,15 @@ Rectangle {
                 }
                 TapHandler {
                     id: cardTap
-                    property TapHaptics feedback: TapHaptics {
-                        target: cardTap
-                        acceptsTap: position => {
-                            const point = dismiss.mapFromItem(card, position.x, position.y)
-                            return !dismiss.visible || point.x < 0 || point.y < 0
-                                || point.x > dismiss.width || point.y > dismiss.height
-                        }
-                    }
+                    // Pulse before navigation can replace this delegate and its handlers.
+                    property TapHaptics feedback: TapHaptics { target: null }
                     gesturePolicy: TapHandler.DragThreshold
                     onTapped: eventPoint => {
                         const point = dismiss.mapFromItem(card, eventPoint.position.x, eventPoint.position.y)
                         if (dismiss.visible && point.x >= 0 && point.y >= 0
                             && point.x <= dismiss.width && point.y <= dismiss.height)
                             return
+                        cardTap.feedback.pulse(eventPoint.position)
                         if (card.modelData.linkedCar)
                             root.carRequested(card.modelData.tmccId)
                         else if (card.train)

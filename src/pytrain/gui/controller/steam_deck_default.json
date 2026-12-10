@@ -197,6 +197,11 @@
         "button:1"
       ]
     },
+    "state_slider": {
+      "adjust": [
+        "action:direction"
+      ]
+    },
     "help": {
       "previous": [
         "dpad:up"

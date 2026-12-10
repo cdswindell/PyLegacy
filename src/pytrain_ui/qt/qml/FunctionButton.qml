@@ -61,6 +61,7 @@ Control {
     property int iconSize: compact ? 30 : 42
     property bool deferForHold: false
     property bool additionalHoldAction: false
+    property real decoratorScale: 1
     property string holdHint: ""
     property int holdThreshold: 1000
     property real holdWarningFraction: 1
@@ -608,6 +609,8 @@ Control {
 
     Item {
         objectName: "functionButtonGestureDecorator"
+        scale: root.decoratorScale
+        transformOrigin: Item.TopRight
         visible: !root.steelFace && (root.additionalHoldAction || root.showRepeatDecorator
                  || (root.trialFace && (root.deferForHold || root.repeatWhileHeld)))
         anchors.top: parent.top

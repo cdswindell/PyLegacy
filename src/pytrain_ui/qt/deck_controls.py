@@ -39,6 +39,7 @@ CONTEXT_CATEGORIES = {
     "ASC2 momentary output": "accessories",
     "Sensor Track": "accessories",
     "Popups": "dialogs",
+    "State sliders": "dialogs",
     "Info choices": "dialogs",
     "LCS configurator": "dialogs",
     "Route picker": "dialogs",

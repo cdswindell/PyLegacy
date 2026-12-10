@@ -5,7 +5,12 @@ import QtQuick.Layouts
 Popup {
     id: root
     property Item popupOwner: null
-    PanePopupScope { popup: root; owner: root.popupOwner }
+    PanePopupScope {
+        popup: root
+        owner: root.popupOwner
+        saveButton: setButton
+        sliderControl: root.sliderAvailable ? valueSlider : null
+    }
 
     PanelMetrics { id: metrics }
     objectName: "stateValueDialog"
@@ -181,12 +186,13 @@ Popup {
                         color: "white"
                         font.pixelSize: 26
                     }
-                    Slider {
+                    CabValueSlider {
                         id: valueSlider
-                        SliderHaptics { control: valueSlider; dragging: valueSlider.pressed; value: Math.round(valueSlider.value) }
+                        caption: root.kind === "Mom" ? "MEDIUM" : root.kind.toUpperCase()
+                        Accessible.name: root.titleText
                         objectName: "stateValueSlider"
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 72
+                        Layout.preferredHeight: implicitHeight
                         from: root.kind === "Mom" ? 1 : 0
                         to: root.kind === "Effort" ? 31 : root.kind === "Mom" ? 6 : 7
                         stepSize: 1
@@ -221,6 +227,7 @@ Popup {
             Item { visible: !root.hasSetButton; Layout.fillWidth: true }
             EditorButton {
                 visible: root.hasSetButton
+                id: setButton
                 objectName: "stateValueSet"
                 text: "Set"
                 Layout.fillWidth: true

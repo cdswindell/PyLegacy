@@ -1273,3 +1273,5 @@ def test_cab_and_accessory_info_tabs_preserve_navigation_and_confirm_discard() -
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+    for diagnostic in ("Binding loop detected", "TypeError:", "ReferenceError:"):
+        assert diagnostic not in result.stderr, result.stderr
