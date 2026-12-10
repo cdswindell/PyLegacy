@@ -18,7 +18,7 @@
   "ruff": "whole-repository lint and format checks passed",
   "pycharm_changed_core_tests": {
     "findings": 0,
-    "method": "Full default profile, including warnings and weak warnings, on immutable current-source snapshots of all revised core tests."
+    "method": "Full default profile, including warnings and weak warnings, on immutable current-source snapshots of all revised core tests. The CI timing correction was separately inspected with zero findings."
   },
   "test_file_sha256": {
     "conftest.py": "101e179faa0810051fb793284c41d4c7d6105f3bc39d62c60a4cddeec3014042",
@@ -58,7 +58,8 @@
     "tests/test_ui_package_boundary.py": "e93e8e48502f3eb8d10268463d1414a6bd67e6ab72ac4b874151c3e5e8e4c729",
     "tests/test_version_resolution.py": "bd066f23cb6861a36bfca6726929632905886675d34fbcb6b4dee47dc47f5d59",
     "tests/utils/test_base_udp_discovery.py": "44871694581c79e70fef2fd37d04088f0e7167e2706bbaa354fc56bf41ae20dd",
-    "tests/utils/test_path_utils.py": "e6b44ea7ca7d4a9c314b0b4b4f433b880103bbaadcd5355c73f1a5f372d6b302"
+    "tests/utils/test_path_utils.py": "e6b44ea7ca7d4a9c314b0b4b4f433b880103bbaadcd5355c73f1a5f372d6b302",
+    "tests/protocol/sequence/test_ramp_peer.py": "972ca651ef738d3cad9a5a255514a6ea09f3b5c1268d1359c409344478ed3f7f"
   },
   "gui_push": "held until PR #27 is merged and the first new PyTrain package builds from that merge are complete",
   "release_versions": "undecided; user considering core and GUI 3.0.0",
@@ -68,10 +69,11 @@
     "native_deselected": 170
   },
   "qt_native": {
-    "status": "running; results recorded after completion"
+    "status": "Full run still in progress; one failure observed near the end; investigate after completion."
   },
   "pycharm_qt_tests": {
-    "status": "Final full snapshot complete; targeted verification of the final spelling-only correction is running."
+    "findings": 0,
+    "method": "Full default profile on all extracted Qt tests; final spelling-only correction verified in a fresh targeted snapshot."
   },
   "artifact_ownership": [
     {
@@ -257,5 +259,10 @@
     "tag": "archive/pre-pycab-qt",
     "commit": "78325d1fea705b90029324aeffab45c0262b3fdd",
     "release_workflow": "disabled during push and restored; no run created"
+  },
+  "ci_timing_regression": {
+    "test": "tests/protocol/sequence/test_ramp_peer.py::test_release_is_nonblocking_and_claim_refresh_is_not_a_handoff",
+    "fix": "Freeze the refresh clock beyond the deadline and serialize the explicit maintenance step against its worker. Preserve asynchronous release assertions.",
+    "local_validation": "57 ramp-peer tests, 30 repeated targeted runs, 7345 normal core tests, and 9663 core/Tk tests passed."
   }
 }

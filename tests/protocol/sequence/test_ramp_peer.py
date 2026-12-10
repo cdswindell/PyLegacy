@@ -231,13 +231,18 @@ def test_release_is_nonblocking_and_claim_refresh_is_not_a_handoff(peers, monkey
 
     peer._publisher = publish
     peer.acquire(ramp)
-    session = peer._ramps[ramp]
-    # Patch the module's imported clock to force the refresh deadline.
-    # noinspection PyUnresolvedReferences
-    monkeypatch.setattr(ramp_peer, "monotonic", lambda: session.refreshed + CLAIM_REFRESH)
-    peer._maintain()
-    assert published[0].as_bytes == published[1].as_bytes
-    assert ramp.is_active
+    # Keep the worker from racing the explicit refresh and freeze time beyond its deadline.
+    # Release is exercised outside this lock so its asynchronous behavior is still tested.
+    # noinspection PyProtectedMember
+    with peer._lock:
+        session = peer._ramps[ramp]
+        refresh_time = session.refreshed + CLAIM_REFRESH + 1.0
+        # Patch the module's imported clock, not a deadline that moves after each refresh.
+        # noinspection PyUnresolvedReferences
+        monkeypatch.setattr(ramp_peer, "monotonic", lambda: refresh_time)
+        peer._maintain()
+        assert published[0].as_bytes == published[1].as_bytes
+        assert ramp.is_active
     peer.release(ramp)
     peer.release(ramp)
     assert released.wait(1)
@@ -450,7 +455,7 @@ def test_failed_or_canceled_acquisition_never_announces_target(
 
 @pytest.mark.parametrize("ramp_target_update", [False], indirect=True)
 def test_target_send_failure_releases_claim_without_component_commands(
-    pdi_send, ramp_target_update, ramp_refresh_scheduling, monkeypatch
+    pdi_send, ramp_target_update: Mock | None, ramp_refresh_scheduling, monkeypatch
 ):
     assert ramp_target_update is None  # Opt out even though the module requests this fixture.
     peer = Mock()
