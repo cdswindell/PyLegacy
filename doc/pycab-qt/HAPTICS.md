@@ -18,11 +18,15 @@ target cards and train-linked car selections use the same accepted-tap feedback.
 Haptics acknowledge an interaction, not command delivery or a train's physical
 response.
 
+Coverage includes on-screen text and icon buttons, keyboards and numeric keypads, tabs, checkboxes, combo controls and their choices, roster entries, active targets, and linked-car tiles. A physical keyboard key remains distinct from an on-screen keyboard key: physical Space/Return/Enter activation stays silent. Ordinary physical Deck buttons and joystick commands also stay silent; the quilling-trackpad movement described below is the explicit level-feedback exception.
+
 Restart the application after pulling this update so the GUI and output helper
 use the same message protocol; toggling the preference does not upgrade an
 already running Qt process.
 
 ## Discrete movement and level gain
+
+These are requested feedback levels, not measured actuator output. A software render cannot verify sound, force, pad selection on a device, or perceptual spacing.
 
 Horn, Momentum, and the other discrete cab sliders tick only when a pointer
 drag reaches another integer value. The native State Value slider follows the

@@ -1,6 +1,6 @@
 # Steam Deck controller verification and manual test plan
 
-Updated December 9, 2026 for the consolidated input/delivery behavior, profile-driven Help, editor conflict protection, current roster actions, and fixed LCS module chooser. Application: **PyCab Qt**, branch `qt-ui-rearchitecture`. This plan covers the source/Conda installation. Record the actual pulled commit and controller profile when running it.
+Updated December 9, 2026 for the consolidated input/delivery behavior, profile-driven Help, editor conflict protection, current roster actions, fixed LCS module chooser, and the ee421f25a relative-control, Info, footer, and feedback refinements. Application: **PyCab Qt**, branch `qt-ui-rearchitecture`. This plan covers the source/Conda installation. Record the actual pulled commit and controller profile when running it.
 
 The current acceptance instructions appear above **Historical verification notes**. The dated notes below that heading preserve earlier device reports and superseded implementations; use the current instructions and loaded Controls & Bindings guide for today's assignments.
 
@@ -36,8 +36,7 @@ The detailed tables below are reference material for later testing.
    adds the highlighted one, Y clears the selection highlight, and B/X/Left
    cancels back to the builder without adding it. Stick/trackpad scrolls candidates and the builder
    component list. Search and its keyboard must retain input priority.
-7. **Other controls:** confirm Admin swipe/stick scrolling, Menu roster/cab
-   toggling, and finger throttle behavior remain intact. Smoke Left lowers/off
+7. **Other controls:** confirm Admin swipe/stick scrolling, Engine/Train Menu roster/cab toggling, accessory Menu Options return, and finger throttle behavior remain intact. Smoke Left lowers/off
    and Right raises/on; Legacy Smoke Up at High cycles to Low, matching the old
    GUI. TMCC still sends SMOKE_ON/SMOKE_OFF.
 
@@ -61,10 +60,15 @@ The detailed tables below are reference material for later testing.
     selected command. Check cancellation on disconnect, switching panes, and
     leaving Admin. No engine action may leak through either chord edge.
 
-11. **Roster filters and scrollbars:** check a roster that fits and one that overflows. Space for the scrollbar appears only for overflow. Highlight a middle row, then change category. If that entry is absent, the first visible row becomes highlighted. A/Right, X/Left, B Hold, and Y Edit must act only on the visible highlighted entry; an empty category must have no stale target. Repeat under live feedback and after returning from Options.
+11. **Roster filters and scrollbars:** explicitly check Train with a short type-tab/list result, then restore an overflowing Train roster. Repeat in Engine, Switch, Route, and Accessory. A fitting list must hide its vertical scrollbar and release the gutter; overflowing rows remain fully inside their viewport. Check a roster that fits and one that overflows. Space for the scrollbar appears only for overflow. Highlight a middle row, then change category. If that entry is absent, the first visible row becomes highlighted. A/Right, X/Left, B Hold, and Y Edit must act only on the visible highlighted entry; an empty category must have no stale target. Repeat under live feedback and after returning from Options.
 12. **Panel defaults:** in each pane, edit a State Info field, Switch identity, and a numeric value. A uses the enabled Save/Apply action; X uses Cancel; B uses Back. Confirm B cancels an Info choice or Route picker without applying its highlight. Y clears the Route picker highlight. A nested keyboard/keypad takes priority over its parent. Route Builder A stays Thru, Info choices A stays Select, Route picker A stays Add, and LCS A stays Next/Configure.
 13. **LCS from a port:** highlight an LCS-backed Accessory or Switch entry and press LCS…. Verify the selected port resolves to the whole owning module at its base ID. If more than one module owns the address, choose from the matching modules. No unrelated module is silently selected.
 14. **Draft conflicts:** keep an unsaved Info/Switch/Route draft open and change that record from another client. The draft stays, and only externally changed editable fields turn red. Save/Clear must not overwrite it. Keep Editing retains the draft; Reload uses the latest values. Deletion/replacement uses Reopen. Ordinary speed/direction updates must not conflict. Repeat in both panes; the other pane remains usable.
+
+15. **Relative keys and trough:** on a CAB-1 engine, generic TMCC accessory, and Smoke Fluid Loader, tap −/+ in both directions. Try one, two, and four quick same-direction taps followed by a hold; after 150 ms the held magnitude should follow the streak, capped at five. Pause over 750 ms or change direction and verify the streak restarts. Keep holding while moving inside the key, then leave it: repetition stops and the thumb centers. Press/hold and drag the trough at nonzero values; release must center immediately and stop repetition without a RELATIVE_SPEED 0 packet. Repeat with Pi/Deck touch and mouse. On Deck, test joystick-first then finger takeover and an idle stick during the finger hold.
+16. **Info, LCS, and footer fit:** open Engine and Train Info in both Deck panes from Controls and from a roster. Fields fill the available width; tabs and artwork stay at the Controls top edge. Keep State Info non-scrolling. Open Momentum, Speed Limit, and a touch keyboard: heading and footer stay reachable without clipping. Scroll a long LCS page with a finger; its controller highlight stays on the chosen control inside the viewport. Check the displayed road number matches the accessory badge, and late module discovery fills untouched settings without replacing a draft. Use B and Menu from every AMC2 tab and confirm the expected Back/Options return.
+17. **On-screen feedback:** restart the app after updating. With Button Haptics enabled on supported hardware, accept buttons, icon-only keys, tabs, checkboxes, combo choices, and touch-keyboard/keypad keys. Each accepted gesture requests one pulse; a canceled drag, disabled key, held repeat, physical keyboard action, or ordinary physical controller button adds none. Turn the local setting off and repeat. Check / immediately left of Space and , immediately right on both Pi and Deck, plus complete Front/Rear/Shutdown captions and smaller upper-right decorators.
+18. **Quantized feedback:** drag Horn/Momentum/State Value through integer steps, then within one step. Only distinct dragged steps request ticks. Relative ±1…±5 requests grow by distance from center; neutral and release are silent. On Deck, move each quilling trackpad through its levels and stop moving: feedback must not continue on a timer. Record left/right pad selection and perceived differences across the 16 requested gains. Faster movement may drop requests at the 20-per-second channel cap; do not require every intermediate gain to feel distinct. Pi screens without actuators and the Mac generic fallback cannot establish Deck level spacing.
 
 Report the step number, Engine/Train ID and control type, and what differed.
 You do not need to finish every detailed case before reporting a problem.
@@ -192,7 +196,7 @@ Pi/normal Mac interaction are unchanged. Finger dragging remains unchanged.
 | --- | --- | --- |
 | N01 | View (two rectangles) | Toggle focus left/right; do not change the selected locomotive. |
 | N02 | L3 / R3, individual stick clicks | Focus left / right respectively; another click of the already-focused pane opens contextual Help. |
-| N03 | Menu (three lines) | Toggle the Engine/Train roster and its retained cab. On Switch, Route, or Accessory rosters, toggle Options and the previous filter (All if none is retained). From an operating accessory, open its roster. Guard unsaved drafts before leaving an editor. |
+| N03 | Menu (three lines) | Toggle the Engine/Train roster and its retained cab. On Switch, Route, or Accessory rosters, toggle Options and the previous filter (All if none is retained). From an operating accessory, open Options over its roster. Menu or B closes Options and restores the same accessory tab; Options opened from a roster returns to that roster. Navigation and operations behind Options stay blocked. Guard unsaved drafts before leaving an editor. |
 | N04 | L1 + R1 | Global HALT regardless of focused scope, help, roster, or popup. Release/repress to rearm. Verify both targets stop, not just the focused one. |
 | N05 | L3 + R3 | Toggle controller help. D-pad Up/Down scrolls help; X closes it. Engine/accessory controls must not operate hardware while help is open. HALT remains available. |
 | N06 | Steam | No PyCab assignment; Steam/system behavior depends on launch mode. |
@@ -266,8 +270,8 @@ not assigned in a device context must not affect a previously selected engine.
 | A09 | Sensor Track: A or D-pad Right | Apply the pending choice once and return to the roster. Verify the actual Sensor Track state refreshes. |
 | A10 | Sensor Track: X or D-pad Left; B | Cancel and return to the roster without changing the previously applied option. B uses Back. No engine command may leak through. |
 | A11 | Sensor Track: change devices after stepping | Pending choice and undo history clear. No selection from one Sensor Track may leak into another, including after leaving and reopening the same track. A touch selection clears the hardware preview too. |
-| A12 | AMC2 or another unsupported device type | No dedicated motor/light gamepad bindings; use its touch controls. Hard controls must not drive the old engine. |
-| A13 | Any accessory: Menu, then D-pad and A | Open its roster; navigation and confirmation belong to the roster, not the device underneath. |
+| A12 | AMC2 or another unsupported device type | No dedicated motor/light gamepad bindings; use its touch controls. AMC2 B uses Back and Menu uses Options with the existing tab return. Hard controls must not drive the old engine. |
+| A13 | Any accessory operating tab: Menu, then D-pad, A, triggers, Menu or B | Open Options over the accessory roster. Navigation and operations behind Options stay blocked. Menu or B closes Options and restores the previous accessory and tab; repeat from Controls, ACC, Info, and AMC2 Motors/Lights/Info. |
 
 ### Manage PyTrain chords
 

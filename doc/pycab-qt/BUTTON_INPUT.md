@@ -84,7 +84,7 @@ The seven original FunctionButton declarations are CabView's ActionTile
 AccessoryOperatingView, CommandPanelPopup, ManagePanel's PanelButton,
 RosterSearchSortKey, and the SteamDeckMain help action.
 
-The current source has **83 CabButton declarations across 33 QML files**,
+The current source has **81 CabButton declarations across 34 QML files**,
 **15 direct FunctionButton declarations across 13 files**, and **7 DialogActionButton
 declarations across 7 files**. Derived components and repeaters generate their
 runtime controls. CabButton and DialogActionButton each supply one FunctionButton
@@ -96,13 +96,13 @@ appearance wrapper. The table counts the remaining CabButton source declarations
 | [AccessoryCatalog.qml](../../src/pytrain_ui/qt/qml/AccessoryCatalog.qml) | 1 | Roster header actions. |
 | [AccessoryDeviceControls.qml](../../src/pytrain_ui/qt/qml/AccessoryDeviceControls.qml) | 2 | Sensor sequence choices and operation keys. |
 | [AccessoryLargeRosterRow.qml](../../src/pytrain_ui/qt/qml/AccessoryLargeRosterRow.qml) | 1 | Large accessory Open controls. |
-| [AccessoryOperatingView.qml](../../src/pytrain_ui/qt/qml/AccessoryOperatingView.qml) | 4 | Back/navigation and accessory operation keys. |
-| [AccessoryThrottle.qml](../../src/pytrain_ui/qt/qml/AccessoryThrottle.qml) | 2 | Relative throttle step keys. |
+| [AccessoryOperatingView.qml](../../src/pytrain_ui/qt/qml/AccessoryOperatingView.qml) | 3 | Back/navigation and accessory operation keys. |
+| [AccessoryThrottle.qml](../../src/pytrain_ui/qt/qml/AccessoryThrottle.qml) | 1 | Relative-throttle direction control. |
 | [AllStopButton.qml](../../src/pytrain_ui/qt/qml/AllStopButton.qml) | 1 | The shared All Stop key above popups. |
 | [Amc2Controls.qml](../../src/pytrain_ui/qt/qml/Amc2Controls.qml) | 1 | AMC2 motor/light On and Off keys, including double-tap choices. |
 | [Amc2SynchronizeButton.qml](../../src/pytrain_ui/qt/qml/Amc2SynchronizeButton.qml) | 1 | AMC2 Synchronize. |
 | [Asc2RelayControls.qml](../../src/pytrain_ui/qt/qml/Asc2RelayControls.qml) | 7 | ASC2 relay configuration, channel choices, and editor actions. |
-| [CabView.qml](../../src/pytrain_ui/qt/qml/CabView.qml) | 4 | Direction keys, throttle +/- keys, and secondary-slider step keys. |
+| [CabView.qml](../../src/pytrain_ui/qt/qml/CabView.qml) | 3 | Direction keys and cab step controls. |
 | [CabWorkspace.qml](../../src/pytrain_ui/qt/qml/CabWorkspace.qml) | 4 | Title-menu choices, Close, Keep Editing, and Discard. |
 | [CommandPanelPopup.qml](../../src/pytrain_ui/qt/qml/CommandPanelPopup.qml) | 1 | The command panel footer action. |
 | [DeckTargetSidebar.qml](../../src/pytrain_ui/qt/qml/DeckTargetSidebar.qml) | 1 | Target dismiss keys. |
@@ -117,6 +117,7 @@ appearance wrapper. The table counts the remaining CabButton source declarations
 | [LayoutTiles.qml](../../src/pytrain_ui/qt/qml/LayoutTiles.qml) | 1 | Layout tile navigation keys. |
 | [LcsConfig.qml](../../src/pytrain_ui/qt/qml/LcsConfig.qml) | 11 | Device/configuration choices, Back, Next, Configure, Cancel, and Close. |
 | [OpsView.qml](../../src/pytrain_ui/qt/qml/OpsView.qml) | 18 | Switch/Route action templates and Route Builder/editor actions. |
+| [RelativeStepButton.qml](../../src/pytrain_ui/qt/qml/RelativeStepButton.qml) | 1 | Shared relative −/+ key input and appearance. |
 | [RosterEditButton.qml](../../src/pytrain_ui/qt/qml/RosterEditButton.qml) | 1 | Shared pencil Edit appearance. |
 | [RosterOptionsTab.qml](../../src/pytrain_ui/qt/qml/RosterOptionsTab.qml) | 1 | Roster Options panel footer. |
 | [RosterSearchSortPanel.qml](../../src/pytrain_ui/qt/qml/RosterSearchSortPanel.qml) | 2 | Search/Sort Done and search Reset. |
@@ -174,12 +175,30 @@ its row height on short displays to keep its footer above the preview bar.
 
 ## Optional local haptics
 
-`ButtonHaptics.qml` passively observes pointer contact on shared FunctionButton /
-CabButton and native button/tab components. `TapHaptics.qml` observes the existing
-roster TapHandler signals, with drag cancellation, hold behavior, and nested-key
-exclusions. Neither dispatches commands or replaces gesture processing. The Qt
-haptic service sends optional local feedback through an output-only helper.
-Physical/controller-generated actions remain silent. See [HAPTICS.md](HAPTICS.md).
+`ButtonHaptics.qml` tracks pointer ownership and acknowledges the existing
+accepted activation. Shared FunctionButton/CabButton, dialog, keyboard, and keypad
+keys use one-shot acceptance in their input lifecycle. Native buttons, tabs,
+checkboxes, and combo choices retain native behavior while reporting accepted
+activation. `TapHaptics.qml` observes roster gestures with drag cancellation and
+nested-key exclusions. Neither helper dispatches train commands. Physical keyboard
+activation, ordinary controller buttons, idle repeats, and canceled gestures stay
+silent; physical quilling-pad movement has a separate bounded level-feedback path.
+`SliderHaptics.qml` observes changed integer values from pointer movement rather
+than feedback values. Relative movement uses distance from neutral for gain;
+release and neutral add no tick. See [HAPTICS.md](HAPTICS.md) for gain, rate, platform,
+and physical verification limits.
+
+## Relative step input
+
+`RelativeStepInput.qml` shares the tap streak and 150 ms hold threshold across
+CAB-1, accessory, and operating-accessory step keys. Same-direction short taps
+within 750 ms choose the next held magnitude, capped at five. `RelativeStepButton`
+retains a fixed key's pointer ownership during inside-key drift and cancels when
+the pointer leaves. Trough and step input share the existing relative slider
+lifecycle, thumb, repeat delivery, and captured target. Release centers the thumb
+and stops repetition without dispatching RELATIVE_SPEED 0. A CAB-1 pointer gesture
+retains intent over idle controller polls, including after joystick takeover.
+Transport remains on the queued sender.
 
 ## Steam Deck controller profiles
 
