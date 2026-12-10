@@ -562,6 +562,7 @@ REQUEST_TO_UPDATES_MAP = {
 CONVERSIONS: dict[str, tuple[Callable, Callable]] = {
     "train_brake": (lambda x: min(round(x * 0.4667), 7), lambda x: min(round(x * 2.143), 15)),
     "momentum": (lambda x: min(round(x * 0.05512), 7), lambda x: min(round(x * 18.14), 127)),
+    "momentum_setting": (lambda x: min(round(x * 0.05512), 7), lambda x: min(round(x * 18.14), 127)),
     "smoke": (
         lambda map_dict, data, default: map_dict.get(data, default),
         lambda map_dict, data: map_dict.get(data, 0),
