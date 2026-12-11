@@ -126,3 +126,28 @@ def test_unavailable_debug_addresses_do_not_change_callback_behavior(diagnostic_
         assert "addresses=unavailable" in caplog.text
     else:
         info.parsed_addresses.assert_not_called()
+
+
+@pytest.mark.parametrize("available", [False, True])
+def test_startup_enables_debug_before_discovery_even_when_no_server_is_found(pytrain_startup, caplog, available):
+    # Apply the real handler-level change when startup invokes activation.
+    # Setting DEBUG before construction would hide the startup-order bug.
+    pytrain_startup.debug.side_effect = lambda: module.set_log_level(logging.DEBUG)
+    module.log.setLevel(logging.NOTSET)
+    caplog.set_level(logging.INFO)
+    observations = []
+
+    def discover():
+        observations.append(module.log.isEnabledFor(logging.DEBUG))
+        module.log.debug("Startup discovery diagnostic reached")
+        return ("192.0.2.10", 5110) if available else None
+
+    pytrain_startup.discovery.side_effect = discover
+    if available:
+        pytrain_startup.initialize(["-api", "-client", "-debug"])
+    else:
+        with pytest.raises(RuntimeError, match="No PyTrain server"):
+            pytrain_startup.initialize(["-api", "-client", "-debug"])
+    assert observations == [True]
+    pytrain_startup.debug.assert_called_once_with()
+    assert "Startup discovery diagnostic reached" in caplog.text

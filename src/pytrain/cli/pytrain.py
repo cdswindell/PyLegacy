@@ -146,7 +146,6 @@ class PyTrain:
             args = self.command_line_parser_ex().parse_args(cmd_line)
         else:
             args = self.command_line_parser_ex().parse_args()
-        log.debug(f"{PROGRAM_NAME} args: {args}")
         self._args = args
         self._buttons_file = args.buttons_file
         self._replay_file = args.replay_file
@@ -158,6 +157,9 @@ class PyTrain:
         self._receiver = None
         # self._state_store = None
         self._debug = args.debug
+        if self._debug:
+            self._enable_debug()
+        log.debug("%s args: %s", PROGRAM_NAME, args)
         self._echo = args.echo
         self._headless = args.headless
         self._ser2 = args.ser2
@@ -289,8 +291,6 @@ class PyTrain:
             is_ser2=self._is_ser2,
         )
         assert self._state_store is not None
-        if self._args.debug:
-            self._enable_debug()
         if self._args.echo:
             self._enable_echo()
 
