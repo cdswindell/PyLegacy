@@ -7,4 +7,4 @@ setuptools>=84.0.0
 setuptools_scm>=10.2.0
 sortedcontainers>=2.4.0
 sortedcontainers-stubs>=2.4.3
-zeroconf>=0.153.0
+zeroconf>=0.154.1
