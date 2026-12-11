@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 #
 #  PyTrain: a library for controlling Lionel Legacy engines, trains, switches, and accessories.
 #
@@ -1520,9 +1521,10 @@ class PyTrain:
                         last_progress = now
                 if self._server_discovered.wait(0.5):
                     self._server_discovered.clear()
-                    log.debug(
-                        "Zeroconf evaluating %d candidate(s); %d polls remain", len(self._pytrain_servers), waiting
-                    )
+                    if log.isEnabledFor(logging.DEBUG):
+                        log.debug(
+                            "Zeroconf evaluating %d candidate(s); %d polls remain", len(self._pytrain_servers), waiting
+                        )
 
                     for info in self._pytrain_servers:
                         is_ser2 = False
@@ -1534,29 +1536,32 @@ class PyTrain:
                                 is_ser2 = decoded_value == "1"
                             elif decoded_prop == "Base3":
                                 is_base3 = decoded_value == "1"
-                        log.debug(
-                            "Zeroconf candidate %s: server=%s port=%s Base3=%s Ser2=%s properties=%r",
-                            getattr(info, "name", "<unnamed>"),
-                            info.server,
-                            info.port,
-                            is_base3,
-                            is_ser2,
-                            info.properties,
-                        )
-                        if not is_base3:
+                        if log.isEnabledFor(logging.DEBUG):
                             log.debug(
-                                "Zeroconf candidate %s is not selectable: no Base3 capability",
+                                "Zeroconf candidate %s: server=%s port=%s Base3=%s Ser2=%s properties=%r",
                                 getattr(info, "name", "<unnamed>"),
+                                info.server,
+                                info.port,
+                                is_base3,
+                                is_ser2,
+                                info.properties,
                             )
+                        if not is_base3:
+                            if log.isEnabledFor(logging.DEBUG):
+                                log.debug(
+                                    "Zeroconf candidate %s is not selectable: no Base3 capability",
+                                    getattr(info, "name", "<unnamed>"),
+                                )
                         if is_base3:
                             base3_info = info
                         if is_ser2 is True and is_base3 is True:
                             waiting = 0
                             an_info = info
-                            log.debug(
-                                "Zeroconf selected %s immediately: combined Base3/SER2 server",
-                                getattr(info, "name", "<unnamed>"),
-                            )
+                            if log.isEnabledFor(logging.DEBUG):
+                                log.debug(
+                                    "Zeroconf selected %s immediately: combined Base3/SER2 server",
+                                    getattr(info, "name", "<unnamed>"),
+                                )
                             break
                 if an_info:
                     # if an_info is non-null, we found a suitable server with both a Base and a Ser2
@@ -1566,16 +1571,18 @@ class PyTrain:
                     # 15 seconds have passed, return it
                     if found_at < 0:
                         found_at = waiting
-                        log.debug(
-                            "Zeroconf holding Base3-only candidate %s while waiting for combined server",
-                            getattr(base3_info, "name", "<unnamed>"),
-                        )
+                        if log.isEnabledFor(logging.DEBUG):
+                            log.debug(
+                                "Zeroconf holding Base3-only candidate %s while waiting for combined server",
+                                getattr(base3_info, "name", "<unnamed>"),
+                            )
                     elif ((found_at - waiting) / 2) > 15:
                         an_info = base3_info
-                        log.debug(
-                            "Zeroconf selected %s after Base3-only preference wait",
-                            getattr(an_info, "name", "<unnamed>"),
-                        )
+                        if log.isEnabledFor(logging.DEBUG):
+                            log.debug(
+                                "Zeroconf selected %s after Base3-only preference wait",
+                                getattr(an_info, "name", "<unnamed>"),
+                            )
                         break
         except Exception as e:
             log.debug("Zeroconf discovery raised an exception", exc_info=True)
