@@ -31,6 +31,7 @@ from timeit import default_timer as timer
 from typing import Any, Dict, List, Tuple, cast
 
 from zeroconf import IPVersion, ServiceBrowser, ServiceInfo, ServiceStateChange, Zeroconf
+from zeroconf import __version__ as zeroconf_version
 
 from .cache import CacheCli
 from .clear import ClearCli
@@ -1473,6 +1474,16 @@ class PyTrain:
             the discovered service, if found and meeting criteria, or None if no suitable
             service was discovered within the waiting period.
         """
+        started = timer()
+        log.debug(
+            "Zeroconf discovery starting: pid=%d host=%s platform=%s Python=%s zeroconf=%s service=%s IPv4-only",
+            os.getpid(),
+            socket.gethostname(),
+            sys.platform,
+            sys.version.split()[0],
+            zeroconf_version,
+            SERVICE_TYPE,
+        )
         # use poling to see if network is up/loaded at the OS level
         if not wait_for_network():
             log.warning("Network not ready for mDNS (no IPv4 address yet).")
@@ -1482,11 +1493,12 @@ class PyTrain:
         an_info = None
         base3_info = None
         browser = None
+        waiting = 480
         try:
             # listens for services on a background thread
             browser = ServiceBrowser(z, [SERVICE_TYPE], handlers=[self.on_service_state_change])
             found_at = -1
-            waiting = 480
+            log.debug("Zeroconf browser started: discovery budget=240s; Base3-only preference wait>15s")
             cursor = {0: "|", 1: "\\", 2: "-", 3: "/"}
             if self._headless:
                 log.info(f"Looking for {PROGRAM_NAME} Servers...")
@@ -1495,6 +1507,9 @@ class PyTrain:
                 waiting -= 1
                 if self._server_discovered.wait(0.5):
                     self._server_discovered.clear()
+                    log.debug(
+                        "Zeroconf evaluating %d candidate(s); %d polls remain", len(self._pytrain_servers), waiting
+                    )
 
                     for info in self._pytrain_servers:
                         is_ser2 = False
@@ -1506,11 +1521,29 @@ class PyTrain:
                                 is_ser2 = decoded_value == "1"
                             elif decoded_prop == "Base3":
                                 is_base3 = decoded_value == "1"
+                        log.debug(
+                            "Zeroconf candidate %s: server=%s port=%s Base3=%s Ser2=%s properties=%r",
+                            getattr(info, "name", "<unnamed>"),
+                            info.server,
+                            info.port,
+                            is_base3,
+                            is_ser2,
+                            info.properties,
+                        )
+                        if not is_base3:
+                            log.debug(
+                                "Zeroconf candidate %s is not selectable: no Base3 capability",
+                                getattr(info, "name", "<unnamed>"),
+                            )
                         if is_base3:
                             base3_info = info
                         if is_ser2 is True and is_base3 is True:
                             waiting = 0
                             an_info = info
+                            log.debug(
+                                "Zeroconf selected %s immediately: combined Base3/SER2 server",
+                                getattr(info, "name", "<unnamed>"),
+                            )
                             break
                 if an_info:
                     # if an_info is non-null, we found a suitable server with both a Base and a Ser2
@@ -1520,12 +1553,28 @@ class PyTrain:
                     # 15 seconds have passed, return it
                     if found_at < 0:
                         found_at = waiting
+                        log.debug(
+                            "Zeroconf holding Base3-only candidate %s while waiting for combined server",
+                            getattr(base3_info, "name", "<unnamed>"),
+                        )
                     elif ((found_at - waiting) / 2) > 15:
                         an_info = base3_info
+                        log.debug(
+                            "Zeroconf selected %s after Base3-only preference wait",
+                            getattr(an_info, "name", "<unnamed>"),
+                        )
                         break
         except Exception as e:
+            log.debug("Zeroconf discovery raised an exception", exc_info=True)
             log.warning(e)
         finally:
+            log.debug(
+                "Zeroconf discovery finished: elapsed=%.3fs selected=%s candidates=%d polls_remaining=%d",
+                timer() - started,
+                getattr(an_info, "name", "<unnamed>") if an_info else None,
+                len(self._pytrain_servers),
+                waiting,
+            )
             if self._headless:
                 if an_info:
                     log.info(f"Found {PROGRAM_NAME} Server at {an_info.server} on port {an_info.port}")
@@ -1542,7 +1591,9 @@ class PyTrain:
         if an_info:
             self._server_cache_sync_capable, self._server_cache_sync_port = self.cache_sync_properties(an_info)
             assert an_info.port  # Port can't be None
-            return an_info.parsed_addresses()[0], an_info.port
+            address = an_info.parsed_addresses()[0]
+            log.debug("Zeroconf connecting to selected server %s:%s", address, an_info.port)
+            return address, an_info.port
         else:
             return None
 
@@ -1556,7 +1607,15 @@ class PyTrain:
         if log.isEnabledFor(logging.DEBUG):
             log.debug(f"Service {name} of type {service_type} state changed: {state_change}")
         if state_change is ServiceStateChange.Added:
+            lookup_started = timer()
+            log.debug("Zeroconf resolving added service %s", name)
             info = zeroconf.get_service_info(service_type, name)
+            log.debug(
+                "Zeroconf service lookup finished: name=%s resolved=%s elapsed=%.3fs",
+                name,
+                info is not None,
+                timer() - lookup_started,
+            )
             # Recording the discovered server must never depend on the log level: a debug
             # guard that gates behavior costs a client the full 480 x wait(0.5) = 240 second
             # search in _find_server, followed by "No PyTrain Server found on local network",
@@ -1564,8 +1623,20 @@ class PyTrain:
             if info:
                 if log.isEnabledFor(logging.DEBUG):
                     log.debug(f"Discovered {PROGRAM_NAME} Server {name} on {info.server} on port {info.port} ({name})")
+                    try:
+                        addresses = info.parsed_addresses()
+                    except Exception:
+                        # Diagnostics must not prevent recording a discovered service.
+                        addresses = "unavailable"
+                    log.debug(
+                        "Zeroconf resolved service %s: addresses=%s properties=%r", name, addresses, info.properties
+                    )
                 self._pytrain_servers.append(info)
                 self._server_discovered.set()
+            else:
+                log.debug("Zeroconf service %s has no resolved details; no candidate recorded", name)
+        else:
+            log.debug("Zeroconf event %s for %s ignored by current Added-only policy", state_change, name)
 
     def shutdown_service(self):
         if self._service_info and self._zeroconf:
