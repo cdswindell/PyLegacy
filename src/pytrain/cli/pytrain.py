@@ -16,7 +16,6 @@ import logging.config
 import os
 import random
 import readline
-import shlex
 import signal
 import socket
 import subprocess
@@ -547,11 +546,7 @@ class PyTrain:
                     elif aa == TMCC1SyncCommandEnum.UPDATE:
                         gui_update = getattr(self, "_gui_update_handler", None)
                         if getattr(self, "_gui_owns_admin_lifecycle", False) and gui_update is not None:
-                            result = gui_update()
-                            if isinstance(result, str) and result:
-                                log.info("GUI update completed: %s", result)
-                            else:
-                                log.info("GUI update completed; preparing restart...")
+                            gui_update()
                             # GUI clients need the same server restart grace period as headless clients.
                             self.relaunch(PyTrainExitStatus.UPDATE)
                         else:
@@ -1271,7 +1266,6 @@ class PyTrain:
             subprocess.run(
                 [sys.executable, "-m", "pip", "install", "-r", self.requirements_file], cwd=os.getcwd(), check=False
             )
-        log.info("PyTrain update commands finished%s", "; preparing restart..." if relaunch else ".")
         if relaunch:
             self.relaunch(PyTrainExitStatus.UPDATE)
 
@@ -1328,9 +1322,7 @@ class PyTrain:
         # if we're a client, we need to give the server time to respond; otherwise, we
         # will connect to it as it is shutting down
         if self.is_client is True and delay is True:
-            restart_delay = random.randint(8, 12)
-            log.info("Client restarting in %d seconds to allow the server to become available...", restart_delay)
-            sleep(restart_delay)
+            sleep(random.randint(8, 12))
         # are we running in API mode? if so, send signal
         if self.is_api:
             self._exit_status = exit_status
@@ -1359,12 +1351,8 @@ class PyTrain:
                         command.append(flag)
                     elif enabled is False:
                         command = [argument for argument in command if argument != flag]
-                log.info("Restart working directory: %s", os.getcwd())
-                log.info("Starting replacement GUI process: %s", shlex.join(command))
                 os.execv(command[0], command)
             else:
-                log.info("Restart working directory: %s", os.getcwd())
-                log.info("Starting replacement PyTrain process: %s", shlex.join(sys.argv))
                 os.execv(sys.argv[0], sys.argv)
 
     @property

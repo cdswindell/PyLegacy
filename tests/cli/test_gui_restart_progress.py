@@ -1,4 +1,4 @@
-"""Expose the update-to-restart handoff without hiding the client grace period."""
+"""Preserve update/restart ordering and visible discovery progress."""
 
 import io
 import sys
@@ -13,7 +13,7 @@ from src.pytrain.cli import pytrain as module
 # These tests initialize lifecycle state directly to avoid network and hardware startup.
 # noinspection PyProtectedMember
 @pytest.mark.parametrize("summary", [None, "Updated PyCab-Qt source and its required dependencies"])
-def test_gui_update_reports_completion_before_client_wait_and_process_replacement(
+def test_gui_update_preserves_wait_and_process_arguments_without_added_info_logging(
     bare_pytrain, monkeypatch, caplog, summary
 ):
     runtime = bare_pytrain
@@ -38,16 +38,19 @@ def test_gui_update_reports_completion_before_client_wait_and_process_replacemen
     caplog.set_level("INFO", logger=module.log.name)
     events = []
 
+    def update_gui():
+        events.append("update")
+        return summary
+
+    runtime._gui_update_handler.side_effect = update_gui
+
     def wait_for_server(seconds):
         assert seconds == 10
-        assert "GUI update completed" in caplog.text
-        assert "Client restarting in 10 seconds" in caplog.text
-        assert "Starting replacement GUI process" not in caplog.text
+        assert events == ["update"]
         events.append("wait")
 
     def replace_process(executable, command):
-        assert events == ["wait"]
-        assert "Starting replacement GUI process" in caplog.text
+        assert events == ["update", "wait"]
         assert executable == sys.executable
         assert command == [
             sys.executable,
@@ -58,14 +61,6 @@ def test_gui_update_reports_completion_before_client_wait_and_process_replacemen
             "/tmp/Train Controls/profile.json",
             "-echo",
         ]
-        restart_message = next(
-            record.getMessage()
-            for record in caplog.records
-            if "Starting replacement GUI process" in record.getMessage()
-        )
-        assert "'/tmp/Train Controls/profile.json'" in restart_message
-        assert "-echo" in restart_message and "-debug" not in restart_message
-        assert "Restart working directory: " + module.os.getcwd() in caplog.text
         events.append("exec")
 
     monkeypatch.setattr(module.random, "randint", lambda low, high: 10 if (low, high) == (8, 12) else 0)
@@ -78,9 +73,14 @@ def test_gui_update_reports_completion_before_client_wait_and_process_replacemen
 
     runtime._gui_update_handler.assert_called_once_with()
     assert runtime.is_api is False
-    assert events == ["wait", "exec"]
-    if summary:
-        assert summary in caplog.text
+    assert events == ["update", "wait", "exec"]
+    for message in (
+        "GUI update completed",
+        "Client restarting in",
+        "Restart working directory",
+        "Starting replacement",
+    ):
+        assert message not in caplog.text
 
 
 # A pipe or redirected launcher uses buffered stdout rather than terminal line buffering.
