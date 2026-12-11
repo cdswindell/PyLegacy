@@ -117,7 +117,7 @@ def test_gui_update_uses_its_owner_after_teardown_and_restarts_only_on_success(r
         restart.assert_not_called()
     else:
         PyTrain.perform_gui_admin_action(runtime)
-        restart.assert_called_once_with(PyTrainExitStatus.UPDATE, delay=False)
+        restart.assert_called_once_with(PyTrainExitStatus.UPDATE)
     handler.assert_called_once_with()
     core_update.assert_not_called()
 
@@ -139,3 +139,44 @@ def test_gui_restart_preserves_launch_form_and_current_logging_flags(runtime, mo
     expected = original[:-1] + (["-echo"] if echo else []) + (["-debug"] if debug else [])
     execute.assert_called_once_with("/selected/python", expected)
     assert original == ["/selected/python", "-m", "pytrain_ui.qt.pycab", "-base", "", "-echo"]
+
+
+@pytest.mark.parametrize("command_name", ["UPDATE", "RESTART"])
+@pytest.mark.parametrize("client", [False, True])
+def test_gui_maintenance_waits_before_client_reconnect_but_not_server_restart(
+    runtime, monkeypatch, command_name, client
+):
+    from src.pytrain.cli import pytrain as module
+    from src.pytrain.protocol.tmcc1.tmcc1_constants import TMCC1SyncCommandEnum
+
+    events = []
+    command = TMCC1SyncCommandEnum[command_name]
+    vars(runtime).update(
+        _admin_action=command, _gui_owns_admin_lifecycle=True, _echo=False, _debug=False, _flatpak_local_restart=False
+    )
+    monkeypatch.setattr(PyTrain, "is_client", property(lambda _: client))
+    monkeypatch.setattr(PyTrain, "is_server", property(lambda _: not client))
+    monkeypatch.setattr(runtime, "_log_admin_exit", Mock())
+    monkeypatch.setattr(module.sys, "argv", ["pycab-qt"])
+    runtime.set_gui_restart_command(["/selected/python", "-m", "cli.pycab-qt", "-client"])
+    runtime.set_gui_update_handler(lambda: events.append("updated"))
+    jitter = Mock(return_value=9)
+    wait = Mock(side_effect=lambda seconds: events.append(("wait", seconds)))
+    execute = Mock(side_effect=lambda *_: events.append("restarted"))
+    monkeypatch.setattr(module.random, "randint", jitter)
+    monkeypatch.setattr(module, "sleep", wait)
+    # Isolate process replacement so the test can verify the complete event order.
+    # noinspection SpellCheckingInspection
+    monkeypatch.setattr(module.os, "execv", execute)
+    PyTrain.perform_gui_admin_action(runtime)
+    expected: list[Any] = ["updated"] if command_name == "UPDATE" else []
+    if client:
+        expected.append(("wait", 9))
+        jitter.assert_called_once_with(8, 12)
+        wait.assert_called_once_with(9)
+    else:
+        jitter.assert_not_called()
+        wait.assert_not_called()
+    expected.append("restarted")
+    assert events == expected
+    execute.assert_called_once_with("/selected/python", ["/selected/python", "-m", "cli.pycab-qt", "-client"])

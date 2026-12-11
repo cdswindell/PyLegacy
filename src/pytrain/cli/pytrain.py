@@ -545,7 +545,8 @@ class PyTrain:
                         gui_update = getattr(self, "_gui_update_handler", None)
                         if getattr(self, "_gui_owns_admin_lifecycle", False) and gui_update is not None:
                             gui_update()
-                            self.relaunch(PyTrainExitStatus.UPDATE, delay=False)
+                            # GUI clients need the same server restart grace period as headless clients.
+                            self.relaunch(PyTrainExitStatus.UPDATE)
                         else:
                             self.update()
                     elif aa == TMCC1SyncCommandEnum.RESTART:
