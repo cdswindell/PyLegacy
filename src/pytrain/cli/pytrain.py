@@ -1500,11 +1500,24 @@ class PyTrain:
             found_at = -1
             log.debug("Zeroconf browser started: discovery budget=240s; Base3-only preference wait>15s")
             cursor = {0: "|", 1: "\\", 2: "-", 3: "/"}
+            last_progress = timer()
             if self._headless:
                 log.info(f"Looking for {PROGRAM_NAME} Servers...")
             while waiting > 0 and an_info is None:
                 print(f"Looking for {PROGRAM_NAME} servers {cursor[waiting % 4]}", end="\r", flush=True)
                 waiting -= 1
+                if log.isEnabledFor(logging.DEBUG):
+                    now = timer()
+                    if now - last_progress >= 10:
+                        log.debug(
+                            "Zeroconf discovery still running: elapsed=%.1fs polls_remaining=%d "
+                            "candidates=%d browser_alive=%s",
+                            now - started,
+                            waiting,
+                            len(self._pytrain_servers),
+                            browser.is_alive(),
+                        )
+                        last_progress = now
                 if self._server_discovered.wait(0.5):
                     self._server_discovered.clear()
                     log.debug(

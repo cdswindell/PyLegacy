@@ -151,3 +151,38 @@ def test_startup_enables_debug_before_discovery_even_when_no_server_is_found(pyt
     assert observations == [True]
     pytrain_startup.debug.assert_called_once_with()
     assert "Startup discovery diagnostic reached" in caplog.text
+
+
+# Simulate polling time rather than making the regression wait four minutes.
+# noinspection PyProtectedMember
+@pytest.mark.parametrize("alive", [False, True])
+@pytest.mark.parametrize("level", [logging.INFO, logging.DEBUG])
+def test_discovery_heartbeat_is_periodic_and_browser_status_is_debug_only(
+    diagnostic_runtime, monkeypatch, caplog, alive, level
+):
+    runtime, _ = diagnostic_runtime
+    browser = Mock()
+    browser.is_alive.return_value = alive
+    monkeypatch.setattr(module, "ServiceBrowser", Mock(return_value=browser))
+    clock = [0.0]
+    monkeypatch.setattr(module, "timer", lambda: clock[0])
+
+    def poll(timeout):
+        clock[0] += timeout
+        return False
+
+    runtime._server_discovered.wait.side_effect = poll
+    caplog.set_level(level, logger=module.log.name)
+    assert runtime.get_service_info() is None
+    assert runtime._server_discovered.wait.call_count == 480
+    heartbeats = [record.getMessage() for record in caplog.records if "discovery still running" in record.getMessage()]
+    if level == logging.DEBUG:
+        assert len(heartbeats) == 23, "Emit once per ten seconds, not once per half-second poll"
+        assert "elapsed=10.0s" in heartbeats[0]
+        assert "elapsed=230.0s" in heartbeats[-1]
+        assert all(f"browser_alive={alive}" in message and "candidates=0" in message for message in heartbeats)
+        assert browser.is_alive.call_count == len(heartbeats)
+    else:
+        assert heartbeats == []
+        browser.is_alive.assert_not_called()
+    browser.cancel.assert_called_once_with()
