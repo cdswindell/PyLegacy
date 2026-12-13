@@ -24,6 +24,13 @@ from time import monotonic
 from typing import Callable
 
 from . import prod_info
+from .cache_distribution import (
+    DistributionStore,
+    MAX_CONTENT,
+    VERSION as DISTRIBUTION_VERSION,
+    validate_content,
+    validate_path,
+)
 from ..protocol.constants import DEFAULT_SERVER_PORT, PROGRAM_NAME
 from ..utils.path_utils import cache_directory
 
@@ -113,6 +120,7 @@ class CacheSyncTCPServer(socketserver.ThreadingTCPServer):
 class CacheSyncHandler(socketserver.StreamRequestHandler):
     def handle(self) -> None:
         manager: CacheSyncManager = self.server.manager
+        self.connection.settimeout(DEFAULT_CACHE_SYNC_TIMEOUT)
         try:
             raw = self.rfile.readline(4096)
             request = json.loads(raw.decode("utf-8")) if raw else {}
@@ -122,8 +130,15 @@ class CacheSyncHandler(socketserver.StreamRequestHandler):
                     "ok": True,
                     "program": PROGRAM_NAME,
                     "cache_sync": True,
+                    "distribution_version": DISTRIBUTION_VERSION,
                     "paths": CacheSyncPaths.current(create=True).as_wire_dict(),
                 }
+            elif command in {"distribute", "commit"}:
+                content_length = int(request.get("content_length") or 0)
+                if not 0 < content_length <= DEFAULT_CACHE_SYNC_MAX_PAYLOAD:
+                    raise ValueError("invalid distribution payload size")
+                body = json.loads(self.rfile.read(content_length))
+                response = manager.handle_distribution(command, body)
             elif command == "changed":
                 manager.enqueue(CacheSyncEvent.REMOTE_CHANGED)
                 response = {"ok": True}
@@ -220,6 +235,9 @@ class SidecarCacheTransport:
     @classmethod
     def build_payload(cls, local_paths: CacheSyncPaths, remote_paths: CacheSyncPaths, *, delete: bool) -> dict:
         payload = {"delete": delete, "caches": [], "files": []}
+        state = DistributionStore(local_paths, repair=False).snapshot()
+        if state["records"]:
+            payload["distribution"] = state
         for cache_name, local_path, _remote_path in local_paths.iter_pairs(remote_paths):
             payload["caches"].append(cache_name)
             if not local_path.is_dir():
@@ -242,11 +260,18 @@ class SidecarCacheTransport:
         return payload
 
     @classmethod
-    def apply_payload(cls, local_paths: CacheSyncPaths, payload: dict, skip_file_names: set[str] | None = None) -> None:
+    def apply_payload(
+        cls,
+        local_paths: CacheSyncPaths,
+        payload: dict,
+        skip_file_names: set[str] | None = None,
+        protected_paths: set[tuple[str, str]] | None = None,
+    ) -> None:
         roots = cls._roots(local_paths)
         caches = [cache_name for cache_name in payload.get("caches", []) if cache_name in roots]
         incoming: dict[str, set[str]] = {cache_name: set() for cache_name in caches}
         skip_file_names = skip_file_names or set()
+        protected_paths = protected_paths or set()
 
         for item in payload.get("files", []):
             cache_name = item.get("cache")
@@ -255,7 +280,7 @@ class SidecarCacheTransport:
             rel = cls._safe_relative_path(item.get("path"))
             if not cls._sync_file_allowed(cache_name, rel):
                 continue
-            if rel.name in skip_file_names:
+            if rel.name in skip_file_names or (cache_name, rel.as_posix()) in protected_paths:
                 continue
             incoming.setdefault(cache_name, set()).add(rel.as_posix())
             target = roots[cache_name].joinpath(*rel.parts)
@@ -266,7 +291,7 @@ class SidecarCacheTransport:
                 os.utime(target, ns=(mtime_ns, mtime_ns))
 
         if payload.get("delete"):
-            cls._delete_stale_files(roots, incoming)
+            cls._delete_stale_files(roots, incoming, protected_paths)
 
     @classmethod
     def delete_matching_files(cls, local_paths: CacheSyncPaths, file_name: str) -> int:
@@ -316,14 +341,22 @@ class SidecarCacheTransport:
         return value
 
     @staticmethod
-    def _delete_stale_files(roots: dict[str, Path], incoming: dict[str, set[str]]) -> None:
+    def _delete_stale_files(
+        roots: dict[str, Path],
+        incoming: dict[str, set[str]],
+        protected_paths: set[tuple[str, str]] | None = None,
+    ) -> None:
         for cache_name, root in roots.items():
             keep = incoming.get(cache_name)
             if keep is None or not root.is_dir():
                 continue
             for path in SidecarCacheTransport._iter_sync_files(cache_name, root):
                 rel = path.relative_to(root).as_posix()
-                if rel in keep or SidecarCacheTransport._preserve_file(cache_name, rel):
+                if (
+                    (cache_name, rel) in (protected_paths or set())
+                    or rel in keep
+                    or SidecarCacheTransport._preserve_file(cache_name, rel)
+                ):
                     continue
                 try:
                     path.unlink()
@@ -351,7 +384,7 @@ class SidecarCacheTransport:
     def _iter_sync_files(cache_name: str, root: Path):
         paths = root.glob("*.json") if cache_name == "config" else root.rglob("*")
         for path in paths:
-            if path.is_file():
+            if path.is_file() and not any(part.startswith(".") for part in path.relative_to(root).parts):
                 yield path
 
     @staticmethod
@@ -416,6 +449,7 @@ class CacheSyncManager(Thread):
     @classmethod
     def notify_cache_changed(cls) -> None:
         if cls._instance is not None:
+            cls._instance._capture_regenerations()
             cls._instance.enqueue(CacheSyncEvent.LOCAL_CHANGED)
 
     @classmethod
@@ -460,6 +494,8 @@ class CacheSyncManager(Thread):
         self._delete_tombstones: dict[str, int] = {}
         self._delete_tombstone_lock = Lock()
         self._shutdown_lock = Lock()
+        self._regenerations: Queue[dict] = Queue()
+        self._distribution = DistributionStore(CacheSyncPaths.current(create=True))
         self._manifest = self._cache_manifest()
         self._sidecar_available = self._start_sidecar()
         self.start()
@@ -501,13 +537,154 @@ class CacheSyncManager(Thread):
         self._manifest = self._cache_manifest()
 
     def apply_sync_payload(self, payload: dict) -> None:
+        store = getattr(self, "_distribution", None)
+        if store is None:
+            self._apply_legacy_sync_payload(payload)
+            return
+        with store.lock:
+            # Legacy snapshots can still supply unrelated files, but authority
+            # records always win, including durable deletion markers.
+            if not self._is_server and payload.get("distribution"):
+                store.accept_snapshot(payload["distribution"])
+            protected = {(record["cache"], record["path"]) for record in store.state["records"].values()}
+            self._apply_legacy_sync_payload(payload, protected_paths=protected)
+            store.repair()
+            self.mark_cache_synced()
+
+    def _apply_legacy_sync_payload(self, payload: dict, protected_paths: set[tuple[str, str]] | None = None) -> None:
         skip_file_names = self._delete_tombstone_snapshot() if self._is_server else set()
         SidecarCacheTransport.apply_payload(
             CacheSyncPaths.current(create=True),
             payload,
             skip_file_names=skip_file_names,
+            protected_paths=protected_paths,
         )
         self.mark_cache_synced()
+
+    def publish_accessory_config(self, content: bytes, **options) -> dict:
+        """Publish stored configuration bytes; call from a worker thread.
+
+        This does not reload in-memory accessories. A top-level local override
+        is backed up before replacement on every responding node.
+        """
+        return self.publish_cache_file("config", "accessory_config.json", content, **options)
+
+    def publish_cache_file(self, cache: str, path: str, content: bytes, **options) -> dict:
+        """Explicitly publish or regenerate a cache file; blocks for receipts.
+
+        Optional expected_hash compares the server's stored bytes (None means
+        expected absent). Omitting it allows an unconditional replacement.
+        """
+        validate_path(cache, path)
+        validate_content(cache, content)
+        return self._distribute(cache, path, base64.b64encode(content).decode("ascii"), **options)
+
+    def invalidate_cache_file(self, cache: str, path: str, **options) -> dict:
+        """Delete one precise relative path, retaining a durable tombstone.
+
+        Reconnect repairs missed deletions. Explicit publish_cache_file is
+        available for external writers; notified cache writers regenerate automatically.
+        """
+        validate_path(cache, path)
+        return self._distribute(cache, path, None, **options)
+
+    def _distribute(self, cache: str, path: str, content: str | None, **options) -> dict:
+        if set(options) - {"expected_hash"}:
+            raise TypeError("only expected_hash is supported")
+        request = {"cache": cache, "path": path, "content": content, **options}
+        if self._is_server:
+            return self.handle_distribution("distribute", request)
+        if not self._server_ip or self._server_advertised_sync is False:
+            return {"status": "unavailable", "nodes": {}, "accepted": False}
+        return self._distribution_request(self._server_ip, self._server_sync_port, "distribute", request)
+
+    def _distribution_request(self, host: str, port: int, command: str, body: dict) -> dict:
+        try:
+            hello = self.sidecar_request(host, port, {"command": "hello"})
+            if not isinstance(hello, dict):
+                raise ValueError("invalid cache capability response")
+            if hello.get("distribution_version") != DISTRIBUTION_VERSION:
+                return {"status": "unsupported", "accepted": False}
+            raw = json.dumps(body).encode()
+            if len(raw) > DEFAULT_CACHE_SYNC_MAX_PAYLOAD:
+                return {"status": "failed", "accepted": False, "error": "distribution payload too large"}
+            response = self.sidecar_request(
+                host,
+                port,
+                {"command": command, "content_length": len(raw)},
+                raw,
+                timeout=DEFAULT_CACHE_SYNC_TIMEOUT,
+            )
+            if not isinstance(response, dict):
+                raise ValueError("invalid cache distribution receipt")
+            if "status" in response and not isinstance(response["status"], str):
+                raise ValueError("invalid cache distribution status")
+            return (
+                response
+                if "status" in response
+                else {"status": "failed", "accepted": False, "error": response.get("error", "missing receipt")}
+            )
+        except (ValueError, TypeError) as error:
+            return {"status": "failed", "accepted": None, "error": str(error)}
+        except TimeoutError as error:
+            return {"status": "timeout", "accepted": None, "error": str(error)}
+        except OSError as error:
+            return {
+                "status": "offline",
+                "accepted": False if isinstance(error, ConnectionRefusedError) else None,
+                "error": str(error),
+            }
+
+    def handle_distribution(self, command: str, body: dict) -> dict:
+        store = self._distribution
+        with store.lock:
+            if command == "commit":
+                if self._is_server:
+                    raise ValueError("the server does not accept peer authority commits")
+                try:
+                    store.accept_snapshot(body["state"])
+                except (OSError, ValueError) as error:
+                    return {"status": "failed", "error": str(error)}
+                return store.outcome(body["cache"], body["path"])
+            if not self._is_server:
+                raise ValueError("distribution requests must be sent to the server")
+            # Capture the target set once. Each receipt confirms this server
+            # revision, rather than merely acknowledging a queued request.
+            peers = sorted(
+                {CachePeer(host, self._sync_port) for host, _ in self._clients_provider()},
+                key=lambda peer: (peer.host, peer.port),
+            )
+            try:
+                result = store.commit(body)
+            except (OSError, ValueError) as error:
+                return {
+                    "status": "failed",
+                    "accepted": False,
+                    "nodes": {"server": {"status": "failed", "error": str(error)}},
+                }
+            if result["status"] == "conflict":
+                return {**result, "accepted": False, "nodes": {}}
+            nodes = {"server": store.outcome(body["cache"], body["path"])}
+            if result["status"] == "failed":
+                nodes["server"] = {**nodes["server"], "status": "failed", "error": result["error"]}
+            snapshot = {"state": store.snapshot(), "cache": body["cache"], "path": body["path"]}
+            for peer in peers:
+                nodes[f"{peer.host}:{peer.port}"] = self._distribution_request(peer.host, peer.port, "commit", snapshot)
+            confirmed = all(
+                node["status"] in {"confirmed", "stored_but_overridden"}
+                and node.get("hash") == result["hash"]
+                and node.get("revision") == result["revision"]
+                and (body["cache"] != "config" or body["content"] is None or node.get("active_hash") == result["hash"])
+                for node in nodes.values()
+            )
+            self.mark_cache_synced()
+            return {
+                **result,
+                "status": result["status"] if confirmed else "partial",
+                "accepted": True,
+                "epoch": store.state["epoch"],
+                "nodes": nodes,
+            }
 
     # noinspection PyProtectedMember
     def delete_cache_file(self, file_name: str, *, propagate: bool = True, log_not_found: bool = True) -> int:
@@ -610,7 +787,47 @@ class CacheSyncManager(Thread):
             except Empty:
                 return
 
+    def _capture_regenerations(self) -> None:
+        """Capture actual cache-writer output, never untrusted sync uploads."""
+        store = self._distribution
+        with store.lock:
+            for record in store.state["records"].values():
+                if record["cache"] == "config":
+                    continue
+                try:
+                    target = store.target(record["cache"], record["path"])
+                    if not target.is_file():
+                        continue
+                    with target.open("rb") as stream:
+                        content = stream.read(MAX_CONTENT + 1)
+                    validate_content(record["cache"], content)
+                    encoded = base64.b64encode(content).decode("ascii")
+                    if encoded != record["content"]:
+                        self._regenerations.put(
+                            {
+                                "cache": record["cache"],
+                                "path": record["path"],
+                                "content": encoded,
+                                "observed_generation": [store.state["epoch"], record["revision"]],
+                            }
+                        )
+                except (OSError, ValueError) as error:
+                    log.warning("Cache regeneration skipped for %s/%s: %s", record["cache"], record["path"], error)
+
+    def _publish_regenerations(self) -> None:
+        while True:
+            try:
+                request = self._regenerations.get_nowait()
+            except Empty:
+                return
+            if self._is_server:
+                self.handle_distribution("distribute", request)
+            elif self._server_ip:
+                self._distribution_request(self._server_ip, self._server_sync_port, "distribute", request)
+
     def _handle_event(self, event: CacheSyncEvent, peer: CachePeer | None) -> None:
+        if hasattr(self, "_regenerations"):
+            self._publish_regenerations()
         if self._is_server:
             if event == CacheSyncEvent.CLIENT_CONNECTED and peer is not None:
                 self._sync_to_client(peer)
@@ -732,7 +949,9 @@ class CacheSyncManager(Thread):
             if body:
                 sock.sendall(body)
             with sock.makefile("rb") as f:
-                raw = f.readline(4096)
+                raw = f.readline(DEFAULT_CACHE_SYNC_MAX_PAYLOAD + 1)
+                if len(raw) > DEFAULT_CACHE_SYNC_MAX_PAYLOAD:
+                    raise ValueError("cache response exceeds payload limit")
         return json.loads(raw.decode("utf-8")) if raw else {}
 
     def mark_cache_synced(self) -> None:

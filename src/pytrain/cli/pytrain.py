@@ -1652,6 +1652,26 @@ class PyTrain:
             self._zeroconf.close()
             self._service_info = self._zeroconf = None
 
+    def publish_accessory_config(self, content: bytes, **options) -> dict:
+        """Publish and back up each node's active config; call from a worker.
+
+        Returns server acceptance and per-node receipts. This does not reload
+        in-memory accessories. Optional expected_hash compares server bytes.
+        """
+        if self._cache_sync_manager is None:
+            return {"status": "unavailable", "accepted": False, "nodes": {}}
+        return self._cache_sync_manager.publish_accessory_config(content, **options)
+
+    def invalidate_cache_file(self, cache: str, path: str, **options) -> dict:
+        """Invalidate one relative cache path and wait for per-node receipts.
+
+        Call from a worker. Notified derived-cache writers may regenerate a new
+        generation; disconnected nodes reconcile on their next server sync.
+        """
+        if self._cache_sync_manager is None:
+            return {"status": "unavailable", "accepted": False, "nodes": {}}
+        return self._cache_sync_manager.invalidate_cache_file(cache, path, **options)
+
     def shutdown_cache(self):
         with self._shutdown_lock:
             if self._cache_sync_manager is not None:
