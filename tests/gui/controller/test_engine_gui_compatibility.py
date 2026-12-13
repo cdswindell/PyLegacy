@@ -9,8 +9,21 @@ import src.pytrain.gui.controller.engine_gui as mod
 from src.pytrain.gui.controller.engine_gui_conf import ENTER_KEY
 
 from src.pytrain.protocol.constants import CommandScope
+from src.pytrain.selection import CabSelection, CabSelectionMonitor
 from src.pytrain.protocol.tmcc1.tmcc1_constants import TMCC1EngineCommandEnum
 from src.pytrain.protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum
+
+
+def _initialize_selection_state(gui: mod.EngineGui) -> None:
+    """Match constructor-owned selection state in GUI doubles created with __new__."""
+    vars(gui).update(
+        _selection_monitor=CabSelectionMonitor(),
+        _selection_ready=False,
+        _transition_depth=0,
+        _options_rebuild_pending=False,
+        scope=CommandScope.ENGINE,
+        _scope_tmcc_ids={CommandScope.ENGINE: 0},
+    )
 
 
 def _remote_speed_gui(monkeypatch, remote=True):
@@ -847,6 +860,7 @@ def test_embedded_build_uses_pane_root_and_relative_popup_position(monkeypatch: 
         ),
     )
     gui = mod.EngineGui.__new__(mod.EngineGui)
+    _initialize_selection_state(gui)
     gui._app = app
     gui._parent = pane
     gui._compact = True
@@ -895,6 +909,8 @@ def test_embedded_build_uses_pane_root_and_relative_popup_position(monkeypatch: 
 
     gui.build_gui()
 
+    assert gui.current == CabSelection(CommandScope.ENGINE, None, 1)
+
     assert roots == [
         ("header", pane),
         ("scope_box", pane),
@@ -938,6 +954,7 @@ def test_portrait_build_reserves_the_bottom_edge_before_anything_is_packed(
         ),
     )
     gui = mod.EngineGui.__new__(mod.EngineGui)
+    _initialize_selection_state(gui)
     gui._app = app
     gui._parent = None
     gui._compact = False
@@ -980,6 +997,8 @@ def test_portrait_build_reserves_the_bottom_edge_before_anything_is_packed(
 
     gui.build_gui()
 
+    assert gui.current == CabSelection(CommandScope.ENGINE, None, 1)
+
     names = [name for name, _root in roots]
     assert names.index("scope_box") < names.index("prewarmed_popup")
     assert names.index("scope_box") < names.index("controller")
@@ -999,6 +1018,7 @@ def test_linked_car_contract_is_read_only_and_selects_through_public_transition(
     car_one = SimpleNamespace(tmcc_id=11)
     car_two = SimpleNamespace(tmcc_id=12)
     gui = mod.EngineGui.__new__(mod.EngineGui)
+    _initialize_selection_state(gui)
     # This test substitutes lightweight state/widgets and records calls without a live Tk application.
     # noinspection PyTypeChecker
     gui._train_linked_queue = [car_one, car_two]

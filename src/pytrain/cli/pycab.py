@@ -35,6 +35,8 @@ from ..protocol.command_base import CommandBase
 from ..protocol.constants import DEFAULT_BAUDRATE, DEFAULT_PORT, CommandScope
 from ..utils.argument_parser import PyTrainArgumentParser
 from ..utils.ip_tools import find_base_address
+from ..selection import cab_selection
+from .pytrain import ButtonsFileLoader, DEFAULT_BUTTONS_FILE
 from . import CliBase
 
 log = logging.getLogger(__name__)
@@ -222,6 +224,7 @@ class PyCabPanelGui(EngineGui):
         # Defaulted here rather than passed by the caller: the smaller key belongs to this
         # window, not to one way of opening it, so anything that builds the desktop panel --
         # the CLI, a probe -- gets the same panel. See DESKTOP_BUTTON_DIVISOR.
+        kwargs.setdefault("selection_monitor", cab_selection)
         super().__init__(*args, button_divisor=button_divisor, **kwargs)
 
     @property
@@ -392,26 +395,41 @@ class PyCabGuiCmd(CommandBase):
             self._perform_server_admin_action()
             return
 
-        log.info(
-            f"Opening cab control panel window "
-            f"({self._cli.gui_width}x{self._cli.gui_height}, scale_by {self._cli.scale_by:.2f})..."
-        )
-        self._gui = PyCabPanelGui(
-            width=self._cli.gui_width,
-            height=self._cli.gui_height,
-            scale_by=self._cli.scale_by,
-            full_screen=self._cli.is_full_screen,
-            scope=self._scope,
-        )
-        # The Tk event loop must own the process main thread; macOS aborts on an NSWindow
-        # built anywhere else. This blocks here until the window is closed.
-        self._gui.run_window()
-        if self.pytrain is not None:
-            self.pytrain.shutdown()
-            # GUI-hosted servers do not run PyTrain.run(), so execute their
-            # recorded action only after Tk and communication have shut down.
-            if getattr(self.pytrain, "_exit_requested", False):
-                self._perform_server_admin_action()
+        cab_selection.begin_session()
+        try:
+            buttons_file = getattr(getattr(self._cli, "args", None), "buttons_file", None)
+            if buttons_file:
+                loader = ButtonsFileLoader(buttons_file, self.pytrain)
+                loader.join()
+
+            log.info(
+                f"Opening cab control panel window "
+                f"({self._cli.gui_width}x{self._cli.gui_height}, scale_by {self._cli.scale_by:.2f})..."
+            )
+            self._gui = PyCabPanelGui(
+                width=self._cli.gui_width,
+                height=self._cli.gui_height,
+                scale_by=self._cli.scale_by,
+                full_screen=self._cli.is_full_screen,
+                scope=self._scope,
+            )
+            # Tk owns the process main thread; the buttons script has already registered its callbacks.
+            self._gui.run_window()
+        finally:
+            cab_selection.close()
+            close_gui = getattr(self._gui, "close", None)
+            if callable(close_gui):
+                try:
+                    close_gui()
+                except Exception:
+                    log.exception("Unable to close the cab GUI; continuing shutdown")
+            if self.pytrain is not None:
+                try:
+                    self.pytrain.shutdown()
+                except Exception:
+                    log.exception("Unable to shut down the cab runtime")
+        if self.pytrain is not None and getattr(self.pytrain, "_exit_requested", False):
+            self._perform_server_admin_action()
 
     def _perform_server_admin_action(self) -> None:
         """Execute a GUI-hosted action after Tk exits, without API SIGINT."""
@@ -472,6 +490,14 @@ class PyCabCli(CliBase):
             "-full_screen",
             action="store_true",
             help="Open the window full screen",
+        )
+        parser.add_argument(
+            "-buttons",
+            "-buttons_file",
+            dest="buttons_file",
+            nargs="?",
+            const=DEFAULT_BUTTONS_FILE,
+            help="Load button definitions after synchronization and before opening the cab",
         )
         parser.add_argument("-debug", action="store_true", help="Enable debug logging")
         parser.add_argument("-echo", action="store_true", help="Echo received TMCC/PDI commands to console")

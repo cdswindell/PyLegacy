@@ -2445,7 +2445,23 @@ class ButtonsFileLoader(Thread):
             with open(self._buttons_file, mode="r", encoding="utf-8") as script:
                 code = script.read()
                 try:
-                    exec(code)
+                    import builtins
+
+                    namespace = dict(globals())
+                    namespace.update(__name__="__pytrain_buttons__", __file__=self._buttons_file, self=self)
+                    package = __package__.rsplit(".", 1)[0]
+                    if package.startswith("src."):
+                        # Source launchers keep script imports on their existing runtime
+                        # without rebinding process-wide public package modules.
+                        def import_buttons_module(name, globals=None, locals=None, fromlist=(), level=0):
+                            if not level and (name == "pytrain" or name.startswith("pytrain.")):
+                                translated = package + name.removeprefix("pytrain")
+                                imported = builtins.__import__(translated, globals, locals, fromlist, level)
+                                return imported if fromlist else sys.modules[package]
+                            return builtins.__import__(name, globals, locals, fromlist, level)
+
+                        namespace["__builtins__"] = dict(vars(builtins), __import__=import_buttons_module)
+                    exec(compile(code, self._buttons_file, "exec"), namespace)
                     log.info("Buttons registered...")
                 except Exception as e:
                     log.error(f"Problem loading buttons file {self._buttons_file} (see logs)")

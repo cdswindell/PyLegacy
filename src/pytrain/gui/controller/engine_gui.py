@@ -15,11 +15,13 @@ import tkinter as tk
 from collections import deque
 from functools import lru_cache
 from pathlib import Path
+from threading import get_ident
 from typing import Any, Callable, Generic, TypeVar, cast
 
 from guizero import App, Box, Combo, Picture, PushButton, Text, TitleBox
 
 from ...controls.panel_types import PANEL_GENERIC
+from ...selection import CabSelection, CabSelectionMonitor
 from .admin_panel import ADMIN_TITLE, AdminPanel
 from .amc2_ops_panel import Amc2OpsPanel
 from .bell_horn_panel import BellHornPanel
@@ -177,11 +179,16 @@ class EngineGui(GuiZeroBase, Generic[S]):
         show_halt: bool = True,
         linked_car_transfer: Callable[[EngineState], bool] | None = None,
         button_divisor: float | None = None,
+        selection_monitor: CabSelectionMonitor | None = None,
     ) -> None:
         if stand_alone and (parent is not None or parent_gui is not None):
             raise ValueError("A standalone EngineGui cannot have a parent")
         if not stand_alone and (parent is None or parent_gui is None):
             raise ValueError("An embedded EngineGui requires both parent and parent_gui")
+
+        self._selection_monitor = selection_monitor if selection_monitor is not None else CabSelectionMonitor()
+        self._selection_ready = False
+        self._selection_owner_thread: int | None = None
 
         # have to call parent init after all variables are set up
         base_kwargs = {
@@ -756,8 +763,45 @@ class EngineGui(GuiZeroBase, Generic[S]):
         dispatcher = PdiDispatcher.get()
         dispatcher.subscribe_delete(self)
         dispatcher.subscribe_create(self)
+        self._selection_owner_thread = get_ident()
+        self._selection_ready = True
+        if self.initial is None:
+            self._publish_selection()
+
+    @property
+    def selection(self) -> CabSelection:
+        """Poll the committed target without accessing Tk, from any thread."""
+        return self._selection_monitor.current
+
+    @property
+    def current(self) -> CabSelection:
+        return self.selection
+
+    def subscribe(self, callback: Callable[[CabSelection], None]) -> Callable[[], None]:
+        """Subscribe to target changes on the Tk thread; callbacks must return promptly."""
+        return self._selection_monitor.subscribe(callback)
+
+    def wait_for_selection_change(self, revision: int, timeout: float | None = None) -> CabSelection | None:
+        return self._selection_monitor.wait_for_selection_change(revision, timeout)
+
+    def _publish_selection(self) -> None:
+        if not getattr(self, "_selection_ready", False) or self._transition_depth:
+            return
+        if get_ident() != self._selection_owner_thread:
+            self._message_queue.put((self._publish_selection, []))
+            return
+        self._selection_monitor.report_selection(self.scope, self.scope_tmcc_id())
+
+    def close(self) -> None:
+        monitor = getattr(self, "_selection_monitor", None)
+        if monitor is not None:
+            monitor.close()
+        super().close()
 
     def destroy_gui(self) -> None:
+        monitor = getattr(self, "_selection_monitor", None)
+        if monitor is not None:
+            monitor.close()
         self._stop_accessory_config_watcher()
         if PdiDispatcher.is_built():
             dispatcher = PdiDispatcher.get()
@@ -1252,12 +1296,16 @@ class EngineGui(GuiZeroBase, Generic[S]):
     def select_component(self, scope: CommandScope, tmcc_id: int) -> None:
         if not isinstance(scope, CommandScope):
             raise ValueError(f"Invalid command scope: {scope}")
-        if not isinstance(tmcc_id, int) or tmcc_id <= 0:
+        if type(tmcc_id) is not int or not 1 <= tmcc_id <= 9999:
             raise ValueError(f"Invalid TMCC ID: {tmcc_id}")
         # a stale lever must not be committed against a newly selected engine or train
-        self.clear_throttle()
-        self.on_scope(scope)
-        self.update_component_info(tmcc_id)
+        self._begin_transition()
+        try:
+            self.clear_throttle()
+            self.on_scope(scope)
+            self.update_component_info(tmcc_id)
+        finally:
+            self._end_transition()
 
     def get_options(self) -> list[str]:
         if self._separator is None:
@@ -2125,6 +2173,7 @@ class EngineGui(GuiZeroBase, Generic[S]):
         if self._transition_depth == 0 and self._options_rebuild_pending:
             self._options_rebuild_pending = False
             self.rebuild_options()
+        self._publish_selection()
 
     def _request_options_rebuild(self) -> None:
         if self._transition_depth > 0:

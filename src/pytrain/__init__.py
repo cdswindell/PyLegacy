@@ -143,7 +143,12 @@ _LEGACY_GUI_EXPORTS = {
 
 
 def __getattr__(name: str):
-    legacy_gui = _LEGACY_GUI_EXPORTS.get(name)
+    selection_exports = {
+        "CabSelection": (".selection", "CabSelection"),
+        "CabSelectionMonitor": (".selection", "CabSelectionMonitor"),
+        "cab_selection": (".selection", "cab_selection"),
+    }
+    legacy_gui = selection_exports.get(name) or _LEGACY_GUI_EXPORTS.get(name)
     if legacy_gui is None:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     module_name, attribute_name = legacy_gui
