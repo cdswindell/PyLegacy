@@ -46,6 +46,7 @@ class AccessoryType(Mixins):
     FREIGHT_DEPOT = "freight_depot"
     GAS_STATION = "gas_station"
     HOBBY_SHOP = "hobby_shop"
+    LAUNCH_PAD = "launch_pad"
     MILK_LOADER = "milk_loader"
     HOBO_DEPOT = "hobo_depot"
     PLAYGROUND = "playground"

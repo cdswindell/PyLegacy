@@ -27,7 +27,8 @@ from pytrain.controls.lcs_device_registry import configurable_devices
 from pytrain.controls.lcs_id_map import occupants
 registry = AccessoryRegistry.get()
 registry.bootstrap()
-assert len(registry.all_specs()) == 13
+assert len(registry.all_specs()) == 14
+assert registry.get_spec("launch_pad").presentation == "launch_pad"
 accessory = ConfiguredAccessory({'gui': 'milk', 'tmcc_id': 10}, registry)
 assert accessory.accessory_type.name == 'MILK_LOADER'
 assert accessory.title

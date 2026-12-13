@@ -618,6 +618,16 @@ class ConfiguredAccessorySet:
                     _warn("Accessory %s has unknown AccessoryType %r; type indexing skipped", instance_id, type_val)
                 else:
                     by_type.setdefault(acc_type, []).append(acc)
+                    registry = AccessoryRegistry.get()
+                    registry.bootstrap()
+                    spec = registry.get_spec(acc_type) if registry.is_registered(acc_type) else None
+                    if spec is not None:
+                        fields = [field.key for field in spec.optional_addresses if field.key in acc]
+                        if spec.default_tmcc_id is not None:
+                            fields.append("tmcc_id")
+                        for field in fields:
+                            if type(acc.get(field)) is not int or not 1 <= acc[field] <= 99:
+                                _warn("Accessory %s %s must be an integer between 1 and 99", instance_id, field)
 
             # TMCC ID index (overall)
             tmcc_id = acc.get("tmcc_id")
@@ -814,6 +824,11 @@ class ConfiguredAccessorySet:
 
         # Second pass: disambiguate duplicates
         for a in accs:
+            if a.registry.get_spec(a.accessory_type).presentation == "launch_pad":
+                log.warning(
+                    "Configured Launch Pad %s requires the Qt presentation; skipping legacy Tk GUI spec", a.label
+                )
+                continue
             disambig: str | None = None
             if counts.get(a.label, 0) > 1:
                 disambig = a.label_disambiguator()

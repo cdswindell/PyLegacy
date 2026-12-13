@@ -19,7 +19,7 @@ from threading import RLock
 from .accessory_type import AccessoryType
 from ..db.accessory_state import AccessoryState
 from ..protocol.command_def import CommandDefEnum
-from ..protocol.constants import Mixins
+from ..protocol.constants import CommandScope, Mixins
 from ..protocol.tmcc1.tmcc1_constants import TMCC1AuxCommandEnum
 from ..utils.singleton import singleton
 
@@ -29,6 +29,24 @@ log = logging.getLogger(__name__)
 
 DEFAULT_OPERATION_REPEAT_MS = 100
 DEFAULT_PULSE_DURATION_MS = 200
+
+_CONFIG_KEY_TYPES = {
+    "construction": AccessoryType.CONSTRUCTION,
+    "control": AccessoryType.CONTROL_TOWER,
+    "culvert": AccessoryType.CULVERT_HANDLER,
+    "depot": AccessoryType.FREIGHT_DEPOT,
+    "fire": AccessoryType.FIRE_STATION,
+    "gas": AccessoryType.GAS_STATION,
+    "hobby": AccessoryType.HOBBY_SHOP,
+    "milk": AccessoryType.MILK_LOADER,
+    "launch": AccessoryType.LAUNCH_PAD,
+    "launchpad": AccessoryType.LAUNCH_PAD,
+    "playground": AccessoryType.PLAYGROUND,
+    "single_latch": AccessoryType.SINGLE_LATCH,
+    "uncoupler": AccessoryType.UNCOUPLER,
+    "smoke": AccessoryType.SMOKE_FLUID_LOADER,
+    "station": AccessoryType.STATION,
+}
 
 AccessoryStateBinding = TMCC1AuxCommandEnum | Callable[[AccessoryState], bool]
 
@@ -140,6 +158,15 @@ class VariantSpec:
 
 
 @dataclass(frozen=True)
+class AddressFieldSpec:
+    """An optional scoped address accepted by an accessory configuration."""
+
+    key: str
+    label: str
+    scope: CommandScope = CommandScope.ACC
+
+
+@dataclass(frozen=True)
 class AccessoryTypeSpec:
     """
     Formal definition of a friendly accessory type (GUI-agnostic metadata only).
@@ -150,6 +177,10 @@ class AccessoryTypeSpec:
     operations: tuple[OperationSpec, ...]
     variants: tuple[VariantSpec, ...]
     op_btn_image: str | None = "op-acc.jpg"
+    presentation: str = "operations"
+    address_scope: CommandScope = CommandScope.ACC
+    default_tmcc_id: int | None = None
+    optional_addresses: tuple[AddressFieldSpec, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -267,29 +298,20 @@ class AccessoryRegistry:
     @staticmethod
     def type_for_config_key(key: str) -> AccessoryType:
         """Resolve historical config keys without importing a GUI class catalog."""
-        aliases = {
-            "construction": AccessoryType.CONSTRUCTION,
-            "control": AccessoryType.CONTROL_TOWER,
-            "culvert": AccessoryType.CULVERT_HANDLER,
-            "depot": AccessoryType.FREIGHT_DEPOT,
-            "fire": AccessoryType.FIRE_STATION,
-            "gas": AccessoryType.GAS_STATION,
-            "hobby": AccessoryType.HOBBY_SHOP,
-            "milk": AccessoryType.MILK_LOADER,
-            "playground": AccessoryType.PLAYGROUND,
-            "singlelatch": AccessoryType.SINGLE_LATCH,
-            "uncoupler": AccessoryType.UNCOUPLER,
-            "smoke": AccessoryType.SMOKE_FLUID_LOADER,
-            "station": AccessoryType.STATION,
-        }
         normalized = key.lower().strip().replace("'", "").replace("-", "").replace("_", "")
-        if normalized in aliases:
-            return aliases[normalized]
+        for alias, acc_type in _CONFIG_KEY_TYPES.items():
+            if normalized == alias.replace("_", ""):
+                return acc_type
         if normalized:
-            for alias, acc_type in aliases.items():
-                if normalized in alias:
+            for alias, acc_type in _CONFIG_KEY_TYPES.items():
+                if normalized in alias.replace("_", ""):
                     return acc_type
         raise ValueError(f"Invalid accessory config key: {key}")
+
+    @staticmethod
+    def config_key_for_type(acc_type: AccessoryType) -> str:
+        """Return the canonical historical configuration key for a registered type."""
+        return next((key for key, value in _CONFIG_KEY_TYPES.items() if value == acc_type), acc_type.value)
 
     def get_spec(self, type_: AccessoryType | str) -> AccessoryTypeSpec:
         t = self._coerce_type(type_)

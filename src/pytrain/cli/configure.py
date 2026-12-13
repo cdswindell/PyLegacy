@@ -20,10 +20,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
 
-from ..gui.accessories.accessory_gui_catalog import AccessoryGuiCatalog
-from ..gui.accessories.accessory_registry import AccessoryRegistry, PortBehavior
-from ..gui.accessories.accessory_type import AccessoryType
-from ..gui.accessories.configured_accessory import DEFAULT_CONFIG_FILE
+from ..accessories.config_catalog import AccessoryConfigCatalog
+from ..accessories.accessory_registry import AccessoryRegistry, PortBehavior
+from ..accessories.accessory_type import AccessoryType
+from ..accessories.configured_accessory import DEFAULT_CONFIG_FILE
 from ..utils.path_utils import cache_directory
 
 
@@ -171,6 +171,27 @@ def _clean_accessory_list(
         # Operation identifier validation (tmcc_ids keys)
         acc_type = AccessoryType[normalized["type"].strip().upper()]
         spec = registry.get_spec(acc_type)
+        invalid_address = False
+        for field in getattr(spec, "optional_addresses", ()):
+            if field.key in entry:
+                value = entry[field.key]
+                if type(value) is not int or not 1 <= value <= 99:
+                    removed.append((original, f"{field.key} must be an integer between 1 and 99"))
+                    invalid_address = True
+                    break
+                normalized[field.key] = value
+        if invalid_address:
+            continue
+
+        if getattr(spec, "presentation", "operations") == "launch_pad":
+            if (
+                isinstance(entry.get("tmcc_id"), bool)
+                or type(normalized.get("tmcc_id")) is not int
+                or not 1 <= normalized["tmcc_id"] <= 99
+            ):
+                removed.append((original, "Launch Pad tmcc_id must be between 1 and 99"))
+                continue
+
         allowed_ops = {op.key for op in spec.operations if op.behavior != PortBehavior.COMMAND}
 
         tmcc_ids_norm = normalized.get("tmcc_ids")
@@ -844,7 +865,7 @@ class AccessoryConfig:
     """
     What we serialize.
 
-    - gui: the short key from AccessoryGuiCatalog ("milk", "gas", ...)
+    - gui: the short key from AccessoryConfigCatalog ("milk", "gas", ...)
     - type: AccessoryType name (string) so you can resolve in EngineGui
     - variant: variant key (stable)
     - instance_id: human readable id
@@ -859,6 +880,7 @@ class AccessoryConfig:
     tmcc_ids: dict[str, int] | None = None
     tmcc_id: int | None = None
     display_name: str | None = None
+    addresses: dict[str, int] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {
@@ -873,6 +895,8 @@ class AccessoryConfig:
             d["tmcc_id"] = self.tmcc_id
         if self.display_name:
             d["display_name"] = self.display_name
+        if self.addresses:
+            d.update(self.addresses)
         return d
 
 
@@ -882,7 +906,7 @@ class AccessoryConfig:
 
 
 # noinspection PyTypeChecker
-def _catalog_entries(catalog: AccessoryGuiCatalog) -> list[Any]:
+def _catalog_entries(catalog: AccessoryConfigCatalog) -> list[Any]:
     """
     Returns a list of catalog entries.
 
@@ -920,7 +944,7 @@ def _entry_type(entry: Any) -> AccessoryType:
 # -----------------------------------------------------------------------------
 
 
-def prompt_accessory(catalog: AccessoryGuiCatalog, registry: AccessoryRegistry) -> AccessoryConfig:
+def prompt_accessory(catalog: AccessoryConfigCatalog, registry: AccessoryRegistry) -> AccessoryConfig:
     entries = _catalog_entries(catalog)
     labels = [f"{_entry_type(e).clean_title}" for e in entries]
 
@@ -960,7 +984,22 @@ def prompt_accessory(catalog: AccessoryGuiCatalog, registry: AccessoryRegistry) 
     tmcc_id_overall: int | None = None
 
     if has_command_ops:
-        tmcc_id_overall = _ask_int(f"TMCC ID for {gui_key} ({acc_type.name})")
+        tmcc_id_overall = _ask_int(
+            f"{spec.address_scope.name} TMCC ID for {gui_key} ({acc_type.name})",
+            default=spec.default_tmcc_id,
+            max_value=99 if spec.address_scope.name == "ENGINE" else 98,
+        )
+
+    addresses: dict[str, int] = {}
+    for field in spec.optional_addresses:
+        while True:
+            answer = _ask(f"{field.label} {field.scope.name} TMCC ID (leave blank to omit)")
+            if not answer:
+                break
+            if answer.isdecimal() and 1 <= int(answer) <= 99:
+                addresses[field.key] = int(answer)
+                break
+            print("  Please enter an integer between 1 and 99, or leave blank.")
 
     for op in spec.operations:
         if op.behavior == PortBehavior.COMMAND:
@@ -988,6 +1027,7 @@ def prompt_accessory(catalog: AccessoryGuiCatalog, registry: AccessoryRegistry) 
         tmcc_ids=tmcc_ids if tmcc_ids else None,
         tmcc_id=tmcc_id_overall,
         display_name=display_name,
+        addresses=addresses or None,
     )
 
 
@@ -1061,7 +1101,7 @@ class Configure:
         if _run_config_file_transfer(args, out_path):
             return
 
-        catalog = AccessoryGuiCatalog()
+        catalog = AccessoryConfigCatalog()
         registry = AccessoryRegistry.get()
         registry.bootstrap()
 

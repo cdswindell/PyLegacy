@@ -39,6 +39,7 @@ def register_all_accessory_types(registry: AccessoryRegistry) -> None:
         (".defs.gas_station_defs", "register_gas_station"),
         (".defs.hobby_shop_defs", "register_hobby_shop"),
         (".defs.milk_loader_defs", "register_milk_loader"),
+        (".defs.launch_pad_defs", "register_launch_pad"),
         (".defs.playground_defs", "register_playground"),
         (".defs.smoke_fluid_loader_defs", "register_smoke_fluid_loader"),
         (".defs.station_defs", "register_station"),

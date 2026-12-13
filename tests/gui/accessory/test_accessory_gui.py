@@ -51,7 +51,16 @@ class DummyRegistry:
     def bootstrap() -> None:
         return
 
-    # noinspection PyUnusedLocal
+    @staticmethod
+    def is_registered(_accessory_type) -> bool:
+        return True
+
+    @staticmethod
+    def get_spec(_accessory_type):
+        return SimpleNamespace(optional_addresses=(), default_tmcc_id=None, presentation="operations")
+
+    # Preserve the registry method signature while returning fixed artwork for these tests.
+    # noinspection PyUnusedParameter
     @staticmethod
     def get_definition(gui_type, variant):
         # Force identical title/image so duplicate-label disambiguation is exercised.
@@ -88,7 +97,8 @@ def _patch_registry_and_catalog(monkeypatch):
     dummy_entry = DummyEntry()
 
     # AccessoryGuiCatalog.resolve() used inside configured_accessory.py
-    # noinspection PyUnusedLocal
+    # Preserve the catalog method signature when replacing its bound implementation.
+    # noinspection PyUnusedParameter
     def fake_resolve(self, key: str):
         return dummy_entry
 
