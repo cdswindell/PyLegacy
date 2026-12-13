@@ -621,6 +621,37 @@ sudo apt install git
 
 **Note**: some or all of this software may already be installed on your pi
 
+### Generate a launcher or boot service
+
+`make_gui` and `make_service` use the same connection options as the runtime:
+
+| Option | Node behavior |
+| --- | --- |
+| `-client` | Client; discover a PyTrain server on the local network. |
+| `-server IP` | Client; connect to the PyTrain server at the required IP address. |
+| `-base [IP]` | Server; connect directly to a Lionel Base 3, discovering it when IP is omitted. |
+| `-ser2` | Server; communicate through LCS SER2. May be combined with `-base`. |
+
+Client options cannot be combined with `-base` or `-ser2`. To remove a generated setup, use `-remove` without connection options. `-yes` skips confirmation; `-start` starts the installed GUI or service immediately.
+
+For example, configure a Tk cab or background service connected to an existing PyTrain server:
+
+```bash
+make_gui -server 192.168.1.189 -yes control_panel
+make_service -server 192.168.1.189 -yes
+```
+
+To configure a node that communicates directly with Base 3, use `-base` instead:
+
+```bash
+make_gui -base 192.168.1.100 -yes control_panel
+make_service -base -ser2 -yes
+```
+
+For a source checkout, replace the command name with `python cli/make_gui.py` or `python cli/make_service.py`, running from the checkout root with its virtual environment active. The generated launcher retains that working directory and environment. These generators install Linux desktop autostart or systemd startup respectively.
+
+**Compatibility:** the old bare `-server` selected hardware-server setup. It now requires exactly one PyTrain server IP and selects Client mode. Replace old hardware-server commands such as `make_service -server -base` with `make_service -base`.
+
 ### Installation and one-time setup
 
 ```

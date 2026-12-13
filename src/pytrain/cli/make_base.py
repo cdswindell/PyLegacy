@@ -13,10 +13,11 @@ import ipaddress
 import os
 import platform
 import pwd
+import re
 import subprocess
 import sys
 from abc import ABC, ABCMeta, abstractmethod
-from argparse import ArgumentParser
+from argparse import ArgumentParser, ArgumentTypeError
 from pathlib import Path
 from typing import Dict
 
@@ -39,11 +40,12 @@ class _MakeBase(ABC):
         self._prog = f"{self.program()}" if is_package() else f"{self.program()}.py"
         self._parser = parser = self.command_line_parser()
         self._misc_options = None
-        if cmd_line:
+        if cmd_line is not None:
             args = parser.parse_args(cmd_line)
         else:
             args = parser.parse_args()
         self._args = args
+        self._configure_connection()
         self._do_confirm = True if bool(args.yes) is False else False
 
         # handle subclass arguments
@@ -85,7 +87,6 @@ class _MakeBase(ABC):
             print("\nUnable to locate virtual environment 'activate' command. Exiting")
             return
 
-        # if server, verify base 3 and/or ser2 is specified
         self._ser2 = args.ser2 is True
         if args.base is None:
             self._base_ip = None
@@ -97,18 +98,6 @@ class _MakeBase(ABC):
                     return
             else:
                 self._base_ip = ""  # an empty value causes PyTrain to search for the base
-        if args.mode == "server" and args.base is None and args.ser2 is False:
-            print("\nA Lionel Base IP address or Ser2 is required when configuring as a server. Exiting")
-            return
-
-        # verify client args
-        if args.mode == "client":
-            if self._base_ip is not None:
-                print("\nA Lionel Base IP address is not required when configuring as a client. Continuing")
-                self._base_ip = None
-            if args.ser2:
-                print("\nA Ser2 is not required when configuring as a client. Continuing")
-                self._ser2 = args.ser2 = False
 
         # verify buttons file exists
         if self._buttons_file:
@@ -123,7 +112,8 @@ class _MakeBase(ABC):
             "___ACTIVATE___": str(self._activate_cmd),
             "___BUTTONS___": self._buttons_file if self._buttons_file else "",
             "___CACHE_SYNC___": " -no_cache_sync" if self._no_cache_sync is True else "",
-            "___CLIENT___": " -client" if self.is_client else "",
+            # This template field holds either discovery or explicit-server client arguments.
+            "___CLIENT___": self.client_arguments,
             "___ECHO___": " -echo" if self._echo is True else "",
             "___HOME___": str(self._home),
             "___LCSSER2___": " -ser2" if self._ser2 is True else "",
@@ -162,12 +152,12 @@ class _MakeBase(ABC):
     @property
     def command_line(self) -> str | None:
         cmd_line = f"{self._exe} -headless"
-        if self._args.mode == "client":
-            cmd_line += " -client"
+        if self.is_client:
+            cmd_line += self.client_arguments
         else:
-            if self._base_ip:
+            if self._base_ip is not None:
                 ip = self._base_ip
-                ip = f" {ip}" if ip != "search" else ""
+                ip = f" {ip}" if ip and ip != "search" else ""
                 cmd_line += f" -base{ip}"
             if self._args.ser2 is True:
                 cmd_line += " -ser2"
@@ -190,7 +180,9 @@ class _MakeBase(ABC):
         for line in self.config_header():
             print(line)
         print(f"  Mode: {'Client' if self._args.mode == 'client' else 'Server'}")
-        if self._args.mode == "server":
+        if self.is_client and getattr(self._args, "server_ip", None):
+            print(f"  PyTrain server IP address: {self._args.server_ip}")
+        if self.is_server:
             print(f"  Lionel Base IP addresses: {self._base_ip}")
             print(f"  Use Ser2: {'Yes' if self._args.ser2 is True else 'No'}")
         print(f"  Button definitions file: {self._buttons_file if self._buttons_file else 'None'}")
@@ -287,7 +279,7 @@ class _MakeBase(ABC):
 
     def _command_line_parser(self) -> PyTrainArgumentParser:
         parser = PyTrainArgumentParser(add_help=False)
-        mode_group = parser.add_mutually_exclusive_group(required=True)
+        mode_group = parser.add_mutually_exclusive_group()
         mode_group.add_argument(
             "-client",
             action="store_const",
@@ -297,10 +289,10 @@ class _MakeBase(ABC):
         )
         mode_group.add_argument(
             "-server",
-            action="store_const",
-            const="server",
-            dest="mode",
-            help=f"Configure this node as a {PROGRAM_NAME} server",
+            dest="server_ip",
+            metavar="IP",
+            type=self._server_address,
+            help=f"Configure a client connected to the {PROGRAM_NAME} server at IP (required)",
         )
         mode_group.add_argument(
             "-remove",
@@ -313,12 +305,12 @@ class _MakeBase(ABC):
             nargs="?",
             default=None,
             const="search",
-            help="IP address of Lionel Base 3 or LCS Wi-Fi module",
+            help="Configure server mode using a Lionel Base 3 or LCS Wi-Fi module; omit IP for discovery",
         )
         server_opts.add_argument(
             "-ser2",
             action="store_true",
-            help="Send or receive TMCC commands from an LCS Ser2",
+            help="Configure server mode using an LCS Ser2; may also be combined with -base",
         )
         self._misc_options = misc_opts = parser.add_argument_group("Miscellaneous options")
         misc_opts.add_argument(
@@ -349,6 +341,40 @@ class _MakeBase(ABC):
             help="Skip confirmation prompt and proceed with installation/removal",
         )
         return parser
+
+    def _configure_connection(self) -> None:
+        """Match the runtime's client endpoint and direct hardware connection options."""
+        args = self._args
+        hardware = args.base is not None or args.ser2
+        client = args.mode == "client" or args.server_ip is not None
+        if args.remove:
+            if hardware:
+                self._parser.error("-remove cannot be combined with -base or -ser2")
+            return
+        if client and hardware:
+            self._parser.error("-client and -server IP cannot be combined with -base or -ser2")
+        if not client and not hardware:
+            self._parser.error("choose -client, -server IP, -base [IP], or -ser2")
+        args.mode = "client" if client else "server"
+
+    @property
+    def client_arguments(self) -> str:
+        if not self.is_client:
+            return ""
+        address = getattr(self._args, "server_ip", None)
+        return f" -server {address}" if address else " -client"
+
+    @staticmethod
+    def _server_address(value: str) -> str:
+        try:
+            address = ipaddress.ip_address(value)
+            if isinstance(address, ipaddress.IPv6Address) and address.scope_id is not None:
+                # Zone identifiers are embedded in shell templates, so accept interface names only.
+                if re.fullmatch(r"[A-Za-z0-9_.:-]+", address.scope_id) is None:
+                    raise ValueError("Invalid IPv6 interface name")
+        except ValueError as exc:
+            raise ArgumentTypeError("Enter a valid PyTrain server IP address") from exc
+        return value
 
     @staticmethod
     def validate_username(user: str) -> bool:

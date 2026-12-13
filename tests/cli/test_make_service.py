@@ -48,7 +48,7 @@ class TestMakeService(TestBase):
             assert MakeService("-client -no_cache_sync".split()) is not None
             assert MakeService("-client -buttons".split()) is not None
             assert MakeService("-client -buttons -start".split()) is not None
-            assert MakeService("-server -base -ser2 -echo -buttons_f".split()) is not None
+            assert MakeService("-base -ser2 -echo -buttons_f".split()) is not None
 
             # tests some negative cases
             # neither client nor server specified
