@@ -75,7 +75,7 @@ from ..protocol.constants import (
 )
 from ..protocol.tmcc1.tmcc1_constants import TMCC1SyncCommandEnum
 from ..protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum
-from ..utils.update_policy import self_update_disabled
+from ..utils.update_policy import consume_startup_update_attempt, record_startup_update_attempt, self_update_disabled
 from ..utils.argument_parser import PyTrainArgumentParser, StripPrefixesHelpFormatter
 from ..utils.dual_logging import set_log_level
 from ..utils.host_info import is_steam_deck
@@ -419,13 +419,23 @@ class PyTrain:
             # Load client state. Must be done before button file is processed
             if self.is_client:
                 assert isinstance(self._tmcc_listener, ClientStateListener)
-                if self._tmcc_listener.update_client_if_needed() and not self_update_disabled():
+                attempted_update = consume_startup_update_attempt()
+                needs_update = self._tmcc_listener.update_client_if_needed() and not self_update_disabled()
+                if needs_update and not attempted_update and record_startup_update_attempt():
                     self(CommandReq(TMCC1SyncCommandEnum.UPDATE))
                     if getattr(self, "_gui_owns_admin_lifecycle", False) and self.admin_exit_requested:
                         return
                     if getattr(self, "_gui_admin_close", None) is not None and self._shutdown_started:
                         return
                 else:
+                    if needs_update:
+                        log.warning(
+                            "Startup update did not obtain a newer usable client; continuing with installed "
+                            "PyTrain %s (server %s). No further automatic update will be attempted "
+                            "during this startup.",
+                            self._version,
+                            self._tmcc_buffer.server_version,
+                        )
                     self._load_client_state()
 
             # process startup script; need state loaded before doing this

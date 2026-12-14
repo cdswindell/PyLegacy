@@ -17,7 +17,10 @@ RUN_WORKER = pytrain.PyTrain.run
 @pytest.mark.parametrize(
     "update_during_construction", [True, False], ids=["before-constructor-returns", "at-sync-wait"]
 )
-def test_pycab_startup_update_runs_on_the_host(pytrain_startup, monkeypatch, update_during_construction):
+def test_pycab_startup_update_runs_on_the_host(pytrain_startup, monkeypatch, update_during_construction, tmp_path):
+    from src.pytrain.utils import update_policy
+
+    monkeypatch.setattr(update_policy, "startup_update_receipt", lambda: tmp_path / "startup-update")
     startup = pytrain_startup
     startup.client_listener.update_client_if_needed.return_value = True
     startup.store.return_value.get_state.return_value = None

@@ -15,7 +15,10 @@ THREAD_START = threading.Thread.start
 
 
 @pytest.fixture
-def runtime(bare_pytrain, monkeypatch):
+def runtime(bare_pytrain, monkeypatch, tmp_path):
+    from src.pytrain.utils import update_policy
+
+    monkeypatch.setattr(update_policy, "startup_update_receipt", lambda: tmp_path / "startup-update")
     p = bare_pytrain
     p._shutdown_lock = threading.Lock()
     p._tmcc_buffer = Mock(spec=CommBufferProxy)
@@ -29,6 +32,7 @@ def runtime(bare_pytrain, monkeypatch):
     p._flatpak_local_restart = False
     p._echo = False
     p._api_thread = None
+    p._gui_admin_close = None
     p._server_ips = ["192.0.2.1"]
     p._buttons_file = p._replay_file = p._admin_action = None
     p._service_info = p._zeroconf = p._cache_sync_manager = None
@@ -67,6 +71,8 @@ def runtime(bare_pytrain, monkeypatch):
         double = Mock()
         monkeypatch.setattr(owner, name, double)
         effects.attach_mock(double, name)
+    # Operating-system API identifiers retain their exact spelling in this patch table.
+    # noinspection SpellCheckingInspection
     for owner, name in [
         (module.subprocess, "run"),
         (module.os, "kill"),
@@ -841,6 +847,8 @@ def test_queued_api_exit_publishes_status_before_one_host_notification(runtime, 
     expected = _api_status_for_action(action)
     _wire_api_deferred_methods(p, monkeypatch)
     monkeypatch.setattr(module.os, "kill", Mock())
+    # Operating-system API identifiers retain their exact spelling.
+    # noinspection SpellCheckingInspection
     monkeypatch.setattr(module.os, "getpid", lambda: 4321)
 
     def handle(_cmd):
@@ -911,6 +919,8 @@ def test_queued_api_exit_suppresses_echoes_and_late_actions(runtime, monkeypatch
         )
     _wire_api_deferred_methods(p, monkeypatch)
     monkeypatch.setattr(module.os, "kill", Mock())
+    # Operating-system API identifiers retain their exact spelling.
+    # noinspection SpellCheckingInspection
     monkeypatch.setattr(module.os, "getpid", lambda: 4321)
 
     def handle(_cmd):
@@ -993,6 +1003,8 @@ def test_callback_only_api_exit_still_notifies_once(runtime, monkeypatch):
     p._api = True
     p._api_thread = Mock()
     monkeypatch.setattr(module.os, "kill", Mock())
+    # Operating-system API identifiers retain their exact spelling.
+    # noinspection SpellCheckingInspection
     monkeypatch.setattr(module.os, "getpid", lambda: 4321)
     # Callback-only path: no queued command; host notification happens in __call__.
     p._command_queue = Mock(get=Mock(side_effect=KeyboardInterrupt))
@@ -1029,3 +1041,56 @@ def test_shutdown_stops_engine_discovery_before_pdi(runtime, monkeypatch, has_di
     assert effects.pdi_stop.call_count == 2
     if has_discovery:
         effects.discovery_stop.assert_called_once_with()
+
+
+def test_startup_updates_once_then_loads_state_and_buttons_when_still_behind(runtime, monkeypatch, caplog):
+    p = runtime.p
+    p._tmcc_listener.update_client_if_needed.return_value = True
+    p._tmcc_buffer.server_version = (2, 17, 10)
+    p._buttons_file = "layout.py"
+    update = Mock()
+    monkeypatch.setattr(module.PyTrain, "__call__", update)
+    p.run()
+    assert update.call_count == 1
+    p._load_client_state.assert_not_called()
+    runtime.effects.reset_mock()
+    launch = Mock()
+    p.register_startup_gui(launch, Mock())
+    p.run()
+    launch.assert_called_once_with()
+    assert update.call_count == 1, "An unchanged installation must not reenter the update/relaunch loop"
+    assert runtime.effects.mock_calls[:4] == [
+        call._start_cache_sync(),
+        call._load_client_state(),
+        call.ButtonsFileLoader("layout.py", p),
+        call.ButtonsFileLoader().join(),
+    ]
+    assert "continuing with installed PyTrain test" in caplog.text
+    # The handoff is consumed: a later, independent startup may try again.
+    p.run()
+    assert update.call_count == 2
+
+
+def test_startup_that_updated_successfully_clears_the_handoff(runtime, monkeypatch):
+    p = runtime.p
+    p._tmcc_listener.update_client_if_needed.side_effect = [True, False, True]
+    update = Mock()
+    monkeypatch.setattr(module.PyTrain, "__call__", update)
+    p.run()
+    p.run()
+    assert update.call_count == 1
+    p._load_client_state.assert_called_once_with()
+    p.run()
+    assert update.call_count == 2
+
+
+def test_unwritable_startup_receipt_continues_without_update(runtime, monkeypatch, caplog):
+    p = runtime.p
+    p._tmcc_listener.update_client_if_needed.return_value = True
+    monkeypatch.setattr(module, "record_startup_update_attempt", lambda: False)
+    update = Mock()
+    monkeypatch.setattr(module.PyTrain, "__call__", update)
+    p.run()
+    update.assert_not_called()
+    p._load_client_state.assert_called_once_with()
+    assert "continuing with installed PyTrain test" in caplog.text
