@@ -1,5 +1,5 @@
 # file: noinspection UndefinedParamsPresent,UndefinedAction
-# This workflow will installation Python dependencies, run tests and lint with a variety of Python versions
+# This workflow installs Python dependencies and runs tests and lint across supported Python versions
 # For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-python
 
 name: Python package
@@ -20,12 +20,12 @@ jobs:
         python-version: [ "3.11", "3.12", "3.13", "3.14" ]
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Prepare lgpio sources (only on 3.13)
+      - name: Prepare lgpio sources (Python 3.13 and newer)
         if: matrix.python-version >= '3.13'
         run: |
           sudo apt-get update
@@ -41,8 +41,8 @@ jobs:
           python -m pip install ruff pytest
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
       - name: Lint with ruff
-        run: ruff check --output-format=github --target-version=py310
+        run: ruff check --output-format=github --target-version=py311
       - name: check code formatting
-        run: ruff format --diff --target-version=py310
+        run: ruff format --diff --target-version=py311
       - name: Test with pytest
         run: pytest
