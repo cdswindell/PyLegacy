@@ -25,14 +25,23 @@ For tox, select the Python environment and forward pytest arguments after `--`:
 tox -e py313 -- -m smoke
 tox -e py313 -- --collect-only -q -m smoke
 tox -e py313
+# Lint plus every core, smoke, retained Tk GUI, and native Tk test
+tox -e all
 ```
 
-The last command runs the full suite on Python 3.13. Substitute `py311`, `py312`,
+The `py313` command runs the standard suite on Python 3.13. Substitute `py311`, `py312`,
 or `py314` for another installed interpreter, or use `tox -e nogpio -- -m smoke`
 for the GPIO-free environment. The existing `pytest {posargs:tests}` command
-already supports this; no tox configuration change is needed. Bare `tox` still
+already supports forwarding those pytest arguments. Bare `tox` still
 runs the configured interpreter matrix and lint. Tox environment creation and
 dependency installation add overhead beyond the pytest timings below.
+
+`tox -e all` runs every test category once with its selected Python interpreter.
+It enables both `--tk-gui` and `PYTRAIN_TK_NATIVE=1`, so smoke cases, retained Tk
+GUI cases, and real Tk event-loop cases are included in the same unfiltered
+pytest run. It also runs the lint checks. A graphical desktop is needed for
+native Tk. The existing `tk-gui` and `tk-native` environments remain available
+for focused runs. Use `tox -e all -- --collect-only -q` to inspect the selection.
 
 The `smoke` marker is registered in `pytest.ini`. Inline `@pytest.mark.smoke`
 decorators and `pytest.param(..., marks=pytest.mark.smoke)` select 12 existing

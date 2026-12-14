@@ -29,7 +29,12 @@ from src.pytrain.protocol.sequence.speed_ramp import (
     RampRegistry,
     SpeedRamp,
 )
+
+# Short protocol aliases retain the TMCC command naming used throughout these assertions.
+# noinspection PyPep8Naming
 from src.pytrain.protocol.tmcc1.tmcc1_constants import TMCC1EngineCommandEnum as TMCC1, TMCC1HaltCommandEnum
+
+# noinspection PyPep8Naming
 from src.pytrain.protocol.tmcc2.tmcc2_constants import (
     TMCC2EngineCommandEnum as TMCC2,
     tmcc2_speed_to_rpm,
@@ -438,9 +443,8 @@ class TestEngineStateRampArbitration:
     and the hard-abort commands stop it unconditionally.
     """
 
-    @staticmethod
     @pytest.fixture(autouse=True)
-    def no_comm_buffer(monkeypatch):
+    def no_comm_buffer(self, monkeypatch):
         # cancel_ramps() reaches CommBuffer for the legacy RampedSpeedReq path
         monkeypatch.setattr(CommBuffer, "cancel_delayed_requests", staticmethod(lambda *_args, **_kw: None))
         # the registry is a process-wide singleton keyed by (scope, tmcc_id), and every

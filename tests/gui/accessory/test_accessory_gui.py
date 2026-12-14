@@ -91,6 +91,16 @@ def _patch_registry_and_catalog(monkeypatch):
     - ConfiguredAccessorySet constructs AccessoryRegistry.get() and calls bootstrap()
     - ConfiguredAccessory calls catalog.resolve(gui_key).load_class()
     """
+    # Core tests can construct this singleton before the GUI fixture patches its registry.
+    # Isolate and restore its bookkeeping so each test initializes against this fixture.
+    singleton_meta = type(ca_mod.ConfiguredAccessorySet)
+    # The fixture owns only temporary copies of the singleton's private bookkeeping.
+    # noinspection PyProtectedMember
+    monkeypatch.setattr(singleton_meta, "_instances", singleton_meta._instances.copy())
+    # noinspection PyProtectedMember
+    monkeypatch.setattr(singleton_meta, "_init_done", singleton_meta._init_done.copy())
+    getattr(ca_mod.ConfiguredAccessorySet, "reset")()
+
     # AccessoryRegistry.get() used inside configured_accessory.py
     monkeypatch.setattr(ca_mod.AccessoryRegistry, "get", classmethod(lambda cls: DummyRegistry()), raising=True)
 

@@ -116,9 +116,8 @@ class Controller:
 class TestTwoControllerRamp(TestBase):
     """Exclusive claims coexist with the untagged Lionel throttle fallback."""
 
-    @staticmethod
     @pytest.fixture(autouse=True)
-    def one_process(monkeypatch):
+    def one_process(self, monkeypatch):
         # cancel_ramps() reaches CommBuffer for the legacy RampedSpeedReq path
         monkeypatch.setattr(CommBuffer, "cancel_delayed_requests", staticmethod(lambda *_args, **_kw: None))
         # both controllers live in this process, so their ramps are driven by hand
