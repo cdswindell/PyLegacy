@@ -12,9 +12,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Protocol, TYPE_CHECKING, runtime_checkable
 
-from ..accessories.accessory_registry import OperationAssets
-from ..accessories.accessory_type import AccessoryType
-from ..accessories.configured_accessory import ConfiguredAccessory
+from ...accessories.accessory_registry import OperationAssets
+from ...accessories.accessory_type import AccessoryType
+from ...accessories.configured_accessory import ConfiguredAccessory
 from ...db.accessory_state import AccessoryState
 from ...db.component_state import ComponentState
 from ...protocol.constants import CommandScope

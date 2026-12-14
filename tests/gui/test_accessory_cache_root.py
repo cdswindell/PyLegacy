@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from src.pytrain.gui.accessories.configured_accessory import ConfiguredAccessorySet
+from src.pytrain.accessories.configured_accessory import ConfiguredAccessorySet
 
 
 def test_accessory_config_uses_shared_cache_root(monkeypatch, tmp_path):

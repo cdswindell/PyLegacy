@@ -14,7 +14,7 @@ from guizero.base import Widget
 
 from .accessory_base import AccessoryBase, AnimatedButton, S
 from .accessory_gui import AccessoryGui
-from .accessory_type import AccessoryType
+from ...accessories.accessory_type import AccessoryType
 from ...db.accessory_state import AccessoryState
 from ...utils.path_utils import find_file
 

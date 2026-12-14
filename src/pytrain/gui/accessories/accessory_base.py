@@ -22,10 +22,10 @@ from guizero import App, Box, Combo, Picture, PushButton, Text
 from guizero.base import Widget
 from guizero.event import EventData
 
-from .accessory_registry import AccessoryRegistry
-from .accessory_type import AccessoryType
-from .config import ConcreteAccessory, configure_accessory
-from .configured_accessory import ConfiguredAccessory
+from ...accessories.accessory_registry import AccessoryRegistry
+from ...accessories.accessory_type import AccessoryType
+from ...accessories.config import ConcreteAccessory, configure_accessory
+from ...accessories.configured_accessory import ConfiguredAccessory
 from ..components.hold_button import HoldButton
 from ..guizero_base import GuiZeroBase
 from ...db.accessory_state import AccessoryState

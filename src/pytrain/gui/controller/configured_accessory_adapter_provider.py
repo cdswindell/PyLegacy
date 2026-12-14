@@ -13,7 +13,7 @@ import logging
 from threading import RLock
 
 from .configured_accessory_adapter import ConfiguredAccessoryAdapter
-from ..accessories.configured_accessory import ConfiguredAccessory, ConfiguredAccessorySet
+from ...accessories.configured_accessory import ConfiguredAccessory, ConfiguredAccessorySet
 
 log = logging.getLogger(__name__)
 

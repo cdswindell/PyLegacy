@@ -13,7 +13,7 @@ from guizero import Box, PushButton
 
 from .accessory_base import AccessoryBase, S
 from .accessory_gui import AccessoryGui
-from .accessory_type import AccessoryType
+from ...accessories.accessory_type import AccessoryType
 from ...db.accessory_state import AccessoryState
 from ...protocol.command_req import CommandReq
 from ...protocol.tmcc1.tmcc1_constants import TMCC1AuxCommandEnum

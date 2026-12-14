@@ -13,7 +13,7 @@ import logging
 from pathlib import Path
 from threading import Event, Thread
 
-from .configured_accessory import ConfiguredAccessory, ConfiguredAccessorySet, DEFAULT_CONFIG_FILE
+from ...accessories.configured_accessory import ConfiguredAccessory, ConfiguredAccessorySet, DEFAULT_CONFIG_FILE
 from ...gpio.gpio_handler import GpioHandler
 
 log = logging.getLogger(__name__)

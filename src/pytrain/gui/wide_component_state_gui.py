@@ -208,7 +208,7 @@ class _OperatingAccessoriesGui(GuiZeroBase):
         verify_config: bool = False,
         **_: Any,
     ) -> None:
-        from ..gui.accessories.configured_accessory import ConfiguredAccessorySet, DEFAULT_CONFIG_FILE
+        from ..accessories.configured_accessory import ConfiguredAccessorySet, DEFAULT_CONFIG_FILE
 
         if config_file is None:
             config_file = DEFAULT_CONFIG_FILE

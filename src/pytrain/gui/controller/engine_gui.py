@@ -59,7 +59,7 @@ from .route_builder_panel import RouteBuilderPanel
 from .rr_speed_panel import RrSpeedPanel
 from .state_info_overlay import StateInfoOverlay
 from ..accessories.accessory_base import preload_accessory_button_image_paths
-from ..accessories.configured_accessory import ConfiguredAccessorySet, DEFAULT_CONFIG_FILE
+from ...accessories.configured_accessory import ConfiguredAccessorySet, DEFAULT_CONFIG_FILE
 from ..components.hold_button import HoldButton
 from ..components.scrolling_text import ScrollingText
 from ..components.swipe_detector import SwipeDetector, event_screen_y, event_targets

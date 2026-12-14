@@ -6,7 +6,7 @@ import types
 import pytest
 
 from src.pytrain.gui.accessories.accessory_gui_catalog import AccessoryGuiCatalog, GuiCatalogEntry
-from src.pytrain.gui.accessories.accessory_type import AccessoryType
+from src.pytrain.accessories.accessory_type import AccessoryType
 
 
 def test_register_duplicate_key_rejected() -> None:
@@ -16,7 +16,7 @@ def test_register_duplicate_key_rejected() -> None:
     e1 = GuiCatalogEntry(key="milk", module=".dummy_mod", attr="Dummy", accessory_type=AccessoryType.MILK_LOADER)
     e2 = GuiCatalogEntry(key="MILK", module=".dummy_mod2", attr="Dummy2", accessory_type=AccessoryType.MILK_LOADER)
 
-    # wipe the defaults for this tests (Catalog as written pre-registers entries)
+    # Clear the defaults for this test; the catalog pre-registers entries.
     cat._entries.clear()  # ok for unit tests
 
     cat.register(e1)

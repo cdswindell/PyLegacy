@@ -15,8 +15,8 @@ from types import SimpleNamespace
 import pytest
 
 import src.pytrain.gui.accessories.accessory_gui as mod
-import src.pytrain.gui.accessories.configured_accessory as ca_mod
-from src.pytrain.gui.accessories.accessory_type import AccessoryType
+import src.pytrain.accessories.configured_accessory as ca_mod
+from src.pytrain.accessories.accessory_type import AccessoryType
 
 
 # -----------------------------------------------------------------------------
