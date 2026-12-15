@@ -14,16 +14,12 @@ A mode declares the Cab scope it is addressed in, how many TMCC IDs (ports) it c
 the pdi_device mode index it corresponds to, and the ordered recipe of Cab-remote
 presses that programs it.
 
-Why the registry, and not the PDI request classes, owns scope and block size
----------------------------------------------------------------------------
-The ASC2 supports four configurations (ACC eight-ID, ACC single-ID, SW pulse,
-SW latching), but asc2_req.py L71 validates mode as 0-2 and rejects mode 3,
-and num_addressable_ports (L126-134) raises for it. Worse, asc2_req.py L42
-computes the scope as SWITCH if mode == 2 else ACC, so a mode-3 (SW latching)
-ASC2 is mis-scoped as an accessory. Per the agreed workaround, this module is left
-alone: the panel never constructs an Asc2Req carrying a mode and never calls
-num_addressable_ports. This registry is the single source of truth for a mode's
-scope and block size. Read-back GETs carry no mode, so they are unaffected.
+Scope and address coverage
+--------------------------
+The registry describes programming choices independently of PDI packet construction.
+Its mode scope and block size drive preview, conflict checks, and assignment labels.
+The ASC2 request classes and state store support all four configurations, including
+four consecutive switch addresses in momentary and latching modes.
 
 How a mode is named and labeled
 -------------------------------

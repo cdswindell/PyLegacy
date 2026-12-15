@@ -23,6 +23,7 @@ from ..comm.command_listener import CommandListener, Message, Subscriber, Topic
 from ..db.client_state_listener import ClientStateListener
 from ..pdi.asc2_req import Asc2Req
 from ..pdi.bpc2_req import Bpc2Req
+from ..pdi.constants import Asc2Action, PdiCommand
 from ..pdi.lcs_req import LcsReq
 from ..protocol.command_def import CommandDefEnum
 from ..protocol.command_req import CommandReq
@@ -279,7 +280,6 @@ class ComponentStateStore:
         else:
             self._initialized = True
 
-        from ..pdi.constants import PdiCommand
         from .engine_state import EngineState
 
         self._dependencies = DependencyCache.build()
@@ -298,6 +298,9 @@ class ComponentStateStore:
         self._filter_updates = is_base is True and is_ser2 is True
         self._lcs_config_lock = threading.RLock()
         self._lcs_config_reqs: dict[tuple[PdiCommand, int], LcsReq] = {}
+        # ASC2 metadata has no scope on the wire; CONFIG resolves its owning state.
+        self._asc2_metadata_reqs: dict[tuple[int, Asc2Action], Asc2Req] = {}
+        self._lcs_config_epoch = 0
         if topics:
             for topic in topics:
                 if self.is_valid_topic(topic):
@@ -325,9 +328,16 @@ class ComponentStateStore:
                 log.debug(f"ComponentStateStore.__call__ ignoring: {command}")
                 return
             try:
+                if (
+                    isinstance(command, Asc2Req)
+                    and command.pdi_command == PdiCommand.ASC2_RX
+                    and (command.is_firmware_req or command.is_info_req or command.is_status_req)
+                ):
+                    command = self._cache_asc2_metadata(command)
+                    if command is None:
+                        return
                 if command.scope == CommandScope.TRAIN and 100 <= command.address <= 127:
                     from ..pdi.base_req import BaseReq
-                    from ..pdi.constants import PdiCommand
 
                     # Pseudo RF echoes duplicate the owner's four-digit traffic;
                     # they must not create a state or update a real D4 namesake.
@@ -423,15 +433,39 @@ class ComponentStateStore:
             except RequestConfigurationException:
                 pass
 
+    def _cache_asc2_metadata(self, metadata: Asc2Req) -> Asc2Req | None:
+        if metadata.is_error or not 1 <= metadata.address <= 99:
+            return None
+        # Own a private packet: other dispatcher subscribers retain the original scope.
+        resolved = Asc2Req(metadata.as_bytes)
+        with self._lcs_config_lock:
+            self._asc2_metadata_reqs[(metadata.address, metadata.action)] = resolved
+            config = self._lcs_config_reqs.get((PdiCommand.ASC2_RX, metadata.address))
+            scope = config.scope if isinstance(config, Asc2Req) and config.mode in {0, 1, 2, 3} else None
+        if scope is None:
+            return None
+        resolved.scope = scope
+        return resolved
+
+    def _replay_asc2_metadata(self, metadata: Asc2Req, config: Asc2Req, epoch: int) -> None:
+        resolved = Asc2Req(metadata.as_bytes)
+        resolved.scope = config.scope
+        with self._lcs_config_lock:
+            if (
+                self._lcs_config_epoch != epoch
+                or self._lcs_config_reqs.get((config.command, config.address)) is not config
+            ):
+                return
+            state = self.query(config.scope, config.address)
+        # Do not re-cache a staged reply: a sync reset retires its generation.
+        if state is not None:
+            state.update(resolved)
+
     def _cache_lcs_config(self, config: LcsReq) -> None:
         if config.is_error:
             return
         with self._lcs_config_lock:
             self._lcs_config_reqs[(config.command, config.address)] = config
-            # Latching switch mode is intentionally excluded from port association.
-            if isinstance(config, Asc2Req) and config.mode == 3:
-                log.warning("ASC2 %s reported Mode 3 (latching switch); skipping port association", config.address)
-                return
             if isinstance(config, (Asc2Req, Bpc2Req)):
                 log.debug("LCS CONFIG cached: %s %s mode=%s", config.command.name, config.address, config.mode)
                 repaired = self._link_lcs_ports(config, tuple(self._lcs_config_reqs.values()))
@@ -443,6 +477,19 @@ class ComponentStateStore:
                         config.address,
                         repaired,
                     )
+            epoch = self._lcs_config_epoch
+            metadata = (
+                tuple(
+                    request
+                    for (address, _action), request in self._asc2_metadata_reqs.items()
+                    if address == config.address
+                )
+                if isinstance(config, Asc2Req) and config.mode in {0, 1, 2, 3}
+                else ()
+            )
+        # State changes can notify observers; never replay while holding the cache lock.
+        for request in metadata:
+            self._replay_asc2_metadata(request, config, epoch)
 
     def _remove_pseudo_train(self, state: ComponentState) -> None:
         from .engine_state import TrainState
@@ -505,12 +552,14 @@ class ComponentStateStore:
         with self._lcs_config_lock:
             log.debug("LCS CONFIG cache reset at sync start: %d entries", len(self._lcs_config_reqs))
             self._lcs_config_reqs.clear()
+            self._asc2_metadata_reqs.clear()
+            self._lcs_config_epoch += 1
 
     @staticmethod
     def _lcs_port_count(config: LcsReq) -> int:
         if config.scope not in {CommandScope.ACC, CommandScope.SWITCH, CommandScope.TRAIN}:
             return 0
-        if isinstance(config, Asc2Req) and config.mode not in {0, 1, 2}:
+        if isinstance(config, Asc2Req) and config.mode not in {0, 1, 2, 3}:
             return 0
         if isinstance(config, Bpc2Req) and config.mode not in {0, 1, 2, 3}:
             return 0

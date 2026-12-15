@@ -218,7 +218,7 @@ def test_missing_configuration_is_inconclusive():
 
 
 def device_config(device=PdiDevice.ASC2, address=10, mode=2):
-    scope = SWITCH if device == PdiDevice.ASC2 and mode == 2 else ACC
+    scope = SWITCH if device == PdiDevice.ASC2 and mode in {2, 3} else ACC
     config = create_autospec(PdiDeviceConfig, instance=True)
     config.device = device
     config.tmcc_id = address
@@ -234,12 +234,13 @@ def test_lcs_missing_configuration_and_deletable_state():
     assert any("configuration record is missing" in m for m in issues)
 
 
-def test_lcs_child_ports_are_covered_by_parent_configuration():
+@pytest.mark.parametrize("mode", [2, 3])
+def test_lcs_child_ports_are_covered_by_parent_configuration(mode):
     records = [
         Record(SWITCH, address, None, deletable=False, device=PdiDevice.ASC2, parent_id=10, lcs=True)
         for address in range(10, 14)
     ]
-    validator = StateValidator(records, [device_config()])
+    validator = StateValidator(records, [device_config(mode=mode)])
     validator.run()
     assert validator.run_devices() == []
 
@@ -255,7 +256,9 @@ def test_lcs_overlapping_coverage_and_out_of_range_span():
 def test_lcs_invalid_mode_is_reported_without_building_requests():
     validator = StateValidator([], [device_config(mode=99)])
     validator.run_devices()
-    assert any("Invalid or unavailable mode; expected: 0, 1, or 2; found: 99" in f.message for f in validator.findings)
+    assert any(
+        "Invalid or unavailable mode; expected: 0, 1, 2, or 3; found: 99" in f.message for f in validator.findings
+    )
 
 
 def test_validation_preserves_raw_records_and_relationships():

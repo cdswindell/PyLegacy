@@ -19,7 +19,8 @@ from src.pytrain.protocol.constants import CommandScope
 from src.pytrain.protocol.tmcc1.tmcc1_constants import TMCC1SwitchCommandEnum as Switch
 
 
-def test_reload_restores_switch_updates_after_blank_base_record(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("mode,action", [(2, Asc2Action.CONTROL4), (3, Asc2Action.CONTROL5)])
+def test_reload_restores_switch_updates_after_blank_base_record(monkeypatch: pytest.MonkeyPatch, mode, action) -> None:
     # Isolate the singleton instances so the test can shut down its own dispatchers.
     monkeypatch.setattr(ComponentStateStore, "_instance", None)
     monkeypatch.setattr(CommandDispatcher, "_instance", None)
@@ -60,7 +61,7 @@ def test_reload_restores_switch_updates_after_blank_base_record(monkeypatch: pyt
         assert store.query(scope, port_id) is None
 
         store(SYNCING)
-        config = Asc2Req(base_id, PdiCommand.ASC2_RX, Asc2Action.CONFIG, mode=2)
+        config = Asc2Req(base_id, PdiCommand["ASC2_RX"], Asc2Action.CONFIG, mode=mode)
         store(Asc2Req(config.as_bytes))
         store(SYNC_COMPLETE)
         restored = store.query(scope, port_id)
@@ -71,7 +72,7 @@ def test_reload_restores_switch_updates_after_blank_base_record(monkeypatch: pyt
 
         store(echo)
         assert restored.is_thru
-        feedback = Asc2Req(port_id, PdiCommand.ASC2_RX, Asc2Action.CONTROL4, values=1)
+        feedback = Asc2Req(port_id, PdiCommand["ASC2_RX"], action, values=1)
         store(Asc2Req(feedback.as_bytes))
         assert restored.is_out
     finally:

@@ -612,7 +612,7 @@ class StateValidator:
     @staticmethod
     def device_modes(device: PdiDevice) -> str:
         """Describe valid mode numbers for devices with mode-dependent coverage."""
-        return {PdiDevice.ASC2: "0, 1, or 2", PdiDevice.BPC2: "0, 1, 2, or 3", PdiDevice.STM2: "0 or 1"}.get(
+        return {PdiDevice.ASC2: "0, 1, 2, or 3", PdiDevice.BPC2: "0, 1, 2, or 3", PdiDevice.STM2: "0 or 1"}.get(
             device, "a supported device mode"
         )
 
@@ -625,7 +625,12 @@ class StateValidator:
         if not isinstance(mode, int) or isinstance(mode, bool):
             return None
         if device == PdiDevice.ASC2:
-            return {0: (CommandScope.ACC, 8), 1: (CommandScope.ACC, 1), 2: (CommandScope.SWITCH, 4)}.get(mode)
+            return {
+                0: (CommandScope.ACC, 8),
+                1: (CommandScope.ACC, 1),
+                2: (CommandScope.SWITCH, 4),
+                3: (CommandScope.SWITCH, 4),
+            }.get(mode)
         if device == PdiDevice.BPC2:
             return {
                 0: (CommandScope.TRAIN, 8),

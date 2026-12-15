@@ -22,7 +22,7 @@ from typing import Any, Dict, List, Self, Set, TextIO, TypeVar
 from .comp_data import CompData, CompDataMixin
 from .state_changes import StateChangeCondition, state_changes
 from ..pdi.asc2_req import Asc2Req
-from ..pdi.constants import PdiCommand
+from ..pdi.constants import Asc2Action, PdiCommand
 from ..pdi.d4_req import D4Req
 from ..pdi.irda_req import IrdaReq
 from ..pdi.lcs_req import LcsReq
@@ -723,6 +723,8 @@ class LcsProxyState(LcsState, ABC):
     def is_asc2(self):
         from ..pdi.asc2_req import Asc2Req
 
+        if self._parent is not None:
+            return self._parent.is_asc2
         return isinstance(self._control_req, Asc2Req) or isinstance(self._config_req, Asc2Req)
 
     @property
@@ -871,7 +873,14 @@ class SwitchState(TmccState, LcsProxyState):
             self._pdi_source = True
             if isinstance(command, Stm2Req):
                 self._stm2_source = True
-            self._state = Switch.THRU if command.is_thru else Switch.OUT
+            # Configuration, metadata, and GET requests carry no switch position.
+            position_reply = not isinstance(command, Asc2Req) or (
+                command.action in {Asc2Action.CONTROL4, Asc2Action.CONTROL5}
+                and command.pdi_command == PdiCommand.ASC2_RX
+                and not command.is_error
+            )
+            if position_reply and command.is_thru is not None:
+                self._state = Switch.THRU if command.is_thru else Switch.OUT
         else:
             log.warning(f"Unhandled Switch State Update received: {command}")
 

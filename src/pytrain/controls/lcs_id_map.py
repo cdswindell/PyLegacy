@@ -107,8 +107,8 @@ class LcsOccupant:
 
         The registry's scope for the mode the module reports, in preference to the store
         scope the state was filed under, because the registry is the panel's source of
-        truth for scope: asc2_req.py reads SWITCH if mode == 2 else ACC, so a mode-3
-        (switch, latching) ASC2 is filed with the accessories. The store scope is the
+        truth for configuration coverage. This also tolerates records from older
+        clients that filed switch-mode modules under ACC. The store scope is the
         fallback for a module whose mode has not been parsed.
         """
         return self.mode.scope if self.mode is not None else self.scope

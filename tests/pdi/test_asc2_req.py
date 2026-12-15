@@ -289,3 +289,20 @@ def test_control3_rx_keeps_relay_bitmask_and_valid_bits():
     assert decoded.valids == 255
     assert decoded.sub_id is None
     assert decoded.time is None
+
+
+@pytest.mark.parametrize("mode,scope,ports", [(0, "ACC", 8), (1, "ACC", 1), (2, "SWITCH", 4), (3, "SWITCH", 4)])
+@pytest.mark.parametrize("command", [PdiCommand.ASC2_SET, PdiCommand.ASC2_RX])
+def test_config_modes_round_trip_with_their_actual_scope_and_address_count(mode, scope, ports, command):
+    request = Asc2Req(20, command, Asc2Action.CONFIG, mode=mode, delay=0.25)
+    decoded = Asc2Req(request.as_bytes)
+    assert request.scope.name == decoded.scope.name == scope
+    assert request.num_addressable_ports == decoded.num_addressable_ports == ports
+    assert decoded.mode == mode and decoded.delay == 0.25
+    assert decoded.as_bytes == request.as_bytes
+
+
+@pytest.mark.parametrize("mode", [-1, 4])
+def test_config_rejects_unsupported_modes(mode):
+    with pytest.raises(ValueError, match="mode"):
+        Asc2Req(20, PdiCommand.ASC2_SET, Asc2Action.CONFIG, mode=mode)

@@ -32,6 +32,9 @@ class Asc2Req(LcsReq):
         sub_id: int = None,
         scope: CommandScope = None,
     ) -> None:
+        if isinstance(data, bytes) and len(data) > 3:
+            # Common reply fields are parsed by LcsReq before subclass decoding.
+            action = Asc2Action(data[3] & 0x7F)
         super().__init__(data, pdi_command, action, ident, error)
         if isinstance(data, bytes):
             self._action = Asc2Action(self._action_byte)
@@ -40,7 +43,7 @@ class Asc2Req(LcsReq):
                 self._debug = self._data[4] if data_len > 4 else None
                 self._mode = self._data[7] if data_len > 7 else None
                 self._delay = self._data[8] / 100.0 if data_len > 8 else None
-                self._scope = CommandScope.SWITCH if self._mode == 2 else CommandScope.ACC
+                self._scope = CommandScope.SWITCH if self._mode in {2, 3} else CommandScope.ACC
             else:
                 self._mode = self._debug = self._delay = None
                 self._scope = CommandScope.ACC
@@ -73,7 +76,7 @@ class Asc2Req(LcsReq):
             else:
                 self._values = self._valids = self._time = self._sub_id = self._thru = None
         else:
-            Validations.validate_int(mode, 0, 2, "mode", True)
+            Validations.validate_int(mode, 0, 3, "mode", True)
             Validations.validate_float(delay, 0, 1.00, "delay", True)
             Validations.validate_float(time, 0, 2.55, "time", True)
             Validations.validate_int(sub_id, 1, 8, "sub_id", True)
@@ -90,7 +93,13 @@ class Asc2Req(LcsReq):
                 1.0 if action == Asc2Action.CONTROL3 and pdi_command == PdiCommand.ASC2_SET and time == 0 else time
             )
             self._sub_id = sub_id
-            self._scope = scope if scope else CommandScope.ACC
+            inferred_scope = (
+                CommandScope.SWITCH
+                if (action == Asc2Action.CONFIG and mode in {2, 3})
+                or action in {Asc2Action.CONTROL4, Asc2Action.CONTROL5}
+                else CommandScope.ACC
+            )
+            self._scope = scope if scope is not None else inferred_scope
 
     @property
     def mode(self) -> int | None:
@@ -138,7 +147,7 @@ class Asc2Req(LcsReq):
             return 8
         elif self.mode == 1:
             return 1
-        elif self.mode == 2:
+        elif self.mode in {2, 3}:
             return 4
         else:
             raise ValueError(f"Invalid mode: {self.mode}")

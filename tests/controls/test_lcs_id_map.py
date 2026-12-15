@@ -492,8 +492,8 @@ class TestPdiDeviceStore:
         assert occupant_of(12, FakeStore(), scope=CommandScope.ACC, pdi_store=pdi) is None
 
     def test_a_switch_mode_asc2_is_a_switch_however_it_was_filed(self):
-        # asc2_req.py files a mode-3 (SW latching) ASC2 with the accessories; the registry
-        # mode is the truth, and it claims four switch IDs.
+        # An older client's misfiled configuration still identifies four switch IDs.
+        # The mode remains authoritative when reading that compatibility record.
         pdi = FakePdiStore({PdiDevice.ASC2: [FakeConfig(25, CommandScope.ACC, mode=3)]})
         occupant = occupant_of(26, FakeStore(), scope=CommandScope.SWITCH, pdi_store=pdi)
 

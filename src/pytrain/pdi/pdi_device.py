@@ -108,6 +108,10 @@ class Acs2DeviceConfig(PdiDeviceConfig):
         self._mode = cmd.mode
 
     @property
+    def scope(self) -> CommandScope:
+        return CommandScope.SWITCH if self.mode in {2, 3} else CommandScope.ACC
+
+    @property
     def payload(self) -> str:
         return f" mode: {self.mode}"
 
@@ -118,8 +122,8 @@ class Acs2DeviceConfig(PdiDeviceConfig):
     @property
     def state_requests(self) -> List[T]:
         cmds = [
-            Asc2Req(self.tmcc_id, action=Asc2Action.FIRMWARE),
-            Asc2Req(self.tmcc_id, action=Asc2Action.INFO),
+            Asc2Req(self.tmcc_id, action=Asc2Action.FIRMWARE, scope=self.scope),
+            Asc2Req(self.tmcc_id, action=Asc2Action.INFO, scope=self.scope),
         ]
         if self._mode == 0:
             # Acc mode, 8 TMCC IDs
@@ -129,11 +133,11 @@ class Acs2DeviceConfig(PdiDeviceConfig):
             # Acc mode, 1 TMCC ID, pulsed
             cmds.append(Asc2Req(self.tmcc_id, action=Asc2Action.CONTROL2))
         elif self._mode == 2:
-            # Acc mode, 4 TMCC ID, Pulse
+            # Switch mode, four TMCC IDs, momentary
             for i in range(4):
                 cmds.append(Asc2Req(self.tmcc_id + i, action=Asc2Action.CONTROL4))
         elif self._mode == 3:
-            # Acc mode, 4 TMCC ID, Latching
+            # Switch mode, four TMCC IDs, latching
             for i in range(4):
                 cmds.append(Asc2Req(self.tmcc_id + i, action=Asc2Action.CONTROL5))
         else:
