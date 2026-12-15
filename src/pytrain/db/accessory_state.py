@@ -16,7 +16,7 @@ from .component_state import LcsComponent, SCOPE_TO_STATE_MAP, L, LcsProxyState,
 from ..pdi.amc2_req import Amc2Lamp, Amc2Motor, Amc2Req
 from ..pdi.asc2_req import Asc2Req
 from ..pdi.bpc2_req import Bpc2Req
-from ..pdi.constants import Asc2Action, Bpc2Action
+from ..pdi.constants import PdiCommand, Asc2Action, Bpc2Action
 from ..protocol.command_req import CommandReq
 from ..protocol.constants import CommandScope
 from ..protocol.tmcc1.tmcc1_constants import TMCC1AuxCommandEnum as Aux
@@ -144,6 +144,10 @@ class AccessoryState(TmccState, LcsProxyState):
                         self.extract_state_from_req(command)
         elif isinstance(command, Asc2Req) or isinstance(command, Bpc2Req) or isinstance(command, Amc2Req):
             if command.action in {Asc2Action.CONTROL1, Bpc2Action.CONTROL1, Bpc2Action.CONTROL3}:
+                if isinstance(command, Bpc2Req) and (
+                    command.pdi_command != PdiCommand.BPC2_RX or command.is_error or command.state not in {0, 1}
+                ):
+                    return result
                 handled = True
                 if command.state == 1:
                     self._aux1_state = Aux.AUX1_ON

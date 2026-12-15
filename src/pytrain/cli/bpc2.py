@@ -13,6 +13,7 @@ from argparse import ArgumentParser
 from typing import List
 
 from . import CliBase
+from ..controls.lcs_id_map import occupants_of
 from ..pdi.bpc2_req import Bpc2Req
 from ..pdi.constants import PdiCommand, Bpc2Action
 from ..protocol.command_base import CommandBase
@@ -47,7 +48,7 @@ class Bpc2Cli(CliBase):
     @classmethod
     def command_parser(cls) -> ArgumentParser:
         parser = PyTrainArgumentParser(add_help=False)
-        parser.add_argument("bpc2", metavar="Bbc2 TMCC ID", type=int, help="Bpc2 to fire")
+        parser.add_argument("bpc2", metavar="BPC2 TMCC ID", type=int, help="BPC2 power district to operate")
 
         group = parser.add_mutually_exclusive_group()
         group.add_argument(
@@ -69,11 +70,26 @@ class Bpc2Cli(CliBase):
         # fire command
         return PyTrainArgumentParser("Operate specified Bpc2 Track power district (1 - 99)", parents=[parser])
 
+    @staticmethod
+    def _configured_action(tmcc_id: int) -> Bpc2Action:
+        owners = [item for item in occupants_of(tmcc_id) if item.device.key == "bpc2"]
+        if not owners or any(item.mode is None for item in owners):
+            raise ValueError(f"BPC2 configuration for address {tmcc_id} is unknown. Synchronize LCS modules first.")
+        if len(owners) != 1:
+            raise ValueError(
+                f"BPC2 address {tmcc_id} has ambiguous module assignments. Check the layout configuration."
+            )
+        mode = owners[0].mode.pdi_mode
+        if mode not in {0, 2}:
+            raise ValueError(f"BPC2 mode {mode} is reserved; single-address operation is not supported.")
+        return Bpc2Action.CONTROL1 if mode == 0 else Bpc2Action.CONTROL3
+
     def __init__(self, arg_parser: ArgumentParser = None, cmd_line: List[str] = None, do_fire: bool = True) -> None:
         super().__init__(arg_parser, cmd_line, do_fire)
         self._bpc2 = self._args.bpc2
         self._state = 1 if self._args.on is True else 0
-        req = Bpc2Req(self._bpc2, PdiCommand.BPC2_SET, Bpc2Action.CONTROL3, state=self._state)
+        action = self._configured_action(self._bpc2)
+        req = Bpc2Req(self._bpc2, PdiCommand.BPC2_SET, action, state=self._state)
 
         try:
             cmd = Bpc2Cmd(self._bpc2, req, server=self._server)

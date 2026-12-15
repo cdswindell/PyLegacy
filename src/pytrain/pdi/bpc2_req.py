@@ -31,6 +31,9 @@ class Bpc2Req(LcsReq):
         valids: int = None,
         scope: CommandScope = None,
     ) -> None:
+        if isinstance(data, bytes) and len(data) > 3:
+            # LcsReq needs the received action before decoding common board fields.
+            action = Bpc2Action(data[3] & 0x7F)
         super().__init__(data, pdi_command, action, ident, error)
         if isinstance(data, bytes):
             self._action = Bpc2Action(self._action_byte)

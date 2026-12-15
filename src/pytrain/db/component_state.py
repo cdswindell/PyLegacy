@@ -707,6 +707,8 @@ class LcsProxyState(LcsState, ABC):
     def is_bpc2(self):
         from ..pdi.bpc2_req import Bpc2Req
 
+        if self._parent is not None:
+            return bool(getattr(self._parent, "is_bpc2", False))
         return isinstance(self._control_req, Bpc2Req) or isinstance(self._config_req, Bpc2Req)
 
     @property

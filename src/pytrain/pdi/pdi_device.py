@@ -73,7 +73,7 @@ class PdiDeviceConfig(ABC, Generic[S]):
     def state(self) -> S | None:
         from ..db.component_state_store import ComponentStateStore
 
-        if self.scope in {CommandScope.ACC, CommandScope.IRDA, CommandScope.SWITCH}:
+        if self.scope in {CommandScope.ACC, CommandScope.IRDA, CommandScope.SWITCH, CommandScope.TRAIN}:
             return ComponentStateStore.get_state(self.scope, self.tmcc_id, False)
         return None
 
@@ -164,6 +164,10 @@ class Bpc2DeviceConfig(PdiDeviceConfig):
         self._mode = cmd.mode
 
     @property
+    def scope(self) -> CommandScope:
+        return CommandScope.TRAIN if self.mode in {0, 1} else CommandScope.ACC
+
+    @property
     def payload(self) -> str:
         return f" mode: {self.mode}"
 
@@ -173,7 +177,7 @@ class Bpc2DeviceConfig(PdiDeviceConfig):
 
     @property
     def state_requests(self) -> List[T]:
-        scope = CommandScope.ACC if self._mode in {2, 3} else CommandScope.TRAIN
+        scope = self.scope
         cmds = [
             Bpc2Req(self.tmcc_id, action=Bpc2Action.FIRMWARE, scope=scope),
             Bpc2Req(self.tmcc_id, action=Bpc2Action.INFO, scope=scope),

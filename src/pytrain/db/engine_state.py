@@ -1789,7 +1789,12 @@ class TrainState(EngineState, LcsProxyState):
         #     ComponentStateStore.delete_state(self)
         if isinstance(command, Bpc2Req):
             LcsProxyState._update_state(self, command)
-            if command.action in {Bpc2Action.CONTROL1, Bpc2Action.CONTROL3}:
+            if (
+                command.pdi_command == PdiCommand.BPC2_RX
+                and not command.is_error
+                and command.action == Bpc2Action.CONTROL1
+                and command.state in {0, 1}
+            ):
                 if command.state:
                     self._aux1 = TMCC2.AUX1_ON
                     self._aux2 = TMCC2.AUX2_OFF
@@ -1884,6 +1889,12 @@ class TrainState(EngineState, LcsProxyState):
     @property
     def num_accessories(self) -> int:
         return len(self.accessory_ids) if self.accessory_ids else 0
+
+    @property
+    def is_aux_off(self) -> bool:
+        if self.is_bpc2:
+            return self._aux in {TMCC1.AUX2_OPTION_ONE, TMCC2.AUX2_OPTION_ONE}
+        return super().is_aux_off
 
     @property
     def is_lcs(self) -> bool:

@@ -284,7 +284,7 @@ def test_sync_reset_retires_extracted_metadata_without_recaching_it(switch_store
     entered, release = Event(), Event()
     errors = []
     switch_store(metadata_packet(Asc2Action.FIRMWARE))
-    replay = switch_store._replay_asc2_metadata
+    replay = switch_store._replay_lcs_metadata
 
     def held_replay(metadata, config, epoch):
         entered.set()
@@ -297,7 +297,7 @@ def test_sync_reset_retires_extracted_metadata_without_recaching_it(switch_store
         except BaseException as error:
             errors.append(error)
 
-    monkeypatch.setattr(switch_store, "_replay_asc2_metadata", held_replay)
+    monkeypatch.setattr(switch_store, "_replay_lcs_metadata", held_replay)
     worker = Thread(target=configure)
     try:
         worker.start()
@@ -307,7 +307,7 @@ def test_sync_reset_retires_extracted_metadata_without_recaching_it(switch_store
         worker.join(2)
         assert not worker.is_alive() and not errors
         assert switch_store.query(CommandScope.SWITCH, 20).firmware == "NA"
-        monkeypatch.setattr(switch_store, "_replay_asc2_metadata", replay)
+        monkeypatch.setattr(switch_store, "_replay_lcs_metadata", replay)
         switch_store(config_packet())
         assert switch_store.query(CommandScope.SWITCH, 20).firmware == "NA"
         switch_store(metadata_packet(Asc2Action.FIRMWARE))
