@@ -1053,14 +1053,23 @@ def test_startup_updates_once_then_loads_state_and_buttons_when_still_behind(run
     p.run()
     assert update.call_count == 1
     p._load_client_state.assert_not_called()
+    p._tmcc_buffer.sync_state.assert_not_called()
+    p._tmcc_buffer.start_heart_beat.assert_not_called()
     runtime.effects.reset_mock()
+    # Record the real startup order, including the roster request before the wait.
+    runtime.effects.attach_mock(p._tmcc_buffer.sync_state, "sync_state")
+    runtime.effects.attach_mock(p._tmcc_buffer.start_heart_beat, "start_heart_beat")
     launch = Mock()
     p.register_startup_gui(launch, Mock())
     p.run()
     launch.assert_called_once_with()
     assert update.call_count == 1, "An unchanged installation must not reenter the update/relaunch loop"
-    assert runtime.effects.mock_calls[:4] == [
+    p._tmcc_buffer.sync_state.assert_called_once_with()
+    p._tmcc_buffer.start_heart_beat.assert_called_once_with()
+    assert runtime.effects.mock_calls[:6] == [
         call._start_cache_sync(),
+        call.sync_state(),
+        call.start_heart_beat(),
         call._load_client_state(),
         call.ButtonsFileLoader("layout.py", p),
         call.ButtonsFileLoader().join(),
@@ -1087,10 +1096,14 @@ def test_startup_that_updated_successfully_clears_the_handoff(runtime, monkeypat
 def test_unwritable_startup_receipt_continues_without_update(runtime, monkeypatch, caplog):
     p = runtime.p
     p._tmcc_listener.update_client_if_needed.return_value = True
+    # Patch the policy function imported into the startup module; PyCharm misses the import.
+    # noinspection PyUnresolvedReferences
     monkeypatch.setattr(module, "record_startup_update_attempt", lambda: False)
     update = Mock()
     monkeypatch.setattr(module.PyTrain, "__call__", update)
     p.run()
     update.assert_not_called()
+    p._tmcc_buffer.sync_state.assert_called_once_with()
+    p._tmcc_buffer.start_heart_beat.assert_called_once_with()
     p._load_client_state.assert_called_once_with()
     assert "continuing with installed PyTrain test" in caplog.text

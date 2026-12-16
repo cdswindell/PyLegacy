@@ -436,6 +436,10 @@ class PyTrain:
                             self._version,
                             self._tmcc_buffer.server_version,
                         )
+                        # The listener deferred these while an update was pending.
+                        # Resume them before waiting for the initial roster.
+                        self._tmcc_buffer.sync_state()
+                        self._tmcc_buffer.start_heart_beat()
                     self._load_client_state()
 
             # process startup script; need state loaded before doing this
