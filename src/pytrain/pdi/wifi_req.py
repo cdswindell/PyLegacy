@@ -69,7 +69,7 @@ class WiFiReq(LcsReq):
                     clients += f"{payload_bytes[i + 1]} ({payload_bytes[i]})"
                 return f"Base IP: {ip_addr} {clients}"
             elif self.action == WiFiAction.RESPBCASTS:
-                return f"Broadcasts {'ENABLED' if payload_bytes[0] == 1 else 'DISABLED'}: {payload_bytes[0]}"
+                return f"Broadcasts {'ENABLED' if payload_bytes[0] == 0 else 'DISABLED'}: {payload_bytes[0]}"
         return super().payload
 
     @property

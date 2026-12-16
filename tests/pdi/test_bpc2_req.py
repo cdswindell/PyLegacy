@@ -77,33 +77,28 @@ def test_control3_set_payload_off():
     assert (0).to_bytes(1, "big") in bs
 
 
-def test_control2_set_values_valids_current_behavior():
+def test_control2_set_preserves_independent_values_and_valid_bits():
     """
-    CONTROL2 with SET should include values, valids.
-    The current implementation uses 'values' for both 'values' and 'valids' bytes when valids is not None.
-    This tests verifies the current behavior.
+    CONTROL2 with SET preserves distinct output values and valid bits.
     """
     req = Bpc2Req(
         5,
         PdiCommand.BPC2_SET,
         Bpc2Action.CONTROL2,
         values=0x12,
-        valids=0x34,  # current code still serializes 'valids' using values when not None
+        valids=0x34,
     )
     bs = req.as_bytes
     assert bs[0] == PDI_SOP and bs[-1] == PDI_EOP
     assert PdiCommand.BPC2_SET.as_bytes in bs
     assert Bpc2Action.CONTROL2.as_bytes in bs
 
-    # We expect [values, valids]; but current code uses values for valids too
-    # So look for [0x12, 0x12] in the payload somewhere.
-    expected_seq = bytes([0x12, 0x12])
-    assert expected_seq in bs
+    assert bs == bytes.fromhex("d1 41 05 11 12 34 63 df")
 
 
-def test_control4_set_values_valids_current_behavior():
+def test_control4_set_preserves_independent_values_and_valid_bits():
     """
-    CONTROL4 with SET should include values, valids, mirroring CONTROL2 behavior.
+    CONTROL4 with SET preserves distinct output values and valid bits.
     """
     req = Bpc2Req(
         6,
@@ -117,8 +112,7 @@ def test_control4_set_values_valids_current_behavior():
     assert PdiCommand.BPC2_SET.as_bytes in bs
     assert Bpc2Action.CONTROL4.as_bytes in bs
 
-    # Current behavior: [values, values] instead of [values, valids]
-    assert bytes([0x7E, 0x7E]) in bs
+    assert bs == bytes.fromhex("d1 41 06 13 7e 55 d3 df")
 
 
 def test_identify_set_includes_ident_byte():
@@ -139,10 +133,4 @@ def test_get_requests_have_minimal_payload():
     """
     # CONFIG + GET should not append the CONFIG body (tmcc_id/debug/zeros/mode).
     req = Bpc2Req(19, PdiCommand.BPC2_GET, Bpc2Action.CONFIG, mode=1, debug=2, restore=False)
-    bs = req.as_bytes
-    assert bs[0] == PDI_SOP and bs[-1] == PDI_EOP
-    assert PdiCommand.BPC2_GET.as_bytes in bs
-    assert Bpc2Action.CONFIG.as_bytes in bs
-    # The exact body is checksum-dependent; just ensure the characteristic CONFIG body pattern is absent
-    unexpected_tail = bytes([req.tmcc_id, 2, 0x00, 0x00, 0x01])
-    assert unexpected_tail not in bs
+    assert req.as_bytes == bytes.fromhex("d1 40 13 03 aa df")

@@ -110,8 +110,8 @@ class IrdaReq(LcsReq):
             elif self._action == IrdaAction.DATA:
                 from ..db.component_state_store import ComponentStateStore
 
-                self._valid1 = int.from_bytes(self._data[3:4], byteorder="little") if data_len > 4 else None
-                self._valid2 = int.from_bytes(self._data[5:6], byteorder="little") if data_len > 6 else None
+                self._valid1 = int.from_bytes(self._data[3:5], byteorder="little") if data_len > 4 else None
+                self._valid2 = int.from_bytes(self._data[5:7], byteorder="little") if data_len > 6 else None
                 self._dir = self._data[7] if data_len > 7 else None
                 self._engine_id = self._data[8] if data_len > 8 else None
                 self._train_id = self._data[9] if data_len > 9 else None
@@ -120,7 +120,7 @@ class IrdaReq(LcsReq):
                 self._water = self._data[12] if data_len > 12 else None
                 self._burn = self._data[13] if data_len > 13 else None
                 self._fwb_mask = self._data[14] if data_len > 14 else None
-                self._runtime = int.from_bytes(self._data[15:16], byteorder="little") if data_len > 15 else None
+                self._runtime = int.from_bytes(self._data[15:17], byteorder="little") if data_len > 16 else None
                 self._prod_rev = self._data[17] if data_len > 17 else None
                 self._prod_id = self._data[18] if data_len > 18 else None
                 self._bluetooth_id = self._data[19:21] if data_len > 20 else None

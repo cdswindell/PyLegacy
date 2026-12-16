@@ -59,7 +59,7 @@ class TMCC1CommandIdentifier(CommandPrefix):
         fb_value = int(byte_data[0])
         # because of the varying number of bits, we need to
         # perform different tests
-        if fb_value == TMCC1CommandIdentifier.HALT:
+        if len(byte_data) >= 2 and int.from_bytes(byte_data[:2], byteorder="big") == TMCC1CommandIdentifier.HALT:
             return CommandScope.SYSTEM
         if fb_value & 0b11010000 == TMCC1CommandIdentifier.ROUTE:
             return CommandScope.ROUTE

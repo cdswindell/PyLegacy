@@ -14,6 +14,7 @@
 #
 
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import Mock
 
 import pytest
@@ -114,15 +115,25 @@ def test_get_requests_have_minimal_payload_for_config():
     assert unexpected_tail not in bs
 
 
-def _packet(action, payload=b"", command=PdiCommand.IRDA_RX, tmcc_id=25, error=False):
-    body = command.as_bytes + bytes([tmcc_id, action.bits | (0x80 if error else 0)]) + payload
+def _packet(
+    action: IrdaAction,
+    payload: bytes = b"",
+    command: PdiCommand = PdiCommand.IRDA_RX,
+    tmcc_id: int = 25,
+    error: bool = False,
+) -> bytes:
+    action_bits = action.bits
+    assert isinstance(action_bits, int)
+    body = command.as_bytes + bytes([tmcc_id, action_bits | (0x80 if error else 0)]) + payload
+    # Build inert fixtures with the pure framing helper, bypassing all transport.
+    # noinspection PyProtectedMember
     stuffed, checksum = PdiReq._calculate_checksum(body)
     return bytes([PDI_SOP]) + stuffed + checksum + bytes([PDI_EOP])
 
 
-def _data_body(engine_id=42, train_id=0, bluetooth_id=b"\x12\x34", direction=0):
+def _data_body(engine_id: int = 42, train_id: int = 0, bluetooth_id: bytes = b"\x12\x34", direction: int = 0) -> bytes:
     data = bytearray(69)
-    data[:3] = PdiCommand.IRDA_RX.as_bytes + bytes([25, IrdaAction.DATA.bits])
+    data[:3] = PdiCommand.IRDA_RX.as_bytes + bytes([25, cast(int, IrdaAction.DATA.bits)])
     data[3:7] = bytes([0x12, 0x34, 0x56, 0x78])
     data[7:15] = bytes([direction, engine_id, train_id, 4, 128, 255, 33, 7])
     data[15:19] = bytes([0x23, 0x45, 1, 4])
@@ -163,7 +174,9 @@ def test_data_resolves_default_engine_by_big_endian_bluetooth_id(
     assert req.bt_id == expected_id
     assert req.engine_id == resolved_id
     assert req.tmcc_id == 25
-    assert f"Engine: {resolved_id or 'NA'}" in req.payload
+    payload = req.payload
+    assert isinstance(payload, str)
+    assert f"Engine: {resolved_id or 'NA'}" in payload
     assert req.as_bytes == packet
 
 
@@ -175,7 +188,9 @@ def test_data_bluetooth_lookup_miss_preserves_engine_id(state_lookups, engine_id
     bluetooth.assert_called_once_with(0x1234)
     train.assert_not_called()
     assert req.engine_id == engine_id
-    assert f"Engine: {engine_id or 'NA'}" in req.payload
+    payload = req.payload
+    assert isinstance(payload, str)
+    assert f"Engine: {engine_id or 'NA'}" in payload
 
 
 @pytest.mark.parametrize("engine_id", [2, 42, 99, 255])
@@ -197,7 +212,9 @@ def test_data_validates_train_without_creating_state(state_lookups, train_id, ex
     req = IrdaReq(_packet(IrdaAction.DATA, _data_body(train_id=train_id)[3:]))
 
     assert req.train_id == expected
-    assert ("Train: 7 " in req.payload) is bool(expected)
+    payload = req.payload
+    assert isinstance(payload, str)
+    assert ("Train: 7 " in payload) is bool(expected)
     if train_id:
         train.assert_called_once_with(CommandScope.TRAIN, train_id, False)
     else:
@@ -215,8 +232,8 @@ def test_data_decodes_fields_and_payload(state_lookups, direction, right_to_left
     assert req.action == IrdaAction.DATA
     assert req.pdi_command == PdiCommand.IRDA_RX
     assert req.num_addressable_ports == 1
-    assert req.valid1 == 0x12
-    assert req.valid2 == 0x56
+    assert req.valid1 == 0x3412
+    assert req.valid2 == 0x7856
     assert req.direction == direction
     assert req.is_right_to_left is right_to_left
     assert req.is_left_to_right is left_to_right
@@ -227,7 +244,7 @@ def test_data_decodes_fields_and_payload(state_lookups, direction, right_to_left
     assert req.product_id == "Steam"
     assert req.status == "Recording..."
     assert (req._fuel, req._water, req._burn, req._fwb_mask) == (128, 255, 33, 7)
-    assert req._runtime == 0x23
+    assert req._runtime == 0x4523
     assert (req._tsdb_left, req._tsdb_right, req._max_speed) == (1, 8, 199)
     assert req._odometer == 0x123456
     travel = "R -> L" if right_to_left else "L -> R"
@@ -245,8 +262,8 @@ def test_data_truncated_valid_packets_default_missing_fields(state_lookups, leng
     packet = _packet(IrdaAction.DATA, body[3:])
     req = IrdaReq(packet)
     expected_fields = {
-        "valid1": (5, 0x12),
-        "valid2": (7, 0x56),
+        "valid1": (5, 0x3412),
+        "valid2": (7, 0x7856),
         "direction": (8, 0),
         "engine_id": (9, 1),
         "train_id": (10, 0),
@@ -255,7 +272,7 @@ def test_data_truncated_valid_packets_default_missing_fields(state_lookups, leng
         "_water": (13, 255),
         "_burn": (14, 33),
         "_fwb_mask": (15, 7),
-        "_runtime": (16, 0x23),
+        "_runtime": (17, 0x4523),
         "_prod_rev": (18, 1),
         "_prod_id": (19, 4),
         "bluetooth_id": (21, b"\x12\x34"),
@@ -271,7 +288,9 @@ def test_data_truncated_valid_packets_default_missing_fields(state_lookups, leng
     assert req.name == ("B" if length == 25 else "Berkshire" if length > 25 else None)
     assert req.number == ("76" if length == 59 else "765" if length > 59 else None)
     assert req.as_bytes == packet
-    assert req.payload.endswith(f"({req.packet})")
+    payload = req.payload
+    assert isinstance(payload, str)
+    assert payload.endswith(f"({req.packet})")
     bluetooth, train = state_lookups
     if length >= 21:
         bluetooth.assert_called_once_with(0x1234)
@@ -289,7 +308,7 @@ def test_minimal_data_payload_omits_missing_fields(state_lookups):
 
 
 @pytest.mark.parametrize("length", range(8))
-def test_config_decodes_available_fields(length):
+def test_config_decodes_available_fields(length: int):
     body = bytes([25, 7, 0, 0, IrdaSequence.RECORDING.value, 10, 20])[:length]
     req = IrdaReq(_packet(IrdaAction.CONFIG, body))
 
@@ -330,8 +349,9 @@ def test_sequence_decode_and_integer_construction(sequence):
 def test_empty_action_payload_defaults(action):
     req = IrdaReq(_packet(action))
 
-    assert req.sequence is None
-    assert req.sequence_id is None
+    # These properties can return None despite their nonoptional annotations.
+    assert cast(IrdaSequence | None, req.sequence) is None
+    assert cast(int | None, req.sequence_id) is None
     assert req.sequence_str == "NA"
     assert req.status == "NA"
     label = "Sequence" if action == IrdaAction.SEQUENCE else "Status"
@@ -417,6 +437,8 @@ def test_tsdb_map(code, expected):
     [(None, CommandScope.IRDA), (CommandScope.IRDA, CommandScope.IRDA), (CommandScope.TRAIN, CommandScope.TRAIN)],
 )
 def test_outgoing_defaults_and_scope(scope, expected):
+    # Explicit None exercises the runtime default despite its nonoptional annotation.
+    # noinspection PyTypeChecker
     req = IrdaReq(25, scope=scope)
 
     assert req.scope == expected
@@ -424,8 +446,9 @@ def test_outgoing_defaults_and_scope(scope, expected):
     assert req.action == IrdaAction.CONFIG
     assert req.debug == 0
     assert req.loco_rl == req.loco_lr == 255
-    assert req.sequence is None
-    assert req.sequence_id is None
+    # These properties can return None despite their nonoptional annotations.
+    assert cast(IrdaSequence | None, req.sequence) is None
+    assert cast(int | None, req.sequence_id) is None
     assert req.sequence_str == req.status == "NA"
     assert req.engine_id is req.train_id is req.direction is None
     assert req.num_addressable_ports == 1
@@ -441,18 +464,22 @@ def test_get_serialization_is_exactly_header_only(action):
 
 
 @pytest.mark.parametrize("ident", [None, 0, 85, PDI_SOP, PDI_STF, PDI_EOP])
-def test_identify_serialization_defaults_and_stuffing(ident):
+def test_identify_serialization_defaults_and_stuffing(ident: int | None):
     req = IrdaReq(25, PdiCommand.IRDA_SET, IrdaAction.IDENTIFY, ident=ident)
     packet = req.as_bytes
 
     assert packet == _packet(IrdaAction.IDENTIFY, bytes([ident or 0]), PdiCommand.IRDA_SET)
     assert sum(packet[1:-1]) & 0xFF == 0
+    # Inspect logical bytes using the pure framing helper, without transport.
+    # noinspection PyProtectedMember
     decoded, _ = PdiReq._calculate_checksum(packet[1:-2], False)
-    assert decoded == PdiCommand.IRDA_SET.as_bytes + bytes([25, IrdaAction.IDENTIFY.bits, ident or 0])
+    assert decoded == PdiCommand.IRDA_SET.as_bytes + bytes([25, cast(int, IrdaAction.IDENTIFY.bits), ident or 0])
 
 
 @pytest.mark.parametrize("debug", [None, 0, 7, PDI_SOP])
 def test_config_rx_serialization_round_trip(debug):
+    # None deliberately exercises the runtime debug default.
+    # noinspection PyTypeChecker
     req = IrdaReq(25, PdiCommand.IRDA_RX, IrdaAction.CONFIG, sequence=9, debug=debug, loco_rl=10, loco_lr=20)
     expected = bytes([25, debug or 0, 0, 0, 9, 10, 20])
 

@@ -117,14 +117,14 @@ def test_control3_rx_payload_relays_and_valids():
 
 def test_control3_set_encodes_sub_id_without_unrelated_values_and_preserves_time_rule():
     """
-    CONTROL3 with SET should encode (sub_id, timeHundredths with 1->0 rule).
+    CONTROL3 with SET preserves a one-hundredth-second pulse for the selected output.
     """
     req = Asc2Req(
         8,
         PdiCommand.ASC2_SET,
         Asc2Action.CONTROL3,
         sub_id=5,
-        time=0.01,  # rounds to 1 -> special case becomes 0
+        time=0.01,  # Encoded as one 10-millisecond unit.
     )
 
     s = req.payload
@@ -136,8 +136,7 @@ def test_control3_set_encodes_sub_id_without_unrelated_values_and_preserves_time
     assert PdiCommand.ASC2_SET.as_bytes in bs
     assert Asc2Action.CONTROL3.as_bytes in bs
 
-    # Expect [sub_id=5, time=0] after 1->0 rule
-    assert bytes([5, 0]) in bs
+    assert bs[4:6] == bytes([5, 1])
 
 
 def test_control4_set_payload_thru_and_time_byte_and_is_thru():
@@ -149,7 +148,7 @@ def test_control4_set_payload_thru_and_time_byte_and_is_thru():
         PdiCommand.ASC2_SET,
         Asc2Action.CONTROL4,
         values=0,  # THRU
-        time=1.0,  # -> 100
+        time=1.0,  # Encoded as zero for the one-second default.
     )
 
     s = req.payload
@@ -164,7 +163,7 @@ def test_control4_set_payload_thru_and_time_byte_and_is_thru():
     assert bs[0] == PDI_SOP and bs[-1] == PDI_EOP
     assert PdiCommand.ASC2_SET.as_bytes in bs
     assert Asc2Action.CONTROL4.as_bytes in bs
-    assert bytes([0, 100]) in bs  # values=0 (THRU), time=100
+    assert bs[4:6] == bytes([0, 0])  # Through position, one-second default.
 
 
 def test_control4_rx_payload_thru_or_out():
@@ -173,10 +172,12 @@ def test_control4_rx_payload_thru_or_out():
     """
     req_thru = Asc2Req(3, cast(PdiCommand, PdiCommand.ASC2_RX), Asc2Action.CONTROL4, values=0)
     s_t = req_thru.payload
+    assert isinstance(s_t, str)
     assert "THRU" in s_t and "Time:" not in s_t
 
     req_out = Asc2Req(3, cast(PdiCommand, PdiCommand.ASC2_RX), Asc2Action.CONTROL4, values=1)
     s_o = req_out.payload
+    assert isinstance(s_o, str)
     assert "OUT" in s_o and "Time:" not in s_o
 
 
@@ -232,7 +233,7 @@ def test_get_requests_have_minimal_payload_for_config():
 def test_control3_uncoupling_pulse_encodes_selected_output_and_one_second(sub_id: int, values: int | None):
     request = Asc2Req(24, PdiCommand.ASC2_SET, Asc2Action.CONTROL3, sub_id=sub_id, time=1.0, values=values)
     assert request.as_bytes[1:6] == PdiCommand.ASC2_SET.as_bytes + bytes([24]) + Asc2Action.CONTROL3.as_bytes + bytes(
-        [sub_id, 100]
+        [sub_id, 0]
     )
 
 
@@ -258,11 +259,14 @@ def test_control3_set_decodes_output_and_applies_only_its_default_pulse_time(dur
     request = Asc2Req(20, PdiCommand.ASC2_SET, Asc2Action.CONTROL3, sub_id=8, time=duration)
     expected = 1.0 if duration == 0 else duration
     assert request.time == expected
-    assert request.as_bytes[4:6] == bytes([8, round(expected * 100)])
+    encoded_time = 0 if expected == 1.0 else round(expected * 100)
+    assert request.as_bytes[4:6] == bytes([8, encoded_time])
     decoded = Asc2Req(request.as_bytes)
     assert decoded.sub_id == 8
     assert decoded.time == expected
-    assert "Sub ID: 8" in decoded.payload
+    payload = decoded.payload
+    assert isinstance(payload, str)
+    assert "Sub ID: 8" in payload
 
 
 def test_control3_set_decodes_wire_zero_as_one_second_without_rewriting_packet():

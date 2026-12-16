@@ -22,14 +22,14 @@ class Bpc2Req(LcsReq):
         pdi_command: PdiCommand = PdiCommand.BPC2_GET,
         action: Bpc2Action = Bpc2Action.CONFIG,
         ident: int | None = None,
-        error: bool = False,
-        mode: int = None,
-        debug: int = None,
-        restore: bool = None,
-        state: int = None,
-        values: int = None,
-        valids: int = None,
-        scope: CommandScope = None,
+        error: bool | None = False,
+        mode: int | None = None,
+        debug: int | None = None,
+        restore: bool | None = None,
+        state: int | None = None,
+        values: int | None = None,
+        valids: int | None = None,
+        scope: CommandScope | None = None,
     ) -> None:
         if isinstance(data, bytes) and len(data) > 3:
             # LcsReq needs the received action before decoding common board fields.
@@ -165,7 +165,7 @@ class Bpc2Req(LcsReq):
         elif self._action in {Bpc2Action.CONTROL2, Bpc2Action.CONTROL4}:
             if self.pdi_command != PdiCommand.BPC2_GET:
                 values = self.values if self.values is not None else 0
-                valids = self.values if self.valids is not None else 0
+                valids = self.valids if self.valids is not None else 0
                 byte_str += values.to_bytes(1, byteorder="big")
                 byte_str += valids.to_bytes(1, byteorder="big")
         byte_str, checksum = self._calculate_checksum(byte_str)

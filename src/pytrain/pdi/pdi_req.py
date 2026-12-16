@@ -113,25 +113,42 @@ class PdiReq(ABC):
         """
         byte_stream = bytes()
         check_sum = 0
-        last_byte = None
+        # Original implementation retained for review of SPEC-004.
+        # last_byte = None
+        # for b in data:
+        #     check_sum += b
+        #     if b in {PDI_SOP, PDI_STF, PDI_EOP}:
+        #         if add_stf:
+        #             # add the stuff byte to the output and account for it in the check sum
+        #             check_sum += PDI_STF
+        #             byte_stream += PDI_STF.to_bytes(1, byteorder="big")
+        #         elif b in {PDI_SOP, PDI_EOP}:
+        #             # we are parsing a received packet; strip stuff byte
+        #             pass  # we want this byte added to the output stream
+        #         else:
+        #             # this must be a stuff byte, and we are receiving; strip it
+        #             # unless the previous byte was also a stuff byte
+        #             if last_byte != PDI_STF:
+        #                 last_byte = b
+        #                 continue
+        #     byte_stream += b.to_bytes(1, byteorder="big")
+        #     last_byte = b
+
+        escaped = False
         for b in data:
             check_sum += b
-            if b in {PDI_SOP, PDI_STF, PDI_EOP}:
-                if add_stf:
-                    # add the stuff byte to the output and account for it in the check sum
+            if add_stf:
+                if b in {PDI_SOP, PDI_STF, PDI_EOP}:
                     check_sum += PDI_STF
                     byte_stream += PDI_STF.to_bytes(1, byteorder="big")
-                elif b in {PDI_SOP, PDI_EOP}:
-                    # we are parsing a received packet; strip stuff byte
-                    pass  # we want this byte added to the output stream
-                else:
-                    # this must be a stuff byte, and we are receiving; strip it
-                    # unless the previous byte was also a stuff byte
-                    if last_byte != PDI_STF:
-                        last_byte = b
-                        continue
+            elif escaped:
+                # Preserve this byte literally, then finish the escape.
+                escaped = False
+            elif b == PDI_STF:
+                # Count the escape in the checksum, but omit it from decoded data.
+                escaped = True
+                continue
             byte_stream += b.to_bytes(1, byteorder="big")
-            last_byte = b
         # do checksum calculation on buffer
         byte_sum = check_sum
         check_sum = 0xFF & (0 - check_sum)

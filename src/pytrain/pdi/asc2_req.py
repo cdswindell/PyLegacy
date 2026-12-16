@@ -23,14 +23,14 @@ class Asc2Req(LcsReq):
         action: Asc2Action = Asc2Action.CONFIG,
         ident: int | None = None,
         error: bool = False,
-        mode: int = None,
-        debug: int = None,
-        delay: float = None,
-        values: int = None,
-        valids: int = None,
-        time: float = None,
-        sub_id: int = None,
-        scope: CommandScope = None,
+        mode: int | None = None,
+        debug: int | None = None,
+        delay: float | int | None = None,
+        values: int | None = None,
+        valids: int | None = None,
+        time: float | int | None = None,
+        sub_id: int | None = None,
+        scope: CommandScope | None = None,
     ) -> None:
         if isinstance(data, bytes) and len(data) > 3:
             # Common reply fields are parsed by LcsReq before subclass decoding.
@@ -212,7 +212,7 @@ class Asc2Req(LcsReq):
                 if self.pdi_command == PdiCommand.ASC2_SET:
                     values = self.sub_id if self.sub_id is not None else 1
                     time = min(int(round((self.time * 100))), 255) if self.time is not None else 0
-                    if time == 1:
+                    if time == 100:
                         time = 0
                     valids = time
                 else:
@@ -224,7 +224,7 @@ class Asc2Req(LcsReq):
             if self.pdi_command != PdiCommand.ASC2_GET:
                 values = self.values if self.values is not None else 0
                 time = min(int(round((self.time * 100))), 255) if self.time is not None else 0
-                if time == 1:
+                if time == 100:
                     time = 0
                 byte_str += values.to_bytes(1, byteorder="big")
                 byte_str += time.to_bytes(1, byteorder="big")

@@ -159,54 +159,103 @@ class PdiListener(Thread):
 
     # noinspection PyUnresolvedReferences
     def run(self) -> None:
-        eop_pos = -1
+        # Original receive loop retained for review of RECOVERY-001.
+        # eop_pos = -1
+        # while self._is_running:
+        #     # process bytes, as long as there are any
+        #     with self._cv:
+        #         if not self._deque:
+        #             self._cv.wait()  # wait to be notified
+        #     # check if the first bite is in the list of allowable command prefixes
+        #     dq_len = len(self._deque)
+        #     while dq_len > 0 and self._is_running:  # may indicate thread is exiting
+        #         # We now begin a state machine where we look for an SOP/EOP pair. Throw away
+        #         # bytes until we see an SOP
+        #         if self._deque[0] == PDI_SOP:
+        #             # We've found the possible start of a PDI command sequence. Check if we've found
+        #             # a PDI_EOP byte, or a "stuff" byte; we handle each situation separately
+        #             # if eop_pos != -1, we have to look past eop_pos for the next possible eop
+        #             try:
+        #                 eop_pos = self._deque.index(PDI_EOP, eop_pos + 1)
+        #             except ValueError:
+        #                 # no luck, wait for more bytes; should we impose a maximum byte count?
+        #                 dq_len = -1  # to bypass inner while loop; we need more data
+        #                 continue
+        #             # make sure the preceding byte isn't a stuff byte
+        #             if eop_pos - 1 > 0:
+        #                 if self._deque[eop_pos - 1] == PDI_STF:
+        #                     continue  # this EOP is part of the data stream; preceded by STF
+        #                 # we found a complete PDI packet! Queue it for processing
+        #                 req_bytes = bytes()
+        #                 for _ in range(eop_pos + 1):
+        #                     req_bytes += self._deque.popleft().to_bytes(1, byteorder="big")
+        #                     dq_len -= 1
+        #                 try:
+        #                     if log.isEnabledFor(logging.DEBUG):
+        #                         if req_bytes.hex().lower() != "d129d7df":
+        #                             log.debug(f"PDI Dispatcher offered->0x{req_bytes.hex(' ')}")
+        #                     self._dispatcher.offer(PdiReq.from_bytes(req_bytes))
+        #                 except NotImplementedError as nie:
+        #                     log.warning(f"{nie} - {req_bytes.hex(':')}")
+        #                 except Exception as e:
+        #                     log.error(f"Failed to dispatch request: {req_bytes.hex(':')}")
+        #                     log.exception(e)
+        #                 finally:
+        #                     eop_pos = -1
+        #                 continue  # with while dq_len > 0 loop
+        #         # pop this byte and continue; we either received unparsable input
+        #         # or started receiving data mid-command
+        #         log.warning(f"PdiListener - ignoring: {hex(self._deque.popleft())}")
+        #         dq_len -= 1
+        #         eop_pos = -1
+
+        packet = bytearray()
+        escaped = False
         while self._is_running:
-            # process bytes, as long as there are any
             with self._cv:
-                if not self._deque:
-                    self._cv.wait()  # wait to be notified
-            # check if the first bite is in the list of allowable command prefixes
-            dq_len = len(self._deque)
-            while dq_len > 0 and self._is_running:  # may indicate thread is exiting
-                # We now begin a state machine where we look for an SOP/EOP pair. Throw away
-                # bytes until we see an SOP
-                if self._deque[0] == PDI_SOP:
-                    # We've found the possible start of a PDI command sequence. Check if we've found
-                    # a PDI_EOP byte, or a "stuff" byte; we handle each situation separately
-                    # if eop_pos != -1, we have to look past eop_pos for the next possible eop
-                    try:
-                        eop_pos = self._deque.index(PDI_EOP, eop_pos + 1)
-                    except ValueError:
-                        # no luck, wait for more bytes; should we impose a maximum byte count?
-                        dq_len = -1  # to bypass inner while loop; we need more data
-                        continue
-                    # make sure the preceding byte isn't a stuff byte
-                    if eop_pos - 1 > 0:
-                        if self._deque[eop_pos - 1] == PDI_STF:
-                            continue  # this EOP is part of the data stream; preceded by STF
-                        # we found a complete PDI packet! Queue it for processing
-                        req_bytes = bytes()
-                        for _ in range(eop_pos + 1):
-                            req_bytes += self._deque.popleft().to_bytes(1, byteorder="big")
-                            dq_len -= 1
-                        try:
-                            if log.isEnabledFor(logging.DEBUG):
-                                if req_bytes.hex().lower() != "d129d7df":
-                                    log.debug(f"PDI Dispatcher offered->0x{req_bytes.hex(' ')}")
-                            self._dispatcher.offer(PdiReq.from_bytes(req_bytes))
-                        except NotImplementedError as nie:
-                            log.warning(f"{nie} - {req_bytes.hex(':')}")
-                        except Exception as e:
-                            log.error(f"Failed to dispatch request: {req_bytes.hex(':')}")
-                            log.exception(e)
-                        finally:
-                            eop_pos = -1
-                        continue  # with while dq_len > 0 loop
-                # pop this byte and continue; we either received unparsable input
-                # or started receiving data mid-command
-                log.warning(f"PdiListener - ignoring: {hex(self._deque.popleft())}")
-                dq_len -= 1
-                eop_pos = -1
+                while not self._deque and self._is_running:
+                    self._cv.wait()
+                if not self._is_running:
+                    break
+                value = self._deque.popleft()
+
+            if not packet:
+                if value == PDI_SOP:
+                    packet.append(value)
+                else:
+                    log.warning(f"PdiListener - ignoring: {hex(value)}")
+                continue
+
+            if escaped:
+                # An escaped SOP, EOP, or STF is literal data, never a boundary.
+                packet.append(value)
+                escaped = False
+                continue
+            if value == PDI_STF:
+                packet.append(value)
+                escaped = True
+                continue
+            if value == PDI_SOP:
+                log.warning("PdiListener - discarding unfinished packet before a new unescaped SOP")
+                packet = bytearray([value])
+                continue
+
+            packet.append(value)
+            if value != PDI_EOP:
+                continue
+
+            req_bytes = bytes(packet)
+            packet.clear()
+            try:
+                if log.isEnabledFor(logging.DEBUG):
+                    if req_bytes.hex().lower() != "d129d7df":
+                        log.debug(f"PDI Dispatcher offered->0x{req_bytes.hex(' ')}")
+                self._dispatcher.offer(PdiReq.from_bytes(req_bytes))
+            except NotImplementedError as nie:
+                log.warning(f"{nie} - {req_bytes.hex(':')}")
+            except Exception as e:
+                log.error(f"Failed to dispatch request: {req_bytes.hex(':')}")
+                log.exception(e)
         # shut down the dispatcher
         if self._dispatcher:
             self._dispatcher.shutdown()
