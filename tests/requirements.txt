@@ -7,7 +7,7 @@ pypi-cleanup>=0.1.11
 pytest-cov>=7.0.0
 pytest>=9.2.0
 ruff>=0.17.7
-tox>=4.68.3
+tox>=4.69.1
 twine>=6.2.0
 ipython>=9.18.0; python_version>="3.12"
 ipython>=9.10.0; python_version=="3.11"
