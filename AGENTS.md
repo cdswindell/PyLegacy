@@ -9,3 +9,9 @@
 - When a test genuinely requires an inspection-triggering operation, such as accessing a protected member or property, add a narrowly scoped PyCharm suppression comment (for example, `# noinspection PyProtectedMember`) and explain why it is necessary. Use the specific inspection ID; do not disable inspections globally, hide unrelated warnings, or weaken assertions to silence warnings. Rerun inspections after fixes or suppressions, and report any verification that could not be completed.
 - Subsystem shutdown must be best effort and must never impede PyTrain shutdown or PyTrainApi handoff; log ordinary cleanup failures and continue remaining teardown. Retain failed cleanup ownership for an explicit retry without gating exit. Genuine `KeyboardInterrupt`/`SystemExit` cancellation must still propagate.
 - Subscribe to the most specific available topic in PyTrain (command, action, scope, and address as applicable) so subscribers receive only relevant updates.
+
+## Lionel protocol and LCS references
+
+- Shared local reference index: [Lionel specifications](/Users/davids/Documents/dev/PyTrainReference/Lionel/README.md).
+- The index covers the Legacy command protocol revision 1.22 and LCS module specifications, with PyTrain code correlations. Consult these references for protocol reviews and specification-derived conformance tests.
+- The reference folder includes `manifest.json` with original document paths and `SHA256SUMS` for verifying the stored copies.
