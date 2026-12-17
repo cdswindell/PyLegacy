@@ -19,14 +19,19 @@ from typing import ClassVar
 from urllib.parse import urlparse
 
 import requests
-from dotenv import find_dotenv, load_dotenv
+from dotenv import find_dotenv
+
+if __package__.startswith("src."):
+    from ...pytrain_env import prepare_environment
+else:
+    from pytrain_env import prepare_environment
 
 from ..utils.path_utils import cache_directory, find_file
 
 log = logging.getLogger(__name__)
 
 # Load environment variables that drive behavior
-load_dotenv(find_dotenv())
+prepare_environment(find_dotenv(usecwd=True) or Path.cwd() / ".env")
 API_KEY = os.environ.get("LIONEL_API_KEY")
 PROD_INFO_URL = os.environ.get("PROD_INFO_URL")
 ENGINE_INFO_CACHE_DIR = str(cache_directory("engine_info", "ENGINE_INFO_CACHE_DIR"))

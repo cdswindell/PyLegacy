@@ -34,6 +34,11 @@ from .cache_distribution import (
 from ..protocol.constants import DEFAULT_SERVER_PORT, PROGRAM_NAME
 from ..utils.path_utils import cache_directory
 
+if __package__.startswith("src."):
+    from ...pytrain_env import merge_shared_environment, read_shared_environment, store_shared_environment
+else:
+    from pytrain_env import merge_shared_environment, read_shared_environment, store_shared_environment
+
 log = logging.getLogger(__name__)
 
 DEFAULT_CACHE_SYNC_DEBOUNCE = float(os.environ.get("PYTRAIN_CACHE_SYNC_DEBOUNCE", "1.0"))
@@ -139,6 +144,9 @@ class CacheSyncHandler(socketserver.StreamRequestHandler):
                     raise ValueError("invalid distribution payload size")
                 body = json.loads(self.rfile.read(content_length))
                 response = manager.handle_distribution(command, body)
+            elif command == "shared_env":
+                # The ordinary trusted-LAN sidecar serves only registered keys.
+                response = manager.shared_environment_snapshot()
             elif command == "changed":
                 manager.enqueue(CacheSyncEvent.REMOTE_CHANGED)
                 response = {"ok": True}
@@ -837,6 +845,7 @@ class CacheSyncManager(Thread):
             self._sync_to_server()
 
     def _poll_for_changes(self) -> None:
+        self.sync_shared_environment()
         manifest = self._cache_manifest()
         if manifest != self._manifest:
             self.enqueue(CacheSyncEvent.LOCAL_CHANGED)
@@ -845,6 +854,7 @@ class CacheSyncManager(Thread):
     def _sync_to_server(self) -> None:
         if not self._server_ip:
             return
+        self.sync_shared_environment()
         remote_paths = self._probe(self._server_ip, self._server_sync_port)
         if remote_paths is None:
             return
@@ -852,6 +862,48 @@ class CacheSyncManager(Thread):
             self._server_ip, self._server_sync_port, CacheSyncPaths.current(create=True), remote_paths, delete=False
         ):
             self._notify_peer_changed(self._server_ip, self._server_sync_port)
+
+    def shared_environment_snapshot(self) -> dict:
+        """Serve the current server file, never a client's local credentials."""
+        if not self._is_server:
+            return {"ok": False}
+        root = CacheSyncPaths.current().config
+        values = read_shared_environment(root / "shared.env") if root else None
+        return {"ok": values is not None, "values": values}
+
+    def sync_shared_environment(self) -> bool:
+        """Pull from the selected server using the existing bounded sidecar RPC.
+
+        This runs in the cache worker. It does not alter captured runtime settings,
+        create threads/listeners, or publish a client's credentials upstream.
+        """
+        if self._is_server or not self._server_ip or self._server_advertised_sync is False:
+            return False
+        if self._shutdown.is_set():
+            return False
+        try:
+            response = self.sidecar_request(
+                self._server_ip,
+                self._server_sync_port,
+                {"command": "shared_env"},
+                timeout=min(DEFAULT_CACHE_SYNC_CONNECT_TIMEOUT, 0.5),
+            )
+            if self._shutdown.is_set() or not response.get("ok"):
+                return False
+            root = CacheSyncPaths.current().config
+            if root is None:
+                return False
+            changed = store_shared_environment(root / "shared.env", response.get("values"))
+            if changed:
+                active_env = Path.cwd() / ".env"
+                if active_env.is_file():
+                    merge_shared_environment(active_env)
+                log.info("Shared environment cache updated; restart consumers to reload settings")
+            return True
+        except Exception:
+            # Keep error details and response data out of logs: they may contain keys.
+            log.debug("Shared environment sync unavailable; retaining the local copy")
+            return False
 
     def _sync_to_clients(self) -> None:
         for client_ip, _client_port in self._clients_provider():

@@ -87,7 +87,7 @@ version_scheme = "only-version"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["pytrain", "pytrain.*"]
+include = ["pytrain", "pytrain.*", "pytrain_env"]
 
 [tool.setuptools.package-data]
 install = ["*.template", "*.jpg", "*.png", "*.ttf"]
@@ -99,6 +99,7 @@ install = ["*.template", "*.jpg", "*.png", "*.ttf"]
 script-files = ["src/pytrain/installation/hostname.sh"]
 
 [project.scripts]
+pytrain-env = "pytrain_env:main"
 pytrain = "pytrain:main"
 pycab = "pytrain.cli.pycab:main"
 configure = "pytrain.cli.configure:main"
