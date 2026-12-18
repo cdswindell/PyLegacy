@@ -1073,7 +1073,12 @@ class EngineState(ComponentState):
         if not self._pdi_source:
             # now encode state not managed by the Base 3, AFAIK
             if isinstance(self._start_stop, CommandDefEnum):
-                cmd = TMCC1_PREFIX_TO_AUX_ONE_MAP.get(self._start_stop, None)
+                start_stop = self._start_stop
+                if self.address > 99 and start_stop in TMCC1_PREFIX_TO_AUX_ONE_MAP:
+                    # Cached effects can use TMCC1 aliases even for a Legacy target.
+                    # Replay their Legacy equivalents; TMCC1 cannot encode a 4D address.
+                    start_stop = TMCC2EngineCommandEnum[start_stop.name]
+                cmd = TMCC1_PREFIX_TO_AUX_ONE_MAP.get(start_stop, None)
                 if cmd and isinstance(cmd, tuple):
                     packets.append(
                         CommandReq.build(
@@ -1082,7 +1087,7 @@ class EngineState(ComponentState):
                     )
                     packets.append(CommandReq.build(cmd[0], self.address, data=cmd[1], scope=self.scope).as_bytes)
                 else:
-                    packets.append(CommandReq.build(self._start_stop, self.address, scope=self.scope).as_bytes)
+                    packets.append(CommandReq.build(start_stop, self.address, scope=self.scope).as_bytes)
             if isinstance(self.smoke_level, CommandDefEnum):
                 packets.append(CommandReq.build(self.smoke_level, self.address, scope=self.scope).as_bytes)
             if isinstance(self._direction, CommandDefEnum):
