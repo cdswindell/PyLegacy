@@ -79,6 +79,39 @@ class ComponentState(ABC, CompDataMixin):
     __metaclass__ = ABCMeta
 
     @classmethod
+    def road_name_words(cls, scope: CommandScope | None = None) -> set[str]:
+        """Collect lowercase words from all loaded engine, train, route, switch, and accessory road names.
+
+        If scope is specified, search only that scope; otherwise search the five roster scopes.
+        Recalculate on each call. Words are whitespace-separated tokens containing at least one letter,
+        so model names such as GP35 are included while numbers and wheel arrangements are excluded.
+        """
+        from .component_state_store import ComponentStateStore
+
+        if not ComponentStateStore.is_built():
+            return set()
+        store = ComponentStateStore.get()
+        words: set[str] = set()
+        scopes = (
+            (scope,)
+            if scope is not None
+            else (
+                CommandScope.ENGINE,
+                CommandScope.TRAIN,
+                CommandScope.ROUTE,
+                CommandScope.SWITCH,
+                CommandScope.ACC,
+            )
+        )
+        for selected_scope in scopes:
+            for state in store.get_all(selected_scope):
+                if state.is_road_name:
+                    words.update(
+                        word.lower() for word in state.road_name.split() if any(char.isalpha() for char in word)
+                    )
+        return words
+
+    @classmethod
     def get_cvs_dict_writer(
         cls, scope: CommandScope, csvfile: TextIO, *, include_state: bool = False
     ) -> csv.DictWriter:
