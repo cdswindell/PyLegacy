@@ -1,2 +1,6 @@
 raw/
 report-new*/
+
+# Local environment files
+.env
+.env.lock
