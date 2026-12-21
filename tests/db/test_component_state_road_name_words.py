@@ -112,3 +112,19 @@ def test_road_name_words_empty_scope(road_name_store: ComponentStateStore) -> No
 
     assert ComponentState.road_name_words(CommandScope.TRAIN) == set()
     assert road_name_store.scopes() == {CommandScope.ENGINE}
+
+
+def test_road_name_words_count_defaults_to_engine_occurrences(road_name_store: ComponentStateStore) -> None:
+    set_road_name(CommandScope.ENGINE, 1, "Union PACIFIC Pacific GP35 123")
+    set_road_name(CommandScope.ENGINE, 2, "Southern Pacific")
+    set_road_name(CommandScope.TRAIN, 1, "Union Passenger")
+    assert ComponentState.road_name_words_count() == {"union": 1, "pacific": 3, "gp35": 1, "southern": 1}
+    assert ComponentState.road_name_words_count(CommandScope.TRAIN) == {"union": 1, "passenger": 1}
+    set_road_name(CommandScope.ENGINE, 2, "Southern")
+    assert ComponentState.road_name_words_count()["pacific"] == 2
+
+
+def test_road_name_words_count_does_not_build_store(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ComponentStateStore, "_instance", None)
+    assert ComponentState.road_name_words_count() == {}
+    assert not ComponentStateStore.is_built()

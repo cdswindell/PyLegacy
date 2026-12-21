@@ -13,7 +13,7 @@ import csv
 import logging
 import threading
 from abc import ABC, ABCMeta, abstractmethod
-from collections import defaultdict
+from collections import Counter, defaultdict
 from enum import Enum, auto
 from threading import Condition, Event
 from time import monotonic
@@ -110,6 +110,24 @@ class ComponentState(ABC, CompDataMixin):
                         word.lower() for word in state.road_name.split() if any(char.isalpha() for char in word)
                     )
         return words
+
+    @classmethod
+    def road_name_words_count(cls, scope: CommandScope | None = None) -> dict[str, int]:
+        """Count lowercase word occurrences in engine road names, or a specified scope.
+
+        Recalculate from current roster entries on every call. Like road_name_words,
+        split on whitespace and exclude tokens without letters. Each occurrence counts,
+        including repeated words in a name and separate roster addresses.
+        """
+        from .component_state_store import ComponentStateStore
+
+        if not ComponentStateStore.is_built():
+            return {}
+        counts: Counter[str] = Counter()
+        for state in ComponentStateStore.get().get_all(scope or CommandScope.ENGINE):
+            if state.is_road_name:
+                counts.update(word.lower() for word in state.road_name.split() if any(char.isalpha() for char in word))
+        return dict(counts)
 
     @classmethod
     def get_cvs_dict_writer(

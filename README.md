@@ -696,3 +696,13 @@ You may wish to create a macro or alias to issue these commands for you.
 ## License
 
 This software and its use are governed by the GNU Lesser General Public License (LPGL).
+
+### Roster vocabulary for speech integrations
+
+`ComponentState.road_name_words_count(scope=None)` returns a new dictionary of
+lowercase word frequencies from current engine road names. Pass a `CommandScope`
+to count another roster scope. Each whitespace-separated token containing a letter
+counts once per occurrence; numeric-only tokens are excluded. Separate roster
+addresses are counted separately, even when they describe the same physical engine.
+The method recalculates each call and does not create a state store. Existing
+`road_name_words()` retains its unique-word, all-five-scopes default behavior.
